@@ -184,3 +184,65 @@ def test_pptx_text_extraction(tmp_path) -> None:
     assert entry["status"] == "text_layer"
     assert entry["slide_count"] == 1
     assert entry["text_chars"] > 0
+
+
+needs_ocr = pytest.mark.skipif(
+    not __import__("tenderblueprint.ingest.ocr", fromlist=["ocr_available"]).ocr_available()[0],
+    reason="需要 tesseract(chi_sim) 与 pdftoppm",
+)
+
+
+def make_scan_png(project: Path) -> Path:
+    pytest.importorskip("PIL")
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = Path("C:/Windows/Fonts/simhei.ttf")
+    if not font_path.exists():
+        pytest.skip("缺少 SimHei 字体")
+    img = Image.new("RGB", (1000, 300), "white")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(font_path), 64)
+    draw.text((40, 40), "机电安装施工组织设计", font=font, fill="black")
+    draw.text((40, 150), "计划工期420日历天", font=font, fill="black")
+    out = project / "input" / "scan.png"
+    img.save(out)
+    return out
+
+
+@needs_ocr
+def test_image_ocr(tmp_path) -> None:
+    project = make_project(tmp_path)
+    make_scan_png(project)
+    summary = index_inputs(project, ocr=True)
+    assert summary["ocr_items"] == 1
+    entry = summary["sources"][0]
+    assert entry["status"] == "ocr_text"
+    assert entry["text_chars"] > 0
+    text = (project / entry["text_path"]).read_text(encoding="utf-8")
+    assert "机" in text or "电" in text
+
+
+@needs_ocr
+def test_scanned_pdf_ocr(tmp_path) -> None:
+    project = make_project(tmp_path)
+    png = make_scan_png(project)
+    png_typ = project / "build" / "scan.typ"
+    png_typ.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(png, png_typ.parent / "scan.png")
+    png_typ.write_text(
+        '#set page(paper: "a4", margin: 1.5cm)\n#image("scan.png", width: 100%)\n',
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["typst", "compile", str(png_typ), str(project / "input" / "scan.pdf")],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+    summary = index_inputs(project, ocr=True)
+    assert summary["ocr_pages"] >= 1
+    pdf_entry = next(e for e in summary["sources"] if e["type"] == "pdf")
+    assert pdf_entry["status"] == "ocr_text"
+    assert pdf_entry["text_chars"] > 0
+    text = (project / pdf_entry["pages"][0]["text_path"]).read_text(encoding="utf-8")
+    assert "机" in text or "电" in text

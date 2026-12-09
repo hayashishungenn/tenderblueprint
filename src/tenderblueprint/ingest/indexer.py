@@ -19,6 +19,7 @@ import json
 import zipfile
 from pathlib import Path
 
+from .ocr import ocr_available, ocr_image, pdf_page_to_png, tesseract_version
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -104,7 +105,14 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def _extract_pdf(path: Path, out_dir: Path) -> dict:
+def _extract_pdf(
+    path: Path,
+    out_dir: Path,
+    work_dir: Path,
+    ocr: bool = False,
+    ocr_lang: str = "chi_sim+eng",
+    ocr_dpi: int = 200,
+) -> dict:
     result: dict = {
         "parser": "pypdf",
         "status": "unparsed",
@@ -146,11 +154,56 @@ def _extract_pdf(path: Path, out_dir: Path) -> dict:
             _write_text(rel, text)
             entry["text_path"] = str(rel).replace("\\", "/")
         result["pages"].append(entry)
+    ocr_pages: list[int] = []
+    if ocr and page_count:
+        ok, reason = ocr_available(ocr_lang)
+        if not ok:
+            result["ocr_error"] = reason
+            result["notes"].append(f"OCR 未执行: {reason}")
+        else:
+            for entry in result["pages"]:
+                if entry["chars"] > 0:
+                    continue
+                prefix = work_dir / f"p{entry['page']:04d}"
+                png, error = pdf_page_to_png(path, entry["page"], prefix, ocr_dpi)
+                if error:
+                    result["notes"].append(
+                        f"第 {entry['page']} 页 OCR 渲染失败: {error}"
+                    )
+                    continue
+                ocr_result = ocr_image(png, ocr_lang)
+                if ocr_result.error:
+                    result["notes"].append(
+                        f"第 {entry['page']} 页 OCR 失败: {ocr_result.error}"
+                    )
+                    continue
+                text = ocr_result.text.strip()
+                if not text:
+                    continue
+                rel = out_dir / f"p{entry['page']:04d}.ocr.txt"
+                _write_text(rel, text)
+                entry["chars"] = len(text)
+                entry["text_path"] = str(rel).replace("\\", "/")
+                entry["ocr"] = True
+                ocr_pages.append(entry["page"])
+                total += len(text)
+            if ocr_pages:
+                result["ocr_pages"] = ocr_pages
+                result["ocr_engine"] = tesseract_version() or "tesseract"
+                result["parser"] = "pypdf+tesseract"
+                result["notes"].append("OCR 结果由 Tesseract 生成，需人工复核")
+
     result["text_chars"] = total
     if page_count == 0:
         result["status"] = "empty"
     elif total == 0:
         result["status"] = "scanned_or_no_text"
+    elif ocr_pages:
+        native = any(p["chars"] > 0 and not p.get("ocr") for p in result["pages"])
+        if all(p["chars"] > 0 for p in result["pages"]):
+            result["status"] = "mixed_ocr" if native else "ocr_text"
+        else:
+            result["status"] = "mixed_ocr"
     elif any(p["chars"] == 0 for p in result["pages"]):
         result["status"] = "mixed"
     else:
@@ -298,13 +351,44 @@ def _extract_text(path: Path, out_dir: Path) -> dict:
     }
 
 
-def _extract_image(path: Path) -> dict:
-    return {
+def _extract_image(
+    path: Path, out_dir: Path, ocr: bool = False, ocr_lang: str = "chi_sim+eng"
+) -> dict:
+    result = {
         "parser": "none",
         "status": "binary_only",
         "text_chars": 0,
-        "notes": ["图片未 OCR；如含招标文字，需人工核对或后续接入 OCR"],
+        "notes": ["图片未 OCR；如含招标文字，需人工核对"],
     }
+    if not ocr:
+        return result
+    ok, reason = ocr_available(ocr_lang, require_pdftoppm=False)
+    if not ok:
+        result["notes"].append(f"OCR 未执行: {reason}")
+        result["ocr_error"] = reason
+        return result
+    ocr_result = ocr_image(path, ocr_lang)
+    if ocr_result.error:
+        result["notes"].append(f"OCR 失败: {ocr_result.error}")
+        result["ocr_error"] = ocr_result.error
+        return result
+    text = ocr_result.text.strip()
+    if not text:
+        result["notes"].append("OCR 未识别出文字")
+        return result
+    rel = out_dir / "image.ocr.txt"
+    _write_text(rel, text)
+    result.update(
+        {
+            "parser": "tesseract",
+            "status": "ocr_text",
+            "text_chars": len(text),
+            "text_path": str(rel).replace("\\", "/"),
+            "ocr_engine": tesseract_version() or "tesseract",
+            "notes": ["OCR 结果由 Tesseract 生成，需人工复核"],
+        }
+    )
+    return result
 
 
 def _extract_other(path: Path) -> dict:
@@ -330,7 +414,12 @@ def _load_sources(path: Path) -> list[dict]:
     return data if isinstance(data, list) else []
 
 
-def index_inputs(project_dir: Path) -> dict:
+def index_inputs(
+    project_dir: Path,
+    ocr: bool = False,
+    ocr_lang: str = "chi_sim+eng",
+    ocr_dpi: int = 200,
+) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="ingest"):
         state = load_state(root)
@@ -345,6 +434,9 @@ def index_inputs(project_dir: Path) -> dict:
         by_type: dict[str, int] = {}
         by_status: dict[str, int] = {}
         total_chars = 0
+        total_ocr_pages = 0
+        total_ocr_items = 0
+        ocr_engine: str | None = None
         unparseable: list[dict] = []
 
         files = sorted(
@@ -364,8 +456,11 @@ def index_inputs(project_dir: Path) -> dict:
             file_type = detect_type(path)
             digest = sha256_file(path)
             out_dir = root / "analysis" / "text" / sid
+            work_dir = root / "build" / "ocr" / sid
             if file_type == "pdf":
-                extracted = _extract_pdf(path, out_dir)
+                extracted = _extract_pdf(
+                    path, out_dir, work_dir, ocr=ocr, ocr_lang=ocr_lang, ocr_dpi=ocr_dpi
+                )
             elif file_type == "docx":
                 extracted = _extract_docx(path, out_dir)
             elif file_type == "pptx":
@@ -377,13 +472,13 @@ def index_inputs(project_dir: Path) -> dict:
             elif file_type in ("txt", "markdown", "csv"):
                 extracted = _extract_text(path, out_dir)
             elif file_type == "image":
-                extracted = _extract_image(path)
+                extracted = _extract_image(path, out_dir, ocr=ocr, ocr_lang=ocr_lang)
             else:
                 extracted = _extract_other(path)
 
             source_status = (
                 "registered"
-                if extracted["status"] in ("text_layer", "parsed", "binary_only", "mixed", "scanned_or_no_text", "empty")
+                if extracted["status"] in ("text_layer", "parsed", "binary_only", "mixed", "scanned_or_no_text", "empty", "ocr_text", "mixed_ocr")
                 else "unparseable"
             )
             record = {
@@ -423,6 +518,12 @@ def index_inputs(project_dir: Path) -> dict:
             by_type[file_type] = by_type.get(file_type, 0) + 1
             by_status[extracted["status"]] = by_status.get(extracted["status"], 0) + 1
             total_chars += int(extracted.get("text_chars") or 0)
+            page_ocr = len(extracted.get("ocr_pages") or [])
+            image_ocr = 1 if file_type == "image" and extracted["status"] == "ocr_text" else 0
+            total_ocr_pages += page_ocr
+            total_ocr_items += page_ocr + image_ocr
+            if extracted.get("ocr_engine"):
+                ocr_engine = extracted["ocr_engine"]
             if extracted["status"] in ("unparseable", "parser_missing", "unsupported", "encrypted"):
                 unparseable.append(
                     {
@@ -466,6 +567,9 @@ def index_inputs(project_dir: Path) -> dict:
             "by_type": by_type,
             "by_status": by_status,
             "total_text_chars": total_chars,
+            "ocr_pages": total_ocr_pages,
+            "ocr_items": total_ocr_items,
+            "ocr_engine": ocr_engine,
             "unparseable": unparseable,
             "sources": index_entries,
         }

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
+from .ingest.ocr import available_languages, tesseract_version
 from .schema import validate_project
 from .workflow.state import (
     STATE_FILENAME,
@@ -120,6 +121,35 @@ def run_doctor() -> dict:
     else:
         checks.append(_check("fonts", "skip", "typst 不可用，跳过字体检查"))
 
+    ocr_version = tesseract_version()
+    checks.append(
+        _check(
+            "optional:ocr:tesseract",
+            "ok" if ocr_version else "warn",
+            ocr_version or "未安装 tesseract，扫描件 OCR 不可用",
+            required=False,
+        )
+    )
+    if ocr_version:
+        langs = available_languages()
+        has_cn = "chi_sim" in langs
+        checks.append(
+            _check(
+                "optional:ocr:languages",
+                "ok" if has_cn else "warn",
+                "语言包: " + (", ".join(langs) if langs else "无"),
+                required=False,
+            )
+        )
+    checks.append(
+        _check(
+            "optional:ocr:pdftoppm",
+            "ok" if shutil.which("pdftoppm") else "warn",
+            "已安装" if shutil.which("pdftoppm") else "未安装 pdftoppm，扫描 PDF 无法渲染 OCR",
+            required=False,
+        )
+    )
+
     for module, purpose in OPTIONAL_MODULES.items():
         found = importlib.util.find_spec(module) is not None
         checks.append(
@@ -201,7 +231,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
-    summary = index_inputs(Path(args.project))
+    summary = index_inputs(Path(args.project), ocr=args.ocr)
     if args.json:
         _print_json(summary)
     else:
@@ -210,6 +240,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         )
         print("类型: " + "、".join(f"{k}={v}" for k, v in sorted(summary["by_type"].items())))
         print("状态: " + "、".join(f"{k}={v}" for k, v in sorted(summary["by_status"].items())))
+        if summary.get("ocr_items"):
+            print(f"OCR: {summary['ocr_items']} 项（{summary.get('ocr_engine') or 'tesseract'}），需人工复核")
         if summary["unparseable"]:
             print("不可解析/受限:")
             for item in summary["unparseable"]:
@@ -262,6 +294,7 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
+    ingest.add_argument("--ocr", action="store_true", help="对扫描页/图片启用 Tesseract OCR")
     ingest.set_defaults(func=cmd_ingest)
 
     return parser
