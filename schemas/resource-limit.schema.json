@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/resource-limit.schema.json",
+  "title": "Resource Limit",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["limit_id", "resource_kind", "max_quantity", "unit"],
+  "properties": {
+    "limit_id": { "type": "string", "minLength": 1 },
+    "resource_kind": { "enum": ["labor", "equipment", "material", "management"] },
+    "trade": { "type": "string" },
+    "max_quantity": { "type": "number", "minimum": 0 },
+    "unit": { "type": "string", "minLength": 1 },
+    "notes": { "type": "string" }
+  }
+}

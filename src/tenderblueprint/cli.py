@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
+from .planning.plan import PlanError, build_plan
 from .requirements.matrix import build_response_matrix
 from .schema import validate_project
 from .workflow.state import (
@@ -289,6 +290,35 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_plan(args: argparse.Namespace) -> int:
+    report = build_plan(Path(args.project))
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"工期 {report['project_duration_workdays']} 个工作日，"
+            f"活动 {len(report['activities'])} 项，关键活动 {len(report['critical_activities'])} 项"
+        )
+        for kind, peak in report["resource_summary"]["peaks"].items():
+            if peak["peak"]:
+                print(
+                    f"资源峰值 {peak['label']}: {peak['peak']:g}"
+                    + (f"（第 {peak['peak_day']} 天）" if peak["peak_day"] else "")
+                )
+        violations = report["resource_summary"]["violations"]
+        if violations:
+            print(f"资源限额违规 {len(violations)} 项:")
+            for v in violations:
+                print(f"  - {v['message']}")
+        cpm_errors = [i for i in report["cpm_issues"] if i.get("severity") == "error"]
+        if cpm_errors:
+            print(f"CPM 错误 {len(cpm_errors)} 项")
+        print("输出: plans/schedule.json / schedule.csv / resource-plan.json / resource-histogram.csv")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -336,6 +366,12 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     analyze.set_defaults(func=cmd_analyze)
 
+    plan = sub.add_parser("plan", help="计算 CPM、关键路径与资源峰值")
+    plan.add_argument("--project", required=True, help="项目目录")
+    plan.add_argument("--json", action="store_true", help="输出 JSON")
+    plan.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
+    plan.set_defaults(func=cmd_plan)
+
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
@@ -355,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError) as exc:
+    except (ProjectError, IngestError, PlanError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
