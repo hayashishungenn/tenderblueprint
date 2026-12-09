@@ -11,6 +11,7 @@ import re
 import shutil
 from pathlib import Path
 
+from .pdf import inspect_pdf
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -100,6 +101,17 @@ def export_project(
                     {"missing": missing},
                 )
 
+        anonymous = False
+        config_path = root / "data" / "document_config.json"
+        if config_path.is_file():
+            try:
+                anonymous = (
+                    json.loads(config_path.read_text(encoding="utf-8")).get("bid_mode")
+                    == "anonymous"
+                )
+            except json.JSONDecodeError:
+                anonymous = False
+
         public_dir = root / "deliverables" / "public"
         internal_dir = root / "deliverables" / "internal"
         public_dir.mkdir(parents=True, exist_ok=True)
@@ -114,6 +126,14 @@ def export_project(
                 continue
             digest = _sha256(source)
             info = _pdf_info(source)
+            checks = inspect_pdf(source, anonymous=anonymous and kind == "document")
+            quality_errors = [i for i in checks["issues"] if i["severity"] == "error"]
+            if quality_errors and not draft:
+                raise ExportError(
+                    "pdf_quality_failed",
+                    f"{kind} PDF 未通过机器检查",
+                    {"issues": quality_errors},
+                )
             stem = f"{name}-{suffix}-{digest[:8]}" + ("-DRAFT" if draft else "")
             target = public_dir / f"{stem}.pdf"
             shutil.copy2(source, target)
@@ -125,6 +145,7 @@ def export_project(
                     "sha256": digest,
                     "bytes": target.stat().st_size,
                     **info,
+                    "pdf_checks": checks,
                 }
             )
 

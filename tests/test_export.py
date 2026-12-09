@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 
 from tenderblueprint.cli import main
 from tenderblueprint.quality.export import ExportError, export_project
@@ -17,14 +21,24 @@ def write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def make_pdf(path: Path) -> None:
-    from pypdf import PdfWriter
-
+def make_pdf(path: Path, text: bool = True) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    writer = PdfWriter()
-    writer.add_blank_page(width=595, height=842)
-    with path.open("wb") as fh:
-        writer.write(fh)
+    if not text:
+        from pypdf import PdfWriter
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=595, height=842)
+        with path.open("wb") as fh:
+            writer.write(fh)
+        return
+    typ = path.with_suffix(".typ")
+    typ.write_text(
+        '#set page(paper: "a4")\n#set text(font: ("SimSun",), lang: "zh")\n合成测试 PDF\n',
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["typst", "compile", str(typ), str(path)], check=True, capture_output=True, timeout=60
+    )
 
 
 def make_project(tmp_path: Path, formal: bool = True) -> Path:
@@ -87,3 +101,12 @@ def test_export_cli(tmp_path, capsys) -> None:
     assert main(["export", "--project", str(project), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["draft"] is False
+
+
+def test_pdf_quality_blocks_blank(tmp_path) -> None:
+    project = make_project(tmp_path)
+    make_pdf(project / "build" / "document" / "main.pdf", text=False)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "pdf_quality_failed"
+    assert any(i["code"] == "pdf_no_text" for i in exc.value.details["issues"])
