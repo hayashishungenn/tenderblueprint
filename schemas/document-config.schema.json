@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/document-config.schema.json",
+  "title": "Document Build Config",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["title", "chapters"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "tenderer": { "type": "string" },
+    "date": { "type": "string" },
+    "bid_mode": { "enum": ["bright", "anonymous"] },
+    "strict_format": { "type": "boolean" },
+    "paper": { "enum": ["a4", "a3"] },
+    "landscape": { "type": "boolean" },
+    "margin_x_cm": { "type": "number", "exclusiveMinimum": 0 },
+    "margin_y_cm": { "type": "number", "exclusiveMinimum": 0 },
+    "font_body": { "type": "string", "minLength": 1 },
+    "font_heading": { "type": "string", "minLength": 1 },
+    "font_size_pt": { "type": "number", "exclusiveMinimum": 0 },
+    "line_spacing": { "type": "number", "exclusiveMinimum": 0 },
+    "first_line_indent_em": { "type": "number", "minimum": 0 },
+    "header_text": { "type": "string" },
+    "page_numbering": { "type": "string" },
+    "max_pages": { "type": ["integer", "null"], "minimum": 1 },
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["path"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "path": { "type": "string", "minLength": 1 },
+          "level": { "type": "integer", "minimum": 1, "maximum": 3 }
+        }
+      }
+    }
+  }
+}

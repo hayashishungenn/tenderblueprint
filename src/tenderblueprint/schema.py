@@ -49,6 +49,7 @@ SCHEMAS = {
     "unit": "unit.schema.json",
     "resource_limit": "resource-limit.schema.json",
     "personnel_requirement": "personnel-requirement.schema.json",
+    "document_config": "document-config.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名

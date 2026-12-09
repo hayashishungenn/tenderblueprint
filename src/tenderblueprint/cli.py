@@ -19,6 +19,7 @@ from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .planning.plan import PlanError, build_plan
+from .typesetting.document import DocumentBuildError, build_document
 from .requirements.matrix import MatrixError, build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
 from .requirements.procedures import ProcedureError, build_procedure_plan
@@ -410,6 +411,37 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build(args: argparse.Namespace) -> int:
+    if args.mode != "document":
+        raise DocumentBuildError(
+            "mode_not_implemented", f"--mode {args.mode} 尚未实现；当前仅支持 document"
+        )
+    report = build_document(Path(args.project), compile_pdf=not args.no_pdf)
+    if args.json:
+        _print_json(report)
+    else:
+        print(f"文字型构建完成：{report['pages']} 页")
+        if report["page_size_pt"]:
+            print(f"页面尺寸: {report['page_size_pt'][0]:.1f} × {report['page_size_pt'][1]:.1f} pt")
+        print(f"可检索文本: {report['text_chars']} 字符")
+        if report["anonymous"]:
+            print("模式: 暗标（匿名封面/页眉）")
+        if report["warnings"]:
+            print("警告:")
+            for item in report["warnings"]:
+                print(f"  - {item}")
+        errors = [i for i in report["issues"] if i["severity"] == "error"]
+        if errors:
+            print("阻塞:")
+            for item in errors:
+                print(f"  - [{item['code']}] {item['message']}")
+        if report["pdf"]:
+            print(f"PDF: {report['pdf']}")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -450,6 +482,14 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--project", required=True, help="项目目录")
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
+
+    build = sub.add_parser("build", help="编译技术标 PDF（document/visual）")
+    build.add_argument("--project", required=True, help="项目目录")
+    build.add_argument("--mode", choices=["document", "visual"], default="document")
+    build.add_argument("--no-pdf", action="store_true", help="只生成 Typst 源码")
+    build.add_argument("--json", action="store_true", help="输出 JSON")
+    build.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
+    build.set_defaults(func=cmd_build)
 
     analyze = sub.add_parser("analyze", help="生成响应矩阵与覆盖诊断")
     analyze.add_argument("--project", required=True, help="项目目录")
@@ -511,7 +551,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
