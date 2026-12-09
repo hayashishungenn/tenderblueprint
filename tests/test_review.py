@@ -96,3 +96,32 @@ def test_review_cli_strict(tmp_path, capsys) -> None:
     assert main(["review", "--project", str(project), "--json"]) == 0
     capsys.readouterr()
     assert main(["review", "--project", str(project), "--strict"]) == 1
+
+
+@pytest.mark.skipif(
+    __import__("importlib.util", fromlist=["find_spec"]).find_spec("pypdfium2") is None,
+    reason="需要 pypdfium2",
+)
+def test_visual_review_rendering(tmp_path) -> None:
+    import shutil
+    import subprocess
+
+    if shutil.which("typst") is None:
+        pytest.skip("需要 typst")
+    project = make_project(tmp_path)
+    add_artifacts(project)
+    pdf = project / "build" / "document" / "main.pdf"
+    typ = project / "build" / "render.typ"
+    typ.write_text(
+        '#set page(paper: "a4")\n#set text(font: ("SimSun",), lang: "zh")\n逐页审核测试\n',
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["typst", "compile", str(typ), str(pdf)], check=True, capture_output=True, timeout=60
+    )
+    report = build_review_plan(project)
+    assert report["visual_review"]["status"] == "pending"
+    assert report["visual_review"]["pages"] == 1
+    assert (project / "review" / "rendered" / "document" / "page-0001.png").is_file()
+    data = json.loads((project / "review" / "visual-review.json").read_text(encoding="utf-8"))
+    assert data["pages"][0]["status"] == "pending"

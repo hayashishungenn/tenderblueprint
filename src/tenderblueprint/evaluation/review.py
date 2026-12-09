@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..quality.render import RenderError, render_pdf_pages
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -114,6 +115,27 @@ def build_review_plan(project_dir: Path) -> dict:
         present = {name: path.is_file() for name, path in artifacts.items()}
         missing = [name for name, exists in present.items() if not exists]
 
+        visual_review = {"status": "unavailable", "pages": [], "error": None}
+        if present["document_pdf"]:
+            try:
+                pages = render_pdf_pages(
+                    artifacts["document_pdf"],
+                    root / "review" / "rendered" / "document",
+                )
+                visual_review = {
+                    "status": "pending",
+                    "pages": pages,
+                    "error": None,
+                    "note": "逐页视觉审核尚未完成；每个 page.status 需由人工/视觉模型更新",
+                }
+            except RenderError as exc:
+                visual_review = {
+                    "status": "unavailable",
+                    "pages": [],
+                    "error": str(exc),
+                }
+        atomic_write_json(root / "review" / "visual-review.json", visual_review)
+
         tasks = []
         for item in ROLE_TASKS:
             tasks.append(
@@ -143,6 +165,11 @@ def build_review_plan(project_dir: Path) -> dict:
             ],
             "artifacts": present,
             "missing_artifacts": missing,
+            "visual_review": {
+                "status": visual_review["status"],
+                "pages": len(visual_review["pages"]),
+                "error": visual_review.get("error"),
+            },
             "tasks": tasks,
             "blockers": blockers,
             "notes": [
@@ -165,7 +192,8 @@ def build_review_plan(project_dir: Path) -> dict:
             a for a in stage.get("artifacts", []) if a.get("path") != "review/review-plan.json"
         ]
         stage["artifacts"] = existing + [
-            {"artifact_id": "review-plan", "path": "review/review-plan.json"}
+            {"artifact_id": "review-plan", "path": "review/review-plan.json"},
+            {"artifact_id": "visual-review", "path": "review/visual-review.json"},
         ]
         save_state(root, state)
         return report
