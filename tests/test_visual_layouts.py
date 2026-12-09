@@ -40,6 +40,12 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-definition-table([16 / 术语], [术语表], (([BIM], [建筑信息模型]), ([AHU], [空调机组])))",
         "#import \"../layouts.typ\": *\n#tb-status-board([17 / 状态], [手续状态], (([施工许可], [办理中], [建设单位]), ([消防审查], [待办], [建设单位])))",
         "#import \"../layouts.typ\": *\n#tb-gantt-strip([18 / 进度], [阶段进度], (([准备], 0, 30), ([主干管], 60, 100), ([调试], 260, 130)))",
+        "#import \"../layouts.typ\": *\n#tb-toc-page([19 / 目录], [图册目录], ([工程概况], [施工部署], [进度计划]))",
+        "#import \"../layouts.typ\": *\n#tb-contact-sheet([20 / 图集], [现场图片], ([图一], [图二], [图三], [图四], [图五], [图六]))",
+        "#import \"../layouts.typ\": *\n#tb-arrow-flow([21 / 流程], [审批流程], ([申报], [受理], [审查], [批复]))",
+        "#import \"../layouts.typ\": *\n#tb-metric-bar([22 / 指标条], [完成比例], (([预埋], 80, 100), ([主干管], 55, 100), ([调试], 30, 100)))",
+        "#import \"../layouts.typ\": *\n#tb-party-list([23 / 单位], [参建单位], (([建设单位], [1], [项目管理]), ([施工单位], [1], [总承包])))",
+        "#import \"../layouts.typ\": *\n#tb-warning-box([24 / 提示], [风险提示], [吊装作业需专项方案与专业复核。])",
     ]
     (tmp_path / "pages").mkdir(exist_ok=True)
     for i, text in enumerate(pages, 1):
@@ -47,15 +53,15 @@ def test_visual_layouts_compile(tmp_path) -> None:
     config = {
         "title": "版式测试",
         "pages": [
-            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织", "章节", "引言", "双栏", "术语", "状态", "进度"][i - 1], "path": f"pages/{i:02d}.typ"}
-            for i in range(1, 19)
+            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织", "章节", "引言", "双栏", "术语", "状态", "进度", "目录", "图集", "流程", "指标条", "单位", "提示"][i - 1], "path": f"pages/{i:02d}.typ"}
+            for i in range(1, 25)
         ],
-        "max_pages": 18,
+        "max_pages": 24,
         "theme": "green",
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
     report = build_visual(tmp_path)
-    assert report["pages"] == 18
+    assert report["pages"] == 24
     assert report["theme"] == "green"
     assert report["blockers"] is False
     assert "#3D8B55" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")

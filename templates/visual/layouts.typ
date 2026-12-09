@@ -234,3 +234,76 @@
     )).flatten(),
   )
 ]
+
+#let tb-toc-page(kicker, title, items) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for (i, item) in items.enumerate() {
+    grid(columns: (1.2cm, 1fr), gutter: 8pt,
+      [#text(fill: tb-accent, size: 12pt, weight: "bold")[#(i + 1)]],
+      [#text(fill: tb-navy, size: 11pt)[#item]],
+    )
+    v(7pt)
+  }
+]
+
+#let tb-contact-sheet(kicker, title, images) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(12pt)
+  #grid(columns: (1fr, 1fr, 1fr), gutter: 8pt,
+    ..images.map(item => block(fill: tb-light, radius: 4pt, inset: 8pt, height: 4.8cm, item)).flatten(),
+  )
+]
+
+#let tb-arrow-flow(kicker, title, steps) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(16pt)
+  #let cells = ()
+  #for (i, item) in steps.enumerate() {
+    cells.push(block(fill: tb-light, radius: 5pt, inset: 10pt, height: 2.8cm, [#text(fill: tb-navy, size: 11pt)[#item]]))
+    if i < steps.len() - 1 {
+      cells.push([#text(fill: tb-accent, size: 18pt)[→]])
+    }
+  }
+  #grid(columns: (1fr, auto, 1fr, auto, 1fr, auto, 1fr), align: horizon, gutter: 6pt, ..cells)
+]
+
+#let tb-metric-bar(kicker, title, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for (label, value, max-value) in rows {
+    grid(columns: (3cm, 1fr), gutter: 10pt,
+      [#text(fill: tb-navy, size: 10pt)[#label]],
+      [#block(width: 100%, height: 14pt, fill: tb-light)[
+        #place(left + horizon)[#block(width: (value / max-value) * 100%, height: 14pt, fill: tb-accent)]
+      ]],
+    )
+    v(7pt)
+  }
+]
+
+#let tb-party-list(kicker, title, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #table(columns: (1fr, auto, 1fr), table.header([单位/岗位], [人数], [职责]), ..rows.flatten())
+]
+
+#let tb-warning-box(kicker, title, body) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #block(fill: rgb("#FDF1E7"), stroke: (left: 4pt + tb-accent), inset: 16pt)[
+    #text(fill: rgb("#7A3E12"), size: 11pt)[#body]
+  ]
+]
