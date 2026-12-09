@@ -33,3 +33,18 @@ desktop.ini
 tmp/
 temp/
 *.tmp
+
+# 调研缓存（原始 README 快照，不入库）
+.research-cache/
+
+# Python 测试与构建缓存
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Typst / PDF 中间产物
+examples/**/out/
+templates/**/out/
+

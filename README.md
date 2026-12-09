@@ -1,8 +1,71 @@
 # tenderblueprint
 
-项目仓库，持续开发中。
+工程技术标智能编制与评审技能集。面向建筑工程、机电安装、暖通、给排水、电气、消防、装修、市政、工业厂房、改扩建、工程总承包及工程咨询技术标，从招标资料解析、工程计算、图表生成到 Typst 双模式排版、模拟评分与逐页 PDF 审核。
 
-## 开发约定
+## 状态
 
-- 主分支 `main`，每次完成的改动自动提交并推送到 GitHub。
-- 敏感信息（密钥、token、账号）不入库，统一放在 `.gitignore` 排除范围内。
+- **Phase 0 完成（受控范围）**：97 个 GitHub 仓库登记、24 个 A 级项目深度核查、214 个工具/API 候选分类、103 种格式能力矩阵、6 份 ADR（另含多格式与三维 2 份）、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/status/validate`）、项目状态与任务锁、22 个 JSON Schema（含模型协同实体）、引用完整性校验；64 项测试通过。
+- Phase 2–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。多格式原生编辑与三维模型能力为可选扩展，未实现前不得宣称支持。
+
+详细进度与限制见 [`docs/development-status.md`](docs/development-status.md)。
+
+## 环境
+
+- Python >= 3.11（开发机实测 3.14.3）
+- [Typst](https://github.com/typst/typst) 0.15.1（固定版本，见 `docs/compatibility.md`）
+- 中文字体（SimSun / Source Han Sans 等，按项目授权选择）
+- [uv](https://github.com/astral-sh/uv)
+
+## 快速开始
+
+```bash
+uv sync --extra dev
+uv run pytest
+
+uv run tenderblueprint doctor
+uv run tenderblueprint init --project ./my-project --name "某项目技术标"
+uv run tenderblueprint status --project ./my-project
+uv run tenderblueprint validate --project ./my-project
+```
+
+已实现命令只有以上四个；`plan/draw/build/score/review/export` 在对应阶段真实实现前不可用。
+
+## PoC
+
+```bash
+mkdir -p examples/poc/out
+typst compile --root . examples/poc/document/document.typ examples/poc/out/document.pdf
+typst compile --root . examples/poc/visual/visual.typ examples/poc/out/visual.pdf
+```
+
+结果与缺陷记录：`docs/research/poc-report.md`。
+
+## 目录
+
+```text
+skills/tenderblueprint/   主 Skill（SKILL.md + references）
+src/tenderblueprint/      CLI、状态、Schema、CPM、几何、评分、可选格式适配入口
+schemas/                  版本化 JSON Schema（含模型/协同实体）
+examples/poc/             Typst 双模式 PoC 与 PDF 检查脚本
+docs/research/            上游登记、工具清单、格式矩阵、选型、许可证、PoC 报告
+docs/adr/                 架构决策记录
+tests/                    单元、基准与回归测试
+```
+
+## 文档
+
+- 开发任务书：`docs/requirements/tenderblueprint-taskbook.md`
+- 开发状态：`docs/development-status.md`
+- 上游登记：`docs/research/upstream-inventory.md`
+- 全量工具候选：`docs/research/tool-inventory.md`
+- 格式能力矩阵：`docs/research/format-capability-matrix.md`
+- 兼容性：`docs/compatibility.md`
+- 技术选型：`docs/research/selection-matrix.md`
+- 许可证：`docs/research/third-party-licenses.md`
+
+## 许可
+
+MIT，见 `LICENSE`。第三方组件与字体许可见 `docs/research/third-party-licenses.md`。
+
+PyMuPDF 未列入默认依赖（AGPL/PolyForm 许可限制）；`examples/poc/verify_pdf.py` 需要本机另行安装。
