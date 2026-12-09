@@ -26,7 +26,7 @@
 | 图片型标书 | Typst 固定页面（16:9） | Apache-2.0 | 6 页 PoC，KPI/图文/流程/进度/组织 | 采用；Phase 6 扩展到 30 种版式 |
 | 演示框架 | Touying | MIT | README 核查 | 备选；原生布局足够时不引入动画依赖 |
 | 页面规划流程 | SeaSlides | MIT | README/SKILL 核查 | 部分采用其 Typst 原生逐页规划与评审流程；排除 PPT Master、HTML/PPTX 导出、图像生成分支 |
-| 工程矢量图 | CeTZ | LGPL-3.0 | README 核查 | 备选；保留许可声明，Phase 4 实测后再采用 |
+| 工程矢量图 | CeTZ | LGPL-3.0 | PoC 实测（施工平面/系统原理） | 采用为工程精确图基础；保留许可声明 |
 | 流程图/组织图 | Fletcher | MIT | 元数据 | 备选；Phase 4 评估 |
 | 统计图 | Lilaq | 未确认（待核查 LICENSE 文件） | 元数据 | 备选；采用前补充许可核实 |
 | 甘特图 | Timeliney | 未确认（Typst Universe） | 元数据 | 备选；不作为进度计算依据 |
@@ -89,7 +89,7 @@
 
 | 候选 | 许可证 | 验证状态 | 结论 |
 |---|---|---|---|
-| AntV Infographic 0.2.20 | MIT | SSR 5 模板；后处理后 4/5 可视与文本检索通过 | 条件采用为可选后端；原生 SVG 不兼容 Typst，必须后处理与本地字体 |
+| AntV Infographic 0.2.20 | MIT | 13 DSL/10 模板；后处理后 9/10 可视通过；12 类语义样例 | 条件采用为可选后端；原生 SVG 不兼容 Typst，必须后处理与本地字体 |
 | AntV 官方 Skills / 文档 / 模板画廊 | MIT / 文档 | README/源码核查 | 参考 DSL、模板选择与结构设计；不整体载入 |
 | lyw405/infographic-cli | 未核实 | 元数据 | 待评估 |
 | langchat-slides / dsh-antv-infographic / slidev-addon | 未核实 | 元数据 | 仅参考组合方式，不作为依赖 |

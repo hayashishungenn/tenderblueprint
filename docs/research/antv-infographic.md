@@ -37,6 +37,27 @@ README 声称约 200 种内置模板；本次未逐一计数，只验证 5 个�
 
 后处理 SVG 检查：`foreignObject=0`，除 W3C 命名空间外无外部 URL，无 `<script>`、`onload/onclick`。原始 SVG 含 2 条指向 `assets.antv.antgroup.com` 的 Alibaba PuHuiTi XML stylesheet，且 `renderToString` 的字体嵌入依赖网络字体 CSS/woff2。
 
+## 3.1 12 类工程语义扩展
+
+在 5 个初始模板基础上，新增验收节点、工序、质量、安全、重难点象限、劳动力、机械、组织职责等 DSL，共 13 个 DSL、10 个模板、12 类语义样例：
+
+| 语义类 | 模板 | 可视/文本 |
+|---|---|---|
+| 施工阶段 | sequence-timeline-rounded-rect-node | 通过 |
+| 验收移交 | sequence-timeline-rounded-rect-node | 通过 |
+| 方案对比 | compare-binary-horizontal-simple-fold | 通过 |
+| 风险 SWOT | compare-swot | 通过 |
+| WBS 层级 | hierarchy-tree-lr-tech-style-capsule-item | 通过 |
+| 组织职责 | hierarchy-mindmap | 通过 |
+| 施工工序 | list-column-simple-vertical-arrow | 通过 |
+| 质量控制 | list-grid-simple | 通过（模板未绘制卡片，仅文字网格） |
+| 安全管理 | list-pyramid-rounded-rect-node | 通过但仅 3 层，desc 不显示 |
+| 重难点矩阵 | compare-quadrant-quarter-simple-card | 通过 |
+| 劳动力投入 | chart-bar-plain-text | 通过 |
+| 机械投入 | chart-bar-plain-text | 通过 |
+
+仍然失败：`list-row-simple-horizontal-arrow` 视觉错位。所有图经 Typst 编译后文字可检索；图册 12 页见 `examples/poc/antv/gallery.typ`。
+
 ## 4. 关键兼容性问题
 
 1. **foreignObject 文本**：AntV 的标题与数据标签以 HTML `<span>` 置于 `foreignObject`；Typst 明确警告“image contains foreign object”，只渲染原生 `<text>`（如 STEP 数字），中文内容丢失。这是直接采用 SSR 的硬阻塞。
@@ -54,7 +75,7 @@ README 声称约 200 种内置模板；本次未逐一计数，只验证 5 个�
 
 ## 6. 未验证
 
-- v4.1 要求的 12 类工程语义图解、长中文、窄版 A4、16:9、黑白暗标、缺字体/图标、非法 DSL、重复渲染与局部重建。
+- 长中文、窄版 A4、16:9、黑白暗标、缺字体/图标、非法 DSL、重复渲染与局部重建。
 - 浏览器无头后端对比、性能/内存/Token/人工调整次数。
 - 200 模板数量、模板语义与工程准确性。
 - 与 Typst 五套主题、字体 token 的统一。
