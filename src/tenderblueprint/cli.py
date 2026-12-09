@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
+from .graphics.draw import GraphicsError, draw_schedule
 from .planning.plan import PlanError, build_plan
 from .requirements.matrix import build_response_matrix
 from .schema import validate_project
@@ -319,6 +320,17 @@ def cmd_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_draw(args: argparse.Namespace) -> int:
+    result = draw_schedule(Path(args.project))
+    if args.json:
+        _print_json(result)
+    else:
+        print(f"已生成 {result['activities']} 项活动的进度图")
+        print(f"横道图: {result['gantt']} ({result['gantt_bytes']} B)")
+        print(f"网络图: {result['network']} ({result['network_bytes']} B)")
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -372,6 +384,11 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     plan.set_defaults(func=cmd_plan)
 
+    draw = sub.add_parser("draw", help="由进度数据生成横道图与网络图")
+    draw.add_argument("--project", required=True, help="项目目录")
+    draw.add_argument("--json", action="store_true", help="输出 JSON")
+    draw.set_defaults(func=cmd_draw)
+
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
@@ -391,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
