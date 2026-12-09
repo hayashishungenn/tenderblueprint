@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/requirement.schema.json",
+  "title": "Requirement",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["req_id", "text", "category", "mandatory", "applicability", "status"],
+  "properties": {
+    "req_id": { "type": "string", "minLength": 1 },
+    "text": { "type": "string", "minLength": 1 },
+    "category": {
+      "enum": ["MAND", "TPL", "REQ", "SCORE", "DISQ", "CONTRACT", "FORMAT", "MILESTONE", "EVIDENCE", "OTHER"]
+    },
+    "mandatory": { "type": "boolean" },
+    "applicability": {
+      "enum": ["applicable", "not_applicable", "unknown", "conditional"]
+    },
+    "priority_basis": { "type": "string" },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "target_section": { "type": "string" },
+    "status": {
+      "enum": ["open", "addressed", "verified", "conflicting", "missing_source", "waived"]
+    },
+    "notes": { "type": "string" }
+  }
+}

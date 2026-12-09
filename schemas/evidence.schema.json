@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/evidence.schema.json",
+  "title": "Evidence",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["evidence_id", "source_id", "locator"],
+  "properties": {
+    "evidence_id": { "type": "string", "minLength": 1 },
+    "source_id": { "type": "string", "minLength": 1 },
+    "locator": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "page": { "type": ["integer", "string"] },
+        "printed_page": { "type": ["integer", "string"] },
+        "clause": { "type": "string" },
+        "table": { "type": "string" },
+        "figure": { "type": "string" },
+        "cell": { "type": "string" },
+        "bbox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+      }
+    },
+    "excerpt": { "type": "string" },
+    "value": { "type": ["number", "string", "null"] },
+    "unit": { "type": "string" },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "review_status": { "enum": ["unreviewed", "verified", "rejected", "needs_check"] },
+    "notes": { "type": "string" }
+  }
+}

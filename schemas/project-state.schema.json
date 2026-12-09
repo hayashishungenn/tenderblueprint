@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/project-state.schema.json",
+  "title": "TenderBlueprint Project State",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "project_id",
+    "name",
+    "status",
+    "created_at",
+    "updated_at",
+    "tenderblueprint_version",
+    "stages"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "project_id": { "type": "string", "minLength": 8 },
+    "name": { "type": "string", "minLength": 1 },
+    "status": {
+      "enum": ["draft", "in_progress", "blocked", "ready_for_review", "delivered"]
+    },
+    "created_at": { "type": "string", "minLength": 10 },
+    "updated_at": { "type": "string", "minLength": 10 },
+    "tenderblueprint_version": { "type": "string", "minLength": 1 },
+    "stages": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/stage" }
+    },
+    "inputs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/input" }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "build_records": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/build" }
+    },
+    "notes": { "type": "string" }
+  },
+  "$defs": {
+    "stage": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["not_started", "in_progress", "completed", "blocked", "needs_review", "stale"]
+        },
+        "started_at": { "type": ["string", "null"] },
+        "finished_at": { "type": ["string", "null"] },
+        "artifacts": { "type": "array", "items": { "type": "object" } },
+        "errors": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["source_id", "path"],
+      "properties": {
+        "source_id": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "version": { "type": "string" },
+        "registered_at": { "type": "string" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["artifact_id", "path"],
+      "properties": {
+        "artifact_id": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "created_at": { "type": "string" },
+        "stage": { "type": "string" }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["build_id", "mode", "status"],
+      "properties": {
+        "build_id": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["document", "visual"] },
+        "status": { "enum": ["ok", "failed"] },
+        "command": { "type": "string" },
+        "started_at": { "type": "string" },
+        "finished_at": { "type": "string" },
+        "outputs": { "type": "array", "items": { "type": "string" } },
+        "log_path": { "type": "string" }
+      }
+    }
+  }
+}

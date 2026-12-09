@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/resource-assignment.schema.json",
+  "title": "Resource Assignment",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["assignment_id", "activity_id", "resource_kind", "quantity"],
+  "properties": {
+    "assignment_id": { "type": "string", "minLength": 1 },
+    "activity_id": { "type": "string", "minLength": 1 },
+    "resource_kind": { "enum": ["labor", "equipment", "material", "management"] },
+    "trade": { "type": "string" },
+    "quantity": { "type": "number", "minimum": 0 },
+    "unit": { "type": "string" },
+    "start_day": { "type": "integer", "minimum": 0 },
+    "end_day": { "type": "integer", "minimum": 0 },
+    "efficiency": { "type": ["number", "null"] },
+    "efficiency_unit": { "type": "string" },
+    "source": { "type": "string" },
+    "assumption_note": { "type": "string" }
+  }
+}

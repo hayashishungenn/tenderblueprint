@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/activity.schema.json",
+  "title": "Schedule Activity",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "duration_days"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "duration_days": { "type": "integer", "minimum": 0 },
+    "calendar_id": { "type": "string" },
+    "milestone": { "type": "boolean" },
+    "work_package_id": { "type": "string" },
+    "predecessors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["FS", "SS", "FF", "SF"] },
+          "lag_days": { "type": "integer" }
+        }
+      }
+    },
+    "constraints": { "type": "array", "items": { "type": "object" } },
+    "source_assumptions": { "type": "array", "items": { "type": "string" } }
+  }
+}

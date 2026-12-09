@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/source.schema.json",
+  "title": "Source",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["source_id", "path", "type", "sha256"],
+  "properties": {
+    "source_id": { "type": "string", "minLength": 1 },
+    "path": { "type": "string", "minLength": 1 },
+    "type": {
+      "enum": ["pdf", "docx", "pptx", "xlsx", "csv", "txt", "markdown", "image", "dxf", "ifc", "other"]
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "version": { "type": "string" },
+    "published_at": { "type": "string" },
+    "page_count": { "type": "integer", "minimum": 0 },
+    "extraction_method": { "type": "string" },
+    "issued_by": { "type": "string" },
+    "notes": { "type": "string" },
+    "status": { "enum": ["registered", "verified", "missing", "unparseable"] }
+  }
+}

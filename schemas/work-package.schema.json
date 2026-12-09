@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/work-package.schema.json",
+  "title": "Work Package",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["wbs_id", "name"],
+  "properties": {
+    "wbs_id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "area": { "type": "string" },
+    "discipline": { "type": "string" },
+    "boq_item_ids": { "type": "array", "items": { "type": "string" } },
+    "method": { "type": "string" },
+    "activity_ids": { "type": "array", "items": { "type": "string" } },
+    "criterion_ids": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "string" }
+  }
+}

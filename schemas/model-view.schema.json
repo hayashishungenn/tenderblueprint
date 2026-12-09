@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/model-view.schema.json",
+  "title": "Model View",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["view_id", "model_id", "revision_id"],
+  "properties": {
+    "view_id": { "type": "string", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "revision_id": { "type": "string", "minLength": 1 },
+    "camera": { "type": "object" },
+    "clipping": { "type": "object" },
+    "style": { "type": "string" },
+    "objects": { "type": "array", "items": { "type": "string" } },
+    "output_path": { "type": "string" },
+    "output_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "status": { "enum": ["planned", "rendered", "reviewed", "stale", "blocked"] }
+  }
+}

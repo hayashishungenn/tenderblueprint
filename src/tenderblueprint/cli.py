@@ -1,0 +1,264 @@
+"""TenderBlueprint 统一 CLI。
+
+当前仅暴露已实现并测试的命令：doctor / init / status / validate。
+其他任务书命令在对应阶段真实实现后才加入。
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from .schema import validate_project
+from .workflow.state import (
+    STATE_FILENAME,
+    ProjectError,
+    init_project,
+    load_state,
+    state_summary,
+)
+
+REQUIRED_FONTS = (
+    "SimSun",
+    "SimHei",
+    "Microsoft YaHei",
+    "Source Han Serif SC",
+    "Source Han Sans",
+)
+OPTIONAL_MODULES = {
+    "shapely": "几何校验（extra: geometry）",
+    "pypdf": "PDF 结构检查（extra: pdf）",
+    "fitz": "PDF 渲染与检查（extra: pdf）",
+    "docx": "DOCX 读取（extra: docx）",
+    "openpyxl": "XLSX 读取（extra: xlsx）",
+}
+
+
+def _check(name: str, status: str, detail: str, **extra) -> dict:
+    item = {"name": name, "status": status, "detail": detail}
+    item.update(extra)
+    return item
+
+
+def run_doctor() -> dict:
+    checks: list[dict] = []
+
+    py_ok = sys.version_info >= (3, 11)
+    checks.append(
+        _check(
+            "python",
+            "ok" if py_ok else "fail",
+            f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+            required=True,
+        )
+    )
+
+    has_jsonschema = importlib.util.find_spec("jsonschema") is not None
+    checks.append(
+        _check(
+            "jsonschema",
+            "ok" if has_jsonschema else "fail",
+            "已安装" if has_jsonschema else "缺少 jsonschema，核心校验不可用",
+            required=True,
+        )
+    )
+
+    typst = shutil.which("typst")
+    typst_version = ""
+    if typst:
+        try:
+            out = subprocess.run(
+                [typst, "--version"], capture_output=True, text=True, timeout=15
+            )
+            typst_version = (out.stdout or out.stderr).strip()
+            typst_ok = out.returncode == 0
+        except Exception as exc:  # pragma: no cover - 环境问题
+            typst_ok = False
+            typst_version = str(exc)
+    else:
+        typst_ok = False
+        typst_version = "未找到 typst 可执行文件"
+    checks.append(
+        _check(
+            "typst",
+            "ok" if typst_ok else "fail",
+            typst_version,
+            required=True,
+        )
+    )
+
+    fonts_found: list[str] = []
+    if typst_ok:
+        try:
+            out = subprocess.run(
+                [typst, "fonts"], capture_output=True, text=True, timeout=30
+            )
+            available = out.stdout or ""
+            fonts_found = [f for f in REQUIRED_FONTS if f in available]
+        except Exception as exc:  # pragma: no cover - 环境问题
+            fonts_found = []
+            checks.append(_check("fonts", "warn", f"字体列表读取失败: {exc}"))
+        else:
+            checks.append(
+                _check(
+                    "fonts",
+                    "ok" if fonts_found else "fail",
+                    "可用中文字体: " + ("、".join(fonts_found) if fonts_found else "未找到"),
+                    found=fonts_found,
+                    required=True,
+                )
+            )
+    else:
+        checks.append(_check("fonts", "skip", "typst 不可用，跳过字体检查"))
+
+    for module, purpose in OPTIONAL_MODULES.items():
+        found = importlib.util.find_spec(module) is not None
+        checks.append(
+            _check(
+                f"optional:{module}",
+                "ok" if found else "warn",
+                "已安装" if found else f"未安装，{purpose}不可用",
+                required=False,
+            )
+        )
+
+    statuses = [c["status"] for c in checks if c.get("required")]
+    if "fail" in statuses:
+        overall = "fail"
+    elif any(c["status"] == "warn" for c in checks):
+        overall = "warn"
+    else:
+        overall = "ok"
+    return {
+        "status": overall,
+        "tenderblueprint_version": __version__,
+        "checks": checks,
+    }
+
+
+def _print_json(data: object) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _print_human_doctor(report: dict) -> None:
+    print(f"TenderBlueprint {report['tenderblueprint_version']} 环境检查")
+    for item in report["checks"]:
+        print(f"[{item['status']:>4}] {item['name']}: {item['detail']}")
+    print(f"总体状态: {report['status']}")
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    report = run_doctor()
+    if args.json:
+        _print_json(report)
+    else:
+        _print_human_doctor(report)
+    return 0 if report["status"] in ("ok", "warn") else 1
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    root = Path(args.project)
+    state = init_project(root, name=args.name)
+    result = {
+        "ok": True,
+        "project": str(root.expanduser().resolve()),
+        "state_file": str(root.expanduser().resolve() / STATE_FILENAME),
+        "project_id": state["project_id"],
+        "name": state["name"],
+    }
+    if args.json:
+        _print_json(result)
+    else:
+        print(f"项目已初始化: {result['project']}")
+        print(f"项目 ID: {result['project_id']}")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    summary = state_summary(Path(args.project))
+    if args.json:
+        _print_json(summary)
+    else:
+        print(f"{summary['name']}  [{summary['status']}]")
+        print(f"项目 ID: {summary['project_id']}")
+        print(f"版本: {summary['tenderblueprint_version']}  更新: {summary['updated_at']}")
+        print(f"输入 {summary['input_count']}  产物 {summary['artifact_count']}  构建 {summary['build_count']}")
+        print("阶段:")
+        for stage, status in summary["stages"].items():
+            print(f"  {stage:<12} {status}")
+        if summary["locked"]:
+            print("注意: 项目当前存在任务锁")
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    report = validate_project(Path(args.project))
+    if args.json:
+        _print_json(report)
+    else:
+        print("校验通过" if report["valid"] else "校验未通过")
+        for err in report["errors"]:
+            print(f"  错误 [{err['code']}] {err['path']}: {err['message']}")
+        for warn in report["warnings"]:
+            print(f"  警告 [{warn['code']}] {warn['path']}: {warn['message']}")
+    return 0 if report["valid"] else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tenderblueprint",
+        description="工程技术标智能编制与评审工具集（确定性计算与校验）",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    doctor = sub.add_parser("doctor", help="检查运行环境与可选依赖")
+    doctor.add_argument("--json", action="store_true", help="输出 JSON")
+    doctor.set_defaults(func=cmd_doctor)
+
+    init = sub.add_parser("init", help="初始化项目目录与状态文件")
+    init.add_argument("--project", required=True, help="项目目录")
+    init.add_argument("--name", help="项目名称，默认取目录名")
+    init.add_argument("--json", action="store_true", help="输出 JSON")
+    init.set_defaults(func=cmd_init)
+
+    status = sub.add_parser("status", help="查看项目状态")
+    status.add_argument("--project", required=True, help="项目目录")
+    status.add_argument("--json", action="store_true", help="输出 JSON")
+    status.set_defaults(func=cmd_status)
+
+    validate = sub.add_parser("validate", help="校验项目状态、登记文件与引用")
+    validate.add_argument("--project", required=True, help="项目目录")
+    validate.add_argument("--json", action="store_true", help="输出 JSON")
+    validate.set_defaults(func=cmd_validate)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:  # pragma: no cover - 特殊捕获环境
+        pass
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except ProjectError as exc:
+        payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
+        if getattr(args, "json", False):
+            _print_json(payload)
+        else:
+            print(f"错误 [{exc.code}] {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

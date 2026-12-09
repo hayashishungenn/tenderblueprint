@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/issue.schema.json",
+  "title": "Review Issue",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["issue_id", "priority", "description", "status"],
+  "properties": {
+    "issue_id": { "type": "string", "minLength": 1 },
+    "priority": { "enum": ["P0", "P1", "P2", "P3"] },
+    "description": { "type": "string", "minLength": 1 },
+    "evidence": { "type": "string" },
+    "page": { "type": ["integer", "string"] },
+    "criterion_id": { "type": "string" },
+    "root_cause": { "type": "string" },
+    "owner": { "type": "string" },
+    "related_ids": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["open", "fixing", "fixed", "verified", "waived", "blocked"] },
+    "recheck_result": { "type": "string" },
+    "recheck_at": { "type": "string" }
+  }
+}

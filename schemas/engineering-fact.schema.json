@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/engineering-fact.schema.json",
+  "title": "Engineering Fact",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["fact_id", "value", "unit", "status"],
+  "properties": {
+    "fact_id": { "type": "string", "minLength": 1 },
+    "value": { "type": ["number", "string", "null"] },
+    "unit": { "type": "string" },
+    "discipline": {
+      "enum": ["architecture", "structure", "hvac", "plumbing", "electrical", "fire", "decoration", "municipal", "industrial", "general", "other"]
+    },
+    "area": { "type": "string" },
+    "version": { "type": "string" },
+    "source_ids": { "type": "array", "items": { "type": "string" } },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "status": {
+      "enum": ["confirmed", "inferred", "assumed", "conflicting", "missing", "not_applicable"]
+    },
+    "assumption_note": { "type": "string" },
+    "approved_by": { "type": "string" }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/procedure.schema.json",
+  "title": "Government Procedure",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["procedure_id", "matter", "applicability", "status"],
+  "properties": {
+    "procedure_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string" },
+    "matter": { "type": "string", "minLength": 1 },
+    "applicability": { "enum": ["applicable", "not_applicable", "pending"] },
+    "basis": { "type": "string" },
+    "authority": { "type": "string" },
+    "responsible_party": { "type": "string" },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "time_limits": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "statutory": { "type": "string" },
+        "committed": { "type": "string" },
+        "internal_prep": { "type": "string" }
+      }
+    },
+    "planned_start": { "type": "string" },
+    "planned_finish": { "type": "string" },
+    "status": { "enum": ["planned", "in_progress", "completed", "unknown", "not_required"] },
+    "official_source_url": { "type": "string" },
+    "checked_at": { "type": "string" },
+    "notes": { "type": "string" }
+  }
+}

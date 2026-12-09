@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tenderblueprint"
+version = "0.1.0"
+description = "工程技术标智能编制与评审技能集：招标解析、工程计算、Typst 双模式排版、评分与 PDF 审核"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "TenderBlueprint contributors" }]
+keywords = ["tender", "bid", "construction", "typst", "agent-skills"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Documentation",
+]
+dependencies = [
+  "jsonschema>=4.23",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+]
+geometry = [
+  "shapely>=2.0",
+]
+pdf = [
+  "pypdf>=5.1",
+]
+docx = [
+  "python-docx>=1.1",
+]
+xlsx = [
+  "openpyxl>=3.1",
+]
+all = [
+  "shapely>=2.0",
+  "pypdf>=5.1",
+  "python-docx>=1.1",
+  "openpyxl>=3.1",
+]
+
+[project.scripts]
+tenderblueprint = "tenderblueprint.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tenderblueprint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/model-revision.schema.json",
+  "title": "Model Revision",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["revision_id", "model_id"],
+  "properties": {
+    "revision_id": { "type": "string", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "version": { "type": "string" },
+    "created_at": { "type": "string" },
+    "author": { "type": "string" },
+    "source_note": { "type": "string" },
+    "status": { "enum": ["registered", "current", "superseded", "rejected"] }
+  }
+}

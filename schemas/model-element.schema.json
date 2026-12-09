@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/model-element.schema.json",
+  "title": "Model Element",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["element_id", "model_id", "revision_id"],
+  "properties": {
+    "element_id": { "type": "string", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "revision_id": { "type": "string", "minLength": 1 },
+    "native_id": { "type": "string" },
+    "ifc_global_id": { "type": "string" },
+    "spatial_hierarchy": { "type": "array", "items": { "type": "string" } },
+    "element_type": { "type": "string" },
+    "properties": { "type": "object" },
+    "quantities": { "type": "object" },
+    "geometry_ref": { "type": "string" },
+    "unit": { "type": "string" },
+    "source_status": { "enum": ["native", "derived", "inferred", "missing"] }
+  }
+}

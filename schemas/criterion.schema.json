@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/criterion.schema.json",
+  "title": "Scoring Criterion",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["criterion_id", "rule_text", "max_score", "kind"],
+  "properties": {
+    "criterion_id": { "type": "string", "minLength": 1 },
+    "rule_text": { "type": "string", "minLength": 1 },
+    "max_score": { "type": "number", "minimum": 0 },
+    "kind": { "enum": ["objective", "subjective"] },
+    "group": { "type": "string" },
+    "group_cap": { "type": "number", "minimum": 0 },
+    "mutex_group": { "type": "string" },
+    "parent_id": { "type": "string" },
+    "is_summary": { "type": "boolean" },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "chapter_id": { "type": "string" },
+    "pdf_page": { "type": ["integer", "string"] },
+    "pdf_region": { "type": "string" },
+    "score_low": { "type": ["number", "null"], "minimum": 0 },
+    "score_high": { "type": ["number", "null"], "minimum": 0 },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "deduction_reason": { "type": "string" },
+    "remediation": { "type": "string" },
+    "status": {
+      "enum": ["unscored", "scored", "unknown", "not_applicable", "needs_evidence", "rechecked"]
+    }
+  }
+}

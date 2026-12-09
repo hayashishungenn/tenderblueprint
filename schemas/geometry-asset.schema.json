@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/geometry-asset.schema.json",
+  "title": "Geometry Asset",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["asset_id", "source_kind", "precision"],
+  "properties": {
+    "asset_id": { "type": "string", "minLength": 1 },
+    "source_kind": { "enum": ["model", "view", "two_dimensional", "derived", "point_cloud"] },
+    "model_id": { "type": "string" },
+    "revision_id": { "type": "string" },
+    "precision": { "enum": ["b_rep", "mesh", "point_cloud", "concept", "unknown"] },
+    "simplification": { "type": "string" },
+    "coordinates": { "type": "array", "items": { "type": "number" } },
+    "unit": { "type": "string" },
+    "camera": { "type": "object" },
+    "clipping": { "type": "object" },
+    "objects": { "type": "array", "items": { "type": "string" } },
+    "material": { "type": "string" },
+    "render_params": { "type": "object" },
+    "output_path": { "type": "string" },
+    "output_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "losses": { "type": "array", "items": { "type": "string" } }
+  }
+}

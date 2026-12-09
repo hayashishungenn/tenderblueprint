@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/content-block.schema.json",
+  "title": "Content Block",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["block_id", "chapter", "status"],
+  "properties": {
+    "block_id": { "type": "string", "minLength": 1 },
+    "chapter": { "type": "string", "minLength": 1 },
+    "page_id": { "type": "string" },
+    "requirement_ids": { "type": "array", "items": { "type": "string" } },
+    "criterion_ids": { "type": "array", "items": { "type": "string" } },
+    "fact_ids": { "type": "array", "items": { "type": "string" } },
+    "body_ref": { "type": "string" },
+    "figures": { "type": "array", "items": { "type": "string" } },
+    "status": {
+      "enum": ["planned", "draft", "fact_checked", "reviewed", "approved", "stale"]
+    },
+    "output_location": { "type": "string" },
+    "notes": { "type": "string" }
+  }
+}

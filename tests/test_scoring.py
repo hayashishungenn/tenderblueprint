@@ -1,0 +1,158 @@
+"""评分汇总规则测试。"""
+
+from __future__ import annotations
+
+import pytest
+
+from tenderblueprint.evaluation.scoring import (
+    Criterion,
+    GroupRule,
+    ScoreError,
+    score_criteria,
+)
+
+
+def test_basic_aggregation_with_unknown() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="c1", max_score=10, score=8),
+            Criterion(id="c2", max_score=20, score_low=12, score_high=15),
+            Criterion(id="c3", max_score=30),
+        ],
+        declared_total=60,
+    )
+    assert report.total_max == 60
+    assert report.certain_score == 20
+    assert report.conservative_low == 20
+    assert report.optimistic_high == 53
+    assert report.unknown_ids == ["c3"]
+    assert report.coverage == 0.5
+    assert not [i for i in report.issues if i["severity"] in ("error", "blocker")]
+
+
+def test_group_cap() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="c1", max_score=20, score=20, group="g1"),
+            Criterion(id="c2", max_score=10, score=10, group="g1"),
+        ],
+        groups=[GroupRule(group_id="g1", mode="sum", cap=25)],
+        declared_total=30,
+    )
+    assert report.total_max == 30
+    assert report.certain_score == 25
+    assert report.optimistic_high == 25
+    assert any(i["code"] == "group_cap_applied" for i in report.issues)
+
+
+def test_group_max_mode() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="c1", max_score=20, score=12, group="g1"),
+            Criterion(id="c2", max_score=20, score=17, group="g1"),
+        ],
+        groups=[GroupRule(group_id="g1", mode="max", cap=20)],
+        declared_total=20,
+    )
+    assert report.certain_score == 17
+    assert report.optimistic_high == 17
+
+
+def test_group_mutex_violation() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="c1", max_score=20, score=12, group="g1"),
+            Criterion(id="c2", max_score=20, score=17, group="g1"),
+        ],
+        groups=[GroupRule(group_id="g1", mode="mutex")],
+        declared_total=20,
+    )
+    assert any(i["code"] == "group_mutex_violation" for i in report.issues)
+    assert report.optimistic_high == 17
+
+
+def test_criterion_mutex_group() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="c1", max_score=10, score=5, mutex_group="m1"),
+            Criterion(id="c2", max_score=10, score=3, mutex_group="m1"),
+        ],
+        declared_total=20,
+    )
+    assert any(i["code"] == "mutex_violation" for i in report.issues)
+
+
+def test_parent_child_not_double_counted() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="p", max_score=30, is_summary=True),
+            Criterion(id="c1", max_score=10, score=8, parent_id="p"),
+            Criterion(id="c2", max_score=20, score=16, parent_id="p"),
+        ],
+        declared_total=30,
+    )
+    assert report.total_max == 30
+    assert report.certain_score == 24
+    assert "p" not in report.criteria
+
+
+def test_parent_child_max_mismatch() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="p", max_score=30, is_summary=True),
+            Criterion(id="c1", max_score=10, score=8, parent_id="p"),
+            Criterion(id="c2", max_score=15, score=10, parent_id="p"),
+        ],
+        declared_total=30,
+    )
+    assert any(i["code"] == "parent_child_max_mismatch" for i in report.issues)
+
+
+def test_total_mismatch_is_blocker() -> None:
+    report = score_criteria(
+        [Criterion(id="c1", max_score=60, score=40)],
+        declared_total=100,
+    )
+    blocker = [i for i in report.issues if i["severity"] == "blocker"]
+    assert blocker and blocker[0]["code"] == "total_mismatch"
+
+
+def test_score_exceeds_max() -> None:
+    report = score_criteria(
+        [Criterion(id="c1", max_score=10, score=12)],
+        declared_total=10,
+    )
+    assert any(i["code"] == "score_exceeds_max" for i in report.issues)
+
+
+def test_invalid_range() -> None:
+    with pytest.raises(ScoreError) as exc:
+        score_criteria(
+            [Criterion(id="c1", max_score=10, score_low=8, score_high=5)],
+            declared_total=10,
+        )
+    assert exc.value.code == "invalid_range"
+
+
+def test_empty_criteria() -> None:
+    with pytest.raises(ScoreError):
+        score_criteria([], declared_total=100)
+
+
+def test_rounding_half_up() -> None:
+    report = score_criteria(
+        [Criterion(id="c1", max_score=10, score=3.335)],
+        declared_total=10,
+        precision=2,
+    )
+    assert report.certain_score == 3.34
+
+
+def test_unknown_group_member_rejected() -> None:
+    with pytest.raises(ScoreError) as exc:
+        score_criteria(
+            [Criterion(id="c1", max_score=10, score=1)],
+            groups=[GroupRule(group_id="g1", members=("c1", "x"))],
+            declared_total=10,
+        )
+    assert exc.value.code == "unknown_group_member"

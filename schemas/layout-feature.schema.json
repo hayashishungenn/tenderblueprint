@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/layout-feature.schema.json",
+  "title": "Layout Feature",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["feature_id", "kind", "geometry"],
+  "properties": {
+    "feature_id": { "type": "string", "minLength": 1 },
+    "kind": { "type": "string", "minLength": 1 },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "coordinates"],
+      "properties": {
+        "type": { "enum": ["Polygon", "LineString", "Point"] },
+        "coordinates": { "type": "array" }
+      }
+    },
+    "coordinate_system": { "type": "string" },
+    "calibrated": { "type": "boolean" },
+    "scale": { "type": ["string", "number", "null"] },
+    "stage": { "type": "string" },
+    "purpose": { "type": "string" },
+    "constraints": { "type": "array", "items": { "type": "string" } },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/person.schema.json",
+  "title": "Person and Credential",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["person_id", "name", "role"],
+  "properties": {
+    "person_id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "role": { "type": "string", "minLength": 1 },
+    "qualifications": { "type": "array", "items": { "type": "string" } },
+    "certificates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "number": { "type": "string" },
+          "issuer": { "type": "string" },
+          "issued_at": { "type": "string" },
+          "expiry": { "type": "string" },
+          "evidence_id": { "type": "string" }
+        }
+      }
+    },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "availability": { "type": "string" },
+    "anonymized": { "type": "boolean" },
+    "sensitive": { "type": "boolean" },
+    "notes": { "type": "string" }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/model-link.schema.json",
+  "title": "Model Link",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["link_id", "model_element_id", "target_type", "target_id"],
+  "properties": {
+    "link_id": { "type": "string", "minLength": 1 },
+    "model_element_id": { "type": "string", "minLength": 1 },
+    "target_type": {
+      "enum": ["drawing", "boq", "wbs", "activity", "cost", "content_block", "criterion"]
+    },
+    "target_id": { "type": "string", "minLength": 1 },
+    "method": {
+      "enum": ["native_id", "ifc_guid", "attribute", "geometry", "manual", "name_match"]
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "status": { "enum": ["proposed", "confirmed", "rejected", "ambiguous", "stale"] },
+    "note": { "type": "string" }
+  }
+}

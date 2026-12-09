@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/model-source.schema.json",
+  "title": "Model Source",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["model_id", "name", "format", "source_path"],
+  "properties": {
+    "model_id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "format": { "type": "string", "minLength": 1 },
+    "source_path": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "discipline": { "type": "string" },
+    "units": { "type": "string" },
+    "coordinate_system": { "type": "string" },
+    "transform": { "type": "array", "items": { "type": "number" } },
+    "linked_models": { "type": "array", "items": { "type": "string" } },
+    "native_software": { "type": "string" },
+    "native_version": { "type": "string" },
+    "license_status": { "type": "string" },
+    "parse_capability": {
+      "enum": ["unverified", "documented", "verified", "partial", "unsupported", "blocked"]
+    },
+    "losses": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["registered", "parsed", "partial", "unsupported", "blocked"] }
+  }
+}

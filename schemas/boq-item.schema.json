@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/boq-item.schema.json",
+  "title": "Bill of Quantities Item",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["item_id", "description", "unit"],
+  "properties": {
+    "item_id": { "type": "string", "minLength": 1 },
+    "code": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "quantity": { "type": ["number", "null"] },
+    "unit": { "type": "string", "minLength": 1 },
+    "discipline": { "type": "string" },
+    "area": { "type": "string" },
+    "source_id": { "type": "string" },
+    "drawing_refs": { "type": "array", "items": { "type": "string" } },
+    "work_package_ids": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "string" }
+  }
+}
