@@ -23,7 +23,7 @@ metadata:
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
-| 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵 |
+| 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
 | 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期 |
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额；`draw` 输出横道图/单代号网络图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
