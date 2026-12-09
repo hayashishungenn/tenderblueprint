@@ -237,6 +237,7 @@ def build_document(
         pages = None
         size = None
         text_chars = 0
+        page_texts: list[str] = []
         if compile_pdf:
             typst = shutil.which("typst")
             if not typst:
@@ -267,11 +268,44 @@ def build_document(
             pages = len(reader.pages)
             box = reader.pages[0].mediabox
             size = [round(float(box.width), 2), round(float(box.height), 2)]
+            page_texts = [(p.extract_text() or "") for p in reader.pages]
             text_chars = len(
                 "\n".join((p.extract_text() or "") for p in reader.pages)
             )
 
         issues: list[dict] = []
+        page_index = []
+        for chapter in config["chapters"]:
+            title = str(chapter.get("title") or "").strip()
+            if not title:
+                continue
+            normalized = re.sub(r"\s+", "", title)
+            start = None
+            for page_number, text in enumerate(page_texts, 1):
+                flat = re.sub(r"\s+", "", text)
+                if "目录" in flat:
+                    continue
+                if normalized and normalized in flat:
+                    start = page_number
+                    break
+            page_index.append(
+                {
+                    "chapter_id": chapter.get("id"),
+                    "title": title,
+                    "start_page": start,
+                }
+            )
+            if page_texts and start is None:
+                issues.append(
+                    {
+                        "code": "chapter_page_not_found",
+                        "severity": "warning",
+                        "chapter_id": chapter.get("id"),
+                        "title": title,
+                        "message": f"章节标题未在 PDF 中找到: {title}",
+                    }
+                )
+
         if missing_fonts:
             issues.append(
                 {
@@ -323,10 +357,12 @@ def build_document(
             "font_body": config["font_body"],
             "font_heading": config["font_heading"],
             "warnings": warnings,
+            "page_index": page_index,
             "issues": issues,
             "blockers": blockers,
         }
         atomic_write_json(root / "build" / "document" / "report.json", report)
+        atomic_write_json(root / "build" / "document" / "page-index.json", page_index)
 
         stage = state.setdefault("stages", {}).setdefault(
             "typesetting",
@@ -337,6 +373,7 @@ def build_document(
         stage["artifacts"] = [
             {"artifact_id": "document-main", "path": "typesetting/document/main.typ"},
             {"artifact_id": "document-report", "path": "build/document/report.json"},
+            {"artifact_id": "document-page-index", "path": "build/document/page-index.json"},
         ]
         if compile_pdf:
             stage["artifacts"].append(

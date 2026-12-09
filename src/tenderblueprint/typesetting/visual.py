@@ -157,6 +157,7 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         pages = None
         size = None
         text_chars = 0
+        page_texts: list[str] = []
         if compile_pdf:
             typst = shutil.which("typst")
             if not typst:
@@ -187,11 +188,39 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             pages = len(reader.pages)
             box = reader.pages[0].mediabox
             size = [round(float(box.width), 2), round(float(box.height), 2)]
+            page_texts = [(p.extract_text() or "") for p in reader.pages]
             text_chars = len(
                 "\n".join((p.extract_text() or "") for p in reader.pages)
             )
 
         issues: list[dict] = []
+        page_index = []
+        for index, page in enumerate(config["pages"], 1):
+            title = str(page.get("title") or "").strip()
+            if not title:
+                continue
+            normalized = re.sub(r"\s+", "", title)
+            found = index <= len(page_texts) and normalized in re.sub(
+                r"\s+", "", page_texts[index - 1]
+            )
+            page_index.append(
+                {
+                    "page_id": page.get("id"),
+                    "title": title,
+                    "pdf_page": index,
+                    "title_found": found,
+                }
+            )
+            if page_texts and not found:
+                issues.append(
+                    {
+                        "code": "page_title_not_found",
+                        "severity": "warning",
+                        "page_id": page.get("id"),
+                        "title": title,
+                        "message": f"页面标题未在该页 PDF 文本中找到: {title}",
+                    }
+                )
         if missing_fonts:
             issues.append(
                 {
@@ -263,10 +292,12 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             "text_chars": text_chars,
             "font_family": config["font_family"],
             "warnings": warnings,
+            "page_index": page_index,
             "issues": issues,
             "blockers": blockers,
         }
         atomic_write_json(root / "build" / "visual" / "report.json", report)
+        atomic_write_json(root / "build" / "visual" / "page-index.json", page_index)
 
         stage = state.setdefault("stages", {}).setdefault(
             "typesetting",
@@ -280,6 +311,7 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         stage["artifacts"] = existing + [
             {"artifact_id": "visual-main", "path": "typesetting/visual/main.typ"},
             {"artifact_id": "visual-report", "path": "build/visual/report.json"},
+            {"artifact_id": "visual-page-index", "path": "build/visual/page-index.json"},
         ]
         if compile_pdf:
             stage["artifacts"].append(

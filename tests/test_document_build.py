@@ -62,6 +62,9 @@ def test_build_document_pdf(tmp_path) -> None:
     assert "某医院机电安装工程技术标" in text
     assert "工程概况" in text
     assert "施工部署" in text
+    assert report["page_index"][0]["title"] == "工程概况"
+    assert report["page_index"][0]["start_page"] >= 1
+    assert (project / "build" / "document" / "page-index.json").is_file()
     assert load_state(project)["stages"]["typesetting"]["status"] == "in_progress"
 
 

@@ -31,8 +31,8 @@ def make_visual_project(tmp_path: Path, max_pages=None) -> Path:
         "page_numbering": True,
         "max_pages": max_pages,
         "pages": [
-            {"id": "cover", "title": "封面", "path": "pages/01.typ"},
-            {"id": "process", "title": "工序", "path": "pages/02.typ"},
+            {"id": "cover", "title": "项目概况", "path": "pages/01.typ"},
+            {"id": "process", "title": "施工工序", "path": "pages/02.typ"},
         ],
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
@@ -68,6 +68,9 @@ def test_build_visual_pdf(tmp_path) -> None:
     text = "\n".join((p.extract_text() or "") for p in PdfReader(str(project / "build" / "visual" / "main.pdf")).pages)
     assert "某医院综合楼机电安装工程" in text
     assert "机电安装主工序" in text
+    assert [i["pdf_page"] for i in report["page_index"]] == [1, 2]
+    assert all(i["title_found"] for i in report["page_index"])
+    assert (project / "build" / "visual" / "page-index.json").is_file()
     assert load_state(project)["stages"]["typesetting"]["status"] == "in_progress"
 
 
