@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560">
+  <rect x="0" y="0" width="900" height="560" fill="#eef2f6"/>
+  <!-- site boundary -->
+  <polygon points="40,40 860,40 860,520 40,520" fill="#ffffff" stroke="#12304A" stroke-width="4"/>
+  <!-- building -->
+  <polygon points="130,120 430,120 430,330 130,330" fill="#d7e1ea" stroke="#12304A" stroke-width="3"/>
+  <polygon points="470,120 770,120 770,330 470,330" fill="#e8eef3" stroke="#12304A" stroke-width="3"/>
+  <!-- temporary road -->
+  <polyline points="70,390 830,390" fill="none" stroke="#E8A33D" stroke-width="34" stroke-linecap="square"/>
+  <polyline points="70,390 830,390" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="18 14"/>
+  <!-- vertical access -->
+  <polyline points="450,70 450,350" fill="none" stroke="#9bb0c2" stroke-width="16"/>
+  <!-- gates -->
+  <rect x="55" y="372" width="30" height="36" fill="#12304A"/>
+  <rect x="815" y="372" width="30" height="36" fill="#12304A"/>
+  <!-- office / storage -->
+  <rect x="520" y="420" width="150" height="70" fill="#cdd8e2" stroke="#12304A" stroke-width="2"/>
+  <rect x="700" y="420" width="110" height="70" fill="#cdd8e2" stroke="#12304A" stroke-width="2"/>
+  <!-- crane footprint -->
+  <circle cx="460" cy="360" r="55" fill="none" stroke="#c0392b" stroke-width="3" stroke-dasharray="10 8"/>
+  <!-- north arrow -->
+  <g transform="translate(840,70)">
+    <circle cx="0" cy="0" r="26" fill="#ffffff" stroke="#12304A" stroke-width="2"/>
+    <polygon points="0,-20 7,12 0,6 -7,12" fill="#12304A"/>
+  </g>
+</svg>
