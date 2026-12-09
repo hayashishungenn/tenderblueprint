@@ -35,6 +35,7 @@ uv run tenderblueprint build --project examples/phase5-demo --mode visual
 ## 限制
 
 - A4 12 页、图册 10 页，落在 v4.3 建议的测试样例范围内；内容仍为合成短篇。
+- A4 使用 `traditional` 样式 profile；`templates/document/components.typ` 提供参数表、工序表、检查表、风险表、人员表、证据表、长表、提示框、指标卡等组件。
 - A4 构建输出 `block-page-index.json`；`analyze` 将内容块 block-1 映射到正文实际页码，并把评分项 `crit-1` 关联到该页。
 - 未做逐页视觉金标准、暗标投影、图表证据 ID、评分页码映射。
 - A4 与图册的工程事实需人工复核；图册信息图为示意，不替代精确工程图。
