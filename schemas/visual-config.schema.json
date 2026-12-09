@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/visual-config.schema.json",
+  "title": "Visual Build Config",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["title", "pages"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "theme": { "type": "string" },
+    "bid_mode": { "enum": ["bright", "anonymous"] },
+    "width_cm": { "type": "number", "exclusiveMinimum": 0 },
+    "height_cm": { "type": "number", "exclusiveMinimum": 0 },
+    "margin_cm": { "type": "number", "minimum": 0 },
+    "font_family": { "type": "string", "minLength": 1 },
+    "font_size_pt": { "type": "number", "exclusiveMinimum": 0 },
+    "page_numbering": { "type": "boolean" },
+    "max_pages": { "type": ["integer", "null"], "minimum": 1 },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["path"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "path": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

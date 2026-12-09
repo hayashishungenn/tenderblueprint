@@ -1,0 +1,289 @@
+"""图片型技术标构建：16:9 固定页面 → Typst → PDF。
+
+v4.3 最小纵向闭环：
+- data/visual_config.json 定义页面尺寸、字体、主题、页数上限与页面文件
+- 页面文件为 Typst 片段或受限 Markdown
+- 统一页面包装、字体与编号；校验页数、页面尺寸、可检索文本与页数上限
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from ..schema import validate_document
+from ..workflow.state import (
+    ProjectLock,
+    atomic_write_json,
+    load_state,
+    safe_project_path,
+    save_state,
+    utc_now,
+)
+from .document import _font_check, _markdown_to_typst
+
+DEFAULTS = {
+    "subtitle": "",
+    "theme": "engineering",
+    "bid_mode": "bright",
+    "width_cm": 33.867,
+    "height_cm": 19.05,
+    "margin_cm": 1.2,
+    "font_family": "Source Han Sans",
+    "font_size_pt": 10,
+    "page_numbering": True,
+    "max_pages": None,
+}
+
+
+class VisualBuildError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def _load_config(root: Path) -> dict:
+    path = root / "data" / "visual_config.json"
+    if not path.is_file():
+        raise VisualBuildError("config_missing", "缺少 data/visual_config.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise VisualBuildError("config_invalid_json", f"配置解析失败: {exc}") from exc
+    if not isinstance(data, dict):
+        raise VisualBuildError("config_invalid", "配置必须是对象")
+    config = {**DEFAULTS, **data}
+    errors = validate_document(config, "visual_config")
+    if errors:
+        raise VisualBuildError(
+            "config_schema", "配置未通过 schema 校验", {"errors": errors}
+        )
+    return config
+
+
+def _prepare_pages(root: Path, config: dict, out_dir: Path) -> tuple[list[str], list[str]]:
+    pages_dir = out_dir / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    includes: list[str] = []
+    warnings: list[str] = []
+    for index, page in enumerate(config["pages"], 1):
+        rel = str(page.get("path") or "")
+        source = safe_project_path(root, rel)
+        if not source.is_file():
+            raise VisualBuildError("page_missing", f"页面文件不存在: {rel}")
+        suffix = source.suffix.lower()
+        name = str(page.get("id") or f"{index:02d}")
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-") or f"{index:02d}"
+        target = pages_dir / f"{index:02d}-{safe_name}.typ"
+        if suffix == ".typ":
+            text = source.read_text(encoding="utf-8")
+            if "#set page" in text:
+                warnings.append(f"{rel}: 页面文件包含 #set page，可能覆盖统一页面尺寸")
+            target.write_text(text, encoding="utf-8", newline="\n")
+        elif suffix in (".md", ".markdown"):
+            converted, page_warnings = _markdown_to_typst(
+                source.read_text(encoding="utf-8"), rel
+            )
+            target.write_text(converted, encoding="utf-8", newline="\n")
+            warnings.extend(page_warnings)
+        else:
+            raise VisualBuildError("page_unsupported", f"不支持的页面格式: {rel}")
+        includes.append(f'#include "pages/{target.name}"')
+    return includes, warnings
+
+
+def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
+    root = project_dir.expanduser().resolve()
+    with ProjectLock(root, purpose="build-visual"):
+        state = load_state(root)
+        config = _load_config(root)
+        out_dir = root / "typesetting" / "visual"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for stale in (
+            out_dir / "main.typ",
+            out_dir / "base.typ",
+            out_dir / "visual.json",
+            root / "build" / "visual" / "main.pdf",
+        ):
+            if stale.exists():
+                stale.unlink()
+        if (out_dir / "pages").exists():
+            shutil.rmtree(out_dir / "pages")
+        includes, warnings = _prepare_pages(root, config, out_dir)
+
+        template = _repo_root() / "templates" / "visual" / "base.typ"
+        if not template.is_file():
+            raise VisualBuildError("template_missing", "缺少图片型模板 base.typ")
+        shutil.copyfile(template, out_dir / "base.typ")
+        atomic_write_json(out_dir / "visual.json", config)
+        main = [
+            '#let config = json("visual.json")',
+            '#import "base.typ": tb-visual-page',
+            '#set text(font: config.font_family, size: config.font_size_pt * 1pt, lang: "zh", region: "cn")',
+            "#set par(leading: 1.2em)",
+            "",
+        ]
+        for include in includes:
+            main.extend(
+                [
+                    "#tb-visual-page(",
+                    "  width: config.width_cm,",
+                    "  height: config.height_cm,",
+                    "  margin: config.margin_cm,",
+                    '  number: if config.page_numbering { "1" } else { none },',
+                    ")[",
+                    include,
+                    "]",
+                    "",
+                ]
+            )
+        (out_dir / "main.typ").write_text(
+            "\n".join(main), encoding="utf-8", newline="\n"
+        )
+
+        missing_fonts = _font_check((str(config["font_family"]),))
+        if missing_fonts:
+            warnings.append("缺少字体: " + ", ".join(missing_fonts))
+
+        pdf_path = root / "build" / "visual" / "main.pdf"
+        pages = None
+        size = None
+        text_chars = 0
+        if compile_pdf:
+            typst = shutil.which("typst")
+            if not typst:
+                raise VisualBuildError("typst_missing", "未找到 typst")
+            pdf_path.parent.mkdir(parents=True, exist_ok=True)
+            proc = subprocess.run(
+                [
+                    typst,
+                    "compile",
+                    "--root",
+                    str(root),
+                    str(out_dir / "main.typ"),
+                    str(pdf_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            if proc.returncode != 0:
+                raise VisualBuildError(
+                    "pdf_build_failed",
+                    "Typst 编译失败",
+                    {"stderr": (proc.stderr or "")[:1000]},
+                )
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(pdf_path))
+            pages = len(reader.pages)
+            box = reader.pages[0].mediabox
+            size = [round(float(box.width), 2), round(float(box.height), 2)]
+            text_chars = len(
+                "\n".join((p.extract_text() or "") for p in reader.pages)
+            )
+
+        issues: list[dict] = []
+        if missing_fonts:
+            issues.append(
+                {
+                    "code": "font_missing",
+                    "severity": "error",
+                    "fonts": missing_fonts,
+                    "message": "字体未安装，可能出现静默回退",
+                }
+            )
+        if warnings:
+            issues.append(
+                {
+                    "code": "conversion_warnings",
+                    "severity": "warning",
+                    "messages": warnings,
+                    "message": "页面或字体存在非阻塞警告",
+                }
+            )
+        if any("#set page" in warning for warning in warnings):
+            issues.append(
+                {
+                    "code": "page_override_detected",
+                    "severity": "error",
+                    "message": "页面文件包含 #set page，破坏统一 16:9/尺寸约束",
+                }
+            )
+        max_pages = config.get("max_pages")
+        if pages is not None and max_pages and pages > int(max_pages):
+            issues.append(
+                {
+                    "code": "page_limit_exceeded",
+                    "severity": "error",
+                    "pages": pages,
+                    "max_pages": int(max_pages),
+                    "message": f"页数 {pages} 超过配置上限 {max_pages}",
+                }
+            )
+        if pages is not None and text_chars == 0:
+            issues.append(
+                {
+                    "code": "pdf_no_text",
+                    "severity": "error",
+                    "message": "PDF 无可检索文本",
+                }
+            )
+        expected_w = round(float(config["width_cm"]) * 28.3464567, 2)
+        expected_h = round(float(config["height_cm"]) * 28.3464567, 2)
+        if size is not None and (
+            abs(size[0] - expected_w) > 1.0 or abs(size[1] - expected_h) > 1.0
+        ):
+            issues.append(
+                {
+                    "code": "page_size_mismatch",
+                    "severity": "error",
+                    "expected_pt": [expected_w, expected_h],
+                    "actual_pt": size,
+                    "message": "实际页面尺寸与配置不一致，页面文件可能覆盖了 #set page",
+                }
+            )
+        blockers = any(i["severity"] == "error" for i in issues)
+
+        report = {
+            "generated_at": utc_now(),
+            "mode": "visual",
+            "pdf": str(pdf_path.relative_to(root)).replace("\\", "/") if compile_pdf else None,
+            "main_typ": "typesetting/visual/main.typ",
+            "pages": pages,
+            "page_size_pt": size,
+            "text_chars": text_chars,
+            "font_family": config["font_family"],
+            "warnings": warnings,
+            "issues": issues,
+            "blockers": blockers,
+        }
+        atomic_write_json(root / "build" / "visual" / "report.json", report)
+
+        stage = state.setdefault("stages", {}).setdefault(
+            "typesetting",
+            {"status": "not_started", "started_at": None, "finished_at": None, "artifacts": [], "errors": []},
+        )
+        stage["status"] = "needs_review" if blockers else "in_progress"
+        stage["started_at"] = stage.get("started_at") or utc_now()
+        existing = [
+            a for a in stage.get("artifacts", []) if not str(a.get("path", "")).startswith("build/visual/")
+        ]
+        stage["artifacts"] = existing + [
+            {"artifact_id": "visual-main", "path": "typesetting/visual/main.typ"},
+            {"artifact_id": "visual-report", "path": "build/visual/report.json"},
+        ]
+        if compile_pdf:
+            stage["artifacts"].append(
+                {"artifact_id": "visual-pdf", "path": "build/visual/main.pdf"}
+            )
+        save_state(root, state)
+        return report
