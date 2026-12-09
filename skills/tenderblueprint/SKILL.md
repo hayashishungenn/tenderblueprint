@@ -24,7 +24,7 @@ metadata:
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
 | 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验 |
-| 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、24 类版式组件、5 套主题、尺寸/页数校验 |
+| 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、30 类版式组件、5 套主题、尺寸/页数校验 |
 | 模拟评分 | 已实现基础：`tenderblueprint score`；规则汇总、封顶/互斥/未知区间 |
 | 独立评审协议 | 已实现基础：`tenderblueprint review`；8 类任务、P0/P1 闸门、逐页渲染、视觉/整改回填与状态历史 |
 | 正式交付 | 已实现基础：`tenderblueprint export`；评审闸门、PDF 校验、哈希 manifest、DRAFT |
