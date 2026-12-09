@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tenderblueprint.cli import main
-from tenderblueprint.requirements.matrix import build_response_matrix
+from tenderblueprint.requirements.matrix import MatrixError, build_response_matrix
 from tenderblueprint.workflow.state import init_project, load_state
 
 
@@ -17,6 +19,10 @@ def write_json(path: Path, data: object) -> None:
 
 def make_analysis_project(tmp_path: Path, unaddressed: bool = True, open_conflict: bool = False) -> Path:
     init_project(tmp_path, name="响应矩阵测试")
+    write_json(
+        tmp_path / "data" / "evidence.json",
+        [{"evidence_id": "ev-1", "source_id": "src-1", "locator": {"page": 1}}],
+    )
     requirements = [
         {
             "req_id": "req-1",
@@ -166,3 +172,66 @@ def test_boq_diagnostics(tmp_path) -> None:
     assert report["duplicate_boq_codes"] == ["0301"]
     assert summary["boq_unknown_units"] == 1
     assert report["boq_unknown_units"] == ["怪单位"]
+
+
+def test_corrupt_registry_raises(tmp_path) -> None:
+    project = make_analysis_project(tmp_path)
+    (project / "data" / "requirements.json").write_text("{broken", encoding="utf-8")
+    with pytest.raises(MatrixError) as exc:
+        build_response_matrix(project)
+    assert exc.value.code == "invalid_json"
+
+
+def test_empty_requirements_is_blocker(tmp_path) -> None:
+    project = make_analysis_project(tmp_path)
+    write_json(project / "data" / "requirements.json", [])
+    report = build_response_matrix(project)
+    codes = {i["code"] for i in report["issues"]}
+    assert "requirements_empty" in codes
+    assert report["summary"]["blockers"] is True
+
+
+def test_unknown_applicability_blocks(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    path = project / "data" / "requirements.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["applicability"] = "unknown"
+    write_json(path, data)
+    report = build_response_matrix(project)
+    assert report["unknown_applicability"] == ["req-1"]
+    assert report["summary"]["blockers"] is True
+
+
+def test_disq_waiver_requires_basis(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    path = project / "data" / "requirements.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.append(
+        {
+            "req_id": "req-disq",
+            "text": "未按格式密封",
+            "category": "DISQ",
+            "mandatory": True,
+            "applicability": "applicable",
+            "status": "waived",
+            "evidence_ids": ["ev-1"],
+        }
+    )
+    write_json(path, data)
+    report = build_response_matrix(project)
+    assert report["unauthorized_waivers"] == ["req-disq"]
+    assert any(item["req_id"] == "req-disq" for item in report["open_disq"])
+    assert report["summary"]["blockers"] is True
+
+
+def test_criterion_without_evidence_not_scoreable(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    path = project / "data" / "criteria.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["evidence_ids"] = []
+    write_json(path, data)
+    report = build_response_matrix(project)
+    assert report["criteria_without_evidence"] == ["crit-1"]
+    assert report["summary"]["criteria_coverage"] == 0.0
+    criterion_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    assert criterion_row["scoreable"] is False

@@ -19,7 +19,7 @@ from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .planning.plan import PlanError, build_plan
-from .requirements.matrix import build_response_matrix
+from .requirements.matrix import MatrixError, build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
 from .requirements.procedures import ProcedureError, build_procedure_plan
 from .requirements.resume import ResumeError, build_resumes
@@ -511,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

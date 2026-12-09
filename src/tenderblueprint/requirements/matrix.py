@@ -1,11 +1,14 @@
-"""招标响应矩阵与覆盖诊断。
+"""招标响应矩阵与覆盖诊断（v4.2 R0：区分登记状态与覆盖语义）。
 
-确定性部分：
-- 强制/评分项是否有内容块响应、证据是否为空
-- 否决（DISQ）项状态、冲突/待澄清/缺资料汇总
-- 输出 JSON 与 CSV，供内部评审与 Excel 使用
+矩阵字段分离：
+- response_location：是否有内容块响应位置
+- evidence_complete：证据 ID 是否齐全且已登记
+- substantive_verified：要求状态是否为 verified
+- scoreable：评分项有响应位置、证据完整且已评分/复核
+- covered：要求/评分项的综合覆盖（仅用于汇总，不得单看）
 
-语义判断（条款是否真正满足）仍由 Agent/专业人员复核，不由本模块打分。
+登记文件区分 missing / empty / ok；坏 JSON、错误结构、schema 错误直接失败，
+不再静默当作空数据。
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import csv
 import json
 from pathlib import Path
 
+from ..schema import RegistryError, load_registry_data
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -22,36 +26,76 @@ from ..workflow.state import (
     utc_now,
 )
 
-COVERED_STATUS = {"addressed", "verified", "waived"}
+COVERED_STATUS = {"addressed", "verified"}
 CONFLICT_OPEN = {"open", "blocked"}
 QUESTION_OPEN = {"open", "asked", "blocked"}
+SCOREABLE_STATUS = {"scored", "rechecked"}
 
 
-def _items(root: Path, filename: str) -> list[dict]:
-    path = root / "data" / filename
-    if not path.exists():
-        return []
+class MatrixError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def _reg(root: Path, filename: str, schema: str, required: bool = False) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
-    if isinstance(data, dict) and isinstance(data.get("items"), list):
-        return data["items"]
-    return data if isinstance(data, list) else []
+        return load_registry_data(root / "data" / filename, schema, required=required)
+    except RegistryError as exc:
+        raise MatrixError(exc.code, str(exc), exc.details) from exc
 
 
 def build_response_matrix(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="analyze"):
         state = load_state(root)
-        requirements = _items(root, "requirements.json")
-        criteria = _items(root, "criteria.json")
-        blocks = _items(root, "content_blocks.json")
-        conflicts = _items(root, "conflicts.json")
-        questions = _items(root, "open_questions.json")
-        missing = _items(root, "missing_data.json")
-        boq_items = _items(root, "boq_items.json")
-        units = _items(root, "units.json")
+        req_reg = _reg(root, "requirements.json", "requirement", required=True)
+        crit_reg = _reg(root, "criteria.json", "criterion")
+        block_reg = _reg(root, "content_blocks.json", "content_block")
+        evidence_reg = _reg(root, "evidence.json", "evidence")
+        conflict_reg = _reg(root, "conflicts.json", "conflict")
+        question_reg = _reg(root, "open_questions.json", "open_question")
+        missing_reg = _reg(root, "missing_data.json", "missing_data")
+        boq_reg = _reg(root, "boq_items.json", "boq_item")
+        unit_reg = _reg(root, "units.json", "unit")
+
+        requirements = req_reg["items"]
+        criteria = crit_reg["items"]
+        blocks = block_reg["items"]
+        evidence = evidence_reg["items"]
+        conflicts = conflict_reg["items"]
+        questions = question_reg["items"]
+        missing = missing_reg["items"]
+        boq_items = boq_reg["items"]
+        units = unit_reg["items"]
+        evidence_ids = {e.get("evidence_id") for e in evidence}
+        req_ids = {r.get("req_id") for r in requirements}
+        crit_ids = {c.get("criterion_id") for c in criteria}
+
+        issues: list[dict] = []
+
+        def add_issue(code: str, severity: str, message: str, **extra) -> None:
+            issues.append({"code": code, "severity": severity, "message": message, **extra})
+
+        if req_reg["status"] == "empty":
+            add_issue("requirements_empty", "error", "要求登记为空，不能视为已覆盖")
+        if crit_reg["status"] != "ok":
+            add_issue(
+                "criteria_not_available",
+                "warning",
+                "评分项登记缺失或为空；只能定性审查，不能输出模拟分",
+            )
+        if block_reg["status"] == "missing":
+            add_issue("content_blocks_missing", "warning", "内容块登记缺失，响应位置全部为空")
+        if evidence_reg["status"] != "ok" and (
+            requirements or criteria
+        ):
+            add_issue(
+                "evidence_registry_missing",
+                "error",
+                "证据登记缺失或为空，无法确认证据完整性",
+            )
 
         req_blocks: dict[str, list[str]] = {}
         crit_blocks: dict[str, list[str]] = {}
@@ -59,17 +103,87 @@ def build_response_matrix(project_dir: Path) -> dict:
             bid = block.get("block_id", "")
             for rid in block.get("requirement_ids") or []:
                 req_blocks.setdefault(rid, []).append(bid)
+                if rid not in req_ids:
+                    add_issue(
+                        "orphan_requirement_reference",
+                        "error",
+                        f"内容块 {bid} 引用了不存在的要求 {rid}",
+                        object_id=bid,
+                    )
             for cid in block.get("criterion_ids") or []:
                 crit_blocks.setdefault(cid, []).append(bid)
+                if cid not in crit_ids:
+                    add_issue(
+                        "orphan_criterion_reference",
+                        "error",
+                        f"内容块 {bid} 引用了不存在的评分项 {cid}",
+                        object_id=bid,
+                    )
+
+        def evidence_check(ids: list[str]) -> tuple[bool, list[str]]:
+            if not ids:
+                return False, []
+            if evidence_reg["status"] != "ok":
+                return False, list(ids)
+            missing_ids = [eid for eid in ids if eid not in evidence_ids]
+            return not missing_ids, missing_ids
 
         rows: list[dict] = []
         unaddressed: list[dict] = []
+        unknown_applicability: list[str] = []
+        unauthorized_waivers: list[str] = []
         mandatory_total = 0
         mandatory_covered = 0
+        seen_text: dict[str, str] = {}
         for req in requirements:
-            rid = req.get("req_id", "")
-            covered = bool(req_blocks.get(rid)) and req.get("status") in COVERED_STATUS
-            applicable = req.get("applicability") != "not_applicable"
+            rid = str(req.get("req_id") or "")
+            text = str(req.get("text") or "")
+            if text:
+                if text in seen_text:
+                    add_issue(
+                        "duplicate_requirement_text",
+                        "warning",
+                        f"要求 {rid} 与 {seen_text[text]} 原文完全相同，需核对是否重复",
+                        req_id=rid,
+                    )
+                else:
+                    seen_text[text] = rid
+            status = req.get("status")
+            applicability = req.get("applicability")
+            evidence_ids_req = req.get("evidence_ids") or []
+            evidence_ok, evidence_missing = evidence_check(evidence_ids_req)
+            if evidence_missing:
+                add_issue(
+                    "evidence_reference_missing",
+                    "error" if bool(req.get("mandatory")) else "warning",
+                    f"要求 {rid} 的证据未登记: {', '.join(evidence_missing)}",
+                    req_id=rid,
+                )
+            response = bool(req_blocks.get(rid))
+            substantive = status == "verified"
+            covered = response and evidence_ok and status in COVERED_STATUS
+            if applicability == "unknown":
+                unknown_applicability.append(rid)
+                add_issue(
+                    "unknown_applicability", "error", f"要求 {rid} 的适用性未知", req_id=rid
+                )
+            if applicability == "not_applicable" and not req.get("applicability_basis"):
+                add_issue(
+                    "not_applicable_without_basis",
+                    "error",
+                    f"要求 {rid} 标为不适用但缺少适用性依据",
+                    req_id=rid,
+                )
+            if status == "waived":
+                if not req.get("waiver_basis") or not req.get("waiver_authorized_by"):
+                    unauthorized_waivers.append(rid)
+                    add_issue(
+                        "waiver_unauthorized",
+                        "error",
+                        f"要求 {rid} 的豁免缺少依据或授权人",
+                        req_id=rid,
+                    )
+            applicable = applicability != "not_applicable"
             mandatory = bool(req.get("mandatory")) and applicable
             if mandatory:
                 mandatory_total += 1
@@ -80,8 +194,10 @@ def build_response_matrix(project_dir: Path) -> dict:
                         {
                             "req_id": rid,
                             "category": req.get("category"),
-                            "status": req.get("status"),
-                            "text": (req.get("text") or "")[:160],
+                            "status": status,
+                            "response_location": response,
+                            "evidence_complete": evidence_ok,
+                            "text": text[:160],
                         }
                     )
             rows.append(
@@ -91,11 +207,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "category": req.get("category"),
                     "max_score": None,
                     "mandatory": req.get("mandatory"),
-                    "status": req.get("status"),
+                    "status": status,
+                    "response_location": response,
+                    "evidence_complete": evidence_ok,
+                    "substantive_verified": substantive,
+                    "scoreable": None,
                     "covered": covered,
                     "target": req.get("target_section") or "",
                     "content_blocks": req_blocks.get(rid, []),
-                    "evidence_ids": req.get("evidence_ids") or [],
+                    "evidence_ids": evidence_ids_req,
                     "notes": "",
                 }
             )
@@ -104,12 +224,23 @@ def build_response_matrix(project_dir: Path) -> dict:
         criteria_covered = 0
         criteria_without_evidence: list[str] = []
         for crit in criteria:
-            cid = crit.get("criterion_id", "")
+            cid = str(crit.get("criterion_id") or "")
+            status = crit.get("status")
+            evidence_ids_crit = crit.get("evidence_ids") or []
+            evidence_ok, evidence_missing = evidence_check(evidence_ids_crit)
+            if evidence_missing:
+                add_issue(
+                    "criterion_evidence_missing",
+                    "warning",
+                    f"评分项 {cid} 的证据未登记: {', '.join(evidence_missing)}",
+                    criterion_id=cid,
+                )
+            response = bool(crit_blocks.get(cid))
+            scoreable = response and evidence_ok and status in SCOREABLE_STATUS
             criteria_total += 1
-            covered = bool(crit_blocks.get(cid)) or crit.get("status") in ("scored", "rechecked")
-            if covered:
+            if scoreable:
                 criteria_covered += 1
-            if not (crit.get("evidence_ids") or []):
+            if not evidence_ok:
                 criteria_without_evidence.append(cid)
             rows.append(
                 {
@@ -118,24 +249,37 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "category": "SCORE",
                     "max_score": crit.get("max_score"),
                     "mandatory": None,
-                    "status": crit.get("status"),
-                    "covered": covered,
+                    "status": status,
+                    "response_location": response,
+                    "evidence_complete": evidence_ok,
+                    "substantive_verified": None,
+                    "scoreable": scoreable,
+                    "covered": scoreable,
                     "target": crit.get("chapter_id") or "",
                     "content_blocks": crit_blocks.get(cid, []),
-                    "evidence_ids": crit.get("evidence_ids") or [],
+                    "evidence_ids": evidence_ids_crit,
                     "notes": (crit.get("rule_text") or "")[:160],
                 }
             )
 
-        open_disq = [
-            {
-                "req_id": r.get("req_id"),
-                "status": r.get("status"),
-                "text": (r.get("text") or "")[:160],
-            }
-            for r in requirements
-            if r.get("category") == "DISQ" and r.get("status") not in COVERED_STATUS
-        ]
+        open_disq = []
+        for req in requirements:
+            if req.get("category") != "DISQ":
+                continue
+            rid = req.get("req_id")
+            status = req.get("status")
+            applicable = req.get("applicability") != "not_applicable"
+            waived_ok = status == "waived" and req.get("waiver_basis") and req.get(
+                "waiver_authorized_by"
+            )
+            if applicable and status not in COVERED_STATUS and not waived_ok:
+                open_disq.append(
+                    {
+                        "req_id": rid,
+                        "status": status,
+                        "text": (req.get("text") or "")[:160],
+                    }
+                )
         open_conflicts = [c for c in conflicts if c.get("status") in CONFLICT_OPEN]
         blocking_questions = [
             q for q in questions if q.get("blocking") and q.get("status") in QUESTION_OPEN
@@ -143,9 +287,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         missing_items = [m for m in missing if m.get("status") in ("missing", "requested")]
 
         quantity_missing = [
-            b.get("item_id")
-            for b in boq_items
-            if b.get("quantity") is None
+            b.get("item_id") for b in boq_items if b.get("quantity") is None
         ]
         quantity_invalid = [
             b.get("item_id")
@@ -165,20 +307,51 @@ def build_response_matrix(project_dir: Path) -> dict:
                 unit_symbols.add(symbol)
             for alias in unit.get("aliases") or []:
                 unit_symbols.add(alias)
-        boq_unknown_units = sorted(
-            {
-                b.get("unit")
-                for b in boq_items
-                if b.get("unit") and b.get("unit") not in unit_symbols
-            }
-        ) if unit_symbols else []
+        if not unit_symbols and boq_items:
+            add_issue("unit_dictionary_missing", "warning", "单位字典缺失，无法检查 BoQ 单位")
+        boq_unknown_units = (
+            sorted(
+                {
+                    b.get("unit")
+                    for b in boq_items
+                    if b.get("unit") and b.get("unit") not in unit_symbols
+                }
+            )
+            if unit_symbols
+            else []
+        )
 
+        blocker_codes = {
+            "requirements_empty",
+            "unknown_applicability",
+            "not_applicable_without_basis",
+            "waiver_unauthorized",
+            "evidence_registry_missing",
+            "orphan_requirement_reference",
+            "orphan_criterion_reference",
+            "evidence_reference_missing",
+        }
         blockers = bool(
-            unaddressed or open_disq or open_conflicts or blocking_questions
+            unaddressed
+            or open_disq
+            or open_conflicts
+            or blocking_questions
+            or any(i["code"] in blocker_codes and i["severity"] == "error" for i in issues)
         )
         report = {
             "generated_at": utc_now(),
             "project_id": state.get("project_id"),
+            "registry_status": {
+                "requirements": req_reg["status"],
+                "criteria": crit_reg["status"],
+                "content_blocks": block_reg["status"],
+                "evidence": evidence_reg["status"],
+                "conflicts": conflict_reg["status"],
+                "open_questions": question_reg["status"],
+                "missing_data": missing_reg["status"],
+                "boq_items": boq_reg["status"],
+                "units": unit_reg["status"],
+            },
             "summary": {
                 "requirements": len(requirements),
                 "criteria": len(criteria),
@@ -192,9 +365,12 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "criteria_coverage": round(criteria_covered / criteria_total, 4)
                 if criteria_total
                 else None,
+                "scoring_available": crit_reg["status"] == "ok",
                 "unaddressed_mandatory": len(unaddressed),
                 "open_disq": len(open_disq),
                 "criteria_without_evidence": len(criteria_without_evidence),
+                "unknown_applicability": len(unknown_applicability),
+                "unauthorized_waivers": len(unauthorized_waivers),
                 "open_conflicts": len(open_conflicts),
                 "blocking_questions": len(blocking_questions),
                 "missing_items": len(missing_items),
@@ -206,9 +382,12 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "boq_unknown_units": len(boq_unknown_units),
                 "blockers": blockers,
             },
+            "issues": issues,
             "unaddressed_mandatory": unaddressed,
             "open_disq": open_disq,
             "criteria_without_evidence": criteria_without_evidence,
+            "unknown_applicability": unknown_applicability,
+            "unauthorized_waivers": unauthorized_waivers,
             "open_conflicts": [c.get("conflict_id") for c in open_conflicts],
             "blocking_questions": [q.get("question_id") for q in blocking_questions],
             "missing_items": [m.get("missing_id") for m in missing_items],
@@ -248,6 +427,10 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         "max_score",
         "mandatory",
         "status",
+        "response_location",
+        "evidence_complete",
+        "substantive_verified",
+        "scoreable",
         "covered",
         "target",
         "content_blocks",

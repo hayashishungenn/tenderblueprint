@@ -108,6 +108,54 @@ def validate_document(document: object, name: str) -> list[str]:
     return errors
 
 
+class RegistryError(RuntimeError):
+    """登记文件缺失/损坏/结构错误。"""
+
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def load_registry_data(
+    path: Path, schema_name: str | None = None, required: bool = False
+) -> dict:
+    """受控读取登记文件，区分 missing / empty / ok / 错误。
+
+    错误 JSON 和错误结构必须抛出，不得静默当作空数据。
+    """
+    if not path.exists():
+        if required:
+            raise RegistryError("registry_missing", f"登记文件不存在: {path}")
+        return {"status": "missing", "items": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RegistryError(
+            "invalid_json", f"登记文件 JSON 解析失败: {path}", {"error": str(exc)}
+        ) from exc
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        items = data["items"]
+    elif isinstance(data, list):
+        items = data
+    else:
+        raise RegistryError(
+            "invalid_structure", f"登记文件必须是数组或包含 items 数组的对象: {path}"
+        )
+    if schema_name:
+        errors = []
+        for index, item in enumerate(items):
+            for message in validate_document(item, schema_name):
+                errors.append(f"[{index}] {message}")
+        if errors:
+            raise RegistryError(
+                "registry_schema",
+                f"登记文件未通过 schema 校验: {path}",
+                {"errors": errors[:20]},
+            )
+    return {"status": "empty" if not items else "ok", "items": items}
+
+
 def _load_registry(path: Path) -> tuple[list[dict], str | None]:
     """支持纯数组或 {"items": [...]} 两种形式。"""
     try:
