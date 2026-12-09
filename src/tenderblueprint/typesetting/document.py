@@ -70,7 +70,18 @@ def _load_config(root: Path, defaults: dict) -> dict:
         raise DocumentBuildError("config_invalid_json", f"配置解析失败: {exc}") from exc
     if not isinstance(data, dict):
         raise DocumentBuildError("config_invalid", "配置必须是对象")
-    config = {**defaults, **data}
+    profile = {}
+    profile_name = str(data.get("style_profile") or "").strip()
+    if profile_name:
+        profile_path = (
+            _repo_root() / "templates" / "document" / "profiles" / f"{profile_name}.json"
+        )
+        if not profile_path.is_file():
+            raise DocumentBuildError(
+                "style_profile_missing", f"样式 profile 不存在: {profile_name}"
+            )
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    config = {**defaults, **profile, **data}
     errors = validate_document(config, "document_config")
     if errors:
         raise DocumentBuildError(
@@ -195,6 +206,9 @@ def build_document(
         if not template.is_file():
             raise DocumentBuildError("template_missing", "缺少文字型模板 base.typ")
         shutil.copyfile(template, out_dir / "base.typ")
+        components = _repo_root() / "templates" / "document" / "components.typ"
+        if components.is_file():
+            shutil.copyfile(components, out_dir / "components.typ")
         atomic_write_json(out_dir / "document.json", config)
         anonymous = config.get("bid_mode") == "anonymous"
         main = [

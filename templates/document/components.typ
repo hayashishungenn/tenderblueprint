@@ -1,0 +1,75 @@
+// TenderBlueprint A4 正文组件；按需 import，不强制每本使用。
+
+#let tb-param-table(rows, caption: none) = figure(
+  table(columns: (auto, 1fr, auto, 1fr), table.header([参数], [数值], [单位], [来源]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-steps-table(rows, caption: none) = figure(
+  table(columns: (auto, 1fr, 1fr), table.header([序号], [工序], [控制要点]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-check-table(rows, caption: none) = figure(
+  table(columns: (auto, 1fr, 1fr), table.header([检查项], [控制要求], [验收方式]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-risk-table(rows, caption: none) = figure(
+  table(columns: (auto, 1fr, 1fr), table.header([风险], [主要措施], [验收要求]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-people-table(rows, caption: none) = figure(
+  table(columns: (1fr, auto, 1fr), table.header([岗位], [人数], [资格要求]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-evidence-table(rows, caption: none) = figure(
+  table(columns: (auto, 1fr, 1fr, 1fr), table.header([证据 ID], [来源], [位置], [说明]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-long-table(header, rows, caption: none) = {
+  table(columns: header.len(), table.header(..header), ..rows.flatten())
+  v(4pt)
+  if caption != none { align(center)[#text(size: 9pt)[#caption]] }
+}
+
+#let tb-note(body) = block(
+  fill: rgb("#F4F6F8"),
+  stroke: (left: 3pt + rgb("#E8A33D")),
+  inset: (x: 10pt, y: 6pt),
+)[#text(size: 9pt)[#body]]
+
+#let tb-metric-grid(items, cols: 4) = grid(
+  columns: (1fr,) * cols,
+  gutter: 10pt,
+  ..items.map(((value, label)) => block(
+    fill: rgb("#F4F6F8"), radius: 4pt, inset: 10pt,
+    [
+      #text(size: 16pt, weight: "bold", fill: rgb("#12304A"))[#value]
+      #linebreak()
+      #text(size: 9pt, fill: rgb("#6B7785"))[#label]
+    ],
+  )).flatten(),
+)
+
+#let tb-image-pair(left, right, caption: none) = figure(
+  grid(columns: (1fr, 1fr), gutter: 8pt, left, right),
+  caption: caption,
+)
+
+#let tb-numbered-steps(items) = enum(..items.enumerate().map(((i, item)) => [#item]))
+
+#let tb-appendix(title, body) = {
+  pagebreak()
+  heading(level: 1)[#title]
+  body
+}
+
+#let tb-signature-block(rows) = table(
+  columns: (1fr, 1fr, 1fr),
+  table.header([单位], [岗位], [签字/日期]),
+  ..rows.flatten(),
+)

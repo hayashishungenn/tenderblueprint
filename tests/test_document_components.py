@@ -1,0 +1,77 @@
+"""A4 样式 profile 与正文组件编译测试。"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.typesetting.document import DocumentBuildError, build_document
+from tenderblueprint.workflow.state import init_project
+
+
+def write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def make_project(tmp_path: Path, profile: str | None = None) -> Path:
+    init_project(tmp_path, name="组件测试")
+    config = {
+        "title": "组件测试技术标",
+        "subtitle": "施工组织设计",
+        "chapters": [{"id": "ch1", "title": "组件测试", "path": "chapters/01.typ"}],
+    }
+    if profile:
+        config["style_profile"] = profile
+    write_json(tmp_path / "data" / "document_config.json", config)
+    (tmp_path / "chapters").mkdir(exist_ok=True)
+    (tmp_path / "chapters" / "01.typ").write_text(
+        '''#import "../components.typ": *
+
+= 组件测试
+
+#tb-param-table((([面积], [28,600], [m²], [合成]), ([工期], [420], [天], [合成])), caption: [参数表])
+#tb-steps-table((([1], [预留预埋], [套管与预留洞]), ([2], [主干管], [坡向与阀门])), caption: [工序表])
+#tb-check-table((([试压], [分区试压], [试压记录]),), caption: [检查表])
+#tb-risk-table((([高处作业], [临边防护], [班前检查]),), caption: [风险表])
+#tb-people-table((([项目经理], [1], [一级建造师]),), caption: [人员表])
+#tb-evidence-table((([ev-1], [招标文件], [第 2 章], [工期]),), caption: [证据表])
+#tb-note[本页为组件编译测试，数据为合成。]
+#tb-metric-grid((("28,600 m²", "建筑面积"), ("420 天", "计划工期")))
+#tb-numbered-steps(([施工准备], [预留预埋], [主干管安装]))
+#tb-long-table(([序号], [名称], [说明]), range(1, 31).map(i => ([#i], [合成项 #i], [说明 #i])), caption: [长表])
+''',
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_components_compile(tmp_path) -> None:
+    project = make_project(tmp_path, profile="traditional")
+    report = build_document(project)
+    assert report["pages"] >= 2
+    assert report["text_chars"] > 0
+    from pypdf import PdfReader
+
+    text = "\n".join((p.extract_text() or "") for p in PdfReader(str(project / "build" / "document" / "main.pdf")).pages)
+    for needle in ("参数表", "工序表", "检查表", "风险表", "人员表", "证据表", "施工准备", "合成项 30"):
+        assert needle in text
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_strict_anonymous_profile(tmp_path) -> None:
+    project = make_project(tmp_path, profile="strict-anonymous")
+    report = build_document(project)
+    assert report["anonymous"] is True
+    assert report["font_body"] == "FangSong"
+
+
+def test_missing_profile_rejected(tmp_path) -> None:
+    project = make_project(tmp_path, profile="no-such-profile")
+    with pytest.raises(DocumentBuildError) as exc:
+        build_document(project)
+    assert exc.value.code == "style_profile_missing"

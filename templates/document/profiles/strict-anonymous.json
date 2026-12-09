@@ -1,0 +1,13 @@
+{
+  "style_profile": "strict-anonymous",
+  "strict_format": true,
+  "bid_mode": "anonymous",
+  "font_body": "FangSong",
+  "font_heading": "SimHei",
+  "font_size_pt": 12,
+  "line_spacing": 1.45,
+  "first_line_indent_em": 2,
+  "margin_x_cm": 2.6,
+  "margin_y_cm": 2.5,
+  "header_text": ""
+}

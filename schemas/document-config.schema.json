@@ -7,6 +7,7 @@
   "required": ["title", "chapters"],
   "properties": {
     "title": { "type": "string", "minLength": 1 },
+    "style_profile": { "type": "string" },
     "subtitle": { "type": "string" },
     "tenderer": { "type": "string" },
     "date": { "type": "string" },
