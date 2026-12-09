@@ -258,3 +258,15 @@ def test_pdf_page_mapping(tmp_path) -> None:
     assert req_row["pdf_page"] == 3
     assert crit_row["pdf_page"] == 3
     assert crit_row["page_mapping"] == "chapter_index"
+
+
+def test_content_block_page_mapping(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    write_json(
+        project / "build" / "document" / "block-page-index.json",
+        [{"block_id": "block-1", "page": 7}],
+    )
+    report = build_response_matrix(project)
+    crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    assert crit_row["pdf_page"] == 7
+    assert crit_row["page_mapping"] == "content_block"

@@ -220,7 +220,18 @@ def build_document(
             "  margin-y: config.margin_y_cm,",
             ")",
             "",
-            *includes,
+            *[
+                line
+                for chapter, include in zip(config["chapters"], includes)
+                for line in (
+                    '#metadata((chapter_id: '
+                    + json.dumps(str(chapter.get("id") or ""), ensure_ascii=False)
+                    + ', title: '
+                    + json.dumps(str(chapter.get("title") or ""), ensure_ascii=False)
+                    + "))",
+                    include,
+                )
+            ],
             "",
         ]
         (out_dir / "main.typ").write_text(
@@ -274,20 +285,62 @@ def build_document(
             )
 
         issues: list[dict] = []
+        metadata_pages: list[dict] = []
+        if compile_pdf:
+            typst_exe = shutil.which("typst")
+            if typst_exe:
+                expression = (
+                    "query(metadata).map(it => "
+                    "(value: it.value, page: it.location().page()))"
+                )
+                proc_eval = subprocess.run(
+                    [
+                        typst_exe,
+                        "eval",
+                        expression,
+                        "--format",
+                        "json",
+                        "--in",
+                        str(out_dir / "main.typ"),
+                    ],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                )
+                if proc_eval.returncode == 0:
+                    try:
+                        raw = json.loads(proc_eval.stdout)
+                        metadata_pages = [r for r in raw if isinstance(r, dict)]
+                    except json.JSONDecodeError:
+                        metadata_pages = []
+        chapter_pages: dict[str, int] = {}
+        block_pages: dict[str, int] = {}
+        for record in metadata_pages:
+            value = record.get("value") or {}
+            page = record.get("page")
+            if not isinstance(page, int):
+                continue
+            if value.get("chapter_id"):
+                chapter_pages[str(value["chapter_id"])] = page
+            if value.get("block_id"):
+                block_pages[str(value["block_id"])] = page
+
         page_index = []
         for chapter in config["chapters"]:
             title = str(chapter.get("title") or "").strip()
             if not title:
                 continue
             normalized = re.sub(r"\s+", "", title)
-            start = None
-            for page_number, text in enumerate(page_texts, 1):
-                flat = re.sub(r"\s+", "", text)
-                if "目录" in flat:
-                    continue
-                if normalized and normalized in flat:
-                    start = page_number
-                    break
+            start = chapter_pages.get(str(chapter.get("id") or ""))
+            if start is None:
+                for page_number, text in enumerate(page_texts, 1):
+                    flat = re.sub(r"\s+", "", text)
+                    if "目录" in flat:
+                        continue
+                    if normalized and normalized in flat:
+                        start = page_number
+                        break
             page_index.append(
                 {
                     "chapter_id": chapter.get("id"),
@@ -345,6 +398,10 @@ def build_document(
             )
         blockers = any(i["severity"] == "error" for i in issues)
 
+        block_index = [
+            {"block_id": block_id, "page": page}
+            for block_id, page in sorted(block_pages.items())
+        ]
         report = {
             "generated_at": utc_now(),
             "mode": "document",
@@ -358,11 +415,19 @@ def build_document(
             "font_heading": config["font_heading"],
             "warnings": warnings,
             "page_index": page_index,
+            "block_page_index": block_index,
             "issues": issues,
             "blockers": blockers,
         }
         atomic_write_json(root / "build" / "document" / "report.json", report)
         atomic_write_json(root / "build" / "document" / "page-index.json", page_index)
+        block_index = [
+            {"block_id": block_id, "page": page}
+            for block_id, page in sorted(block_pages.items())
+        ]
+        atomic_write_json(
+            root / "build" / "document" / "block-page-index.json", block_index
+        )
 
         stage = state.setdefault("stages", {}).setdefault(
             "typesetting",
@@ -374,6 +439,7 @@ def build_document(
             {"artifact_id": "document-main", "path": "typesetting/document/main.typ"},
             {"artifact_id": "document-report", "path": "build/document/report.json"},
             {"artifact_id": "document-page-index", "path": "build/document/page-index.json"},
+            {"artifact_id": "document-block-page-index", "path": "build/document/block-page-index.json"},
         ]
         if compile_pdf:
             stage["artifacts"].append(

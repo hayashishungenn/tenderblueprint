@@ -79,6 +79,18 @@ def build_response_matrix(project_dir: Path) -> dict:
         evidence_ids = {e.get("evidence_id") for e in evidence}
         page_map: dict[str, int] = {}
         page_sources: list[str] = []
+        block_page_map: dict[str, int] = {}
+        block_index_path = root / "build" / "document" / "block-page-index.json"
+        if block_index_path.exists():
+            try:
+                block_data = json.loads(block_index_path.read_text(encoding="utf-8"))
+                if isinstance(block_data, list):
+                    page_sources.append("build/document/block-page-index.json")
+                    for item in block_data:
+                        if item.get("block_id") and isinstance(item.get("page"), int):
+                            block_page_map[str(item["block_id"])] = item["page"]
+            except json.JSONDecodeError:
+                pass
         for rel in ("build/document/page-index.json", "build/visual/page-index.json"):
             path = root / rel
             if not path.exists():
@@ -225,7 +237,13 @@ def build_response_matrix(project_dir: Path) -> dict:
                             "text": text[:160],
                         }
                     )
-            mapped_page = page_map.get(str(req.get("target_section") or ""))
+            block_ids = req_blocks.get(rid, [])
+            block_candidates = [block_page_map[b] for b in block_ids if b in block_page_map]
+            mapped_page = (
+                min(block_candidates)
+                if block_candidates
+                else page_map.get(str(req.get("target_section") or ""))
+            )
             rows.append(
                 {
                     "kind": "requirement",
@@ -243,7 +261,11 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "content_blocks": req_blocks.get(rid, []),
                     "evidence_ids": evidence_ids_req,
                     "pdf_page": mapped_page,
-                    "page_mapping": "chapter_index" if mapped_page else "unavailable",
+                    "page_mapping": (
+                        "content_block"
+                        if block_candidates
+                        else ("chapter_index" if mapped_page else "unavailable")
+                    ),
                     "notes": "",
                 }
             )
@@ -271,7 +293,17 @@ def build_response_matrix(project_dir: Path) -> dict:
             if not evidence_ok:
                 criteria_without_evidence.append(cid)
             explicit_page = crit.get("pdf_page")
-            mapped_page = explicit_page if explicit_page else page_map.get(str(crit.get("chapter_id") or ""))
+            block_ids = crit_blocks.get(cid, [])
+            block_candidates = [block_page_map[b] for b in block_ids if b in block_page_map]
+            mapped_page = (
+                explicit_page
+                if explicit_page
+                else (
+                    min(block_candidates)
+                    if block_candidates
+                    else page_map.get(str(crit.get("chapter_id") or ""))
+                )
+            )
             rows.append(
                 {
                     "kind": "criterion",
@@ -289,7 +321,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "content_blocks": crit_blocks.get(cid, []),
                     "evidence_ids": evidence_ids_crit,
                     "pdf_page": mapped_page,
-                    "page_mapping": "explicit" if explicit_page else ("chapter_index" if mapped_page else "unavailable"),
+                    "page_mapping": (
+                        "explicit"
+                        if explicit_page
+                        else (
+                            "content_block"
+                            if block_candidates
+                            else ("chapter_index" if mapped_page else "unavailable")
+                        )
+                    ),
                     "notes": (crit.get("rule_text") or "")[:160],
                 }
             )
@@ -412,7 +452,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "duplicate_boq_codes": len(duplicate_boq_codes),
                 "unit_dictionary": len(units),
                 "boq_unknown_units": len(boq_unknown_units),
-                "page_index_available": bool(page_map),
+                "page_index_available": bool(page_map or block_page_map),
                 "blockers": blockers,
             },
             "issues": issues,

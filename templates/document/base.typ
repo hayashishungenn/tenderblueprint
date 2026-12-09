@@ -1,6 +1,8 @@
 // TenderBlueprint 文字型技术标模板
 // 通过 build --mode document 生成的 main.typ 调用；不在模板内硬编码项目事实。
 
+#let tb-block(id) = metadata((block_id: id))
+
 #let tb-document(
   title: "",
   subtitle: "",

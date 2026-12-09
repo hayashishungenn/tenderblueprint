@@ -34,7 +34,10 @@ def make_doc_project(tmp_path: Path, bid_mode: str = "bright", max_pages=None) -
     write_json(tmp_path / "data" / "document_config.json", config)
     (tmp_path / "chapters").mkdir(exist_ok=True)
     (tmp_path / "chapters" / "01.typ").write_text(
-        """= 工程概况
+        """#import "../base.typ": tb-block
+#tb-block("block-1")
+
+= 工程概况
 
 本项目为某医院综合楼机电安装工程（合成示例），建筑面积约 28,600 m²。
 
@@ -65,6 +68,9 @@ def test_build_document_pdf(tmp_path) -> None:
     assert report["page_index"][0]["title"] == "工程概况"
     assert report["page_index"][0]["start_page"] >= 1
     assert (project / "build" / "document" / "page-index.json").is_file()
+    assert report["block_page_index"][0]["block_id"] == "block-1"
+    assert report["block_page_index"][0]["page"] >= 1
+    assert (project / "build" / "document" / "block-page-index.json").is_file()
     assert load_state(project)["stages"]["typesetting"]["status"] == "in_progress"
 
 
