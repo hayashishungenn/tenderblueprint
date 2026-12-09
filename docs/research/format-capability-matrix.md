@@ -6,13 +6,13 @@
 
 | 格式 | 类别 | 优先级 | read | create | edit | convert | render | validate | 模型操作 | 许可/平台 | 说明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| PDF | 输出/交付 | P0 | 已验证（pypdf） | 已验证（Typst） | 未验证 | 未验证 | 已验证（PyMuPDF） | 部分支持（结构/页数） | 不适用 | 未核实 | Typst 直接编译；pypdf 结构检查 |
+| PDF | 输出/交付 | P0 | 已验证（pypdf 文本层） | 已验证（Typst） | 未验证 | 未验证 | 未验证 | 部分支持（结构/页数） | 不适用 | 未核实 | Typst 直接编译；pypdf 结构检查 |
 | SVG | 输出/交付 | P0 | 未验证 | PoC（手写脚本） | 未验证 | 未验证 | PoC（Typst 嵌入） | 未验证 | 不适用 | 未核实 | 工程矢量图；PoC 已嵌入 PDF |
-| XLSX | 输出/交付 | P0 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 清单、矩阵、资源计划；未实现 |
-| CSV | 输出/交付 | P0 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 数据交换；未实现 |
-| DOCX | 输出/交付 | P1 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 原生可编辑；Phase 11 |
-| PPTX | 输出/交付 | P1 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 原生可编辑；Phase 11 |
-| DXF | 输出/交付 | P1 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 可编辑图纸；Phase 11 |
+| XLSX | 输出/交付 | P0 | 已验证（基础工作表/单元格） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 清单、矩阵、资源计划；未实现 |
+| CSV | 输出/交付 | P0 | 已验证（按文本读取，未结构化对账） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 数据交换；未实现 |
+| DOCX | 输出/交付 | P1 | 已验证（基础文本/表格） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 原生可编辑；Phase 11 |
+| PPTX | 输出/交付 | P1 | 已验证（基础文本） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 原生可编辑；Phase 11 |
+| DXF | 输出/交付 | P1 | 已验证（实体/图层摘要） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 可编辑图纸；Phase 11 |
 | MSPDI XML | 输出/交付 | P1 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 进度交换；Phase 11 |
 | XER | 输出/交付 | P1 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | Primavera 交换；Phase 11 |
 | MPP | 输出/交付 | P2 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 不适用 | 未核实 | 需 Microsoft Project 与授权 |
@@ -104,7 +104,7 @@
 | PTS | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云文本 |
 | PTX | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云文本 |
 | ASC | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云文本 |
-| TXT | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云文本（歧义） |
+| TXT | 点云 | 扩展 | 已验证（纯文本） | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云文本（歧义） |
 | LAS | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | LiDAR |
 | LAZ | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | LiDAR 压缩 |
 | E57 | 点云 | 扩展 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | 未验证 | save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证 | 未核实（商业或标准，需逐项核查） | 点云交换 |

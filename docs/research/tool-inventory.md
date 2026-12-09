@@ -1,6 +1,6 @@
 # 全量工具候选清单（v4.0 Phase 0）
 
-- 生成时间（UTC）：2026-12-09T05:47:36+00:00
+- 生成时间（UTC）：2026-12-09T05:59:22+00:00
 - 范围：任务书 §2.7 全部工具/标准/算法 + §2.9 建筑空间建模与模型协同候选 + §19.1/§19.2 格式。
 - 方法：只做登记与初步分类，不安装、不执行；未核实项明确标注，不作为依赖白名单。
 - 优先级：P0 核心、P1 可选输出、P2 商业/平台或扩展、扩展=按需评估。
@@ -144,7 +144,7 @@
 
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
-| ezdxf | open | P1 | MIT | 未实测 | 待验证 | DXF 读取/写入；DWG 不支持 |
+| ezdxf | open | P1 | MIT | PoC实测（基础读取） | 采用（基础） | Phase 2 DXF 实体/图层摘要已测试；DWG 不支持 |
 | ODA File Converter | commercial | P2 | 商业授权（未核实） | 未核实 | 按需评估 |  |
 | ODA Drawings SDK | commercial | P2 | 商业授权（未核实） | 未核实 | 按需评估 |  |
 | GNU LibreDWG | open | P2 | 未核实 | 未核实 | 待评估 |  |
@@ -179,7 +179,7 @@
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
 | PptxGenJS | open | P1 | 未核实 | 未核实 | 待评估 |  |
-| python-pptx | open | P1 | MIT | 未实测 | 待验证 | Phase 2/6 PPTX 读取 |
+| python-pptx | open | P1 | MIT | PoC实测（基础读取） | 采用（基础） | Phase 2 PPTX 文本摘要已测试 |
 | Slidev | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Marp | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | LibreOffice Impress | open | P1 | 未核实 | 未核实 | 待评估 |  |
@@ -268,7 +268,7 @@
 | LaTeX | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Pandoc | open | P1 | GPL-2.0-or-later | 未实测 | 参考/外部工具 | 文档迁移；不作为库链接 |
 | Quarto | open | P1 | 未核实 | 未核实 | 待评估 |  |
-| python-docx | open | P1 | MIT | 未实测 | 待验证 | Phase 2 DOCX 读取；不做 PDF 主链路 |
+| python-docx | open | P1 | MIT | PoC实测（基础读取） | 采用（基础） | Phase 2 DOCX 文本/表格摘要已测试；不做 PDF 主链路 |
 | docxtpl | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | docx.js | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | ReportLab | open | P1 | 未核实 | 未核实 | 待评估 |  |
@@ -298,7 +298,7 @@
 
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
-| openpyxl | open | P0 | MIT | 未实测 | 待验证 | XLSX/CSV 数据交换；v4 核心 P0 |
+| openpyxl | open | P0 | MIT | PoC实测（基础读取） | 采用（基础） | Phase 2 XLSX 工作表/单元格摘要已测试 |
 | XlsxWriter | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | ExcelJS | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | SheetJS | open | P2 | 未核实 | 未核实 | 待评估 |  |

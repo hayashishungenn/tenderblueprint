@@ -13,9 +13,14 @@
 | referencing / rpds-py | 0.37.0 / 2026.9.1 | MIT | jsonschema 依赖 | 同上 |
 | pytest / pytest-cov | 9.2.0 / 7.1.0 | MIT | 开发测试 | 仅开发依赖 |
 | Shapely | 2.2.0 | BSD-3-Clause | `geometry` 可选依赖 | 保留版权、许可与免责声明 |
-| pypdf | 7.3.1 | BSD-3-Clause | `pdf` 可选依赖，PDF 结构与元数据检查 | 同上 |
-| python-docx | 未安装（Phase 2） | MIT | DOCX 读取 | 安装时复核 |
-| openpyxl | 未安装（Phase 2） | MIT | XLSX 读取 | 安装时复核 |
+| pypdf | 7.3.1 | BSD-3-Clause | PDF 文本层/结构检查 | 同上 |
+| python-docx | 1.2.0 | MIT | DOCX 基础读取（extra: ingest/dev） | 保留版权与许可声明 |
+| python-pptx | 1.0.2 | MIT | PPTX 基础读取（extra: ingest/dev） | 同上 |
+| openpyxl | 3.1.5 | MIT | XLSX 基础读取（extra: ingest/dev） | 同上 |
+| ezdxf | 1.4.5 | MIT | DXF 基础读取（extra: ingest/dev） | 同上 |
+| Pillow | 13.0.0 | HPND | python-pptx 依赖（图片处理） | 保留许可声明 |
+| XlsxWriter | 3.3.5 | BSD-2-Clause | openpyxl 可选依赖（当前随环境安装） | 同上 |
+| typing-extensions | 4.16.0 | PSF-2.0 | 解析库依赖 | 同上 |
 | Typst CLI | 0.15.1 | Apache-2.0 | PDF 编译（外部程序） | 分发安装包时附 NOTICE/许可；不修改 Typst 源码 |
 
 ## 2. PoC 开发机使用、未声明的组件

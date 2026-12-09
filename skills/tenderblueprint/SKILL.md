@@ -23,7 +23,7 @@ metadata:
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
-| 招标文件解析、OCR、DOCX/XLSX/DXF 读取 | **未实现**（Phase 2） |
+| 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；OCR、复杂表格结构与图纸几何未实现 |
 | PDF 全页视觉审核、暗标身份排查 | **未实现**（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |
@@ -57,11 +57,12 @@ metadata:
 ```bash
 uv run tenderblueprint doctor
 uv run tenderblueprint init --project <目录> [--name <名称>]
+uv run tenderblueprint ingest --project <目录>
 uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`plan`、`draw`、`build`、`score`、`review`、`export` 尚未实现为 CLI 命令，不得在文档或回答中宣称可用。
+`ingest` 只做输入索引与文本层提取；扫描件会标记 `scanned_or_no_text`，不会假装已读。`plan`、`draw`、`build`、`score`、`review`、`export` 尚未实现为 CLI 命令，不得在文档或回答中宣称可用。
 
 ## 项目目录约定
 

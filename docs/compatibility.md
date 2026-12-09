@@ -61,18 +61,24 @@
 | 格式 | 状态 | 说明 |
 |---|---|---|
 | PDF（Typst） | 已验证 | 双模式 PoC 编译、字体嵌入、跨页表头 |
+| PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；无 OCR |
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
 | JSON / JSON Schema | 已验证 | 22 个 Schema 与引用校验 |
-| CSV / XLSX | 未实现 | Phase 2/11 |
-| DOCX / PPTX / DXF / MSPDI XML / XER | 未实现 | Phase 11 可选 |
-| MPP / DWG | 未验证 | 需商业授权与目标软件，Phase 12 |
+| DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；复杂结构与样式未实现 |
+| XLSX | 已验证（基础读取） | 工作表/行/单元格统计；公式、合并、图表未对账 |
+| DXF | 已验证（基础读取） | 实体数量、图层、单位/版本摘要；无几何计量 |
+| TXT / Markdown / CSV | 已验证（文本） | UTF-8/GB18030 回退；CSV 未结构化对账 |
+| 图片 | 仅登记 | 无 OCR/视觉识别 |
+| DWG | 不支持 | 明确要求提供 PDF/DXF |
+| MSPDI XML / XER | 未实现 | Phase 11 可选 |
+| MPP / 商业 CAD | 未验证 | 需商业授权与目标软件，Phase 12 |
 | IFC / STEP / 点云 / 三维格式 | 未实现 | Phase 13–15 可选 |
 
 完整能力矩阵：`docs/research/format-capability-matrix.md`（103 种格式）。未验证能力不得声称支持。
 
 ## 已知限制
 
-- 未实现 DOCX/PPTX/XLSX/PDF/DXF 解析（Phase 2）。
+- 未实现扫描件 OCR、复杂表格结构还原、图纸几何提取（Phase 2 后续）。
 - 未实现日历日期、多日历、资源平衡、工期压缩（Phase 3）。
 - 未实现 30 种图片型版式、5 套主题、A3/4:3/自定义尺寸、历史 PPTX 样式复刻（Phase 6）。
 - 未实现历史 DOCX 样式提取与复刻（Phase 5）。

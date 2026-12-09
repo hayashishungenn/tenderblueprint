@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T05:47:36+00:00",
+  "generated_at": "2026-12-09T05:59:22+00:00",
   "source": "docs/requirements/tenderblueprint-taskbook.md §2.7/§2.9/§19.1/§19.2",
   "method": "登记与分类；未安装、未执行候选工具；未核实项明确标注。",
   "tool_count": 214,
@@ -81,9 +81,9 @@
       "url": "",
       "license": "MIT",
       "priority": "P1",
-      "status": "未实测",
-      "decision": "待验证",
-      "note": "Phase 2 DOCX 读取；不做 PDF 主链路"
+      "status": "PoC实测（基础读取）",
+      "decision": "采用（基础）",
+      "note": "Phase 2 DOCX 文本/表格摘要已测试；不做 PDF 主链路"
     },
     {
       "name": "docxtpl",
@@ -186,9 +186,9 @@
       "url": "",
       "license": "MIT",
       "priority": "P1",
-      "status": "未实测",
-      "decision": "待验证",
-      "note": "Phase 2/6 PPTX 读取"
+      "status": "PoC实测（基础读取）",
+      "decision": "采用（基础）",
+      "note": "Phase 2 PPTX 文本摘要已测试"
     },
     {
       "name": "Slidev",
@@ -264,9 +264,9 @@
       "url": "",
       "license": "MIT",
       "priority": "P0",
-      "status": "未实测",
-      "decision": "待验证",
-      "note": "XLSX/CSV 数据交换；v4 核心 P0"
+      "status": "PoC实测（基础读取）",
+      "decision": "采用（基础）",
+      "note": "Phase 2 XLSX 工作表/单元格摘要已测试"
     },
     {
       "name": "XlsxWriter",
@@ -537,9 +537,9 @@
       "url": "",
       "license": "MIT",
       "priority": "P1",
-      "status": "未实测",
-      "decision": "待验证",
-      "note": "DXF 读取/写入；DWG 不支持"
+      "status": "PoC实测（基础读取）",
+      "decision": "采用（基础）",
+      "note": "Phase 2 DXF 实体/图层摘要已测试；DWG 不支持"
     },
     {
       "name": "ODA File Converter",
@@ -2810,11 +2810,11 @@
       "format": "PDF",
       "category": "输出/交付",
       "priority": "P0",
-      "read": "已验证（pypdf）",
+      "read": "已验证（pypdf 文本层）",
       "create": "已验证（Typst）",
       "edit": "未验证",
       "convert": "未验证",
-      "render": "已验证（PyMuPDF）",
+      "render": "未验证",
       "validate": "部分支持（结构/页数）",
       "model_ops": "不适用",
       "license_platform": "未核实",
@@ -2838,7 +2838,7 @@
       "format": "XLSX",
       "category": "输出/交付",
       "priority": "P0",
-      "read": "未验证",
+      "read": "已验证（基础工作表/单元格）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",
@@ -2852,7 +2852,7 @@
       "format": "CSV",
       "category": "输出/交付",
       "priority": "P0",
-      "read": "未验证",
+      "read": "已验证（按文本读取，未结构化对账）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",
@@ -2866,7 +2866,7 @@
       "format": "DOCX",
       "category": "输出/交付",
       "priority": "P1",
-      "read": "未验证",
+      "read": "已验证（基础文本/表格）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",
@@ -2880,7 +2880,7 @@
       "format": "PPTX",
       "category": "输出/交付",
       "priority": "P1",
-      "read": "未验证",
+      "read": "已验证（基础文本）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",
@@ -2894,7 +2894,7 @@
       "format": "DXF",
       "category": "输出/交付",
       "priority": "P1",
-      "read": "未验证",
+      "read": "已验证（实体/图层摘要）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",
@@ -4182,7 +4182,7 @@
       "format": "TXT",
       "category": "点云",
       "priority": "扩展",
-      "read": "未验证",
+      "read": "已验证（纯文本）",
       "create": "未验证",
       "edit": "未验证",
       "convert": "未验证",

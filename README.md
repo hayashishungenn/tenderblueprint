@@ -4,9 +4,10 @@
 
 ## 状态
 
-- **Phase 0 完成（受控范围）**：97 个 GitHub 仓库登记、24 个 A 级项目深度核查、214 个工具/API 候选分类、103 种格式能力矩阵、6 份 ADR（另含多格式与三维 2 份）、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/status/validate`）、项目状态与任务锁、22 个 JSON Schema（含模型协同实体）、引用完整性校验；64 项测试通过。
-- Phase 2–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。多格式原生编辑与三维模型能力为可选扩展，未实现前不得宣称支持。
+- **Phase 0 完成（受控范围）**：97 个 GitHub 仓库登记、24 个 A 级项目深度核查、214 个工具/API 候选分类、103 种格式能力矩阵、8 份 ADR、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、22 个 JSON Schema（含模型协同实体）、引用完整性校验；73 项测试通过。
+- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；OCR、复杂表格结构与招标要求抽取尚未实现。
+- Phase 3–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
 
 详细进度与限制见 [`docs/development-status.md`](docs/development-status.md)。
 
@@ -25,11 +26,12 @@ uv run pytest
 
 uv run tenderblueprint doctor
 uv run tenderblueprint init --project ./my-project --name "某项目技术标"
+uv run tenderblueprint ingest --project ./my-project
 uv run tenderblueprint status --project ./my-project
 uv run tenderblueprint validate --project ./my-project
 ```
 
-已实现命令只有以上四个；`plan/draw/build/score/review/export` 在对应阶段真实实现前不可用。
+已实现命令只有以上五个；`plan/draw/build/score/review/export` 在对应阶段真实实现前不可用。
 
 ## PoC
 

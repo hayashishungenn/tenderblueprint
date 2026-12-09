@@ -28,10 +28,10 @@ KNOWN = {
     "pypdf": ("BSD-3-Clause", "P0", "PoC实测", "采用", "PDF 结构/元数据检查，PoC 验证"),
     "PyMuPDF": ("AGPL-3.0", "P1", "仅开发机", "备选（许可风险）", "AGPL；2.x 附带 pymupdf-layout（PolyForm）不进入默认依赖"),
     "JSON Schema": ("规范", "P0", "PoC实测", "采用", "Draft 2020-12；jsonschema 4.26.0"),
-    "python-docx": ("MIT", "P1", "未实测", "待验证", "Phase 2 DOCX 读取；不做 PDF 主链路"),
-    "python-pptx": ("MIT", "P1", "未实测", "待验证", "Phase 2/6 PPTX 读取"),
-    "openpyxl": ("MIT", "P0", "未实测", "待验证", "XLSX/CSV 数据交换；v4 核心 P0"),
-    "ezdxf": ("MIT", "P1", "未实测", "待验证", "DXF 读取/写入；DWG 不支持"),
+    "python-docx": ("MIT", "P1", "PoC实测（基础读取）", "采用（基础）", "Phase 2 DOCX 文本/表格摘要已测试；不做 PDF 主链路"),
+    "python-pptx": ("MIT", "P1", "PoC实测（基础读取）", "采用（基础）", "Phase 2 PPTX 文本摘要已测试"),
+    "openpyxl": ("MIT", "P0", "PoC实测（基础读取）", "采用（基础）", "Phase 2 XLSX 工作表/单元格摘要已测试"),
+    "ezdxf": ("MIT", "P1", "PoC实测（基础读取）", "采用（基础）", "Phase 2 DXF 实体/图层摘要已测试；DWG 不支持"),
     "IfcOpenShell": ("LGPL-3.0", "P2", "未实测", "待验证", "IFC 语义读取；Phase 13 可选"),
     "OR-Tools": ("Apache-2.0", "P2", "未实测", "备选", "RCPSP/资源优化；非核心依赖"),
     "SeaSlides": ("MIT", "P1", "README核查", "部分采用", "Typst 原生逐页流程；排除 PPT Master/HTML/PPTX 分支"),
@@ -277,9 +277,16 @@ FORMATS = [
 def build_format_matrix() -> list[dict]:
     rows = []
     verified = {
-        "PDF": {"read": "已验证（pypdf）", "create": "已验证（Typst）", "render": "已验证（PyMuPDF）", "validate": "部分支持（结构/页数）"},
+        "PDF": {"read": "已验证（pypdf 文本层）", "create": "已验证（Typst）", "validate": "部分支持（结构/页数）"},
         "SVG": {"create": "PoC（手写脚本）", "render": "PoC（Typst 嵌入）"},
         "JSON": {"read": "已验证", "create": "已验证", "validate": "已验证（jsonschema）"},
+        "DOCX": {"read": "已验证（基础文本/表格）"},
+        "PPTX": {"read": "已验证（基础文本）"},
+        "XLSX": {"read": "已验证（基础工作表/单元格）"},
+        "DXF": {"read": "已验证（实体/图层摘要）"},
+        "TXT": {"read": "已验证（纯文本）"},
+        "Markdown": {"read": "已验证（纯文本）"},
+        "CSV": {"read": "已验证（按文本读取，未结构化对账）"},
     }
     for fmt, category, priority, note in FORMATS:
         row = {
