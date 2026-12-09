@@ -20,6 +20,7 @@ from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
 from .evaluation.review import ReviewError, build_review_plan
+from .quality.export import ExportError, export_project
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
 from .typesetting.visual import VisualBuildError, build_visual
@@ -433,6 +434,20 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export(args: argparse.Namespace) -> int:
+    manifest = export_project(
+        Path(args.project), include_visual=args.include_visual, draft=args.draft
+    )
+    if args.json:
+        _print_json(manifest)
+    else:
+        print("正式导出" if not manifest["draft"] else "草稿导出（DRAFT）")
+        for item in manifest["files"]:
+            print(f"  {item['kind']}: {item['output']} ({item['pages']} 页)")
+        print("清单: deliverables/public/manifest.json")
+    return 0
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     report = build_scoring_report(Path(args.project))
     if args.json:
@@ -526,6 +541,13 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
 
+    export = sub.add_parser("export", help="校验评审闸门并导出正式 PDF")
+    export.add_argument("--project", required=True, help="项目目录")
+    export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
+    export.add_argument("--draft", action="store_true", help="未过闸门时导出带 DRAFT 标识的草稿")
+    export.add_argument("--json", action="store_true", help="输出 JSON")
+    export.set_defaults(func=cmd_export)
+
     review = sub.add_parser("review", help="生成分角色独立评审计划与交付闸门")
     review.add_argument("--project", required=True, help="项目目录")
     review.add_argument("--json", action="store_true", help="输出 JSON")
@@ -606,7 +628,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
