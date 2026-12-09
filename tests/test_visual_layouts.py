@@ -34,6 +34,12 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-big-number([10 / 数字], [关键数字], [420], [日历天], [总工期合成示例])",
         "#import \"../layouts.typ\": *\n#tb-checklist([11 / 清单], [检查清单], ([临边防护], [漏保测试], [试压记录]))",
         "#import \"../layouts.typ\": *\n#tb-org([12 / 组织], [项目组织], [项目经理], ([技术负责人], [生产经理], [质量安全]))",
+        "#import \"../layouts.typ\": *\n#tb-section-divider([13 / 章节], [施工部署], [总体安排])",
+        "#import \"../layouts.typ\": *\n#tb-quote([14 / 引言], [质量是工程的生命线], [项目技术负责人])",
+        "#import \"../layouts.typ\": *\n#tb-columns([15 / 双栏], [部署原则], [分区组织], [四个作业面], [穿插施工], [机电先行])",
+        "#import \"../layouts.typ\": *\n#tb-definition-table([16 / 术语], [术语表], (([BIM], [建筑信息模型]), ([AHU], [空调机组])))",
+        "#import \"../layouts.typ\": *\n#tb-status-board([17 / 状态], [手续状态], (([施工许可], [办理中], [建设单位]), ([消防审查], [待办], [建设单位])))",
+        "#import \"../layouts.typ\": *\n#tb-gantt-strip([18 / 进度], [阶段进度], (([准备], 0, 30), ([主干管], 60, 100), ([调试], 260, 130)))",
     ]
     (tmp_path / "pages").mkdir(exist_ok=True)
     for i, text in enumerate(pages, 1):
@@ -41,15 +47,15 @@ def test_visual_layouts_compile(tmp_path) -> None:
     config = {
         "title": "版式测试",
         "pages": [
-            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织"][i - 1], "path": f"pages/{i:02d}.typ"}
-            for i in range(1, 13)
+            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织", "章节", "引言", "双栏", "术语", "状态", "进度"][i - 1], "path": f"pages/{i:02d}.typ"}
+            for i in range(1, 19)
         ],
-        "max_pages": 12,
+        "max_pages": 18,
         "theme": "green",
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
     report = build_visual(tmp_path)
-    assert report["pages"] == 12
+    assert report["pages"] == 18
     assert report["theme"] == "green"
     assert report["blockers"] is False
     assert "#3D8B55" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
@@ -59,6 +65,7 @@ def test_visual_layouts_compile(tmp_path) -> None:
     for needle in (
         "机电安装工程", "28,600", "按四个作业面", "预留预埋", "方案甲", "主要参数",
         "阶段节点", "管理要点", "工程图片", "关键数字", "检查清单", "项目组织",
+        "施工部署", "质量是工程", "部署原则", "术语表", "手续状态", "阶段进度",
     ):
         assert needle in text
 

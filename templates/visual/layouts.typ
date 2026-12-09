@@ -160,3 +160,77 @@
     ..children.map(item => block(fill: tb-light, radius: 6pt, inset: 12pt, [#text(fill: tb-navy, size: 11pt)[#item]])).flatten(),
   )
 ]
+
+#let tb-section-divider(kicker, title, subtitle) = block(
+  width: 100%, height: 100%, fill: tb-navy, inset: 1.4cm,
+)[
+  #v(5cm)
+  #text(fill: tb-accent, size: 11pt, weight: "bold")[#kicker]
+  #v(8pt)
+  #text(fill: white, size: 30pt, weight: "bold")[#title]
+  #v(8pt)
+  #text(fill: rgb("#C9D6E3"), size: 13pt)[#subtitle]
+]
+
+#let tb-quote(kicker, statement, source) = [
+  #v(4cm)
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(10pt)
+  #block(stroke: (left: 4pt + tb-accent), inset: (left: 16pt), [
+    #text(fill: tb-navy, size: 24pt, weight: "bold")[#statement]
+  ])
+  #v(10pt)
+  #text(fill: tb-muted, size: 10pt)[— #source]
+]
+
+#let tb-columns(kicker, title, left_title, left_body, right_title, right_body) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #grid(columns: (1fr, 1fr), gutter: 18pt,
+    [
+      #text(fill: tb-navy, size: 14pt, weight: "bold")[#left_title]
+      #v(8pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#left_body]
+    ],
+    [
+      #text(fill: tb-navy, size: 14pt, weight: "bold")[#right_title]
+      #v(8pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#right_body]
+    ],
+  )
+]
+
+#let tb-definition-table(kicker, title, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #table(columns: (auto, 1fr), table.header([术语], [定义]), ..rows.flatten())
+]
+
+#let tb-status-board(kicker, title, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #table(columns: (1fr, auto, auto), table.header([事项], [状态], [责任]), ..rows.flatten())
+]
+
+#let tb-gantt-strip(kicker, title, rows, total-days: 420) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #grid(columns: (3.2cm, 1fr), row-gutter: 8pt,
+    ..rows.map(((label, start, duration)) => (
+      [#text(fill: tb-navy, size: 10pt)[#label]],
+      [#block(width: 100%, height: 12pt, fill: tb-light)[
+        #place(left + horizon, dx: (start / total-days) * 100%)[
+          #block(width: (duration / total-days) * 100%, height: 12pt, fill: tb-accent)
+        ]
+      ]],
+    )).flatten(),
+  )
+]
