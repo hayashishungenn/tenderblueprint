@@ -60,7 +60,10 @@ def _slug(value: str) -> str:
 
 
 def export_project(
-    project_dir: Path, include_visual: bool = False, draft: bool = False
+    project_dir: Path,
+    include_visual: bool = False,
+    draft: bool = False,
+    require_visual_review: bool = False,
 ) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="export"):
@@ -84,6 +87,23 @@ def export_project(
             root / "analysis" / "response-matrix.json",
             root / "build" / "document" / "page-index.json",
         ]
+        visual_review_data = {}
+        visual_path = root / "review" / "visual-review.json"
+        if visual_path.is_file():
+            try:
+                visual_review_data = json.loads(visual_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                visual_review_data = {}
+        if require_visual_review and not draft:
+            pages = visual_review_data.get("pages") or []
+            pending = [p.get("page") for p in pages if p.get("status") == "pending"]
+            rejected = [p.get("page") for p in pages if p.get("status") == "rejected"]
+            if not pages or pending or rejected:
+                raise ExportError(
+                    "visual_review_incomplete",
+                    "视觉审核未完成或存在 rejected 页面",
+                    {"pending": pending, "rejected": rejected},
+                )
         if not draft:
             if not review_path.is_file():
                 raise ExportError("review_plan_missing", "正式导出前必须运行 review")
@@ -161,6 +181,10 @@ def export_project(
                 if (root / "review" / "scoring-report.json").is_file()
                 else None
             ),
+            "visual_review": {
+                "status": visual_review_data.get("status"),
+                "pages": len(visual_review_data.get("pages") or []),
+            },
             "response_matrix_sha256": (
                 _sha256(root / "analysis" / "response-matrix.json")
                 if (root / "analysis" / "response-matrix.json").is_file()

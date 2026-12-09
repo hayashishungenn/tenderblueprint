@@ -21,6 +21,7 @@ from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
 from .evaluation.review import ReviewError, build_review_plan
 from .quality.export import ExportError, export_project
+from .quality.visual_review import VisualReviewError, summary as visual_summary, update_page_status
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
 from .typesetting.visual import VisualBuildError, build_visual
@@ -416,6 +417,14 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
 
 def cmd_review(args: argparse.Namespace) -> int:
+    if args.mark_page is not None:
+        if not args.page_status:
+            raise VisualReviewError("page_status_required", "--mark-page 必须同时给 --page-status")
+        data = update_page_status(
+            Path(args.project), args.mark_page, args.page_status, args.note or ""
+        )
+        print(json.dumps(visual_summary(data), ensure_ascii=False, indent=2))
+        return 0
     report = build_review_plan(Path(args.project))
     if args.json:
         _print_json(report)
@@ -436,7 +445,10 @@ def cmd_review(args: argparse.Namespace) -> int:
 
 def cmd_export(args: argparse.Namespace) -> int:
     manifest = export_project(
-        Path(args.project), include_visual=args.include_visual, draft=args.draft
+        Path(args.project),
+        include_visual=args.include_visual,
+        draft=args.draft,
+        require_visual_review=args.require_visual_review,
     )
     if args.json:
         _print_json(manifest)
@@ -545,6 +557,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--project", required=True, help="项目目录")
     export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
     export.add_argument("--draft", action="store_true", help="未过闸门时导出带 DRAFT 标识的草稿")
+    export.add_argument("--require-visual-review", action="store_true", help="要求所有页面视觉审核完成且无 rejected")
     export.add_argument("--json", action="store_true", help="输出 JSON")
     export.set_defaults(func=cmd_export)
 
@@ -552,6 +565,9 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--project", required=True, help="项目目录")
     review.add_argument("--json", action="store_true", help="输出 JSON")
     review.add_argument("--strict", action="store_true", help="存在 P0/P1 或缺失正式 PDF 时返回非零")
+    review.add_argument("--mark-page", type=int, help="回填视觉审核页码")
+    review.add_argument("--page-status", choices=["pending", "reviewed", "rejected"], help="视觉审核状态")
+    review.add_argument("--note", help="视觉审核说明")
     review.set_defaults(func=cmd_review)
 
     score = sub.add_parser("score", help="按评分规则汇总模拟技术标得分")
@@ -628,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

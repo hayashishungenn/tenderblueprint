@@ -110,3 +110,24 @@ def test_pdf_quality_blocks_blank(tmp_path) -> None:
         export_project(project)
     assert exc.value.code == "pdf_quality_failed"
     assert any(i["code"] == "pdf_no_text" for i in exc.value.details["issues"])
+
+
+def test_require_visual_review_passes(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "review" / "visual-review.json",
+        {"status": "reviewed", "pages": [{"page": 1, "status": "reviewed"}]},
+    )
+    manifest = export_project(project, require_visual_review=True)
+    assert manifest["visual_review"]["status"] == "reviewed"
+
+
+def test_require_visual_review_blocks_pending(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "review" / "visual-review.json",
+        {"status": "pending", "pages": [{"page": 1, "status": "pending"}]},
+    )
+    with pytest.raises(ExportError) as exc:
+        export_project(project, require_visual_review=True)
+    assert exc.value.code == "visual_review_incomplete"
