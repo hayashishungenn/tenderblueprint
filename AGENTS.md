@@ -7,10 +7,10 @@
 | Phase | 状态 | 说明 |
 |---|---|---|
 | 0 上游调研与 PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具候选与 103 种格式能力矩阵；9 份 ADR；选型矩阵；许可证；典型 PoC |
-| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十命令；29 个 Schema（含模型/协同/信息图资产）；核心测试 |
-| 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；当前总计 109 项测试；可选 Tesseract OCR；响应矩阵/覆盖诊断已实现；要求自动抽取未完成 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十一命令；29 个 Schema（含模型/协同/信息图资产）；核心测试 |
+| 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；当前总计 115 项测试；可选 Tesseract OCR；响应矩阵/覆盖诊断已实现；要求自动抽取未完成 |
 | 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`draw` 输出横道图、单代号网络图与施工平面 SVG（含几何检查）；日历、资源平衡、双代号网络未完成 |
-| 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；简历、CeTZ/AntV 12 类未完成 |
+| 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；`resume` 简历 PDF；`procedures` 时间轴/流程图；CeTZ/AntV 12 类未完成 |
 | 5–10 | 未开始 | 按任务书顺序推进 |
 | 11–15 | 可选/条件性 | 多格式原生编辑、商业格式、三维与模型协同、AntV 信息图；未完成验证前不得宣称支持 |
 

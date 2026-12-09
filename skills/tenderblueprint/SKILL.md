@@ -24,7 +24,8 @@ metadata:
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
 | 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
-| 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期 |
+| 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期、时间轴/流程图 |
+| 人员简历 | 已实现基础：`tenderblueprint resume`；JSON/Typst/PDF；缺数据写“未提供” |
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额；`draw` 输出横道图/单代号网络图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
 | 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
@@ -67,6 +68,7 @@ uv run tenderblueprint analyze --project <目录> [--strict]
 uv run tenderblueprint plan --project <目录> [--strict]
 uv run tenderblueprint draw --project <目录>
 uv run tenderblueprint personnel --project <目录> --base-date YYYY-MM-DD
+uv run tenderblueprint resume --project <目录> --base-date YYYY-MM-DD
 uv run tenderblueprint procedures --project <目录> [--base-date YYYY-MM-DD]
 uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
