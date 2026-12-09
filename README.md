@@ -66,6 +66,10 @@ node render.cjs
 
 详见 `docs/research/antv-infographic.md`。
 
+## 双模式连续样板
+
+`examples/phase5-demo/` 用同一套活动、资源、平面和信息图资产生成 A4 7 页与 16:9 10 页；构建命令见该目录 README。
+
 ## 目录
 
 ```text
