@@ -20,6 +20,8 @@ from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .planning.plan import PlanError, build_plan
 from .requirements.matrix import build_response_matrix
+from .requirements.personnel import PersonnelError, build_personnel_plan
+from .requirements.procedures import ProcedureError, build_procedure_plan
 from .schema import validate_project
 from .workflow.state import (
     STATE_FILENAME,
@@ -339,6 +341,50 @@ def cmd_draw(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_personnel(args: argparse.Namespace) -> int:
+    report = build_personnel_plan(
+        Path(args.project), base_date=args.base_date, anonymize=args.anonymize
+    )
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"岗位 {report['positions']} 个，人员 {report['persons']} 人，基准日 {report['base_date']}"
+        )
+        for row in report["rows"]:
+            print(
+                f"  {row['title']}: 需 {row['headcount']}，有效 {row['valid']}，缺 {row['gap']}"
+            )
+        errors = [i for i in report["issues"] if i["severity"] == "error"]
+        if errors:
+            print(f"资格问题 {len(errors)} 项:")
+            for item in errors:
+                print(f"  - {item['message']}")
+        print("输出: plans/personnel-matrix.json / .csv")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
+def cmd_procedures(args: argparse.Namespace) -> int:
+    report = build_procedure_plan(Path(args.project), base_date=args.base_date)
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"手续 {report['count']} 项，适用 {report['applicable']} 项，待确认 {report['pending']} 项"
+        )
+        errors = [i for i in report["issues"] if i["severity"] == "error"]
+        if errors:
+            print(f"手续问题 {len(errors)} 项:")
+            for item in errors:
+                print(f"  - {item['message']}")
+        print("输出: plans/procedure-plan.json / .csv")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -397,6 +443,21 @@ def build_parser() -> argparse.ArgumentParser:
     draw.add_argument("--json", action="store_true", help="输出 JSON")
     draw.set_defaults(func=cmd_draw)
 
+    personnel = sub.add_parser("personnel", help="人员资格矩阵与证书有效期校验")
+    personnel.add_argument("--project", required=True, help="项目目录")
+    personnel.add_argument("--base-date", required=True, help="招标基准日 YYYY-MM-DD")
+    personnel.add_argument("--anonymize", action="store_true", help="输出脱敏版本")
+    personnel.add_argument("--json", action="store_true", help="输出 JSON")
+    personnel.add_argument("--strict", action="store_true", help="存在资格缺口时返回非零")
+    personnel.set_defaults(func=cmd_personnel)
+
+    procedures = sub.add_parser("procedures", help="政府手续适用性与时限检查")
+    procedures.add_argument("--project", required=True, help="项目目录")
+    procedures.add_argument("--base-date", help="基准日 YYYY-MM-DD（用于逾期判断）")
+    procedures.add_argument("--json", action="store_true", help="输出 JSON")
+    procedures.add_argument("--strict", action="store_true", help="存在手续问题时返回非零")
+    procedures.set_defaults(func=cmd_procedures)
+
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
@@ -416,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

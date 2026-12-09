@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/personnel-requirement.schema.json",
+  "title": "Personnel Requirement",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["position_id", "title", "headcount"],
+  "properties": {
+    "position_id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "headcount": { "type": "integer", "minimum": 1 },
+    "min_qualification": { "type": "string" },
+    "required_certificates": { "type": "array", "items": { "type": "string" } },
+    "required_from": { "type": "string" },
+    "required_to": { "type": "string" },
+    "criterion_ids": { "type": "array", "items": { "type": "string" } },
+    "reports_to": { "type": "string" },
+    "notes": { "type": "string" }
+  }
+}
