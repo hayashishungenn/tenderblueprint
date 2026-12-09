@@ -13,6 +13,7 @@ from ..workflow.state import (
     utc_now,
 )
 from .schedule import gantt_svg, network_svg
+from .site import SiteDrawError, draw_site
 
 
 class GraphicsError(RuntimeError):
@@ -64,3 +65,33 @@ def draw_schedule(project_dir: Path) -> dict:
             "gantt_bytes": len(gantt.encode("utf-8")),
             "network_bytes": len(network.encode("utf-8")),
         }
+
+
+def draw_all(project_dir: Path) -> dict:
+    """按现有数据生成进度图与/或平面布置图。"""
+    root = project_dir.expanduser().resolve()
+    has_schedule = (root / "plans" / "schedule.json").is_file()
+    layout_path = root / "data" / "layout_features.json"
+    has_layout = False
+    if layout_path.is_file():
+        try:
+            data = json.loads(layout_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                data = data.get("items")
+            has_layout = isinstance(data, list) and bool(data)
+        except json.JSONDecodeError:
+            has_layout = False
+    if not has_schedule and not has_layout:
+        raise GraphicsError(
+            "nothing_to_draw",
+            "没有可绘制数据：先运行 plan，或登记 data/layout_features.json",
+        )
+    result: dict = {}
+    if has_schedule:
+        result.update(draw_schedule(root))
+    if has_layout:
+        try:
+            result.update(draw_site(root))
+        except SiteDrawError as exc:
+            raise GraphicsError(exc.code, str(exc), exc.details) from exc
+    return result

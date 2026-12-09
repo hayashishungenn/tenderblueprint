@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
-from .graphics.draw import GraphicsError, draw_schedule
+from .graphics.draw import GraphicsError, draw_all
 from .planning.plan import PlanError, build_plan
 from .requirements.matrix import build_response_matrix
 from .schema import validate_project
@@ -321,13 +321,21 @@ def cmd_plan(args: argparse.Namespace) -> int:
 
 
 def cmd_draw(args: argparse.Namespace) -> int:
-    result = draw_schedule(Path(args.project))
+    result = draw_all(Path(args.project))
     if args.json:
         _print_json(result)
     else:
-        print(f"已生成 {result['activities']} 项活动的进度图")
-        print(f"横道图: {result['gantt']} ({result['gantt_bytes']} B)")
-        print(f"网络图: {result['network']} ({result['network_bytes']} B)")
+        if "gantt" in result:
+            print(f"已生成 {result['activities']} 项活动的进度图")
+            print(f"横道图: {result['gantt']} ({result['gantt_bytes']} B)")
+            print(f"网络图: {result['network']} ({result['network_bytes']} B)")
+        if "svg" in result:
+            print(
+                f"施工平面: {result['features']} 个设施，{result['routes']} 条道路，"
+                f"错误 {result['errors']}"
+            )
+            print(f"平面图: {result['svg']} ({result['svg_bytes']} B)")
+            print(f"检查报告: {result['checks']}")
     return 0
 
 

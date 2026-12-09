@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
-from tenderblueprint.graphics.draw import GraphicsError, draw_schedule
+from tenderblueprint.graphics.draw import GraphicsError, draw_all, draw_schedule
 from tenderblueprint.planning.plan import build_plan
 from tenderblueprint.workflow.state import init_project, load_state
 
@@ -97,3 +97,78 @@ def test_draw_cli(tmp_path, capsys) -> None:
     out = capsys.readouterr().out
     data = json.loads(out)
     assert data["activities"] == 3
+
+
+def make_site_project(tmp_path: Path) -> Path:
+    init_project(tmp_path, name="平面绘图测试")
+    write_json(
+        tmp_path / "data" / "layout_features.json",
+        [
+            {
+                "feature_id": "site",
+                "kind": "site_boundary",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [100, 0], [100, 80], [0, 80], [0, 0]]],
+                },
+                "coordinate_system": "local-m",
+                "calibrated": True,
+            },
+            {
+                "feature_id": "office",
+                "kind": "office",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[5, 5], [25, 5], [25, 20], [5, 20], [5, 5]]],
+                },
+            },
+            {
+                "feature_id": "store",
+                "kind": "facility",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[20, 15], [35, 15], [35, 30], [20, 30], [20, 15]]],
+                },
+            },
+            {
+                "feature_id": "road",
+                "kind": "route",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[0, 40], [100, 40]],
+                },
+                "width_m": 4,
+            },
+        ],
+    )
+    return tmp_path
+
+
+def test_draw_site_layout(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    result = draw_all(project)
+    assert Path(result["svg"]).is_file()
+    svg = (project / "plans" / "site-layout.svg").read_text(encoding="utf-8")
+    assert "施工平面布置示意" in svg
+    assert "office" in svg and "road" in svg
+    checks = json.loads((project / "plans" / "site-checks.json").read_text(encoding="utf-8"))
+    codes = {i["code"] for i in checks["issues"]}
+    assert "feature_overlap" in codes
+    assert load_state(project)["stages"]["graphics"]["status"] == "needs_review"
+
+
+def test_route_without_width_rejected(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    next(item for item in data if item["feature_id"] == "road").pop("width_m")
+    write_json(project / "data" / "layout_features.json", data)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == "route_width_missing"
+
+
+def test_nothing_to_draw(tmp_path) -> None:
+    init_project(tmp_path)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(tmp_path)
+    assert exc.value.code == "nothing_to_draw"
