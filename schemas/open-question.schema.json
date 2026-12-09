@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/open-question.schema.json",
+  "title": "Open Question",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["question_id", "topic", "question", "status"],
+  "properties": {
+    "question_id": { "type": "string", "minLength": 1 },
+    "topic": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 1 },
+    "blocking": { "type": "boolean" },
+    "requirement_ids": { "type": "array", "items": { "type": "string" } },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "owner": { "type": "string" },
+    "due": { "type": "string" },
+    "status": { "enum": ["open", "asked", "answered", "closed", "blocked"] },
+    "answer": { "type": "string" }
+  }
+}

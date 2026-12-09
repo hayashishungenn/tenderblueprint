@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/missing-data.schema.json",
+  "title": "Missing Data",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["missing_id", "description", "status"],
+  "properties": {
+    "missing_id": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "needed_for": { "type": "string" },
+    "impact": { "type": "string" },
+    "owner": { "type": "string" },
+    "due": { "type": "string" },
+    "status": { "enum": ["missing", "requested", "received", "waived"] },
+    "related_ids": { "type": "array", "items": { "type": "string" } }
+  }
+}

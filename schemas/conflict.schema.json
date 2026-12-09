@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/conflict.schema.json",
+  "title": "Tender Conflict",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["conflict_id", "topic", "kind", "status"],
+  "properties": {
+    "conflict_id": { "type": "string", "minLength": 1 },
+    "topic": { "type": "string", "minLength": 1 },
+    "kind": {
+      "enum": ["source_precedence", "drawing_boq", "scoring_rule", "quantity", "date", "specification", "other"]
+    },
+    "description": { "type": "string" },
+    "source_ids": { "type": "array", "items": { "type": "string" } },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "requirement_ids": { "type": "array", "items": { "type": "string" } },
+    "impact": { "type": "string" },
+    "severity": { "enum": ["P0", "P1", "P2", "P3", "info"] },
+    "status": { "enum": ["open", "resolved", "blocked", "accepted"] },
+    "resolution": { "type": "string" },
+    "resolved_by": { "type": "string" },
+    "resolved_at": { "type": "string" }
+  }
+}

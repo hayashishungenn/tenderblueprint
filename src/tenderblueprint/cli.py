@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
+from .requirements.matrix import build_response_matrix
 from .schema import validate_project
 from .workflow.state import (
     STATE_FILENAME,
@@ -250,6 +251,43 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_analyze(args: argparse.Namespace) -> int:
+    report = build_response_matrix(Path(args.project))
+    summary = report["summary"]
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"需求 {summary['requirements']} 项，评分项 {summary['criteria']} 项，"
+            f"内容块 {summary['content_blocks']} 个"
+        )
+        if summary["mandatory_total"]:
+            print(
+                f"强制要求覆盖: {summary['mandatory_covered']}/{summary['mandatory_total']} "
+                f"({summary['mandatory_coverage']:.0%})"
+            )
+        else:
+            print("强制要求覆盖: 无强制要求登记")
+        print(
+            f"未覆盖强制 {summary['unaddressed_mandatory']}，开放否决 {summary['open_disq']}，"
+            f"评分项缺证据 {summary['criteria_without_evidence']}，"
+            f"冲突 {summary['open_conflicts']}，待澄清 {summary['blocking_questions']}，"
+            f"缺资料 {summary['missing_items']}"
+        )
+        print(
+            f"清单 {summary['boq_items']} 项：数量缺失 {summary['boq_quantity_missing']}，"
+            f"负数量 {summary['boq_quantity_invalid']}，重复编码 {summary['duplicate_boq_codes']}"
+        )
+        if report["unaddressed_mandatory"]:
+            print("未覆盖强制项:")
+            for item in report["unaddressed_mandatory"]:
+                print(f"  - {item['req_id']} [{item['category']}] {item['text']}")
+        print("输出: analysis/response-matrix.json / .csv / coverage.json")
+    if args.strict and summary["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -290,6 +328,12 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--project", required=True, help="项目目录")
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
+
+    analyze = sub.add_parser("analyze", help="生成响应矩阵与覆盖诊断")
+    analyze.add_argument("--project", required=True, help="项目目录")
+    analyze.add_argument("--json", action="store_true", help="输出 JSON")
+    analyze.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
+    analyze.set_defaults(func=cmd_analyze)
 
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")

@@ -43,6 +43,9 @@ SCHEMAS = {
     "model_link": "model-link.schema.json",
     "coordination_issue": "coordination-issue.schema.json",
     "infographic_asset": "infographic-asset.schema.json",
+    "conflict": "conflict.schema.json",
+    "open_question": "open-question.schema.json",
+    "missing_data": "missing-data.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
@@ -69,6 +72,9 @@ DATA_FILES = {
     "model_links.json": "model_link",
     "coordination_issues.json": "coordination_issue",
     "infographic_assets.json": "infographic_asset",
+    "conflicts.json": "conflict",
+    "open_questions.json": "open_question",
+    "missing_data.json": "missing_data",
 }
 
 
@@ -169,6 +175,9 @@ def validate_project(project_dir: Path) -> dict:
         "model_link": "link_id",
         "coordination_issue": "issue_id",
         "infographic_asset": "infographic_id",
+        "conflict": "conflict_id",
+        "open_question": "question_id",
+        "missing_data": "missing_id",
     }
     for filename, schema_name in DATA_FILES.items():
         path = data_dir / filename
@@ -285,6 +294,15 @@ def validate_project(project_dir: Path) -> dict:
     check_list("coordination_issues.json", registries.get("coordination_issue", []), "model_ids", "model_source", "model_id")
     check_list("coordination_issues.json", registries.get("coordination_issue", []), "element_ids", "model_element", "element_id")
     check_list("infographic_assets.json", registries.get("infographic_asset", []), "evidence_ids", "evidence", "evidence_id")
+    check_list("conflicts.json", registries.get("conflict", []), "source_ids", "source", "source_id")
+    check_list("conflicts.json", registries.get("conflict", []), "evidence_ids", "evidence", "evidence_id")
+    check_list("conflicts.json", registries.get("conflict", []), "requirement_ids", "requirement", "req_id")
+    check_list("open_questions.json", registries.get("open_question", []), "requirement_ids", "requirement", "req_id")
+    check_list("open_questions.json", registries.get("open_question", []), "evidence_ids", "evidence", "evidence_id")
+    check_list("work_packages.json", registries.get("work_package", []), "boq_item_ids", "boq_item", "item_id")
+    check_list("boq_items.json", registries.get("boq_item", []), "work_package_ids", "work_package", "wbs_id")
+    check_single("activities.json", registries.get("activity", []), "work_package_id", "work_package", "wbs_id")
+    check_single("resource_assignments.json", registries.get("resource_assignment", []), "activity_id", "activity", "id")
 
     target_map = {
         "boq": ("boq_item", "item_id"),

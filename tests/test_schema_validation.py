@@ -178,6 +178,38 @@ def build_project(tmp_path: Path) -> Path:
         ],
     )
     write_json(
+        tmp_path / "data" / "conflicts.json",
+        [
+            {
+                "conflict_id": "conf-1",
+                "topic": "补遗与评分表分值不一致",
+                "kind": "scoring_rule",
+                "source_ids": ["src-1"],
+                "evidence_ids": ["ev-1"],
+                "requirement_ids": ["req-1"],
+                "status": "resolved",
+                "severity": "P1",
+            }
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "open_questions.json",
+        [
+            {
+                "question_id": "q-1",
+                "topic": "工期",
+                "question": "开竣工日期以哪份文件为准？",
+                "blocking": False,
+                "requirement_ids": ["req-1"],
+                "status": "open",
+            }
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "missing_data.json",
+        [{"missing_id": "miss-1", "description": "地勘报告", "status": "requested"}],
+    )
+    write_json(
         tmp_path / "data" / "infographic_assets.json",
         [
             {
@@ -316,6 +348,16 @@ def test_infographic_evidence_dangling(tmp_path) -> None:
     path = project / "data" / "infographic_assets.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data[0]["evidence_ids"] = ["ev-missing"]
+    write_json(path, data)
+    report = validate_project(project)
+    assert any(e["code"] == "dangling_reference" for e in report["errors"])
+
+
+def test_conflict_source_dangling(tmp_path) -> None:
+    project = build_project(tmp_path)
+    path = project / "data" / "conflicts.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["source_ids"] = ["src-missing"]
     write_json(path, data)
     report = validate_project(project)
     assert any(e["code"] == "dangling_reference" for e in report["errors"])
