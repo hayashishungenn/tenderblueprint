@@ -18,6 +18,7 @@ from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
+from .evaluation.report import EvaluationError, build_scoring_report
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
 from .typesetting.visual import VisualBuildError, build_visual
@@ -412,6 +413,28 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_score(args: argparse.Namespace) -> int:
+    report = build_scoring_report(Path(args.project))
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"评分项 {report['criteria_count']} 项，最高可达 {report['total_max']} 分，"
+            f"声明总分 {report['declared_total']}"
+        )
+        print(
+            f"确定值 {report['certain_score']}，保守下界 {report['conservative_low']}，"
+            f"乐观上界 {report['optimistic_high']}，覆盖率 {report['coverage']:.0%}"
+        )
+        errors = [i for i in report["issues"] if i["severity"] in ("blocker", "error")]
+        for item in errors:
+            print(f"  - [{item['code']}] {item['message']}")
+        print("输出: review/scoring-report.json")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     if args.mode == "document":
         report = build_document(Path(args.project), compile_pdf=not args.no_pdf)
@@ -483,6 +506,12 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
 
+    score = sub.add_parser("score", help="按评分规则汇总模拟技术标得分")
+    score.add_argument("--project", required=True, help="项目目录")
+    score.add_argument("--json", action="store_true", help="输出 JSON")
+    score.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
+    score.set_defaults(func=cmd_score)
+
     build = sub.add_parser("build", help="编译技术标 PDF（document/visual）")
     build.add_argument("--project", required=True, help="项目目录")
     build.add_argument("--mode", choices=["document", "visual"], default="document")
@@ -551,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

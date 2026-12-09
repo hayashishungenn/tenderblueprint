@@ -51,6 +51,7 @@ SCHEMAS = {
     "personnel_requirement": "personnel-requirement.schema.json",
     "document_config": "document-config.schema.json",
     "visual_config": "visual-config.schema.json",
+    "scoring_rules": "scoring-rules.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名

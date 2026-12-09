@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/scoring-rules.schema.json",
+  "title": "Scoring Rules",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "declared_total": { "type": ["number", "null"], "minimum": 0 },
+    "precision": { "type": "integer", "minimum": 0, "maximum": 6 },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["group_id"],
+        "properties": {
+          "group_id": { "type": "string", "minLength": 1 },
+          "mode": { "enum": ["sum", "max", "mutex"] },
+          "cap": { "type": ["number", "null"], "minimum": 0 },
+          "members": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}
