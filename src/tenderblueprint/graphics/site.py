@@ -320,7 +320,7 @@ def _render_site_svg(site: SiteSpec, check) -> str:
         cx = sum(p[0] for p in feature.exterior) / len(feature.exterior)
         cy = sum(p[1] for p in feature.exterior) / len(feature.exterior)
         parts.append(
-            f'<text x="{tx(cx):.2f}" y="{ty(cy):.2f}" font-family="{FONT}" font-size="10" fill="#12304A" text-anchor="middle">{escape(feature.id)}</text>'
+            f'<text x="{tx(cx):.2f}" y="{ty(cy):.2f}" font-family="{FONT}" font-size="10" fill="#12304A" text-anchor="middle">{escape(feature.label or feature.id)}</text>'
         )
     for route in site.routes:
         pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in route.points)

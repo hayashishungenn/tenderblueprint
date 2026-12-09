@@ -1,0 +1,10 @@
+[
+  {"id": "A", "name": "施工准备", "duration_days": 30},
+  {"id": "B", "name": "预留预埋", "duration_days": 60, "predecessors": [{"id": "A"}]},
+  {"id": "C", "name": "支吊架安装", "duration_days": 50, "predecessors": [{"id": "B"}]},
+  {"id": "D", "name": "主干管安装", "duration_days": 80, "predecessors": [{"id": "C", "type": "SS", "lag_days": 20}]},
+  {"id": "E", "name": "设备就位", "duration_days": 60, "predecessors": [{"id": "D"}]},
+  {"id": "F", "name": "末端安装", "duration_days": 80, "predecessors": [{"id": "D"}]},
+  {"id": "G", "name": "试压冲洗", "duration_days": 30, "predecessors": [{"id": "E"}, {"id": "F"}]},
+  {"id": "H", "name": "调试验收", "duration_days": 70, "predecessors": [{"id": "G"}], "milestone": false}
+]

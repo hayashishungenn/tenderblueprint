@@ -1,0 +1,20 @@
+[
+  {
+    "limit_id": "L1",
+    "resource_kind": "labor",
+    "max_quantity": 30,
+    "unit": "人"
+  },
+  {
+    "limit_id": "L2",
+    "resource_kind": "management",
+    "max_quantity": 5,
+    "unit": "人"
+  },
+  {
+    "limit_id": "L3",
+    "resource_kind": "equipment",
+    "max_quantity": 3,
+    "unit": "台"
+  }
+]

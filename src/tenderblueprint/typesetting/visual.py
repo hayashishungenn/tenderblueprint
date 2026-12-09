@@ -118,6 +118,13 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         if (out_dir / "pages").exists():
             shutil.rmtree(out_dir / "pages")
         includes, warnings = _prepare_pages(root, config, out_dir)
+        for resource_dir in ("assets", "plans"):
+            source_dir = root / resource_dir
+            target_dir = out_dir / resource_dir
+            if source_dir.is_dir():
+                if target_dir.exists():
+                    shutil.rmtree(target_dir)
+                shutil.copytree(source_dir, target_dir)
 
         template = _repo_root() / "templates" / "visual" / "base.typ"
         if not template.is_file():

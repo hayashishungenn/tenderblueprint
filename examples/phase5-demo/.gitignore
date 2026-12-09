@@ -1,0 +1,7 @@
+project-state.json
+.tenderblueprint.lock
+build/
+plans/
+analysis/
+typesetting/
+deliverables/

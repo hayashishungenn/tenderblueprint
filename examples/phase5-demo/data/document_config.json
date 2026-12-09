@@ -1,0 +1,25 @@
+{
+  "title": "某医院综合楼机电安装工程技术标",
+  "subtitle": "施工组织设计（合成示例）",
+  "tenderer": "某安装工程有限公司（合成）",
+  "date": "2026年12月",
+  "bid_mode": "bright",
+  "strict_format": true,
+  "font_body": "SimSun",
+  "font_heading": "SimHei",
+  "font_size_pt": 10.5,
+  "line_spacing": 1.55,
+  "first_line_indent_em": 2,
+  "margin_x_cm": 2.5,
+  "margin_y_cm": 2.5,
+  "header_text": "某医院综合楼机电安装工程技术标（合成示例）",
+  "page_numbering": "1",
+  "max_pages": 20,
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "工程概况",
+      "path": "chapters/01.typ"
+    }
+  ]
+}

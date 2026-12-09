@@ -1,0 +1,11 @@
+[
+  {"assignment_id": "r1", "activity_id": "A", "resource_kind": "management", "trade": "管理人员", "quantity": 4, "unit": "人"},
+  {"assignment_id": "r2", "activity_id": "B", "resource_kind": "labor", "trade": "管道工", "quantity": 10, "unit": "人"},
+  {"assignment_id": "r3", "activity_id": "C", "resource_kind": "labor", "trade": "管道工", "quantity": 12, "unit": "人"},
+  {"assignment_id": "r4", "activity_id": "D", "resource_kind": "labor", "trade": "管道工", "quantity": 16, "unit": "人"},
+  {"assignment_id": "r5", "activity_id": "D", "resource_kind": "equipment", "trade": "吊装机械", "quantity": 2, "unit": "台"},
+  {"assignment_id": "r6", "activity_id": "E", "resource_kind": "labor", "trade": "设备安装工", "quantity": 12, "unit": "人"},
+  {"assignment_id": "r7", "activity_id": "F", "resource_kind": "labor", "trade": "管道工", "quantity": 14, "unit": "人"},
+  {"assignment_id": "r8", "activity_id": "G", "resource_kind": "labor", "trade": "调试工", "quantity": 8, "unit": "人"},
+  {"assignment_id": "r9", "activity_id": "H", "resource_kind": "management", "trade": "调试工程师", "quantity": 3, "unit": "人"}
+]

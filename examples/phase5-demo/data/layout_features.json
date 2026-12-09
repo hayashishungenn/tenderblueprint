@@ -1,0 +1,40 @@
+[
+  {
+    "feature_id": "site",
+    "kind": "site_boundary",
+    "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [120, 0], [120, 90], [0, 90], [0, 0]]]},
+    "coordinate_system": "local-m",
+    "unit": "m",
+    "calibrated": true,
+    "stage": "主体"
+  },
+  {
+    "feature_id": "main-building",
+    "kind": "building",
+    "purpose": "综合楼",
+    "geometry": {"type": "Polygon", "coordinates": [[[10, 10], [60, 10], [60, 45], [10, 45], [10, 10]]]},
+    "stage": "主体"
+  },
+  {
+    "feature_id": "office",
+    "kind": "office",
+    "purpose": "办公区",
+    "geometry": {"type": "Polygon", "coordinates": [[[70, 58], [100, 58], [100, 78], [70, 78], [70, 58]]]},
+    "stage": "主体"
+  },
+  {
+    "feature_id": "store",
+    "kind": "material",
+    "purpose": "材料堆场",
+    "geometry": {"type": "Polygon", "coordinates": [[[65, 12], [95, 12], [95, 32], [65, 32], [65, 12]]]},
+    "stage": "主体"
+  },
+  {
+    "feature_id": "road",
+    "kind": "route",
+    "purpose": "临时道路",
+    "geometry": {"type": "LineString", "coordinates": [[5, 50], [115, 50]]},
+    "width_m": 6,
+    "stage": "主体"
+  }
+]
