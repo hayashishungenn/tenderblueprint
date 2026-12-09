@@ -50,7 +50,7 @@ KNOWN = {
     "Docling": ("MIT", "P2", "未实测", "待验证", "文档结构解析候选"),
     "playwright": ("Apache-2.0", "P2", "未实测", "备选", "仅用于渲染对照，不进入核心"),
     "Pydantic": ("MIT", "P1", "未实测", "备选", "可选严格模型校验；当前用 jsonschema"),
-    "pytest": ("MIT", "P0", "PoC实测", "采用", "82 项测试"),
+    "pytest": ("MIT", "P0", "PoC实测", "采用", "89 项测试"),
     "antvis/Infographic": ("MIT", "P1", "PoC部分通过", "条件采用（可选）", "SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理"),
     "Tesseract OCR": ("Apache-2.0", "P1", "PoC实测（可选）", "采用（可选）", "chi_sim+eng；扫描 PDF/图片 OCR 已测试，结果需人工复核"),
     "Poppler": ("GPL-2.0", "P1", "PoC实测（pdftoppm）", "采用（外部工具）", "扫描 PDF 页面渲染；外部进程调用，注意 GPL 分发义务"),

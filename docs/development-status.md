@@ -3,16 +3,16 @@
 - 更新时间：2026-12-09
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run pytest` → 82 passed
+- 测试：`uv run pytest` → 89 passed
 
 ## 阶段进度
 
 | Phase | 状态 | 已完成 | 未完成/限制 |
 |---|---|---|---|
 | 0 上游与全量工具调研、PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具/API 候选与 103 种格式能力矩阵；9 份 ADR；AntV 信息图 5 模板 PoC；选型矩阵；许可证；Typst/CPM/几何/评分 PoC | 商业软件/封闭格式未安装、未实测；B 级依赖未逐个做最小实验；未执行上游代码 |
-| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 7 份 references；CLI `doctor/init/ingest/analyze/status/validate`；项目状态、原子写入、任务锁；27 个 JSON Schema（含模型/协同/信息图资产）；引用完整性校验；核心测试 | 安装/卸载脚本、原生 Harness 实测、完整项目模板样例未做 |
-| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；82 项测试 | 复杂表格结构、图纸几何、MAND/TPL/REQ/SCORE/DISQ 自动抽取、补遗自动比对、单位字典 |
-| 3 施工组织、平面、进度资源 | 未开始 | CPM 与几何内核 PoC 完成 | 日历、资源平衡、平面与进度联动、场地校验接入流程 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 7 份 references；CLI `doctor/init/ingest/analyze/status/validate`；项目状态、原子写入、任务锁；28 个 JSON Schema（含模型/协同/信息图资产）；引用完整性校验；核心测试 | 安装/卸载脚本、原生 Harness 实测、完整项目模板样例未做 |
+| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；89 项测试 | 复杂表格结构、图纸几何、MAND/TPL/REQ/SCORE/DISQ 自动抽取、补遗自动比对、跨单位换算对账 |
+| 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV 输出；89 项测试 | 日历日期/多日历、资源平衡、赶工、Gantt/网络图、平面与进度联动 |
 | 4 人员、手续、工程绘图 | 未开始 | — | 简历数据模型、资格有效期、属地手续、CeTZ 图形；AntV 12 类图解、暗标与长文本验证 |
 | 5 文字型 Typst | 未开始（PoC 已有） | 8 页中文样例、跨页表头 | 模板产品化、长篇性能、暗标、历史 DOCX 样式复刻 |
 | 6 图片型 Typst | 未开始（PoC 已有） | 6 种版式 | 30 种版式、5 套主题、多尺寸、历史 PPTX 样式复刻 |
