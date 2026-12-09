@@ -68,6 +68,10 @@ node render.cjs
 
 详见 `docs/research/antv-infographic.md`。
 
+## 性能
+
+100/300/500 页合成正文实测：约 4.17/7.24/11.26 秒，详见 `docs/research/performance.md`。
+
 ## 双模式连续样板
 
 `examples/phase5-demo/` 用同一套活动、资源、平面和信息图资产生成 A4 12 页与 16:9 10 页；构建命令见该目录 README。
