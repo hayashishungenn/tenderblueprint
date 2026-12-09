@@ -46,6 +46,12 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-metric-bar([22 / 指标条], [完成比例], (([预埋], 80, 100), ([主干管], 55, 100), ([调试], 30, 100)))",
         "#import \"../layouts.typ\": *\n#tb-party-list([23 / 单位], [参建单位], (([建设单位], [1], [项目管理]), ([施工单位], [1], [总承包])))",
         "#import \"../layouts.typ\": *\n#tb-warning-box([24 / 提示], [风险提示], [吊装作业需专项方案与专业复核。])",
+        "#import \"../layouts.typ\": *\n#tb-two-images([25 / 双图], [方案对比图], [左图], [右图], left_caption: [图一], right_caption: [图二])",
+        "#import \"../layouts.typ\": *\n#tb-wide-table([26 / 宽表], [设备清单], ([序号], [名称], [规格], [数量]), (([1], [设备一], [A], [2]), ([2], [设备二], [B], [3])))",
+        "#import \"../layouts.typ\": *\n#tb-checklist-grid([27 / 清单格], [检查项], ([临边], [漏保], [试压], [保温]))",
+        "#import \"../layouts.typ\": *\n#tb-pyramid([28 / 层级], [管理层级], ([决策层], [管理层], [执行层]))",
+        "#import \"../layouts.typ\": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]))",
+        "#import \"../layouts.typ\": *\n#tb-summary-page([30 / 总结], [关键结论], ([工期可控], [质量合格], [安全受控]))",
     ]
     (tmp_path / "pages").mkdir(exist_ok=True)
     for i, text in enumerate(pages, 1):
@@ -53,15 +59,15 @@ def test_visual_layouts_compile(tmp_path) -> None:
     config = {
         "title": "版式测试",
         "pages": [
-            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织", "章节", "引言", "双栏", "术语", "状态", "进度", "目录", "图集", "流程", "指标条", "单位", "提示"][i - 1], "path": f"pages/{i:02d}.typ"}
-            for i in range(1, 25)
+            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织", "章节", "引言", "双栏", "术语", "状态", "进度", "目录", "图集", "流程", "指标条", "单位", "提示", "双图", "宽表", "清单格", "层级", "循环", "总结"][i - 1], "path": f"pages/{i:02d}.typ"}
+            for i in range(1, 31)
         ],
-        "max_pages": 24,
+        "max_pages": 30,
         "theme": "green",
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
     report = build_visual(tmp_path)
-    assert report["pages"] == 24
+    assert report["pages"] == 30
     assert report["theme"] == "green"
     assert report["blockers"] is False
     assert "#3D8B55" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")

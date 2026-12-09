@@ -307,3 +307,88 @@
     #text(fill: rgb("#7A3E12"), size: 11pt)[#body]
   ]
 ]
+
+#let tb-two-images(kicker, title, left, right, left_caption: "", right_caption: "") = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(12pt)
+  #grid(columns: (1fr, 1fr), gutter: 14pt,
+    block(fill: tb-light, radius: 5pt, inset: 10pt, height: 10.5cm, [
+      #left
+      #v(4pt)
+      #text(fill: tb-muted, size: 9pt)[#left_caption]
+    ]),
+    block(fill: tb-light, radius: 5pt, inset: 10pt, height: 10.5cm, [
+      #right
+      #v(4pt)
+      #text(fill: tb-muted, size: 9pt)[#right_caption]
+    ]),
+  )
+]
+
+#let tb-wide-table(kicker, title, header, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(12pt)
+  #table(columns: header.len(), table.header(..header), ..rows.flatten())
+]
+
+#let tb-checklist-grid(kicker, title, items) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(12pt)
+  #grid(columns: (1fr, 1fr), gutter: 10pt,
+    ..items.map(item => block(fill: tb-light, radius: 4pt, inset: 10pt, [
+      #text(fill: tb-accent, weight: "bold")[✓] #h(4pt) #text(fill: tb-navy, size: 10.5pt)[#item]
+    ])).flatten(),
+  )
+]
+
+#let tb-pyramid(kicker, title, levels) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for (i, level) in levels.enumerate() {
+    align(center)[
+      #block(
+        width: (100% - i * 8%), height: 2.2cm,
+        fill: if i == 0 { tb-navy } else { tb-light },
+        inset: 10pt,
+        [#align(center + horizon)[#text(fill: if i == 0 { white } else { tb-navy }, size: 11pt)[#level]]],
+      )
+    ]
+    v(4pt)
+  }
+]
+
+#let tb-cycle(kicker, title, steps) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for (i, step) in steps.enumerate() {
+    block(fill: tb-light, radius: 5pt, inset: 10pt, width: 100%)[
+      #text(fill: tb-accent, weight: "bold")[#(i + 1)] #h(6pt) #text(fill: tb-navy, size: 11pt)[#step]
+    ]
+    v(5pt)
+  }
+  #text(fill: tb-muted, size: 9pt)[循环推进：计划→执行→检查→改进]
+]
+
+#let tb-summary-page(kicker, title, points) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 24pt, weight: "bold")[#title]
+  #v(18pt)
+  #for (i, point) in points.enumerate() {
+    grid(columns: (0.8cm, 1fr), gutter: 8pt,
+      [#text(fill: tb-accent, size: 16pt, weight: "bold")[#(i + 1)]],
+      [#text(fill: tb-navy, size: 12pt)[#point]],
+    )
+    v(10pt)
+  }
+]
