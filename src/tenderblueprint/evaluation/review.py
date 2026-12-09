@@ -219,6 +219,15 @@ def update_issue_status(
             raise ReviewError(
                 "issue_schema", "问题登记未通过 schema 校验", {"index": index, "errors": messages}
             )
+    previous = target.get("status")
+    target.setdefault("status_history", []).append(
+        {
+            "from": previous,
+            "to": status,
+            "at": utc_now(),
+            "note": recheck_result,
+        }
+    )
     target["status"] = status
     if recheck_result:
         target["recheck_result"] = recheck_result

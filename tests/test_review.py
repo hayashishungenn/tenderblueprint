@@ -136,6 +136,9 @@ def test_update_issue_status(tmp_path) -> None:
     assert build_review_plan(project)["blockers"] is True
     issue = update_issue_status(project, "i-1", "verified", "补图并复核")
     assert issue["status"] == "verified"
+    assert issue["status_history"][0]["from"] == "open"
+    assert issue["status_history"][0]["to"] == "verified"
+    assert issue["status_history"][0]["note"] == "补图并复核"
     report = build_review_plan(project)
     assert report["blockers"] is False
 
