@@ -1,0 +1,211 @@
+{
+  "agentskills/agentskills": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 83021e2be457a9b6679148719c1f6074f0ad975e，commit_date 2026-11-04T19:47:24Z），完整读取 README 快照，并用 gh api 读取 docs/specification.mdx、skills-ref/README.md、skills-ref/src/skills_ref/validator.py、skills-ref/pyproject.toml 及仓库文件树。核查范围：SKILL.md frontmatter 规范、渐进披露、目录结构、校验库、许可证；测试仅看文件树（skills-ref/tests），未运行。未 clone、未安装、未执行上游脚本或测试。",
+    "verified_capabilities": [
+      "技能目录约定：一个 skill 是至少包含 SKILL.md 的目录，可选 scripts/、references/、assets/ 及任意附加文件（docs/specification.mdx「Directory structure」；README 第 13-20 行）。",
+      "frontmatter 字段与约束：name 必填、最长 64 字符、仅小写字母/数字/连字符、不得以连字符开头或结尾、不得连续连字符、必须与父目录同名；description 必填、1-1024 字符；license、compatibility（最长 500 字符）、metadata（string 到 string 的映射）、allowed-tools（实验性，空格分隔）为可选字段（docs/specification.mdx「Frontmatter」）。",
+      "渐进披露三级：启动时只加载所有技能的 name 与 description（约 100 tokens）；任务匹配后加载完整 SKILL.md（建议少于 5000 tokens）；scripts/references/assets 仅在需要时加载（docs/specification.mdx「Progressive disclosure」）。",
+      "主文件规模与引用规则：建议 SKILL.md 少于 500 行；引用其他文件使用相对 skill 根目录的路径，保持一层深度，避免深层嵌套引用链（docs/specification.mdx「Progressive disclosure」「File references」）。",
+      "校验工具 skills-ref 0.1.0：提供 CLI `skills-ref validate <path>`、`read-properties`、`to-prompt`，以及 Python API `validate`、`read_properties`、`to_prompt`；validate 检查缺失 SKILL.md、必填字段、name 长度/大小写/连字符/目录同名、description 长度、compatibility 长度、未知 frontmatter 字段（skills-ref/README.md；skills-ref/src/skills_ref/validator.py）。",
+      "校验库自述定位：README 明确标注 `demonstration purposes only`、`not meant to be used in production`；版本 0.1.0，依赖 click 与 strictyaml，要求 Python 3.11+（skills-ref/README.md；skills-ref/pyproject.toml）。",
+      "测试与客户端说明：仓库含 skills-ref/tests/test_parser.py、test_validator.py、test_prompt.py；README 指向 agentskills.io/clients 展示支持客户端，但未在本仓库内给出各客户端的安装路径或权限模型（inventory tree.has_tests=true；README「Where can I use Agent Skills?」）。",
+      "许可分层：代码 Apache-2.0，docs/ 文档 CC-BY-4.0；README「License」与 docs/LICENSE 分别给出（README 第 57-59 行；docs/LICENSE 首行 `Attribution 4.0 International`）。"
+    ],
+    "workflow_fit": "主技能 `tenderblueprint` 可直接按此规范落地：SKILL.md 的 name 与目录名一致，description 同时说明能力与触发场景并加入中文触发词，正文只保留任务路由、必要约束、执行顺序与验收，长篇知识拆到 references/，脚本放 scripts/，模板放 assets/。渐进披露决定 references 的拆分粒度与主文件行数上限；skills-ref validate 可作为 CI 或发布前的前置校验（可选开发依赖，不进入运行时）。to-prompt 生成的 available_skills XML 可作为多 Harness 发现层的参考格式，但不能据此认定所有 Harness 原生支持。",
+    "reusable": "可复用 frontmatter 字段表、name/description 约束、目录布局、渐进披露层级、文件引用一层原则，以及 skills-ref 的校验实现。代码为 Apache-2.0，允许复制与改编，需保留版权、许可与 NOTICE（如上游提供）；规范文档为 CC-BY-4.0，引用或改编需署名。",
+    "limitations": "仓库本身是规范与文档站，不是可安装技能，inventory 的 has_skill_md=false。skills-ref 自述仅用于演示，不是生产级校验器；validator 对 name 的实际检查使用 `str.isalnum()`，接受 Unicode 字母，而规范文本写的是 `a-z`、`0-9` 与连字符，两者存在差异；validator 不校验 description 的语义质量、正文长度、引用路径有效性或客户端兼容性。specification.mdx 未给出规范版本号或变更记录，无法按版本锁定。README 未说明各 Harness 的具体安装命令、权限和调用差异。",
+    "adoption": "采用",
+    "license_note": "代码 Apache-2.0；docs/ 与规范文档 CC-BY-4.0。采用规范文本需署名；复制 skills-ref 代码需保留 Apache-2.0 许可证与 NOTICE（如上游提供），修改文件需注明变更。",
+    "evidence": [
+      "README.md（快照 .research-cache/agentskills__agentskills.md:11-40）：skill 目录结构、渐进披露三阶段、客户端与规范入口。",
+      "README.md（快照 .research-cache/agentskills__agentskills.md:57-59）：代码 Apache-2.0、文档 CC-BY-4.0。",
+      "docs/specification.mdx「Directory structure」「Frontmatter」「Progressive disclosure」「File references」「Validation」：字段约束、加载层级、引用规则与 skills-ref 用法。",
+      "skills-ref/README.md：CLI 命令、Python API、available_skills XML、demonstration-only 声明、Apache-2.0。",
+      "skills-ref/src/skills_ref/validator.py：MAX_SKILL_NAME_LENGTH=64、MAX_DESCRIPTION_LENGTH=1024、MAX_COMPATIBILITY_LENGTH=500、ALLOWED_FIELDS、目录同名检查。",
+      "skills-ref/pyproject.toml：version 0.1.0、requires-python >=3.11、license Apache-2.0。",
+      "inventory tree：file_count=201、has_tests=true、has_skill_md=false；skills-ref/tests 下含 test_parser.py、test_validator.py、test_prompt.py。"
+    ]
+  },
+  "Gakusyun/typst-author-chinese": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=master，commit 9c4278fc395f6e4fc258970ef28cbb54567807af，commit_date 2026-12-08T11:29:29Z），完整读取 README 快照，并用 gh api 读取 SKILL.md、references/README.md、references/templates.md、references/font.md、references/spacing.md，另核对根目录与 .claude-plugin/plugin.json。核查范围：中文标点/缩进/字体/中英混排规则、模板、编译验证方式、许可证；仓库无 tests 目录。未 clone、未编译、未执行 scripts/ 下的 Node 工具。",
+    "verified_capabilities": [
+      "最小中文文档模板：`#set text(lang: \"zh\", font: ((name: \"Times New Roman\", covers: \"latin-in-cjk\"),\"SimSun\"))`、`#set par(first-line-indent: (amount: 2em, all: true), justify: true)`、`#title`、`#outline` 等可直接复制的起步代码（SKILL.md「最小中文文档」）。",
+      "中文排版核心规则：`lang: \"zh\"` 开启标点挤压与中文断行；字体优先宋体（SimSun/Source Han Serif）、黑体（SimHei/Source Han Sans）、楷体（KaiTi）、西文 Times New Roman/New Computer Modern；首行缩进 2em 且 `all: true`；行距段距优先用默认值；常用包 cuti 0.4.0 与 pointless-size 0.1.3（SKILL.md「中文排版核心要点」）。",
+      "中英混排与字体细节：`covers: \"latin-in-cjk\"` 防止共用标点落到西文字体；中文无粗体字形，可用 cuti 伪粗体；中文斜体用楷体替代；代码块与公式分别配置中文字体；字体来源地区须与 `lang`/`region` 匹配，否则标点挤压异常（references/font.md「中英文分别使用不同字体」「中文没有加粗」「中文没有斜体」「代码块中文显示异常」「公式中文字体」「字体与标点挤压不匹配」「字体回退异常」）。",
+      "行距与间距计算：Typst 的 `par.leading` 是行间隙而非 Word 的倍数行距，给出 `基线间距 = leading + top-edge - bottom-edge`；中文习惯使用 `top-edge: \"ascender\"`、`bottom-edge: \"descender\"`；正文两端对齐；行内公式与中文之间 Typst 不自动加距，示例用 0.25em 弱间距包裹（references/spacing.md「行距」「段距」「两端对齐」「行内公式与中文间距」）。",
+      "三套可直接套用的模板：毕业论文/学术论文、通用办公/商业方案、国标正式公文，每套均给 pointless-size（推荐）与手动磅值两个版本；公文模板给出三号仿宋、固定行距 28pt 与 `leading: 0.75em` 的换算（references/templates.md）。",
+      "分类参考索引：references/README.md 按版本迁移、字体与排版基础、功能与组件、CLI 命令、完整模板、官方文档索引组织，覆盖字号、边距、缩进、下划线、标题编号、表格、公式、图片、页码、列表、文献等主题；docs/ 为 Typst 0.15.1 官方文档镜像，由 scripts/ 下 Node 脚本抓取与检查链接（README「项目结构」「更新官方文档」；references/README.md）。",
+      "版本与编译验证流程：先用 `typst --version` 确认版本；生成/编辑后检查语法与明显排版问题；CLI 可用时用 `typst compile` 验证；文档无法确定运行时行为时用 `typst eval --in -` 做无文件探测（SKILL.md「工作流程」「操作规范」「探测不确定行为」）。",
+      "常见错误清单：`[]` 当数组、`arr[0]` 取元素、标记块漏 `#`、代码块多加 `#`、`**双星号**` 加粗、中文标点用于语法结构、`---` 作分隔线、反斜杠路径、继续使用 0.15 已移除的 `pattern`/可视化 `path`/`pdf.embed`/`*.decode()`、误用 `typst query` 等（SKILL.md「常见错误」）。"
+    ],
+    "workflow_fit": "Document 管线可直接把 lang、字体分设、首行缩进、两端对齐、行距/段距、标题字号、页码做成模板参数；references/templates.md 的三套版式可作为 `templates/document/` 的参数参考（不复制其代码），按招标版式替换字号、边距和编号。中英混排用 `covers: \"latin-in-cjk\"`，并把字体 region 与 lang 匹配写入启动检查；行内公式间距规则可用于技术标公式段落。SKILL.md 的「常见错误」可转成编译回归用例，覆盖中文标点、项目名称、数字单位、数学符号、断行与缺字体。字体可用性检查（`typst fonts` 或等价实现）应作为模板初始化步骤，缺失规定字体时显式报错。references 中表格、页码、目录、文献等主题可作为 Document 排版子技能的知识底稿。",
+    "reusable": "可复用中文排版规则、三套模板的版式结构与字号/边距参数、references 的主题划分方式、docs 索引方式、负面清单。仓库无 LICENSE 文件，不能直接复制模板文本或代码；可按其中描述的排版规则独立实现，并用自有测试验证。cuti 与 pointless-size 为独立 Typst 包，需另行核对其许可证与版本。",
+    "limitations": "仓库无 LICENSE 文件，GitHub API license=null；仅 .claude-plugin/plugin.json 写有 `\"license\": \"MIT\"`，没有许可证正文，不能据此安全复制。README 说明本项目基于 apcamargo/typst-skills 改编，而后者无许可证，衍生链的版权状态不清。inventory has_tests=false、has_ci=false；README 的「编译验证」是人工执行 `typst compile`，仓库没有自动化编译测试或 golden sample，本次只读也未编译。模板是代码片段，不含完整项目、示例文档或回归样例；字体依赖 SimSun、Source Han、FangSong 等本地安装。README 未说明标点挤压的具体阈值或禁则，只依赖 Typst `lang: \"zh\"` 的原生行为；README 未说明 A3、横版、双栏、长表格下的表现；scripts/ 的文档抓取工具需要 Node 与网络，README 未说明抓取失败或版本不匹配时的处理。",
+    "adoption": "部分采用",
+    "license_note": "无 LICENSE 文件，GitHub 未识别许可证；plugin.json 自称 MIT 但无许可证正文。不得复制其模板、参考文本或脚本；仅依据其中描述的排版规则独立实现，并在实现后自行编译测试。若后续获得明确 MIT 许可证文本，可按 MIT 条件改编并保留版权声明。",
+    "evidence": [
+      "README.md（快照 .research-cache/Gakusyun__typst-author-chinese.md:30-104）：功能、验证命令、项目结构、文档同步、改编来源。",
+      "SKILL.md「最小中文文档」「中文排版核心要点」「操作规范」「常见错误」「工作流程」「探测不确定行为」。",
+      "references/font.md「中英文分别使用不同字体」「中文没有加粗」「中文没有斜体」「代码块中文显示异常」「公式中文字体」「字体与标点挤压不匹配」「智能引号字体」「字体回退异常」。",
+      "references/spacing.md「行距」「段的视觉定义」「段距」「两端对齐」「字距」「行内公式与中文间距」。",
+      "references/templates.md：毕业论文、办公方案、国标公文三套模板及 pointless-size/手动磅值两版。",
+      "references/README.md：主题索引与 docs/CLI 分类。",
+      "根目录文件列表与 .claude-plugin/plugin.json：无 LICENSE 文件，plugin.json 声明 `\"license\": \"MIT\"`；inventory license=null、has_tests=false。"
+    ]
+  },
+  "statzhero/typst-skill": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 6128ba2ba4d0a17efb37a8ba13ca9b93541ca251，commit_date 2026-11-20T13:49:28Z），完整读取 README 快照，并用 gh api 读取 SKILL.md 与 references/page-layout-styling.md，另读取仓库文件树。核查范围：技能组织、frontmatter、可复用 Typst 规则、反模式、版本迁移、参考文件结构、许可证；仓库无 tests。未 clone、未编译、未执行。",
+    "verified_capabilities": [
+      "frontmatter 结构：name 为 typst，description 覆盖文档、幻灯片、学术写作、Quarto、调试、LaTeX 转 Typst 及触发词；license 为 CC-BY-4.0；metadata 含 author 与 typst_version `0.15+`；allowed-tools 为 Read/Edit/Write/Grep/Glob 与 `Bash(typst *)`、`Bash(quarto *)`（SKILL.md frontmatter）。",
+      "按任务分类路由：Step 1 将请求分为 Math、Tables & figures、Quarto、Citations、Layout & styling 五类；Step 2 读取对应 reference；Step 3 不确定时用 Context7 查 Typst/Quarto 文档；Step 4 应用核心原则；Step 5 写代码（SKILL.md「Instructions」）。",
+      "核心写作原则：用 `#set` 规则做全局默认、用 `#show` 规则做转换、优先相对单位（1fr、%）、用 label 与 `@label` 做交叉引用而非手工编号、模板与内容分离（SKILL.md「Step 4: Apply core principles」）。",
+      "反模式表：避免到处写内联样式、硬编码尺寸、手工编号、用 `\\n` 换行、叙事引用误用 `@key`、逐元素重复样式；给出对应的 `#set`/相对单位/`#counter()`/空行或 `\\`/`#cite(<key>, form: \"prose\")`/`#show` 替代（SKILL.md「Anti-patterns」）。",
+      "Typst 0.15 移除 API 迁移表：可视化 `path(...)` 改 `curve(...)`，`pattern(...)` 改 `tiling(...)`，`pdf.embed(...)` 改 `pdf.attach(...)`，`image.decode(...)` 等 `.decode` 函数改为向基础函数传 `bytes`（SKILL.md「Removed in Typst 0.15」）。",
+      "完整工作流示例：A4 页面、标题、摘要、标题编号、公式编号、三线表、label/ref、引用与 bibliography 的组合示例（SKILL.md「Complete workflow example」）。",
+      "调试清单：检查 `[]`/`()`/`{}` 配对、用 `#box(stroke: red, [...])` 可视化边界、数学块 `$ ... $` 内需要空格、content block 闭合、用 `#type(value)` 检查类型（SKILL.md「Debugging tips」）。",
+      "参考文件提供具体页面与样式代码：page 的 paper/margin/header/footer、`set document(title:)` 与 `#title()`、set/show 规则、callout 与 theorem 自定义函数、grid 双栏、h/v/pagebreak、box/block、颜色与变量（references/page-layout-styling.md）。"
+    ],
+    "workflow_fit": "Document 管线可把核心原则落成 lint 规则：禁止内联样式、硬编码尺寸、手工编号和重复样式；把 Typst 0.15 移除 API 表作为版本迁移检查，并在模板中固定 Typst 版本。五类 reference 的拆分方式可复用到 `tender-document` 子技能，按「公式/表格图/引用/页面样式」按需加载。完整示例可作为最小可编译样板，先跑通再替换为中文标书模板。Step 3 的 Context7 依赖需替换为本地文档或 `typst` 官方文档镜像，避免核心流程依赖外部 MCP。",
+    "reusable": "可复用技能组织方式、frontmatter 写法、五类 reference 拆分、核心原则与反模式表、0.15 迁移表、最小完整示例的结构。许可证为 CC-BY-4.0，允许改编与再分发，需署名 Ulrich Atz、保留许可证链接并注明修改。",
+    "limitations": "仓库仅 9 个文件、约 27 KB，无 tests、examples、assets、CI；没有模板文件。Step 3 依赖 Context7（外部 MCP 服务），TenderBlueprint 不应把该依赖带入核心。内容以英文示例为主，未涉及中文标点、首行缩进、中英混排、字体回退或暗标版式。README 未说明 Typst 0.15.0 与 0.15.1 的差异；Quarto 集成与标书场景无关。README 未说明在 Windows 下的验证方式。",
+    "adoption": "部分采用",
+    "license_note": "CC-BY-4.0（LICENSE 文件完整，README 与 frontmatter 均声明）。允许复制、改编、再分发（含商业使用），需署名原作者 Ulrich Atz、保留许可证、注明修改。",
+    "evidence": [
+      "README.md（快照 .research-cache/statzhero__typst-skill.md:1-58）：定位、覆盖范围、Claude Code/Codex 安装、测试提示、CC-BY-4.0。",
+      "SKILL.md frontmatter：name、description、license、metadata、allowed-tools。",
+      "SKILL.md「Instructions」Step 1-5：分类路由、reference 读取、Context7 核验、核心原则。",
+      "SKILL.md「Anti-patterns」「Removed in Typst 0.15」「Complete workflow example」「Debugging tips」。",
+      "references/page-layout-styling.md：页面设置、文档标题、set/show、callout、theorem、grid、间距、box/block、颜色、变量。",
+      "inventory tree：file_count=9、has_tests=false、has_examples=false、has_ci=false；顶层为 LICENSE、README.md、SKILL.md、references/。"
+    ]
+  },
+  "apcamargo/typst-skills": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 433372acabe4764020632317fe1ca914ce27a945，commit_date 2026-09-08T04:18:40Z），完整读取 README 快照，并用 gh api 读取 typst-author/SKILL.md 与 touying-author/SKILL.md，另读取仓库文件树。核查范围：两个技能的组织结构、本地文档镜像、工作流、Touying 规则、示例、许可证；仓库无 tests。未 clone、未编译、未执行。",
+    "verified_capabilities": [
+      "两个独立技能：typst-author（通用 Typst 文档写作、编辑、调试）与 touying-author（Touying 幻灯片），各自有 SKILL.md 入口，符合 Agent Skills 的「一个目录一个技能」组织方式（README「Available skills」；inventory tree.skill_md_paths）。",
+      "typst-author 内置完整 Typst 文档镜像：docs/ 下含 tutorial、guides、reference 与 0.1.0-0.15.0 changelog；SKILL.md 明确「PRIORITY: Trust local documentation」，要求先查本地文档再生成，避免训练数据过时（typst-author/SKILL.md「Documentation」「Detailed instructions」）。",
+      "typst-author 工作流：用最小文档示例起步；创建/编辑后对每个修改的 .typ 文件执行 `typstyle --check`，失败时看 `--diff`，仅对本次新建或修改的代码执行 `typstyle -i`；若格式化会改动未修改的既有代码则停下询问；最后用 `typst compile` 验证（typst-author/SKILL.md「Workflows」「Post-edit formatting checks」「Detailed instructions」）。",
+      "typst-author 负面清单：Typst 只有数组没有元组；数组用 `()` 而非 `[]`；取元素用 `arr.at(0)`；标记/内容块中需要 `#`，代码上下文不需要；set 与 show 的分工；禁止 LaTeX 语法与臆造 `tabular` 等环境；导入变量需带命名空间（typst-author/SKILL.md「Quick syntax reference」「Common mistakes to avoid」）。",
+      "touying-author 项目结构：单文件 `globals.typ` + `main.typ` + `content.typ`；大型 deck 改为 `sections/` 下多个内容文件，由 `main.typ` include；共享配置用 `globals.typ`，内容文件 import globals（touying-author/SKILL.md「Best practices and code structure」「Single-file structure」「Multi-file structure」）。",
+      "touying-author 配置与 API 地图：优先 `config-page`、`config-common`、`config-info`、`config-colors`、`config-methods`、`config-store`，不用直接 `set page`；API 按 Slides、Dynamics、Config、Utilities、Components、Integrations、Recall 分组；动画用 `#pause`、`#meanwhile`、`#uncover`、`#only`、`#alternatives`；多栏用 `composer`；附录用 `#show: appendix`（touying-author/SKILL.md「Core API map」「Animations and dynamic content」「Layout and theming」）。",
+      "Touying 文档与示例：docs/ 覆盖 start、intro、multi-file、layout、sections、code-styles、global-settings、dynamic/*、themes/*、integration/*、external/*；examples/ 含 simple、default、example、aqua、aqua-zh、dewdrop、metropolis、stargazer、university 等 .typ（touying-author/SKILL.md「Use bundled docs and examples」「File tree」；inventory tree）。"
+    ],
+    "workflow_fit": "两个技能的拆分边界可直接映射 TenderBlueprint 的 Document 与 Visual 分工：主技能只做路由，Document 子技能参考 typst-author 的「先查本地文档、再写代码、再格式化/编译」流程；Visual 子技能参考 touying-author 的多文件组织、集中配置与主题/内容分离。typst-author 的本地文档镜像与「Trust local documentation」原则可用于锁定 Typst 版本、减少模型记忆过时语法；typstyle + typst compile 的双重检查可写入 CI。touying-author 的 `globals.typ`/`sections/` 结构适合 30 页以上图片型标书的文件组织，但需去掉动画与 subslide，改为固定页面、逐页证据 ID。examples/aqua-zh.typ 可作为中文幻灯片字体与断行的参考样例。",
+    "reusable": "可参考技能目录拆分、SKILL.md 的写法、本地文档镜像的组织方式、typst-author 的工作流与检查清单、touying-author 的配置集中与多文件结构。仓库无许可证，不能复制代码、文档或示例；只能参考结构和工作流思路，自行编写实现。",
+    "limitations": "仓库根目录只有 README.md、typst-author/、touying-author/，无 LICENSE 文件，GitHub API license=null；无 license 字段。inventory has_tests=false、has_ci=false；没有自动化测试，只有 examples 下的 .typ。typst-author 的本地文档镜像为 Typst 0.15.0，SKILL.md 也写 0.15.0，需自行确认与 0.15.1 的差异。touying-author 的示例锁 Touying 0.6.1，落后于当前 SeaSlides 使用的 0.7.4，API 可能变化。两个技能均未涉及中文标点、首行缩进、字体许可或暗标；README 未说明 Windows 路径与字体安装差异。",
+    "adoption": "仅参考",
+    "license_note": "无 LICENSE 文件、无 license 字段，GitHub 未识别许可证；按默认版权保留处理，不得复制代码、文档、示例或模板。仅参考技能组织、工作流与 API 分组思路，独立实现。",
+    "evidence": [
+      "README.md（快照 .research-cache/apcamargo__typst-skills.md:1-23）：两个技能、本地文档镜像、安装方式。",
+      "typst-author/SKILL.md：「Overview」「Documentation」「Detailed instructions」「Post-edit formatting checks」「Quick syntax reference」「Common mistakes to avoid」。",
+      "touying-author/SKILL.md：「Best practices and code structure」「Single-file structure」「Multi-file structure」「Core API map」「Animations and dynamic content」「Layout and theming」「File tree」。",
+      "inventory tree：file_count=121、has_examples=true、has_tests=false；typst-author/docs/changelog 含 0.1.0-0.15.0，touying-author/examples 含 9 个 .typ（含 aqua-zh.typ）。",
+      "根目录文件列表：仅 README.md、touying-author、typst-author；无 LICENSE；inventory license=null。"
+    ]
+  },
+  "touying-typ/seaslides": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit dcde5bf6c6875b300e2999fc7766f369a13a67ac，commit_date 2026-08-09T08:52:28Z），完整读取 README 快照，并用 gh api 读取 skills/seaslides-typst-slides-skill/SKILL.md、references/shared-standards.md、workflows/quick-mode.md、templates/content_design_spec_reference.md、workflows/visual-review.md、scripts/validate_project.py，另读取文件树与测试文件列表。核查范围：页面规划、逐页 Typst、主题、编译 PDF、质量门、许可证；测试仅看 scripts/tests 文件树，未运行。未 clone、未安装 Python 依赖、未编译。",
+    "verified_capabilities": [
+      "Quick/Full 双模式流程：Quick 为 `Source -> Project -> Existing Theme -> Author -> Compile -> [Review] -> Export`；Full 为 `Source -> Project -> Theme -> Strategist -> [Images] -> Executor -> Compile -> Review -> Export`；SKILL.md 给出模式选择条件与不切换模式的边界（SKILL.md「Mode Routing」「Full Mode Workflow」；README 第 167-183 行）。",
+      "Hard Contract：阶段串行且每阶段过门；阻塞门向用户提问，无人值守时自行决定并继续；PDF/DOCX/PPTX/表格/网页先转 Markdown；内容与主题分离；项目自有主题固定 `#import \"@preview/touying:0.7.4\": *`；编译、机械质量检查、验证后才交付；没有 `output/slides.pdf` 与 `output/overview.png` 视为未完成；每页加 speaker note；Quick Mode 只按 quick-mode.md 省略设计规范与角色参考（SKILL.md「Hard Contract」1-11）。",
+      "逐页规划规范：content_design_spec_reference.md 要求填写项目信息（页面格式、页数、风格目标、复杂度、受众、用例）、主题选择、第三方包、叙事架构（Hook/Context/Core/Shift/Takeaway、SCQA、Pyramid）、逐页大纲（Page #、Slide Type、Title、Narrative Fn、Visual Rhythm、Page Rhythm、Key Content、Layout Notes）、图片资源、图表、speaker notes、完整性要求与技术要求。",
+      "主题体系与模板/内容分离：主题分 Plain/Rich/Canvas 三层，README 声明 180+ 主题（14 Plain、86 Rich、37 Canvas、6 Touying 内置、40 社区）；项目结构为 `main.typ`（内容与结构）+ `template.typ`（调色板、组件、slide 函数、主题入口）+ `content_design_spec.md` + `assets/` + `output/`；切换主题只改 template.typ（shared-standards.md §1；README 第 185-215、240-252 行）。",
+      "共享技术标准：Typst 与 Markdown 语法对照表、Touying 16:9/4:3 页面尺寸与内容区、字号层级（Display 36-44pt、H1 28-32、H2 22-26、Body 18-20、Small 14-16、Tiny 10-12）、文本对比度 4.5:1/3:1、cols 三种多栏方式与 lazy-layout 限制、防止内容溢出的 `breakable: false`/拆分页面规则、三线表、inline SVG、第三方包版本表（shared-standards.md §0-§5）。",
+      "编译产物与质量门：`typst_compiler.py <project> --all` 要求产出 `output/slides.pdf`、逐页 `output/pngs/slide_XX.png`、`output/overview.png` 与 `output/compile-manifest.json`；`typst_quality_checker.py` 默认在 blocker 诊断时失败，review 诊断需结合源码与渲染判断；`validate_project.py` 校验编译产物、主题、复杂度、图片、组件、设计规范、Touying 0.7.4、布局多样性、不安全 lazy-layout、speaker notes（SKILL.md Step 7；scripts/validate_project.py 文件头）。",
+      "视觉评审流程：编译后先看 overview 全 deck，再按 full/targeted/none 检查逐页 PNG；修复 Hard 规则与每页 3 个以上 Soft 问题；最多 3 轮；输出 scope（full/targeted/none）与 result（pass/fixed/needs_human/not_reviewed），明确禁止把 none/targeted 说成 full pass（workflows/visual-review.md）。",
+      "脚本测试：inventory has_tests=true；Typst skill 的 scripts/tests 下有 test_typst_compiler.py、test_typst_quality_checker.py、test_validate_project.py、test_project_manager.py、test_batch_validate.py、test_typst_diagnostics.py、test_typst_lazy_layout_check.py、test_workspace_context.py、test_source_conversion_receipts.py、test_source_receipt_validation.py 等 10 个测试文件（文件树）。"
+    ],
+    "workflow_fit": "Visual 管线可直接映射：素材/招标文件→项目→主题→逐页规划（content_design_spec）→逐页 Typst（main.typ）→编译 PDF/PNG/overview→逐页视觉评审→修复→验证→交付。TenderBlueprint 规划的 30 种页面版式可借其 Plain/Rich/Canvas 分层和组件目录组织，但需自建工程技术标版式（封面、项目概况、平面总布置、分阶段布置、系统原理、工序流程、横道图、劳动力曲线、机械计划、手续流程、应急响应、验收移交等）。主题与内容分离应写入 `templates/visual/theme.typ` 与项目 `main.typ`，颜色/字号/网格由主题变量驱动。质量门的 scope/result 记录、compile-manifest 的构建回执、逐页 PNG 复核可并入 `pdf-quality-control` 与 `review` 模块。",
+    "reusable": "MIT 许可证允许复制、改编、再分发，需保留版权与许可声明。可复用 Typst skill 的流程文档、content_design_spec 结构、shared-standards 的技术约束、quality checker/validator 的设计思路、视觉评审 scope/result 模型。只取 Typst skill 部分；不取 HTML slide 后端、PPTX 导出、AI 图片生成后端、图片搜索、Tylina 集成与音频脚本。",
+    "limitations": "README 明确 SeaSlides 基于 PPT Master 开发，Taskbook 要求排除 PPT Master 及其 SVG→PPTX→PDF 生产链，因此只能采用其 Typst 原生工作流，不能把 PPTX 导出或 PPT Master 架构带入主链。仓库约 52 MB、1520 个文件，含 HTML 演示后端、多个图像生成后端（backend_*.py）、图片搜索、PPTX 导出、音频、Tylina 集成等大量非目标能力，依赖 Python 包。主题库含第三方主题、字体、图标和媒体，各自许可证需单独核查。仓库测试集中在 scripts/（编译器、质量检查、校验、项目管理等），文件树中未看到针对渲染后视觉质量的测试；视觉评审仍依赖模型或人工。内置主题偏演示/营销风格，工程技术标需要重新设计版式、信息密度和 A4 纵向页面；固定 16:9/4:3 的演示页面不能直接用于 A4 技术标。README 未说明 Windows 下全部脚本的兼容性。",
+    "adoption": "部分采用",
+    "license_note": "MIT（LICENSE，Copyright (c) 2026 OrangeX4）。允许复制、修改、合并、发布、再许可，需在副本或实质部分保留版权与许可声明。第三方主题、Typst 包、字体、图标和媒体保留各自许可证，使用前逐一核对；PPT Master 渊源部分不引入。",
+    "evidence": [
+      "README.md（快照 .research-cache/touying-typ__seaslides.md:109-198）：能力清单、Quick/Full 表、产物表、主题分层、仓库结构。",
+      "README.md（快照 .research-cache/touying-typ__seaslides.md:240-303）：PPT Master 致谢、MIT 许可、第三方素材许可提示。",
+      "skills/seaslides-typst-slides-skill/SKILL.md「Hard Contract」「Mode Routing」「Full Mode Workflow」Step 1-8。",
+      "references/shared-standards.md §0 Typst/Markdown 对照、§1 模板/内容分离、§2 Touying 硬约束、§3 字号/配色、§4 布局/表格/防溢出、§5 第三方包版本。",
+      "templates/content_design_spec_reference.md：项目信息、主题、包、叙事架构、逐页大纲、图片/图表/speaker notes、完整性要求。",
+      "workflows/quick-mode.md：Quick Mode 五步；workflows/visual-review.md：full/targeted/none 与 pass/fixed/needs_human/not_reviewed。",
+      "scripts/validate_project.py 文件头：校验编译产物、主题、复杂度、图片、组件、设计规范、Touying 版本、布局多样性、speaker notes，并列出已知误报限制。",
+      "inventory tree：file_count=1520、has_tests=true；scripts/tests 下 10 个 Typst 相关测试文件。"
+    ]
+  },
+  "statzhero/typst-touying-skill": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 007ecf51791c603309effac236d0a3ae57c8b8aa，commit_date 2026-04-30T13:45:39Z），完整读取 README 快照与 SKILL.md，另核对根目录文件列表。核查范围：Touying 主题、动画标记、多文件组织、排版原则、CeTZ/Fletcher 集成、许可证；仓库无 tests。未 clone、未编译、未执行。",
+    "verified_capabilities": [
+      "frontmatter：name 为 typst-touying，description 覆盖 Typst 演示、动画、Touying 主题、pause/meanwhile、多文件、CeTZ/Fletcher 集成；license 为 CC-BY-4.0；metadata 含 author（SKILL.md frontmatter）。",
+      "版本与主题范围：明确写「Based on Touying 0.7.3」；覆盖 simple、university、metropolis、aqua、dewdrop、stargazer 六个内置主题，并给出各主题的 import、`#show: <theme>.with(...)`、颜色与常用 slide 函数（SKILL.md 开头「Themes」）。",
+      "演示排版原则：单页最多 4-5 个字号，给出 Presentation title 28-32pt、Section divider 24-28pt、Slide title 20-24pt、Body 16-18pt、Captions 12-14pt 的层级；标题用 sentence case；配色以中性底+一个强调色+灰色次级为主，避免高饱和多色（SKILL.md「Presentation Design Principles」）。",
+      "两种代码风格：heading-based（`= Section`、`== Slide`，`=== Subsection`）与 block-style（`#slide[...]`、`#focus-slide[...]`、`#title-slide()`）；`== <touying:hidden>` 生成无标题页；`#pagebreak()` 或 `---` 手动分页（SKILL.md「Code Styles」）。",
+      "动画与动态内容：`#pause`、`#meanwhile` 做逐步显示；callback 风格用 `#slide(repeat: n)` + `utils.methods(self)` 获取 `uncover`、`only`、`alternatives`；索引语法 `1`、`\"2-\"`、`\"2-3\"`、`\"-3\"`；还有 `#touying-equation`、`#item-by-item`、`#touying-raw`、`#jump`、`#handout-only`、`#speaker-note`、`#slide(breakable: true)`/`clip: true`、`#lazy-layout`、`#cols`/`#lazy-h`/`#lazy-v`（SKILL.md「Animation Markers」「Handout Controls」「Speaker Notes」「Slide Overflow」「Lazy Layout」）。",
+      "页面与全局配置：用 `config-page` 设置 margin/header/footer，不用直接 `set page`；`config-info` 设置 title/subtitle/author/date/institution/logo；`config-common(datetime-format:)`、`handout: true`、`slide-level`；多栏用 `#slide(composer: (1fr, 1fr))`；目录用 `outline()`/`adaptive-columns()`/`progressive-outline()`（SKILL.md「Global Settings」「Page Layout」「Sections and Outline」）。",
+      "多文件组织与工具：`globals.typ` 放共享 import 与主题配置，`main.typ` 做入口并 `#include` 各节，`sections/*.typ` 内容文件 import `../globals.typ`；`utils.fit-to-height/width`、`utils.slide-counter.display()`、`utils.touying-progress()`、`#show: appendix`（SKILL.md「Multi-File Organization」「Utilities」「Appendix」）。",
+      "CeTZ/Fletcher 集成：`touying-reducer.with(reduce: cetz.canvas, cover: cetz.draw.hide.with(bounds: true))`，在 `#slide` 内用 `(pause,)` 标记逐步显示；Fletcher 用 `touying-reducer.with(reduce: fletcher.diagram, cover: fletcher.hide)`；还给出 custom theme 的 `touying-slides`/`touying-slide-wrapper` 骨架（SKILL.md「CeTZ Integration」「Fletcher Integration」「Building Custom Themes」）。"
+    ],
+    "workflow_fit": "若 Visual 管线选择 Touying，可直接采用其字号层级、sentence case、克制配色、config-page/composer、多文件结构和自定义主题骨架。技术标应禁用 `#pause`/`#meanwhile`/`only`/`uncover` 等交互动画，只保留静态逐页输出；handout 模式可作为「只输出最终状态」的参考。`config-page` 与 `composer` 可用于 A4/A3 固定页面、多栏工程图和图文混排。主题自定义骨架可作为 `templates/visual/` 的起点，替换颜色、字号、页眉页脚和图例样式。",
+    "reusable": "可复用 Touying 主题列表与配置方式、字号层级、sentence case、配色约束、heading/block 两种代码风格、config-page/composer、多文件组织、custom theme 骨架、CeTZ/Fletcher reducer 模式。README 与 frontmatter 声明 CC-BY-4.0，但仓库无 LICENSE 文件；按声明可改编，需署名 Ulrich Atz 并注明修改。",
+    "limitations": "仓库只有 README.md 与 SKILL.md 两个文件，约 6 KB；无 tests、examples、模板文件、CI。无 LICENSE 文件，只有 README 与 frontmatter 的 CC-BY-4.0 声明。基于 Touying 0.7.3，落后于 SeaSlides 使用的 0.7.4，API 与行为需按 0.7.4 重新核对。内容以演示动画和主题为主，技术标需要删除动画、subslide、speaker notes 等演示元素。未涉及中文排版、A4 纵向、长文档分页、字体嵌入与字体许可；README 未说明 Windows 兼容性。",
+    "adoption": "部分采用",
+    "license_note": "README 与 SKILL.md frontmatter 声明 CC-BY-4.0，但仓库无 LICENSE 文件。按声明允许改编与再分发，需署名 Ulrich Atz、保留许可证声明、注明修改；采用前建议要求上游补充完整 LICENSE 文件。",
+    "evidence": [
+      "README.md（快照 .research-cache/statzhero__typst-touying-skill.md:1-36）：定位、Touying 主题、安装方式、CC-BY-4.0。",
+      "SKILL.md frontmatter：name、description、license、metadata；正文开头「Based on Touying 0.7.3」。",
+      "SKILL.md「Presentation Design Principles」：4-5 个字号、sentence case、克制配色。",
+      "SKILL.md「Quick Start」「Code Styles」「Animation Markers」「Themes」「Global Settings」「Page Layout」「Sections and Outline」「Multi-File Organization」「Utilities」「CeTZ Integration」「Fletcher Integration」「Building Custom Themes」。",
+      "inventory tree：file_count=2、has_tests=false、has_examples=false、has_ci=false；顶层仅 README.md、SKILL.md，无 LICENSE。"
+    ]
+  },
+  "rendercv/rendercv": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 43d4299e96b2926f5cd269298994ea07995ae98d，commit_date 2026-12-08T18:05:10Z），完整读取 README 快照，并用 gh api 读取 docs/user_guide/yaml_input_structure/cv.md、design.md、docs/user_guide/how_to/override_default_templates.md、src/rendercv/schema/models/rendercv_model.py、base.py、cv/section.py，另读取 tests 文件树。核查范围：简历数据模型、模板分离、严格校验、JSON Schema、CI/测试、许可证；测试仅看 tests 文件树，未运行。未 clone、未安装、未渲染。",
+    "verified_capabilities": [
+      "顶层分层模型：`RenderCVModel` 由 `cv`、`design`、`locale`、`settings` 四个 Pydantic 模型组成；cv 字段在 JSON Schema 中被标为非 required，以便同一 schema 复用于单独的 design/locale/settings 文件（src/rendercv/schema/models/rendercv_model.py）。",
+      "简历内容模型：cv 含 name、headline、location、email、phone、website、photo、social_networks、custom_connections；sections 是「章节标题 → 条目列表」的字典，章节标题可任意命名；每个 section 只能包含一种 entry 类型（docs/user_guide/yaml_input_structure/cv.md「Header Information」「Sections」「One entry type per section」）。",
+      "条目类型体系：8 种结构化 entry（OneLine、Normal、Experience、Education、Publication、Bullet、Numbered、ReversedNumbered）加 TextEntry（纯字符串），共 9 种；每种给出必填/可选字段表，例如 Education 必填 institution/area，Experience 必填 company/position，Publication 必填 title/authors；所有文本字段支持 Markdown、Typst 数学与 `#emph`，并允许任意扩展键（docs/user_guide/yaml_input_structure/cv.md「Entry Types」「Text Formatting & Features」「Arbitrary Keys」）。",
+      "自动条目类型推断：根据各 entry 类型的独有字段（如 degree 对应 EducationEntry）推断类型，再动态生成对应 section 的 Pydantic 模型；校验失败时给出检测到的类型与嵌套错误；同一 section 混用不同类型会报错（src/rendercv/schema/models/cv/section.py「get_characteristic_entry_fields」「get_entry_type_name_and_section_model」「validate_section」）。",
+      "严格校验：基础模型 `BaseModelWithoutExtraKeys` 设置 `extra=\"forbid\"`，拒绝未识别字段，用于尽早发现拼写错误和不支持的选项；entry 模型使用 `BaseModelWithExtraKeys` 允许模板生成的动态字段（src/rendercv/schema/models/base.py）。",
+      "设计与内容分离：`design` 控制页面尺寸/边距、颜色、字体族、字号、行距、对齐、页眉、section 标题样式、entry 间距等；内置主题只是默认值不同，显式设置会覆盖主题默认，因此同一内容可通过换主题改变外观（docs/user_guide/yaml_input_structure/design.md「Built-in Themes」「Customizing Design」）。",
+      "模板分离：模板为 Jinja2 + Typst（Preamble、Header、SectionBeginning、entries/*.j2.typ），可用 `rendercv new --create-typst-templates` 在项目内生成 `classic/` 模板覆盖，或用 `rendercv create-theme` 创建可复用主题；模板变量包括 cv、design、locale、entry；不需要覆盖的模板可删除，自动回退内置版本（docs/user_guide/how_to/override_default_templates.md「Two Methods」「Template Structure」「Variables Available in Templates」「Tips」）。",
+      "JSON Schema 与 AI Agent Skill：README 声明 JSON Schema 支持交互式填写、自动补全和内联文档；仓库根有 schema.json，src/rendercv/schema/ 下有 error_dictionary.yaml；README 说明 AI Agent Skill 通过 `npx skills add rendercv/rendercv-skill` 安装，skill 由源码自动生成，并用 promptfoo 对照 RenderCV 的 Pydantic 校验管线评估；仓库 .claude/skills 下有 6 个开发/测试/发布技能（README「JSON Schema」「AI Agent Skill」；inventory tree）。"
+    ],
+    "workflow_fit": "人员简历数据模型可借鉴「section 标题 + 单一 entry 类型 + 必填/可选字段 + 任意扩展键」的结构，但 TenderBlueprint 的 Person/Credential 需要增加证书编号、有效期、注册类别、业绩证据、授权与暗标脱敏字段。Pydantic `extra=\"forbid\"` + 明确错误路径 + JSON Schema 可用于 `schemas/` 的版本化校验与 Python 业务层验证。design token 与内容分离、Jinja2+Typst 模板按 entry 类型拆分的做法，可用于同一份人员数据生成文字型简历表和图册式人物卡两套模板；locale 机制可映射中英文月份、`present` 等文案。建议只借鉴模型设计与模板分层，不把 RenderCV 作为运行依赖。",
+    "reusable": "MIT 许可证允许复制、修改、再分发，需保留版权与许可声明。可复用分层数据模型、entry 类型体系、严格校验与错误报告、JSON Schema 生成思路、Jinja2+Typst 模板拆分方式、主题默认值覆盖机制、locale 组织。",
+    "limitations": "领域仅限简历，没有工程业绩、证书有效期、岗位资格、人员投入时间、暗标脱敏、企业资质等字段；README 未说明施工或投标场景，也没有评分/证据链。依赖 Python 3.12+、Pydantic、Jinja2、Typst，作为运行依赖较重。模板是 Jinja2 + Typst 两层，调试成本高于纯 Typst；TenderBlueprint 若采用纯 Typst 模板需要重写。仓库约 319 MB（含示例 PDF/PNG），不宜整体复制。README 未说明 schema.json 的生成时点与代码版本同步机制；AI Agent Skill 的 promptfoo 评估细节需看 scripts/rendercv_skill/evals，本次未展开。",
+    "adoption": "部分采用",
+    "license_note": "MIT（LICENSE，Copyright (c) 2023 to present Sina Atalay and individual contributors）。允许复制、修改、合并、发布、再许可，需保留版权与许可声明。",
+    "evidence": [
+      "README.md（快照 .research-cache/rendercv__rendercv.md:14-59）：YAML 示例、sections、design。",
+      "README.md（快照 .research-cache/rendercv__rendercv.md:69-170）：JSON Schema、design 选项、严格校验、locale、AI Agent Skill、安装与命令。",
+      "docs/user_guide/yaml_input_structure/cv.md：header 字段、sections 字典、9 种 entry 类型字段表、Markdown/Typst/任意键、每节单一 entry 类型。",
+      "docs/user_guide/yaml_input_structure/design.md：内置主题、design 全量选项、主题只改默认值。",
+      "docs/user_guide/how_to/override_default_templates.md：项目内模板与 create-theme 两种覆盖、Jinja2+Typst 模板、cv/design/locale/entry 变量、回退规则。",
+      "src/rendercv/schema/models/rendercv_model.py：RenderCVModel{cv, design, locale, settings} 与 cv 非 required 的 JSON Schema 处理。",
+      "src/rendercv/schema/models/base.py：`extra=\"forbid\"` 与 `extra=\"allow\"` 两种基类；src/rendercv/schema/models/cv/section.py：entry 类型推断与动态 section 模型。",
+      "inventory tree：file_count=595、has_tests=true、has_ci=true；tests/ 下含 CLI、renderer、templater 测试及 PDF/PNG golden 文件。"
+    ]
+  },
+  "statzhero/typst-cetz-skill": {
+    "verification": "2026-12-09 通过 GitHub API 查询 inventory（default_branch=main，commit 17e5068512276c3df25612486fa6ac94f43c2755，commit_date 2026-04-30T13:45:36Z），完整读取 README 快照与 SKILL.md，另核对根目录文件列表。核查范围：CeTZ 坐标系统、绘图 API、样式、锚点、箭头、树/绘图库、常见模式、Touying 集成、许可证；仓库无 tests。未 clone、未编译、未执行。",
+    "verified_capabilities": [
+      "frontmatter：name 为 typst-cetz，description 覆盖 diagrams、flowcharts、graphs、plots、technical illustrations；license 为 CC-BY-4.0；metadata 含 author（SKILL.md frontmatter）。",
+      "基本画布结构：`#import \"@preview/cetz:0.5.0\"`，在 `#cetz.canvas({ import cetz.draw: * ... })` 内绘图；draw 函数在 canvas 块作用域内导入，避免覆盖 Typst 内置函数；支持 `length:` 自定义单位与 `length: 50%` 缩放；画布自动适配内容（SKILL.md「Basic Structure」「Canvas Options」）。",
+      "坐标系统：二维 `(2, 3)`/`(x: 2, y: 3)`、三维 `(1, 2, 0.5)`、带单位坐标、上一坐标 `()`、相对坐标 `(rel: (1, 1))`、极坐标 `(angle: 45deg, radius: 2)`、椭圆半径、命名锚点、插值 `(a, 50%, b)`、垂足 `(a, \"|-\", b)`、投影 `(pt, \"_|_\", start, end)`、重心 `(bary: ...)`、切线、函数坐标（SKILL.md「Coordinate Systems」）。",
+      "绘图 API：line（close/name/多段线）、circle（半径/椭圆/三点圆）、rect（两角/圆角/逐角半径）、arc（start/stop/delta/mode）、bezier（二次/三次/三点）、grid、content（单点/矩形内/旋转/frame/padding）、polygon、n-star、hobby、catmull、merge-path；每类给出参数与锚点（SKILL.md「Drawing Functions API」）。",
+      "样式与锚点：直接样式（stroke/fill/dash/cap/join）、`set-style()` 全局/按元素默认、命名锚点/边界锚点/路径锚点（start/mid/end/百分比/长度）、`anchor:` 定位；mark 支持 `>`、`<`、`stealth`、`|`、`o`、`<>`、`[`、`]` 及 length/width/inset/scale/sep/pos/offset/anchor/slant/harpoon/flip/reverse/fill/stroke 选项（SKILL.md「Styling」「Anchors」「Marks」）。",
+      "变换与分组：scale/rotate/translate/group；hide、intersections、anchor、copy-anchors、for-each-anchor、on-layer、floating；tree 库支持 direction/grow/spread/draw-node/draw-edge；cetz-plot 提供 plot/add/domain 与 x/y tick；svg-path 与 perspective transform（SKILL.md「Transformations」「Grouping Functions」「Tree Library」「Plot Library」「SVG Paths」「Perspective Projection」）。",
+      "常见模式与反模式：流程图用 `rect` + `content` + 命名锚点连线，坐标轴用 line + content 标注；反模式表要求用命名元素+锚点替代硬编码位置、用 set-style 替代重复样式、用插值坐标替代复杂内联计算、用 mark 参数替代手工箭头（SKILL.md「Common Patterns」「Anti-Patterns」）。",
+      "Touying 集成：用 `touying-reducer.with(reduce: cetz.canvas, cover: cetz.draw.hide.with(bounds: true))` 包裹 canvas，在 canvas 内用 `(pause,)` 标记动画步骤；静态文档可直接用 `#cetz.canvas`（SKILL.md「Touying Integration」）。"
+    ],
+    "workflow_fit": "engineering-graphics 子技能可直接采用其坐标/锚点/命名元素/箭头/树/绘图库规则，重点是把「命名元素 + 锚点」作为工程图生成的硬约束，避免硬编码坐标；用 `set-style` 统一线宽、颜色和虚线，用 `on-layer` 控制图层顺序。平面布置、工序流程、系统原理、组织架构、网络图可用 CeTZ 的 rect/content/line/arc/bezier/tree 组合；劳动力曲线、直方图可评估 cetz-plot，但任务书更倾向 Lilaq，CeTZ 更适合精确工程图。暗标黑白版可通过主题变量切换 stroke/fill。该技能未覆盖工程制图规范，TenderBlueprint 需另行补充比例尺、尺寸标注、图层命名、线型、图例、单位、坐标原点与几何校验。",
+    "reusable": "可复用 CeTZ 0.5.0 的 API 速查、坐标/锚点/样式/箭头规则、常见模式与反模式、Touying reducer 集成方式。README 与 frontmatter 声明 CC-BY-4.0，但仓库无 LICENSE 文件；按声明可改编，需署名 Ulrich Atz 并注明修改。",
+    "limitations": "仓库只有 README.md 与 SKILL.md 两个文件，约 6 KB；无 tests、examples、模板、CI。无 LICENSE 文件，只有 README 与 frontmatter 的 CC-BY-4.0 声明。API 锁定 CeTZ 0.5.0、cetz-plot 0.1.3，TenderBlueprint 若使用其他版本需逐项核对。未覆盖工程制图规范（比例尺、尺寸标注、图层、线型、图例、单位、坐标原点）、中文标注与字体、几何校验或渲染测试；README 未说明 Windows 字体与 PDF 输出差异。",
+    "adoption": "部分采用",
+    "license_note": "README 与 SKILL.md frontmatter 声明 CC-BY-4.0，但仓库无 LICENSE 文件。按声明允许改编与再分发，需署名 Ulrich Atz、保留许可证声明、注明修改；采用前建议要求上游补充完整 LICENSE 文件。",
+    "evidence": [
+      "README.md（快照 .research-cache/statzhero__typst-cetz-skill.md:1-36）：定位、安装方式、相关技能、CC-BY-4.0。",
+      "SKILL.md frontmatter：name、description、license、metadata。",
+      "SKILL.md「Basic Structure」「Coordinate Systems」「Drawing Functions API」「Styling」「Anchors」「Marks」「Transformations」「Grouping Functions」「Tree Library」「Plot Library」「Common Patterns」「SVG Paths」「Perspective Projection」「Anti-Patterns」「Touying Integration」。",
+      "inventory tree：file_count=2、has_tests=false、has_examples=false、has_ci=false；顶层仅 README.md、SKILL.md，无 LICENSE。"
+    ]
+  }
+}

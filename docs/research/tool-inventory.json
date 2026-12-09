@@ -1,0 +1,4252 @@
+{
+  "generated_at": "2026-12-09T05:47:36+00:00",
+  "source": "docs/requirements/tenderblueprint-taskbook.md §2.7/§2.9/§19.1/§19.2",
+  "method": "登记与分类；未安装、未执行候选工具；未核实项明确标注。",
+  "tool_count": 214,
+  "format_count": 103,
+  "entries": [
+    {
+      "name": "Typst",
+      "categories": [
+        "文档生成与排版",
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "Apache-2.0",
+      "priority": "P0",
+      "status": "PoC实测",
+      "decision": "采用",
+      "note": "文字型/图片型 PDF 直接编译已通过 PoC"
+    },
+    {
+      "name": "Typst CeTZ",
+      "categories": [
+        "文档生成与排版",
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "LGPL-3.0",
+      "priority": "P1",
+      "status": "README核查",
+      "decision": "备选",
+      "note": "工程矢量图；保留许可声明，Phase 4 实测"
+    },
+    {
+      "name": "LaTeX",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Pandoc",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "GPL-2.0-or-later",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "参考/外部工具",
+      "note": "文档迁移；不作为库链接"
+    },
+    {
+      "name": "Quarto",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "python-docx",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "Phase 2 DOCX 读取；不做 PDF 主链路"
+    },
+    {
+      "name": "docxtpl",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "docx.js",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "ReportLab",
+      "categories": [
+        "文档生成与排版",
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "LibreOffice CLI",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MPL-2.0",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "历史 Office 渲染对照；不成为核心依赖"
+    },
+    {
+      "name": "HTML + CSS",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "playwright",
+      "categories": [
+        "文档生成与排版"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "Apache-2.0",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "备选",
+      "note": "仅用于渲染对照，不进入核心"
+    },
+    {
+      "name": "PptxGenJS",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "python-pptx",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "Phase 2/6 PPTX 读取"
+    },
+    {
+      "name": "Slidev",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Marp",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "LibreOffice Impress",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "SeaSlides",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "README核查",
+      "decision": "部分采用",
+      "note": "Typst 原生逐页流程；排除 PPT Master/HTML/PPTX 分支"
+    },
+    {
+      "name": "Touying",
+      "categories": [
+        "幻灯片生成与编辑"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "README核查",
+      "decision": "备选",
+      "note": "原生布局足够时不引入"
+    },
+    {
+      "name": "openpyxl",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P0",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "XLSX/CSV 数据交换；v4 核心 P0"
+    },
+    {
+      "name": "XlsxWriter",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "ExcelJS",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "SheetJS",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Pandas",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Polars",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "DuckDB",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "LibreOffice Calc",
+      "categories": [
+        "电子表格与数据处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "MPXJ",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "LGPL-2.1",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "Java 库；MPP/MSPDI/XER 适配需独立系统/服务"
+    },
+    {
+      "name": "OR-Tools",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "Apache-2.0",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "备选",
+      "note": "RCPSP/资源优化；非核心依赖"
+    },
+    {
+      "name": "Pyomo",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PySchedule",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "NetworkX",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Microsoft Project COM/VBA API",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Aspose.Tasks",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "ProjectLibre",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "GanttProject",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Primavera P6",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "CPM",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "algorithm",
+      "url": "",
+      "license": "算法",
+      "priority": "P2",
+      "status": "算法（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "PERT",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "algorithm",
+      "url": "",
+      "license": "算法",
+      "priority": "P2",
+      "status": "算法（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "RCPSP",
+      "categories": [
+        "工程进度与资源优化"
+      ],
+      "kind": "algorithm",
+      "url": "",
+      "license": "算法",
+      "priority": "P2",
+      "status": "算法（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "ezdxf",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "DXF 读取/写入；DWG 不支持"
+    },
+    {
+      "name": "ODA File Converter",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "ODA Drawings SDK",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "GNU LibreDWG",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "LibreCAD",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "FreeCAD",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "AutoCAD .NET API",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "AutoCAD ObjectARX",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "AutoCAD AutoLISP",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "AutoCAD COM/ActiveX API",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Aspose.CAD",
+      "categories": [
+        "工程图纸"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Mermaid",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "D2",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Graphviz",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PlantUML",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Structurizr DSL",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "draw.io / diagrams.net",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "draw.io CLI",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "BPMN.js",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "ELK / ELK.js",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Dagre",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "TikZ",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Aspose.Diagram",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Fletcher",
+      "categories": [
+        "流程、组织与网络图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "备选",
+      "note": "流程/组织图；Phase 4 评估"
+    },
+    {
+      "name": "SVG",
+      "categories": [
+        "矢量图与工程插图",
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "SVG.js",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "svgwrite",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Inkscape CLI",
+      "categories": [
+        "矢量图与工程插图",
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "CairoSVG",
+      "categories": [
+        "矢量图与工程插图",
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "resvg",
+      "categories": [
+        "矢量图与工程插图",
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "TikZ / PGF",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Rough.js",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Excalidraw",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "tldraw",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Skia",
+      "categories": [
+        "矢量图与工程插图"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Vega",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Vega-Lite",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Altair",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Plotly",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Apache ECharts",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Matplotlib",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Bokeh",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "D3.js",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Observable Plot",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Chart.js",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PGFPlots",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Lilaq",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "统计图；采用前核实许可证"
+    },
+    {
+      "name": "Timeliney",
+      "categories": [
+        "数据可视化"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "甘特图渲染；不承担 CPM"
+    },
+    {
+      "name": "PyMuPDF",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "AGPL-3.0",
+      "priority": "P1",
+      "status": "仅开发机",
+      "decision": "备选（许可风险）",
+      "note": "AGPL；2.x 附带 pymupdf-layout（PolyForm）不进入默认依赖"
+    },
+    {
+      "name": "pikepdf",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "pypdf",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "BSD-3-Clause",
+      "priority": "P0",
+      "status": "PoC实测",
+      "decision": "采用",
+      "note": "PDF 结构/元数据检查，PoC 验证"
+    },
+    {
+      "name": "pdfplumber",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PDF.js",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PDFium",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "pypdfium2",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Poppler",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "QPDF",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Ghostscript",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "AGPL-3.0（或商业）",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "备选（许可风险）",
+      "note": "渲染/转换；分发前评估"
+    },
+    {
+      "name": "Apache PDFBox",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Docling",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "文档结构解析候选"
+    },
+    {
+      "name": "MinerU",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实（NOASSERTION）",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "扫描 PDF 解析；先核实许可与本地模式"
+    },
+    {
+      "name": "Marker",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "OCRmyPDF",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PaddleOCR",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "Apache-2.0",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "中文 OCR；Phase 2 按需"
+    },
+    {
+      "name": "Tesseract OCR",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "veraPDF",
+      "categories": [
+        "PDF 读取、解析、生成、编辑及审查",
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "GPL-3.0（待复核）",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "仅招标要求 PDF/A 时使用"
+    },
+    {
+      "name": "Pillow",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "OpenCV",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "ImageMagick",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Sharp",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "libvips",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "FFmpeg",
+      "categories": [
+        "图片处理及转换"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "IfcOpenShell",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "LGPL-3.0",
+      "priority": "P2",
+      "status": "未实测",
+      "decision": "待验证",
+      "note": "IFC 语义读取；Phase 13 可选"
+    },
+    {
+      "name": "Bonsai BIM",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Blender Python API",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "FreeCAD Python API",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "CadQuery",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "build123d",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "OpenSCAD",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "OpenCascade",
+      "categories": [
+        "BIM、建筑模型及工程量提取"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "pythonOCC",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Shapely",
+      "categories": [
+        "BIM、建筑模型及工程量提取",
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "BSD-3-Clause",
+      "priority": "P0",
+      "status": "PoC实测",
+      "decision": "采用",
+      "note": "平面几何校验，7 项测试通过"
+    },
+    {
+      "name": "GeoPandas",
+      "categories": [
+        "BIM、建筑模型及工程量提取"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "QGIS Python API",
+      "categories": [
+        "BIM、建筑模型及工程量提取"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Markdown",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "JSON",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "JSON Schema",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "规范",
+      "priority": "P0",
+      "status": "PoC实测",
+      "decision": "采用",
+      "note": "Draft 2020-12；jsonschema 4.26.0"
+    },
+    {
+      "name": "YAML",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "CSV",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "XML",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "OOXML",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "ODF",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "MSPDI XML",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "XER",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "DXF",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "DWG",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "PDF/A",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "IFC",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "STEP",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "OpenAPI",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "standard",
+      "url": "",
+      "license": "规范",
+      "priority": "P2",
+      "status": "规范（非软件包）",
+      "decision": "纳入设计",
+      "note": ""
+    },
+    {
+      "name": "Pydantic",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "未实测",
+      "decision": "备选",
+      "note": "可选严格模型校验；当前用 jsonschema"
+    },
+    {
+      "name": "Zod",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Ajv",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Open XML SDK",
+      "categories": [
+        "文件格式与数据校验"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Playwright",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "LibreOffice Headless",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Open XML SDK Validator",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "pytest",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P0",
+      "status": "PoC实测",
+      "decision": "采用",
+      "note": "62 项测试"
+    },
+    {
+      "name": "Vitest",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Hypothesis",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P1",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Git",
+      "categories": [
+        "自动化与质量验证"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "SketchUp Ruby API",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "SketchUp C API",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "SketchUp Desktop SDK",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "LayOut Ruby API",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "LayOut C API",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "SketchUp Importer/Exporter SDK",
+      "categories": [
+        "三维建模与协同（SketchUp）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "3ds Max SDK",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "3ds Max Python API",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "pymxs",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "MAXScript",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "3ds Max Batch",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Autodesk FBX SDK",
+      "categories": [
+        "三维建模与协同（3ds Max）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks .NET API",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks COM API",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks Automation API",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks NWCreate API",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks SDK",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Navisworks Exporter",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "ODA BimNv SDK",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "NwcIO",
+      "categories": [
+        "三维建模与协同（Navisworks）"
+      ],
+      "kind": "commercial",
+      "url": "https://github.com/IOExtend/NwcIO",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Revit .NET API",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Revit Family API",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Revit SDK",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "pyRevit",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "RevitPythonShell",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Revit Batch Processor",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "RevitLookup",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Dynamo",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "DynamoRevit",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Rhino.Inside.Revit",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Autodesk APS Automation API",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Autodesk APS Model Derivative API",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "ODA BimRv SDK",
+      "categories": [
+        "三维建模与协同（Revit）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Blender CLI",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "RhinoCommon",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Rhino3dm",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Grasshopper",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Archicad C++ API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Archicad Python API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Tekla Open API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "SolidWorks API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Civil 3D .NET API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "MicroStation SDK",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "CATIA CAA",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "CATIA Automation API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "Unreal Engine Python API",
+      "categories": [
+        "三维建模与协同（其他专业软件）"
+      ],
+      "kind": "commercial",
+      "url": "",
+      "license": "商业授权（未核实）",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "按需评估",
+      "note": ""
+    },
+    {
+      "name": "OpenCASCADE",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Assimp",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "trimesh",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Open3D",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "CGAL",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "COMPAS",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Gmsh",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "VTK",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "PyVista",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "OpenUSD",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Three.js",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "Babylon.js",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "web-ifc",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "That Open Engine",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "xeokit SDK",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "glTF Transform",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "glTF Validator",
+      "categories": [
+        "开放建模与几何处理"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    }
+  ],
+  "formats": [
+    {
+      "format": "PDF",
+      "category": "输出/交付",
+      "priority": "P0",
+      "read": "已验证（pypdf）",
+      "create": "已验证（Typst）",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "已验证（PyMuPDF）",
+      "validate": "部分支持（结构/页数）",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "Typst 直接编译；pypdf 结构检查"
+    },
+    {
+      "format": "SVG",
+      "category": "输出/交付",
+      "priority": "P0",
+      "read": "未验证",
+      "create": "PoC（手写脚本）",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "PoC（Typst 嵌入）",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "工程矢量图；PoC 已嵌入 PDF"
+    },
+    {
+      "format": "XLSX",
+      "category": "输出/交付",
+      "priority": "P0",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "清单、矩阵、资源计划；未实现"
+    },
+    {
+      "format": "CSV",
+      "category": "输出/交付",
+      "priority": "P0",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "数据交换；未实现"
+    },
+    {
+      "format": "DOCX",
+      "category": "输出/交付",
+      "priority": "P1",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "原生可编辑；Phase 11"
+    },
+    {
+      "format": "PPTX",
+      "category": "输出/交付",
+      "priority": "P1",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "原生可编辑；Phase 11"
+    },
+    {
+      "format": "DXF",
+      "category": "输出/交付",
+      "priority": "P1",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "可编辑图纸；Phase 11"
+    },
+    {
+      "format": "MSPDI XML",
+      "category": "输出/交付",
+      "priority": "P1",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "进度交换；Phase 11"
+    },
+    {
+      "format": "XER",
+      "category": "输出/交付",
+      "priority": "P1",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "Primavera 交换；Phase 11"
+    },
+    {
+      "format": "MPP",
+      "category": "输出/交付",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "需 Microsoft Project 与授权"
+    },
+    {
+      "format": "DWG",
+      "category": "输出/交付",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "需 CAD/ODA 授权"
+    },
+    {
+      "format": "ODF",
+      "category": "输出/交付",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "按需评估"
+    },
+    {
+      "format": "HTML",
+      "category": "输出/交付",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "不适用",
+      "license_platform": "未核实",
+      "note": "仅预览/交换"
+    },
+    {
+      "format": "IFC",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "开放 BIM；Phase 13 可选"
+    },
+    {
+      "format": "STEP",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "精确几何交换"
+    },
+    {
+      "format": "RVT",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Revit 原生；商业授权"
+    },
+    {
+      "format": "RFA",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Revit 族"
+    },
+    {
+      "format": "RTE",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Revit 模板"
+    },
+    {
+      "format": "RFT",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Revit 族模板"
+    },
+    {
+      "format": "SKP",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "SketchUp"
+    },
+    {
+      "format": "LAYOUT",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "SketchUp LayOut"
+    },
+    {
+      "format": "MAX",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "3ds Max"
+    },
+    {
+      "format": "3DS",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "3ds Max 旧格式"
+    },
+    {
+      "format": "PRJ",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "歧义扩展名，需核对来源"
+    },
+    {
+      "format": "BLEND",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Blender"
+    },
+    {
+      "format": "3DM",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Rhino"
+    },
+    {
+      "format": "PLN",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Archicad"
+    },
+    {
+      "format": "PLA",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Archicad"
+    },
+    {
+      "format": "GSM",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Archicad 对象"
+    },
+    {
+      "format": "FCStd",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "FreeCAD"
+    },
+    {
+      "format": "NWD",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Navisworks"
+    },
+    {
+      "format": "NWF",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Navisworks"
+    },
+    {
+      "format": "NWC",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Navisworks 缓存"
+    },
+    {
+      "format": "NWL",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Navisworks"
+    },
+    {
+      "format": "IFCXML",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "IFC XML"
+    },
+    {
+      "format": "IFCZIP",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "IFC 压缩"
+    },
+    {
+      "format": "BCF",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "问题交换"
+    },
+    {
+      "format": "BCFZIP",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "问题交换压缩"
+    },
+    {
+      "format": "IDS",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "信息要求"
+    },
+    {
+      "format": "DGN",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "MicroStation"
+    },
+    {
+      "format": "PRP",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "P6/Project 相关，需核实"
+    },
+    {
+      "format": "PRW",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "同上"
+    },
+    {
+      "format": "DWF",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Autodesk 发布格式"
+    },
+    {
+      "format": "DWFX",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Autodesk 发布格式"
+    },
+    {
+      "format": "W2D",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "DWF 组件"
+    },
+    {
+      "format": "IPT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Inventor 零件"
+    },
+    {
+      "format": "IAM",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Inventor 装配"
+    },
+    {
+      "format": "IPJ",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Inventor 项目"
+    },
+    {
+      "format": "SLDPRT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "SolidWorks 零件"
+    },
+    {
+      "format": "SLDASM",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "SolidWorks 装配"
+    },
+    {
+      "format": "SLDDRW",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "SolidWorks 工程图"
+    },
+    {
+      "format": "CATPart",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 零件"
+    },
+    {
+      "format": "CATProduct",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 产品"
+    },
+    {
+      "format": "CGR",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 可视化"
+    },
+    {
+      "format": "MODEL",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 相关，需核实"
+    },
+    {
+      "format": "SESSION",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 会话"
+    },
+    {
+      "format": "EXP",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 导出"
+    },
+    {
+      "format": "DLV3",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 3DXML 相关"
+    },
+    {
+      "format": "3DXML",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "CATIA 交换"
+    },
+    {
+      "format": "PRT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Creo/NX 等歧义格式"
+    },
+    {
+      "format": "ASM",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Creo/NX 等歧义格式"
+    },
+    {
+      "format": "STP",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "STEP 扩展名"
+    },
+    {
+      "format": "STPZ",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "STEP 压缩"
+    },
+    {
+      "format": "STE",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "STEP 变体"
+    },
+    {
+      "format": "IGS",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "IGES 扩展名"
+    },
+    {
+      "format": "IGES",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "IGES"
+    },
+    {
+      "format": "IGE",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "IGES 扩展名"
+    },
+    {
+      "format": "SAT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "ACIS"
+    },
+    {
+      "format": "SAB",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "ACIS 二进制"
+    },
+    {
+      "format": "SMT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "ACIS/其他，需核实"
+    },
+    {
+      "format": "SMB",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "ACIS/其他，需核实"
+    },
+    {
+      "format": "X_T",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Parasolid 文本"
+    },
+    {
+      "format": "X_B",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Parasolid 二进制"
+    },
+    {
+      "format": "XMT_TXT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Parasolid 变体"
+    },
+    {
+      "format": "JT",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Siemens 可视化"
+    },
+    {
+      "format": "FBX",
+      "category": "模型/协同",
+      "priority": "P2",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Autodesk FBX"
+    },
+    {
+      "format": "OBJ",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "通用网格"
+    },
+    {
+      "format": "STL",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "三角网格"
+    },
+    {
+      "format": "STLA",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "STL 文本"
+    },
+    {
+      "format": "STLB",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "STL 二进制"
+    },
+    {
+      "format": "PLY",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云/网格"
+    },
+    {
+      "format": "GLTF",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "开放 3D"
+    },
+    {
+      "format": "GLB",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "glTF 二进制"
+    },
+    {
+      "format": "USD",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "OpenUSD"
+    },
+    {
+      "format": "USDA",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "USD 文本"
+    },
+    {
+      "format": "USDC",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "USD 二进制"
+    },
+    {
+      "format": "USDZ",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "USD 压缩"
+    },
+    {
+      "format": "3MF",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "3D 制造格式"
+    },
+    {
+      "format": "RVM",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "AVEVA"
+    },
+    {
+      "format": "VUE",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "按需核实"
+    },
+    {
+      "format": "DRI",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "按需核实"
+    },
+    {
+      "format": "G",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "歧义扩展名"
+    },
+    {
+      "format": "NEU",
+      "category": "模型/协同",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "按需核实"
+    },
+    {
+      "format": "RCS",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Autodesk ReCap"
+    },
+    {
+      "format": "RCP",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "Autodesk ReCap 项目"
+    },
+    {
+      "format": "PTS",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云文本"
+    },
+    {
+      "format": "PTX",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云文本"
+    },
+    {
+      "format": "ASC",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云文本"
+    },
+    {
+      "format": "TXT",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云文本（歧义）"
+    },
+    {
+      "format": "LAS",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "LiDAR"
+    },
+    {
+      "format": "LAZ",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "LiDAR 压缩"
+    },
+    {
+      "format": "E57",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "点云交换"
+    },
+    {
+      "format": "PCD",
+      "category": "点云",
+      "priority": "扩展",
+      "read": "未验证",
+      "create": "未验证",
+      "edit": "未验证",
+      "convert": "未验证",
+      "render": "未验证",
+      "validate": "未验证",
+      "model_ops": "save/reopen/properties/attributes/geometry/dependency/roundtrip 均未验证",
+      "license_platform": "未核实（商业或标准，需逐项核查）",
+      "note": "PCL 点云"
+    }
+  ]
+}

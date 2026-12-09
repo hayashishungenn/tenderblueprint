@@ -1,0 +1,167 @@
+[
+  {
+    "query": "TenderAtlas in:name",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:10+00:00",
+    "candidates": [
+      {
+        "full_name": "domagoj212/tenderatlas",
+        "html_url": "https://github.com/domagoj212/tenderatlas",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-03-16T19:21:29Z",
+        "license": null,
+        "archived": false,
+        "language": "HTML"
+      }
+    ]
+  },
+  {
+    "query": "TenderMatrix in:name",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:17+00:00",
+    "candidates": [
+      {
+        "full_name": "amzar1st/TenderMatrix-Decentralized-Procurement-Evaluation",
+        "html_url": "https://github.com/amzar1st/TenderMatrix-Decentralized-Procurement-Evaluation",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-11-20T09:48:09Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "TenderCraft in:name",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:25+00:00",
+    "candidates": [
+      {
+        "full_name": "francis450/tendercraft",
+        "html_url": "https://github.com/francis450/tendercraft",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-06-09T11:09:22Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "fneyron/TenderCraft",
+        "html_url": "https://github.com/fneyron/TenderCraft",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-02-04T16:34:16Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "frugoczan/tendercraft",
+        "html_url": "https://github.com/frugoczan/tendercraft",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-05-24T20:39:36Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "Gianluca-Agostino/tendercraft",
+        "html_url": "https://github.com/Gianluca-Agostino/tendercraft",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2026-04-14T12:36:19Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "alexandru2882/Playwright_Tendercraft",
+        "html_url": "https://github.com/alexandru2882/Playwright_Tendercraft",
+        "description": "Tests Tendercraft",
+        "stars": 0,
+        "pushed_at": "2025-10-05T17:59:21Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      }
+    ]
+  },
+  {
+    "query": "TenderStudio in:name",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:32+00:00",
+    "candidates": [
+      {
+        "full_name": "kumarvj5/TenderStudio",
+        "html_url": "https://github.com/kumarvj5/TenderStudio",
+        "description": "Application with Angular and .Net Core ",
+        "stars": 0,
+        "pushed_at": "2020-09-02T14:03:09Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "kumarvj5/tenderstudiopublish",
+        "html_url": "https://github.com/kumarvj5/tenderstudiopublish",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2025-01-05T05:33:42Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      }
+    ]
+  },
+  {
+    "query": "TenderKit in:name",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:40+00:00",
+    "candidates": [
+      {
+        "full_name": "pjagielski/tenderkit",
+        "html_url": "https://github.com/pjagielski/tenderkit",
+        "description": "Polish public procurement notices, document tools and MCP server",
+        "stars": 2,
+        "pushed_at": "2026-11-25T19:10:00Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "tenderkit/doc",
+        "html_url": "https://github.com/tenderkit/doc",
+        "description": "Документація до програми Тендер.Кіт",
+        "stars": 1,
+        "pushed_at": "2020-12-19T09:14:11Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "tenderkite/tenderkite",
+        "html_url": "https://github.com/tenderkite/tenderkite",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2025-05-15T05:43:49Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "TenderKittens/TenderKittens.github.io",
+        "html_url": "https://github.com/TenderKittens/TenderKittens.github.io",
+        "description": "",
+        "stars": 0,
+        "pushed_at": "2022-08-21T03:59:04Z",
+        "license": null,
+        "archived": false,
+        "language": "HTML"
+      }
+    ]
+  }
+]

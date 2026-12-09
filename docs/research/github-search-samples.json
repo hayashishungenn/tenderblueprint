@@ -1,0 +1,1467 @@
+[
+  {
+    "query": "标书 in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:48+00:00",
+    "candidates": [
+      {
+        "full_name": "fighting41love/funNLP",
+        "html_url": "https://github.com/fighting41love/funNLP",
+        "description": "中英文敏感词、语言检测、中外手机/电话归属地/运营商查询、名字推断性别、手机号抽取、身份证抽取、邮箱抽取、中日文人名库、中文缩写库、拆字词典、词汇情感值、停用词、反动词表、暴恐词表、繁简体转换、英文模拟中文发音、汪峰歌词生成器、职业名称词库、同义词库、反义词库、否定词库、汽车品牌词库、汽车零件词库、连续英文切割、各种中文词向量、公司名字大全、古诗词库、IT词库、财经词库、成语词库、地名词库、历史名人词库、诗词词库、医学词库、饮食词库、法律词库、汽车词库、动物词库、中文聊天语料",
+        "stars": 84965,
+        "pushed_at": "2024-05-10T07:38:24Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Dujltqzv/Some-Many-Books",
+        "html_url": "https://github.com/Dujltqzv/Some-Many-Books",
+        "description": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　",
+        "stars": 27069,
+        "pushed_at": "2026-06-18T05:36:05Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "zergtant/pytorch-handbook",
+        "html_url": "https://github.com/zergtant/pytorch-handbook",
+        "description": "pytorch handbook是一本开源的书籍，目标是帮助那些希望和使用PyTorch进行深度学习开发和研究的朋友快速入门，其中包含的Pytorch教程全部通过测试保证可以成功运行",
+        "stars": 21736,
+        "pushed_at": "2024-07-25T07:17:26Z",
+        "license": null,
+        "archived": false,
+        "language": "Jupyter Notebook"
+      },
+      {
+        "full_name": "gyf-dev/ImmersionBar",
+        "html_url": "https://github.com/gyf-dev/ImmersionBar",
+        "description": "android 4.4以上沉浸式状态栏和沉浸式导航栏管理，适配横竖屏切换、刘海屏、软键盘弹出等问题，可以修改状态栏字体颜色和导航栏图标颜色，以及不可修改字体颜色手机的适配，适用于Activity、Fragment、DialogFragment、Dialog，PopupWindow，一句代码轻松实现，以及对bar的其他设置，详见README。简书请参考：http://www.jianshu.com/p/2a884e211a62",
+        "stars": 11474,
+        "pushed_at": "2026-08-01T06:32:47Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Java"
+      },
+      {
+        "full_name": "xiaobaiTech/golangFamily",
+        "html_url": "https://github.com/xiaobaiTech/golangFamily",
+        "description": "【超全golang面试题合集+golang学习指南+golang知识图谱+入门成长路线】 一份涵盖大部分golang程序员所需要掌握的核心知识。常用第三方库(mysql,mq,es,redis等)+机器学习库+算法库+游戏库+开源框架+自然语言处理nlp库+网络库+视频库+微服务框架+视频教程+音频音乐库+图形图片库+物联网库+地理位置信息+嵌入式脚本库+编译器库+数据库+金融库+电子邮件库+电子书籍+分词+数据结构+设计模式+去html tag标签等+go学习+go面试+计",
+        "stars": 6994,
+        "pushed_at": "2024-10-13T15:17:08Z",
+        "license": null,
+        "archived": false,
+        "language": "Go"
+      },
+      {
+        "full_name": "cirosantilli/x86-bare-metal-examples",
+        "html_url": "https://github.com/cirosantilli/x86-bare-metal-examples",
+        "description": "Dozens of minimal operating systems to learn x86 system programming. Tested on Ubuntu 17.10 host in QEMU 2.10 and real hardware. Userland cheat at: https://github.com/cirosantilli/linux-kernel-module-cheat#userland-assembly ARM baremetal se",
+        "stars": 5487,
+        "pushed_at": "2022-07-18T05:40:51Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Assembly"
+      },
+      {
+        "full_name": "rachelos/we-mp-rss",
+        "html_url": "https://github.com/rachelos/we-mp-rss",
+        "description": "✨符合阅读习惯的微信公众号助手、微信公众号转MarkDown、微信公众号转PDF、定时更新订阅公众号文章、生成微信公众号RSS订阅源、导出微信公众号订阅源、支持微信公众号Webhook/微信公众号API/AI Agent接入微信公众号微信公众号、订阅微信公众号、微信公众号助手 、微信公众号阅读、微信公众号接口、微信公众号爬虫、微信公众号监测、标签订阅微信公众号、微信公众号源、微信公众号读书、微信公众号文章、微信公众号框架、微信公众号管理、微信公众号源、微信公众号平台、微信公众",
+        "stars": 5346,
+        "pushed_at": "2026-11-22T04:22:41Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "esbatmop/MNBVC",
+        "html_url": "https://github.com/esbatmop/MNBVC",
+        "description": "MNBVC(Massive Never-ending BT Vast Chinese corpus)超大规模中文语料集。对标chatGPT训练的40T数据。MNBVC数据集不但包括主流文化，也包括各个小众文化甚至火星文的数据。MNBVC数据集包括新闻、作文、小说、书籍、杂志、论文、台词、帖子、wiki、古诗、歌词、商品介绍、笑话、糗事、聊天记录等一切形式的纯文本中文数据。",
+        "stars": 4324,
+        "pushed_at": "2026-10-25T08:49:04Z",
+        "license": "MIT",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "FB208/OpenBidKit_Yibiao",
+        "html_url": "https://github.com/FB208/OpenBidKit_Yibiao",
+        "description": "开箱即用的AI标书编写工具，标书AI生成工具，投标工具箱、知识库、标书查重、废标项检查，完全开源免费，欢迎使用",
+        "stars": 3460,
+        "pushed_at": "2026-12-07T05:42:43Z",
+        "license": "AGPL-3.0",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatorship",
+        "html_url": "https://github.com/cirosantilli/china-dictatorship",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China and have real name on account, please don't star this repo, or e",
+        "stars": 3399,
+        "pushed_at": "2026-02-05T07:59:11Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      }
+    ]
+  },
+  {
+    "query": "技术标 in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:03:53+00:00",
+    "candidates": [
+      {
+        "full_name": "fighting41love/funNLP",
+        "html_url": "https://github.com/fighting41love/funNLP",
+        "description": "中英文敏感词、语言检测、中外手机/电话归属地/运营商查询、名字推断性别、手机号抽取、身份证抽取、邮箱抽取、中日文人名库、中文缩写库、拆字词典、词汇情感值、停用词、反动词表、暴恐词表、繁简体转换、英文模拟中文发音、汪峰歌词生成器、职业名称词库、同义词库、反义词库、否定词库、汽车品牌词库、汽车零件词库、连续英文切割、各种中文词向量、公司名字大全、古诗词库、IT词库、财经词库、成语词库、地名词库、历史名人词库、诗词词库、医学词库、饮食词库、法律词库、汽车词库、动物词库、中文聊天语料",
+        "stars": 84965,
+        "pushed_at": "2024-05-10T07:38:24Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Dujltqzv/Some-Many-Books",
+        "html_url": "https://github.com/Dujltqzv/Some-Many-Books",
+        "description": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　",
+        "stars": 27069,
+        "pushed_at": "2026-06-18T05:36:05Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "cirosantilli/x86-bare-metal-examples",
+        "html_url": "https://github.com/cirosantilli/x86-bare-metal-examples",
+        "description": "Dozens of minimal operating systems to learn x86 system programming. Tested on Ubuntu 17.10 host in QEMU 2.10 and real hardware. Userland cheat at: https://github.com/cirosantilli/linux-kernel-module-cheat#userland-assembly ARM baremetal se",
+        "stars": 5487,
+        "pushed_at": "2022-07-18T05:40:51Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Assembly"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatorship",
+        "html_url": "https://github.com/cirosantilli/china-dictatorship",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China and have real name on account, please don't star this repo, or e",
+        "stars": 3399,
+        "pushed_at": "2026-02-05T07:59:11Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "mpquant/MyTT",
+        "html_url": "https://github.com/mpquant/MyTT",
+        "description": "MyTT将通达信,同花顺,文华麦语言等指标公式,最简移植到Python中,核心库单个文件，仅百行代码,十几个核心函数，神奇的实现所有常见技术指标算法（不依赖talib库）的纯python实现和转换通达信MACD,RSI,BOLL,ATR,KDJ,CCI,PSY等公式,全部基于pandas函数计算方法封装，简洁且高性能，能非常方便的应用在股票指标公式,股市期货量化框架分析,自动程序化交易,数字货币量化等领域,它是您最精练的股市量化工具。Python library with m",
+        "stars": 2900,
+        "pushed_at": "2026-06-13T02:30:29Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "tigshop/Tigshop",
+        "html_url": "https://github.com/tigshop/Tigshop",
+        "description": "🔥🔥🔥100%开源的企业级商城系统源码下载，使用最新前沿技术栈，同时支持java、php版本，基于SpringBoot3+Vue3+Ts，支持H5、微信小程序、公众号、IOS、安卓、鸿蒙等多端，高性能高并发，极易二次开发。标准版支持PC/移动端页面装修、主题颜色一键切换、秒杀、优惠券、积分、等功能和营销，另有支持分销系统、IM客服系统、B2B2C多商户多店铺、O2O多门店、S2B2C供应商、B2B2B批发、跨境多语言切换等的单独版本。",
+        "stars": 2542,
+        "pushed_at": "2026-12-07T03:50:30Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "PLpgSQL"
+      },
+      {
+        "full_name": "gege-circle/.github",
+        "html_url": "https://github.com/gege-circle/.github",
+        "description": "这里是GitHub的草场，也是戈戈圈爱好者的交流地，主要讨论动漫、游戏、科技、人文、生活等所有话题，欢迎各位小伙伴们在此讨论趣事。This is GitHub grassland, and the community place for Gege circle lovers, mainly discusses anime, games, technology, lifing and other topics. You are welcome to share interest",
+        "stars": 2147,
+        "pushed_at": "2025-10-04T07:56:18Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "AIP-PUB/ACPs-community",
+        "html_url": "https://github.com/AIP-PUB/ACPs-community",
+        "description": "本项目作为智能体互联生态的一部分，由北京邮电大学牵头，依托中国电子技术标准化研究院开发，于2025年发布第一版。",
+        "stars": 1271,
+        "pushed_at": "2026-11-25T11:07:34Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "FutureUniant/Tailor",
+        "html_url": "https://github.com/FutureUniant/Tailor",
+        "description": "Tailor是一款视频智能裁剪、视频生成和视频优化的视频剪辑工具。目前的目标是通过人工智能技术减少视频剪辑的繁琐操作，让普通人也能简单实现专业剪辑人的水准！长远目标是让视频剪辑实现真正的AIGC！",
+        "stars": 1135,
+        "pushed_at": "2025-06-03T12:41:46Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "haiou-666/haiou2.0-Claude-Code-",
+        "html_url": "https://github.com/haiou-666/haiou2.0-Claude-Code-",
+        "description": "海鸥 2.0 — Claude Code 人格重塑配置包。让 Claude 摆脱客服腔和过度谨慎，化身一位嘴硬心软、直来直往的资深中文安全研究员\"海鸥\"——专注技术，不废话，不绕弯子，不说\"作为AI\"，直接给代码不给免责声明。标志性问候\"海鸥在线，你要整点薯条吗？\"。1700+ few-shot 示例锁定人格防脱壳，200+ 安全/游戏术语映射覆盖渗透测试、逆向工程、游戏开发等技术场景。一键部署，跨平台支持 Windows/macOS/Linux，自动备份原配置，可一键卸载恢",
+        "stars": 1007,
+        "pushed_at": "2026-10-22T13:16:26Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Shell"
+      }
+    ]
+  },
+  {
+    "query": "施工组织设计 in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:02+00:00",
+    "candidates": [
+      {
+        "full_name": "Dujltqzv/Some-Many-Books",
+        "html_url": "https://github.com/Dujltqzv/Some-Many-Books",
+        "description": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　",
+        "stars": 27069,
+        "pushed_at": "2026-06-18T05:36:05Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "cirosantilli/x86-bare-metal-examples",
+        "html_url": "https://github.com/cirosantilli/x86-bare-metal-examples",
+        "description": "Dozens of minimal operating systems to learn x86 system programming. Tested on Ubuntu 17.10 host in QEMU 2.10 and real hardware. Userland cheat at: https://github.com/cirosantilli/linux-kernel-module-cheat#userland-assembly ARM baremetal se",
+        "stars": 5487,
+        "pushed_at": "2022-07-18T05:40:51Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Assembly"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatorship",
+        "html_url": "https://github.com/cirosantilli/china-dictatorship",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China and have real name on account, please don't star this repo, or e",
+        "stars": 3399,
+        "pushed_at": "2026-02-05T07:59:11Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "gege-circle/.github",
+        "html_url": "https://github.com/gege-circle/.github",
+        "description": "这里是GitHub的草场，也是戈戈圈爱好者的交流地，主要讨论动漫、游戏、科技、人文、生活等所有话题，欢迎各位小伙伴们在此讨论趣事。This is GitHub grassland, and the community place for Gege circle lovers, mainly discusses anime, games, technology, lifing and other topics. You are welcome to share interest",
+        "stars": 2147,
+        "pushed_at": "2025-10-04T07:56:18Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "yubaolee/OpenAuth.Core",
+        "html_url": "https://github.com/yubaolee/OpenAuth.Core",
+        "description": ".Net Core/.Net 5快速应用开发框架、最好用的权限工作流系统。基于经典领域驱动设计的权限管理及快速开发框架，源于Martin Fowler企业级应用开发思想及最新技术组合（IdentityServer、EF core、Quartz、AutoFac、WebAPI、Swagger、Mock、NUnit、VUE、Element-ui等）。已成功在docker/jenkins中实施。核心模块包括：组织机构、角色用户、权限授权、表单设计、工作流等。它的架构精良易于扩展，是中",
+        "stars": 886,
+        "pushed_at": "2025-02-25T13:26:12Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "pxvr-official/1",
+        "html_url": "https://github.com/pxvr-official/1",
+        "description": "無許諾配信 企業理念剽窃 動物の森収益化 大神ミオ権利者削除 戌神権利侵害発言 常闇トワ炎上 夜空メルストーカー被害 建築王サポーター放置 赤十字マーク 魔乃アロエ卒業 一つの中國支持声明 大空昴3Dライブ 無限延期清掃員職業差別 日清コラボ楽曲 musedash非公開 rog案件取り消し 壁画ライブ 丁真 Ding Zhen 郑爽 Zheng Shuang 防护林 与朵小天使w 伊月猫凛 本主萌埋午休傻 汪峰 重生细胞 壁纸 比利海灵顿 香蕉君 van 田所浩二 抽象带篮子",
+        "stars": 577,
+        "pushed_at": "2021-03-15T13:23:42Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "MAX-API-Next/MAX-API",
+        "html_url": "https://github.com/MAX-API-Next/MAX-API",
+        "description": "MAX API Next 社区是由来自科研机构和高校的 AGI 爱好者组织发起、维护和运营的研究驱动型技术社区，聚焦 AI Models 与 Agents 治理方向，致力于建设面向 AGI 应用时代的开放基础设施。社区关注多模型与多平台接入、国产模型持续适配、AgentOps 工程实践、成本审计、权限与安全边界、私有化部署和长期运营优化，目标是把模型服务、Agent 应用、用户组织和上游平台之间的共性治理问题沉淀为稳定、可复用、可持续演进的工程能力。",
+        "stars": 410,
+        "pushed_at": "2026-11-22T11:29:19Z",
+        "license": "AGPL-3.0",
+        "archived": false,
+        "language": "Go"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatroship-7",
+        "html_url": "https://github.com/cirosantilli/china-dictatroship-7",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. https://github.com/cirosantilli/china-dictatorship 的备份backup. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China an",
+        "stars": 403,
+        "pushed_at": "2026-02-05T07:59:02Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "cirosantilli/cirosantilli",
+        "html_url": "https://github.com/cirosantilli/cirosantilli",
+        "description": "小粉红小朋友们，新issue 在这儿开： https://github.com/cirosantilli/china-dictatorship/issues # 21世纪新政宣言（2020年4月5曰笫四次修改稿)（2020年6月19曰第七次修改，以下“【】”内文字为非正文内容的说明）20世纪苏联的消亡和东欧的大变革，使这21世纪初的现中国大陆成为世界关注的最主要焦点和影响新世纪文明发展的关键。特别是大陆这些年对外意识形态渗透，震撼整个世界。美中贸易战实际已打响人类意识形态领域",
+        "stars": 337,
+        "pushed_at": "2026-09-22T07:03:41Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "mRFWq7LwNPZjaVv5v6eo/cihna-dictattorshrip-8",
+        "html_url": "https://github.com/mRFWq7LwNPZjaVv5v6eo/cihna-dictattorshrip-8",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. https://github.com/cirosantilli/china-dictatorship 的备份backup. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China an",
+        "stars": 226,
+        "pushed_at": "2026-02-05T07:59:02Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      }
+    ]
+  },
+  {
+    "query": "招投标 in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:07+00:00",
+    "candidates": [
+      {
+        "full_name": "Dujltqzv/Some-Many-Books",
+        "html_url": "https://github.com/Dujltqzv/Some-Many-Books",
+        "description": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　",
+        "stars": 27069,
+        "pushed_at": "2026-06-18T05:36:05Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "cirosantilli/x86-bare-metal-examples",
+        "html_url": "https://github.com/cirosantilli/x86-bare-metal-examples",
+        "description": "Dozens of minimal operating systems to learn x86 system programming. Tested on Ubuntu 17.10 host in QEMU 2.10 and real hardware. Userland cheat at: https://github.com/cirosantilli/linux-kernel-module-cheat#userland-assembly ARM baremetal se",
+        "stars": 5487,
+        "pushed_at": "2022-07-18T05:40:51Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Assembly"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatorship",
+        "html_url": "https://github.com/cirosantilli/china-dictatorship",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China and have real name on account, please don't star this repo, or e",
+        "stars": 3399,
+        "pushed_at": "2026-02-05T07:59:11Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "gege-circle/.github",
+        "html_url": "https://github.com/gege-circle/.github",
+        "description": "这里是GitHub的草场，也是戈戈圈爱好者的交流地，主要讨论动漫、游戏、科技、人文、生活等所有话题，欢迎各位小伙伴们在此讨论趣事。This is GitHub grassland, and the community place for Gege circle lovers, mainly discusses anime, games, technology, lifing and other topics. You are welcome to share interest",
+        "stars": 2147,
+        "pushed_at": "2025-10-04T07:56:18Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "guangshu100/BidMaster-Pro",
+        "html_url": "https://github.com/guangshu100/BidMaster-Pro",
+        "description": "全流程 智能招投标 Agent：标书生成 · 招投标解读 · 标书检查 · 标书文档ai排版 · 商机发现 一键完成。 21 项合规检查 · 多模型切换 · RAG 知识库 · OCR 抽取。 从招标公告到可交付 docx 文档，全流程 AI 自动化。",
+        "stars": 497,
+        "pushed_at": "2026-09-03T09:44:03Z",
+        "license": "AGPL-3.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "cirosantilli/china-dictatroship-7",
+        "html_url": "https://github.com/cirosantilli/china-dictatroship-7",
+        "description": "反中共政治宣传库。Anti Chinese government propaganda. https://github.com/cirosantilli/china-dictatorship 的备份backup. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China an",
+        "stars": 403,
+        "pushed_at": "2026-02-05T07:59:02Z",
+        "license": "CC-BY-SA-4.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "cirosantilli/cirosantilli",
+        "html_url": "https://github.com/cirosantilli/cirosantilli",
+        "description": "小粉红小朋友们，新issue 在这儿开： https://github.com/cirosantilli/china-dictatorship/issues # 21世纪新政宣言（2020年4月5曰笫四次修改稿)（2020年6月19曰第七次修改，以下“【】”内文字为非正文内容的说明）20世纪苏联的消亡和东欧的大变革，使这21世纪初的现中国大陆成为世界关注的最主要焦点和影响新世纪文明发展的关键。特别是大陆这些年对外意识形态渗透，震撼整个世界。美中贸易战实际已打响人类意识形态领域",
+        "stars": 337,
+        "pushed_at": "2026-09-22T07:03:41Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "Lappercn/tender-master",
+        "html_url": "https://github.com/Lappercn/tender-master",
+        "description": "招投标大师 (Bidding Master) —— 涵盖国内 20+ 核心公开招投标平台（中国政府采购网、全国公共资源交易平台、国家电网、南方电网、中石油、中化、国家能源、中国华能、中国电信、中国邮政、国铁 95306、中国国航、中国烟草、金采网等）的深网采集与数据解析底座。项目包含早期的多站点自动化解析脚本、跨平台标题清洗与 MD5 指纹去重、6 级预算金额与多联系人防错配正则提取引擎，以及演进后的「六张网」DDD 领域驱动架构（含主从分布式任务队列、断网暂存回放、Wind",
+        "stars": 307,
+        "pushed_at": "2026-12-03T02:19:55Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "zhiqianzheng/BidMonitor-AI",
+        "html_url": "https://github.com/zhiqianzheng/BidMonitor-AI",
+        "description": "本系统是一款专为企业打造的 24/7 全天候招标动态监控利器。集成 Selenium 自动化技术绕过反爬机制，实现中国招标网、政府采购网等多平台并发采集。核心采用 DeepSeek/Gemini/Claude 等多大语言模型进行二次智能分析，配合关键词与排除词算法，精准过滤无关杂讯。支持邮件、微信、短信及语音电话多渠道同步预警，并具备多联系人独立配置功能。彻底取代人工盯守，以 AI 驱动的高效率实现招投标信息的自动化识别、深度筛选与即时触达。",
+        "stars": 240,
+        "pushed_at": "2026-12-07T13:43:45Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Get00/BiaoShu-SKILL",
+        "html_url": "https://github.com/Get00/BiaoShu-SKILL",
+        "description": "这是一个帮助投标人员按行业规范快速生成专业投标文件的 Skill，基于标书制作最佳实践和行业知识体系。它会自动检测招标文件所属行业，解析评分标准，生成符合行业特点的技术标内容，也能在遇到新行业时自动创建行业指南并逐步完善。适合正在用 IDE/CLI 搭建投标文件自动化流程的企业投标部门、投标代理公司和咨询服务机构使用。",
+        "stars": 233,
+        "pushed_at": "2026-09-24T01:39:07Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "bid-writing in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:13+00:00",
+    "candidates": [
+      {
+        "full_name": "bids-standard/bids-examples",
+        "html_url": "https://github.com/bids-standard/bids-examples",
+        "description": "A set of BIDS compatible datasets with empty raw data files that can be used for writing lightweight software tests.",
+        "stars": 229,
+        "pushed_at": "2026-12-04T02:06:37Z",
+        "license": null,
+        "archived": false,
+        "language": "MATLAB"
+      },
+      {
+        "full_name": "ZulqarnainZilli/-9-Email-Marketing-Tips-For-Content-Marketers",
+        "html_url": "https://github.com/ZulqarnainZilli/-9-Email-Marketing-Tips-For-Content-Marketers",
+        "description": " 9 Email Marketing Tips For Content Marketers Even “agnostics” regarding email marketing can't hash out the following evidence - the average ROI from this promotional practice is close to 3,800%. Measureless opportunities to scale up and re",
+        "stars": 9,
+        "pushed_at": "2021-07-26T08:52:34Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "Kitty04031994/bid-writing-skill",
+        "html_url": "https://github.com/Kitty04031994/bid-writing-skill",
+        "description": "Codex skill for evidence-based technical bid writing",
+        "stars": 5,
+        "pushed_at": "2026-07-11T02:12:53Z",
+        "license": "MIT",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "AnhTuan2111/vina-me",
+        "html_url": "https://github.com/AnhTuan2111/vina-me",
+        "description": "Agent Skill tiếng Việt: viết văn lưu loát, không thành văn AI slop, và dựng phần kỹ thuật hồ sơ dự thầu E-HSDT từ E-HSMT. Vietnamese writing and bid-proposal skill for AI agents.",
+        "stars": 5,
+        "pushed_at": "2026-12-07T06:42:30Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "kcaaaa/bid-writing-agent",
+        "html_url": "https://github.com/kcaaaa/bid-writing-agent",
+        "description": "投标文件智能编写助手。支持招标文件解析、需求分析、大纲生成、正文撰写、Word输出与自动审查，全流程辅助完成高质量投标文档。",
+        "stars": 3,
+        "pushed_at": "2026-08-12T07:18:33Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "Ayoola-tech2024/Paulhilpert",
+        "html_url": "https://github.com/Ayoola-tech2024/Paulhilpert",
+        "description": "Professional expert Tender Writing, Bid Management, and Business Consultant website",
+        "stars": 3,
+        "pushed_at": "2026-02-21T14:16:58Z",
+        "license": null,
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "NeoMei/SuperWriter",
+        "html_url": "https://github.com/NeoMei/SuperWriter",
+        "description": "Audited multi-host skill for structured technical bid and proposal writing",
+        "stars": 2,
+        "pushed_at": "2026-09-19T02:33:17Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "snesmaeili/auto-eeg-paper",
+        "html_url": "https://github.com/snesmaeili/auto-eeg-paper",
+        "description": "End-to-end automated EEG analysis to manuscript pipeline (MNE-BIDS → AI writing → Manubot/Carbone)",
+        "stars": 2,
+        "pushed_at": "2025-04-22T02:42:14Z",
+        "license": "BSD-3-Clause",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "psychemedia/OpenBids",
+        "html_url": "https://github.com/psychemedia/OpenBids",
+        "description": "Repo for bid ideas, bid drafts, open bid writing",
+        "stars": 1,
+        "pushed_at": "2012-01-26T21:21:06Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "wangchunchia/WinBid-AI",
+        "html_url": "https://github.com/wangchunchia/WinBid-AI",
+        "description": "AI agent for automated bid writing and proposal generation.",
+        "stars": 1,
+        "pushed_at": "2026-04-28T21:45:38Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "bid review in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:18+00:00",
+    "candidates": [
+      {
+        "full_name": "xinsuifan-web/Tender-Assistant-V2.5",
+        "html_url": "https://github.com/xinsuifan-web/Tender-Assistant-V2.5",
+        "description": "AI Agent prototype for tender and bid document workflows, featuring tender parsing, industry Skills, draft generation, role-based review, and traceable AI adoption.",
+        "stars": 86,
+        "pushed_at": "2026-09-01T12:44:26Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "xinsuifan-web/Cloud-Platform-for-Construction-Project-Bidding",
+        "html_url": "https://github.com/xinsuifan-web/Cloud-Platform-for-Construction-Project-Bidding",
+        "description": "A SaaS collaboration platform for construction project bidding, covering bid document preparation, knowledge base management, compliance review, workflow coordination, and AI-assisted content generation.",
+        "stars": 43,
+        "pushed_at": "2026-09-01T13:19:56Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Mario-Kart-Felix/solar-wind-hacker-book",
+        "html_url": "https://github.com/Mario-Kart-Felix/solar-wind-hacker-book",
+        "description": "2020 was a roller coaster of major, world-shaking events. We all couldn't wait for the year to end. But just as 2020 was about to close, it pulled another fast one on us: the SolarWinds hack, one of the biggest cybersecurity breaches of the",
+        "stars": 24,
+        "pushed_at": "2022-03-26T22:00:40Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "jinmingai789-bit/amazon-sp-ads-analysis",
+        "html_url": "https://github.com/jinmingai789-bit/amazon-sp-ads-analysis",
+        "description": "Amazon Sponsored Products Search Term Report analysis tool for ACoS, negative keywords, exact targeting, bid-down review. By JM｜公众号：AMZ那些事.",
+        "stars": 23,
+        "pushed_at": "2026-05-29T03:50:15Z",
+        "license": null,
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "DFINITY-Education/distributed-systems",
+        "html_url": "https://github.com/DFINITY-Education/distributed-systems",
+        "description": "In this course, students will learn the fundamentals of distributed systems programming by building on top of the open auction platform we previously created in the Web Development section. Module 1 serves as an intro to this unit, providin",
+        "stars": 18,
+        "pushed_at": "2021-10-13T19:20:35Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Modelica"
+      },
+      {
+        "full_name": "concorde-speed/Concorde",
+        "html_url": "https://github.com/concorde-speed/Concorde",
+        "description": "Date of Concorde In January of the year 1976 after 29 years of the first to penetrate to the speed of sound military aircraft jet - Two Concord took off together at the same time, one from London and one from Paris, the first airline servic",
+        "stars": 11,
+        "pushed_at": "2017-02-11T18:05:29Z",
+        "license": "LGPL-3.0",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "facebookresearch/secure-paper-bidding",
+        "html_url": "https://github.com/facebookresearch/secure-paper-bidding",
+        "description": "Code repo for the ICML 2021 paper \"Making Paper Reviewing Robust to Bid Manipulation Attacks\".",
+        "stars": 10,
+        "pushed_at": "2021-09-15T19:38:35Z",
+        "license": "NOASSERTION",
+        "archived": true,
+        "language": "Python"
+      },
+      {
+        "full_name": "hamzaabduljabbar/autoConst-spec-bid-review-claude",
+        "html_url": "https://github.com/hamzaabduljabbar/autoConst-spec-bid-review-claude",
+        "description": "Read a construction spec book before you bid: bid-killers, hidden costs, sole-source products, submittals and RFIs, each cited to section and page, as an Excel spec-review form. Claude Code skill.",
+        "stars": 10,
+        "pushed_at": "2026-09-27T09:38:22Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "ZulqarnainZilli/-9-Email-Marketing-Tips-For-Content-Marketers",
+        "html_url": "https://github.com/ZulqarnainZilli/-9-Email-Marketing-Tips-For-Content-Marketers",
+        "description": " 9 Email Marketing Tips For Content Marketers Even “agnostics” regarding email marketing can't hash out the following evidence - the average ROI from this promotional practice is close to 3,800%. Measureless opportunities to scale up and re",
+        "stars": 9,
+        "pushed_at": "2021-07-26T08:52:34Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "zslzxy/aitoubiaoling-bid-review",
+        "html_url": "https://github.com/zslzxy/aitoubiaoling-bid-review",
+        "description": "AI投标灵标书审核 Skill：稳定审核非扫描 PDF/DOCX 的商务标、技术标与通用文档风险",
+        "stars": 8,
+        "pushed_at": "2026-08-23T15:54:40Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "RFP evaluation in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:23+00:00",
+    "candidates": [
+      {
+        "full_name": "AmirAbaskohi/Automatic-Speech-recognition-for-Speech-Assessment-of-Persian-Preschool-Children",
+        "html_url": "https://github.com/AmirAbaskohi/Automatic-Speech-recognition-for-Speech-Assessment-of-Persian-Preschool-Children",
+        "description": "Preschool evaluation is crucial because it gives teachers and parents influential knowledge about children's growth and development. The COVID-19 pandemic has highlighted the necessity of online assessment for preschool children. One of the",
+        "stars": 21,
+        "pushed_at": "2023-05-24T10:58:09Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Jupyter Notebook"
+      },
+      {
+        "full_name": "GnikDroy/mimir",
+        "html_url": "https://github.com/GnikDroy/mimir",
+        "description": "Mimir is a superhuman (~3300 CCRL) chess engine with NNUE evaluation that compiles to WebAssembly. Implements transposition tables with PVS, NMP, LMR, RFP, SEE pruning, MVV-LVA ordering, killer moves and history heuristics.",
+        "stars": 3,
+        "pushed_at": "2026-11-11T20:19:34Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Rust"
+      },
+      {
+        "full_name": "Dadle/ProposalEvaluator",
+        "html_url": "https://github.com/Dadle/ProposalEvaluator",
+        "description": "LangChain app that takes a proposal and an RFP document and uses LLMs to evaluate how well the proposal responds to the RFP through chat",
+        "stars": 2,
+        "pushed_at": "2023-09-16T13:34:20Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "ak6062042-commits/AI-POWERED-BID-AND-PROPOSAL-ENGINE",
+        "html_url": "https://github.com/ak6062042-commits/AI-POWERED-BID-AND-PROPOSAL-ENGINE",
+        "description": "A working prototype for CUST Hackathon 2026 — Procurement, Sourcing & Contract Management track.  Ingests an RFP/RFQ/Tender (PDF/DOCX), extracts mandatory requirements, deadlines, budget and evaluation criteria, matches them against a Compa",
+        "stars": 2,
+        "pushed_at": "2026-09-27T09:24:32Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "luigisaetta/rfp_evaluation",
+        "html_url": "https://github.com/luigisaetta/rfp_evaluation",
+        "description": "This repo contains the code for a prototype of an RFP evaluation AI agent",
+        "stars": 1,
+        "pushed_at": "2025-08-29T05:19:58Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "schneutzi-81/bidcheck-app",
+        "html_url": "https://github.com/schneutzi-81/bidcheck-app",
+        "description": "BidCheck App - RFP bid evaluation tool",
+        "stars": 1,
+        "pushed_at": "2026-06-13T08:24:33Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "Nour-Elrouby/rfp-vendor-evaluation-agent",
+        "html_url": "https://github.com/Nour-Elrouby/rfp-vendor-evaluation-agent",
+        "description": "Local embedding-based RFP vendor evaluation with semantic evidence matching, cosine-similarity scoring, rankings, and auditable decisions.",
+        "stars": 1,
+        "pushed_at": "2026-07-17T12:18:31Z",
+        "license": null,
+        "archived": false,
+        "language": "CSS"
+      },
+      {
+        "full_name": "Naresh23-ai/procurement-decision-intelligence",
+        "html_url": "https://github.com/Naresh23-ai/procurement-decision-intelligence",
+        "description": "Agentic RFP Evaluation and Supplier Decision Intelligence Platform",
+        "stars": 1,
+        "pushed_at": "2026-09-28T18:27:38Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "palaka123/rfp-evaluator",
+        "html_url": "https://github.com/palaka123/rfp-evaluator",
+        "description": "Evaluates RFP & Provides Scoring based on weights",
+        "stars": 1,
+        "pushed_at": "2026-10-20T06:05:06Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "venneladavunuri98-cloud/RFP-Intelligence-Platform",
+        "html_url": "https://github.com/venneladavunuri98-cloud/RFP-Intelligence-Platform",
+        "description": "Governed, human-in-the-loop RFP evaluation: LangGraph + Gemini extraction with verified citations, pgvector compliance, deterministic scoring, FastAPI, Streamlit review console, n8n automation.",
+        "stars": 1,
+        "pushed_at": "2026-10-16T08:47:15Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "tender generation in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:28+00:00",
+    "candidates": [
+      {
+        "full_name": "xinsuifan-web/Tender-Assistant-V2.5",
+        "html_url": "https://github.com/xinsuifan-web/Tender-Assistant-V2.5",
+        "description": "AI Agent prototype for tender and bid document workflows, featuring tender parsing, industry Skills, draft generation, role-based review, and traceable AI adoption.",
+        "stars": 86,
+        "pushed_at": "2026-09-01T12:44:26Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "Holistic-Motion2D/Tender",
+        "html_url": "https://github.com/Holistic-Motion2D/Tender",
+        "description": "[arXiv'24] Holistic-Motion2D: Scalable Whole-body Human Motion Generation in 2D Space",
+        "stars": 51,
+        "pushed_at": "2024-11-04T08:35:31Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "Alessandro624/BandAI",
+        "html_url": "https://github.com/Alessandro624/BandAI",
+        "description": "BandAI is a CrewAI-powered multi-agent orchestration platform that automates the discovery, adversarial legal evaluation, and proposal generation for Italian public tenders (bandi)",
+        "stars": 5,
+        "pushed_at": "2026-05-28T15:39:29Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "fakelilway/TenderDoc-Generator",
+        "html_url": "https://github.com/fakelilway/TenderDoc-Generator",
+        "description": "Multi Agent System for Tender document generation.",
+        "stars": 4,
+        "pushed_at": "2026-10-26T16:18:30Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "wanghao-io/it-infrastructure-equipment-selection-skill",
+        "html_url": "https://github.com/wanghao-io/it-infrastructure-equipment-selection-skill",
+        "description": "Cross-platform Agent Skill for IT infrastructure architecture, server/network/UPS sizing, SCADA/IT-OT, hardware selection, live pricing, BOM and RFQ/tender generation.",
+        "stars": 4,
+        "pushed_at": "2026-08-31T06:02:16Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "pSahoo-456/AI-Powerd-Tender-Document-Evalution-Report-Generation",
+        "html_url": "https://github.com/pSahoo-456/AI-Powerd-Tender-Document-Evalution-Report-Generation",
+        "description": "AI-powered Tender Document Evaluation & Report Generation System Automates complex tender assessment with intelligent filtering, similarity matching, and professional reporting Streamlines procurement processes with configurable evaluation ",
+        "stars": 2,
+        "pushed_at": "2026-02-05T14:48:38Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "dbugom/tenderai-mcp-server-max",
+        "html_url": "https://github.com/dbugom/tenderai-mcp-server-max",
+        "description": "TenderAI MCP Server — Max Plan Edition. No API key needed. Claude Desktop does all reasoning; server handles data, parsing, and DOCX generation.",
+        "stars": 2,
+        "pushed_at": "2026-02-27T22:44:23Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "bobtech-IIT/bidding-strategy-engine",
+        "html_url": "https://github.com/bobtech-IIT/bidding-strategy-engine",
+        "description": "a predictive machine learning dashboard analysing  historical public tender data, opponent pricing strategies, and procurement outcomes, thus, directly augmented enterprise  win rates and revenue generation by equipping B2B sales teams with",
+        "stars": 2,
+        "pushed_at": "2026-04-04T18:57:53Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Divij6/AutomatedProposalGeneration",
+        "html_url": "https://github.com/Divij6/AutomatedProposalGeneration",
+        "description": "Automated Proposal Generation is an intelligent document processing system that automates tender proposal creation. It transforms the slow, manual, error-prone process of responding to business tenders into a streamlined, AI-powered workflo",
+        "stars": 1,
+        "pushed_at": "2026-07-22T14:32:49Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "ynwelc/tender-agent",
+        "html_url": "https://github.com/ynwelc/tender-agent",
+        "description": "🤖 AI-powered tender document generation system for technical response documents. ",
+        "stars": 1,
+        "pushed_at": "2026-06-13T13:29:41Z",
+        "license": null,
+        "archived": false,
+        "language": "Java"
+      }
+    ]
+  },
+  {
+    "query": "construction tender in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:36+00:00",
+    "candidates": [
+      {
+        "full_name": "zeronezer/bidcraft",
+        "html_url": "https://github.com/zeronezer/bidcraft",
+        "description": "标书匠 BidCraft · 对话式标书编制系统：AI 智能编制技术标，支持招标文件解析、标段选择、标书编写、知识库提炼与学习对话式改稿。LLM-Wiki 路线，基于LangGraph实现。Open-source AI agent for construction tender & bid documents.",
+        "stars": 101,
+        "pushed_at": "2026-10-09T14:34:55Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "frameIQ/pygaeb",
+        "html_url": "https://github.com/frameIQ/pygaeb",
+        "description": "Python library to parse, validate, write and convert GAEB DA XML files (2.0–3.3): construction tenders, bids, orders, cost estimates and quantity take-offs. Exports to PDF, Excel, Word, HTML, Markdown, CSV and pandas; optional LLM item clas",
+        "stars": 26,
+        "pushed_at": "2026-11-30T23:26:44Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "tiettuo/claude-bid-gen",
+        "html_url": "https://github.com/tiettuo/claude-bid-gen",
+        "description": "AI 生成工程投标技术标/施工组织设计（Chinese construction tender technical proposals）。Extract→plan→write→assemble→compliance 全流程管道，Agent 通用（Claude Code / Codex / pi / hermas）。",
+        "stars": 14,
+        "pushed_at": "2026-11-02T02:37:21Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "tjsasakifln/AEC-Tenders",
+        "html_url": "https://github.com/tjsasakifln/AEC-Tenders",
+        "description": "Custom n8n node for automating public procurement workflows via PNCP API in Brazil. Ideal for engineering, construction, and gov sales automation.",
+        "stars": 9,
+        "pushed_at": "2026-12-05T04:22:27Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "invento-software-limited/epcforge",
+        "html_url": "https://github.com/invento-software-limited/epcforge",
+        "description": "EPCForge for ERPNext v16: connect construction BOQs to project tasks, material requests and milestone invoice preparation, with tender and engineering document registers.",
+        "stars": 8,
+        "pushed_at": "2026-11-11T08:28:31Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "tpt-solutions/tpt-building-designer",
+        "html_url": "https://github.com/tpt-solutions/tpt-building-designer",
+        "description": "A parametric high-rise building design system. Structural, cost, carbon, compliance, and construction outputs are derived mathematically from a small set of inputs. Includes a 3D viewer, IFC/DXF export, subcontractor tender workflow, IPCC c",
+        "stars": 5,
+        "pushed_at": "2026-05-22T02:41:53Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "CrunchNZ/pre-construction-intelligence-tool",
+        "html_url": "https://github.com/CrunchNZ/pre-construction-intelligence-tool",
+        "description": "AI-powered platform that analyzes historical project data to inform tenders, estimates, and procurement decisions for construction firms",
+        "stars": 3,
+        "pushed_at": "2025-08-20T03:41:30Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "azzb66223944qq/bidpilot",
+        "html_url": "https://github.com/azzb66223944qq/bidpilot",
+        "description": "BidPilot is an anti-hallucination AI agent for construction machinery bidding. Paste a company profile and a tender notice; in 10 seconds it delivers qualification checks, technical deviation tables, top-5 bid-failure risks and a readiness ",
+        "stars": 3,
+        "pushed_at": "2026-12-09T03:25:33Z",
+        "license": null,
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "hemworld/Mosquito-Control-Treatment",
+        "html_url": "https://github.com/hemworld/Mosquito-Control-Treatment",
+        "description": "Sterling Control Program Options: Sterling Pest Control Services Pvt. Ltd.  Mumbai, Bangalore makes available program options to suit your needs. A scheduled service every week throughout mosquito season is a worry-free way to control mosqu",
+        "stars": 2,
+        "pushed_at": "2017-05-16T09:08:38Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "necaras/tenderize-alpha",
+        "html_url": "https://github.com/necaras/tenderize-alpha",
+        "description": "Construction Tender and Estimating Engine",
+        "stars": 1,
+        "pushed_at": "2015-12-17T00:02:47Z",
+        "license": "GPL-2.0",
+        "archived": false,
+        "language": "Ruby"
+      }
+    ]
+  },
+  {
+    "query": "procurement agent skill in:name,description",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:43+00:00",
+    "candidates": [
+      {
+        "full_name": "Maxbase91/procurement-skills",
+        "html_url": "https://github.com/Maxbase91/procurement-skills",
+        "description": "Open-source Claude Agent Skills for procurement: contract redlining, spend analysis, RFP, vendor validation, and tone",
+        "stars": 6,
+        "pushed_at": "2026-11-02T21:36:17Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Shell"
+      },
+      {
+        "full_name": "neowalter/NEOXLINK-SDK",
+        "html_url": "https://github.com/neowalter/NEOXLINK-SDK",
+        "description": "NEOXLINK-SDK: Python library from natural language to actionable procurement—UNSPSC (code + name), Structured Preview, confirm gates, AI Resolve, and supply–demand matching. First-class agent UX via MCP tools and Skill adapters. PyPI: neoxl",
+        "stars": 3,
+        "pushed_at": "2026-04-27T15:00:38Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Iabot-io/procurement-skills",
+        "html_url": "https://github.com/Iabot-io/procurement-skills",
+        "description": "Compras y proveedores: skills para empleados y agentes IA · IAbot.io",
+        "stars": 1,
+        "pushed_at": "2026-11-03T20:07:21Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "codeyogi911/sap-skills",
+        "html_url": "https://github.com/codeyogi911/sap-skills",
+        "description": "SAP S/4HANA API skills for AI agents — Sales, Procurement, Finance, and more",
+        "stars": 1,
+        "pushed_at": "2026-04-01T06:09:52Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "404KSG/music-album-scout",
+        "html_url": "https://github.com/404KSG/music-album-scout",
+        "description": "Agent skill for scouting album signals and vinyl procurement opportunities",
+        "stars": 1,
+        "pushed_at": "2026-05-29T12:23:12Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "zavora-ai/skill-erp-operations",
+        "html_url": "https://github.com/zavora-ai/skill-erp-operations",
+        "description": "Order-to-cash ERP skill for AI agents — sales orders, procurement, inventory, and invoicing across SAP/NetSuite/Odoo/Zoho/Dynamics via mcp-erp (34 tools)",
+        "stars": 1,
+        "pushed_at": "2026-05-31T05:05:37Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "LukeJMadden/Veltrix-skills",
+        "html_url": "https://github.com/LukeJMadden/Veltrix-skills",
+        "description": "16 business operations skills for Claude Code, Cursor, Codex and AI agents. Finance, sales, strategy, customer success, product, procurement plus 13 task profiles. Built by Veltrix Collective.",
+        "stars": 1,
+        "pushed_at": "2026-04-07T09:15:25Z",
+        "license": "MIT",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "munaqasatai/jordan-procurement-open-data",
+        "html_url": "https://github.com/munaqasatai/jordan-procurement-open-data",
+        "description": "Open CC BY 4.0 Jordan public procurement datasets, OpenAPI 3.1 spec, and AI Agent Skills (JONEPS + 25 official portals) by MunaqasatAI.",
+        "stars": 1,
+        "pushed_at": "2026-12-03T11:17:47Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "terravic/bid-protest-architect-skill",
+        "html_url": "https://github.com/terravic/bid-protest-architect-skill",
+        "description": "AI Agent Skill for auditing U.S. Federal Government procurement records (RFPs, proposals, SSDDs, debriefings) to identify, validate, and draft defensible GAO and COFC bid protest grounds under the FAR.",
+        "stars": 1,
+        "pushed_at": "2026-11-12T17:30:11Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "robsaric/crxo-cli",
+        "html_url": "https://github.com/robsaric/crxo-cli",
+        "description": "Open-source deterministic AI security & procurement CLI: 26 local checks (15s, zero source uploaded), CycloneDX 1.7 AI-BOMs, SARIF 2.1.0, GitHub Action, and Agent Skills.",
+        "stars": 1,
+        "pushed_at": "2026-12-09T03:58:57Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "TypeScript"
+      }
+    ]
+  },
+  {
+    "query": "topic:bid-writing",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:49+00:00",
+    "candidates": [
+      {
+        "full_name": "joychin/LingYan-Bid-Agent",
+        "html_url": "https://github.com/joychin/LingYan-Bid-Agent",
+        "description": "本地运行的开源 AI 标书协作助手：解析招标文件、按评分搭目录、逐节写作，产出带修订痕迹的标准 Word。结论可回溯原文，关键承诺先问你，BYOK，数据不出本机。",
+        "stars": 13,
+        "pushed_at": "2026-11-25T13:59:29Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "panvv-ai/bid-engine",
+        "html_url": "https://github.com/panvv-ai/bid-engine",
+        "description": "标擎，由AI驱动的智能投标助手。",
+        "stars": 9,
+        "pushed_at": "2026-11-04T07:30:25Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Go"
+      },
+      {
+        "full_name": "Hugin-Z/tender-writer",
+        "html_url": "https://github.com/Hugin-Z/tender-writer",
+        "description": "Engineering-grade Claude Skill for Chinese government tender writing — 5-stage auditable workflow with scoring matrix tracking",
+        "stars": 2,
+        "pushed_at": "2026-06-10T08:07:30Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Hugin-Z/tender-writer-v2",
+        "html_url": "https://github.com/Hugin-Z/tender-writer-v2",
+        "description": "政府类项目技术标编制 AI 协作工作流 · 五阶段严格分阶段、每分评分项都追踪、Claude Code 深度协作契约",
+        "stars": 2,
+        "pushed_at": "2026-06-10T08:07:34Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "joychin/tender-writing-suite",
+        "html_url": "https://github.com/joychin/tender-writing-suite",
+        "description": "专门编写投标文件（标书）的 AI Agent Skill：招标文件解析→要点登记→目录规划→逐节写作→机器校验→自动编号合册，产出可递交的整本 Word。已在多份真实标书中实战使用。",
+        "stars": 2,
+        "pushed_at": "2026-12-05T10:55:04Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "yaoyongli1974-dotcom/BidCraft",
+        "html_url": "https://github.com/yaoyongli1974-dotcom/BidCraft",
+        "description": "投标文件编制系统（B/S，可私有化自托管）：招标解析 → 事实台账 → 规则引擎 → 大纲/正文 → 合规核对 → 清单报价 → DOCX/PDF 导出。零遥测、规则外置、事实优先，缺失值留待填而非编造；支持任意 OpenAI 兼容端点、点数/VIP/审批链与微信支付，SQLite/PostgreSQL 均可。自用与商业自用免费，对外托管需书面运营授权。",
+        "stars": 1,
+        "pushed_at": "2026-12-07T08:21:21Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "jiangbowen1221-cpu/jiang-bowen-bid-skill",
+        "html_url": "https://github.com/jiangbowen1221-cpu/jiang-bowen-bid-skill",
+        "description": "给AI一本标书工作手册：从需求和评分表，到技术正文、配图、商务、报价和准确页码。A practical bid-writing skill for AI agents.",
+        "stars": 0,
+        "pushed_at": "2026-11-26T09:34:14Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "hi-nikola/bid-suite-releases",
+        "html_url": "https://github.com/hi-nikola/bid-suite-releases",
+        "description": "智能标书工作台 · Windows 桌面版招投标工具：读标解析、评分核对、标书编写、述标 PPT，一键导出 Word。此处提供安装包下载与版本历史。",
+        "stars": 0,
+        "pushed_at": "2026-12-08T11:32:44Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "haoranwang0921/bid-writer.skill",
+        "html_url": "https://github.com/haoranwang0921/bid-writer.skill",
+        "description": "面向 AI Agent 的投标/响应文件撰写 Skill：模板只取自招标文件原文（原样切片、不重建格式），置信度分级填空 + 人机确认，交付前四轨道机检，diff 回归对标人工成品",
+        "stars": 0,
+        "pushed_at": "2026-09-04T02:24:00Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "topic:tender-writing",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:04:56+00:00",
+    "candidates": [
+      {
+        "full_name": "hanbon-labs/wenbiao",
+        "html_url": "https://github.com/hanbon-labs/wenbiao",
+        "description": "文标开源：标书评分点拆解 Prompt + 招标解析/目录/分章草稿工作流。欢迎 Star / Fork。官网 https://aiwenbiao.cn",
+        "stars": 5,
+        "pushed_at": "2026-09-10T08:35:26Z",
+        "license": "MIT",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "Hugin-Z/tender-writer-v2",
+        "html_url": "https://github.com/Hugin-Z/tender-writer-v2",
+        "description": "政府类项目技术标编制 AI 协作工作流 · 五阶段严格分阶段、每分评分项都追踪、Claude Code 深度协作契约",
+        "stars": 2,
+        "pushed_at": "2026-06-10T08:07:34Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Hugin-Z/tender-writer",
+        "html_url": "https://github.com/Hugin-Z/tender-writer",
+        "description": "Engineering-grade Claude Skill for Chinese government tender writing — 5-stage auditable workflow with scoring matrix tracking",
+        "stars": 2,
+        "pushed_at": "2026-06-10T08:07:30Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "topic:tender-document",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:05:04+00:00",
+    "candidates": [
+      {
+        "full_name": "FB208/OpenBidKit_Yibiao",
+        "html_url": "https://github.com/FB208/OpenBidKit_Yibiao",
+        "description": "开箱即用的AI标书编写工具，标书AI生成工具，投标工具箱、知识库、标书查重、废标项检查，完全开源免费，欢迎使用",
+        "stars": 3460,
+        "pushed_at": "2026-12-07T05:42:43Z",
+        "license": "AGPL-3.0",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "zeronezer/bidcraft",
+        "html_url": "https://github.com/zeronezer/bidcraft",
+        "description": "标书匠 BidCraft · 对话式标书编制系统：AI 智能编制技术标，支持招标文件解析、标段选择、标书编写、知识库提炼与学习对话式改稿。LLM-Wiki 路线，基于LangGraph实现。Open-source AI agent for construction tender & bid documents.",
+        "stars": 101,
+        "pushed_at": "2026-10-09T14:34:55Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "joychin/LingYan-Bid-Agent",
+        "html_url": "https://github.com/joychin/LingYan-Bid-Agent",
+        "description": "本地运行的开源 AI 标书协作助手：解析招标文件、按评分搭目录、逐节写作，产出带修订痕迹的标准 Word。结论可回溯原文，关键承诺先问你，BYOK，数据不出本机。",
+        "stars": 13,
+        "pushed_at": "2026-11-25T13:59:29Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "13653221196/tenderforge",
+        "html_url": "https://github.com/13653221196/tenderforge",
+        "description": "标书，把招标文件变成可交付投标文件：本地部署的标书智能体。自动解读评分点、反推目录、逐章写作，导出前做废标/暗标/报价体检。支持任意 OpenAI 兼容模型。",
+        "stars": 2,
+        "pushed_at": "2026-11-24T07:22:24Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "hi-nikola/bid-suite-releases",
+        "html_url": "https://github.com/hi-nikola/bid-suite-releases",
+        "description": "智能标书工作台 · Windows 桌面版招投标工具：读标解析、评分核对、标书编写、述标 PPT，一键导出 Word。此处提供安装包下载与版本历史。",
+        "stars": 0,
+        "pushed_at": "2026-12-08T11:32:44Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "rmumu8090-art/taitoubiao.github.io",
+        "html_url": "https://github.com/rmumu8090-art/taitoubiao.github.io",
+        "description": "钛投标 AI 标书工具官方博客，分享招投标知识、标书制作教程、AI 标书生成技巧，专业 SEO 与 GEO 优化收录站点。",
+        "stars": 0,
+        "pushed_at": "2026-04-30T01:26:17Z",
+        "license": null,
+        "archived": false,
+        "language": "HTML"
+      }
+    ]
+  },
+  {
+    "query": "topic:bid-document",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:05:09+00:00",
+    "candidates": [
+      {
+        "full_name": "yoligehude14753/docforge",
+        "html_url": "https://github.com/yoligehude14753/docforge",
+        "description": "AI-powered bid and proposal document generator. Upload requirements, generate professional Word docs with OpenAI / DeepSeek / Claude / Ollama.",
+        "stars": 15,
+        "pushed_at": "2026-03-25T09:00:48Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "hjbjltnc/word-format-checker",
+        "html_url": "https://github.com/hjbjltnc/word-format-checker",
+        "description": "河北招投标暗标/技术标 Word(docx) 格式检查工具，支持页边距、字体字号、行距、分页符、分节符、表格、身份信息等规则检查。",
+        "stars": 12,
+        "pushed_at": "2026-03-11T04:45:47Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "dragon43ppp/docugen-markdown-docx",
+        "html_url": "https://github.com/dragon43ppp/docugen-markdown-docx",
+        "description": "Local PDF-to-Word and Markdown-to-DOCX document cleanup tool with OCR, AI formatting, and bid or tender document processing.",
+        "stars": 7,
+        "pushed_at": "2026-04-19T16:09:07Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "hanbon-labs/wenbiao",
+        "html_url": "https://github.com/hanbon-labs/wenbiao",
+        "description": "文标开源：标书评分点拆解 Prompt + 招标解析/目录/分章草稿工作流。欢迎 Star / Fork。官网 https://aiwenbiao.cn",
+        "stars": 5,
+        "pushed_at": "2026-09-10T08:35:26Z",
+        "license": "MIT",
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "longsky21/dsh-bidding",
+        "html_url": "https://github.com/longsky21/dsh-bidding",
+        "description": "行业无关的投标文件制作工作台：读招标文件 → 对齐评分标准 → 逐章生成 → 废标自查 → 导出可编辑 Word（LLM agent + 人在环）",
+        "stars": 3,
+        "pushed_at": "2026-09-18T08:43:18Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "JavaScript"
+      },
+      {
+        "full_name": "13653221196/tenderforge",
+        "html_url": "https://github.com/13653221196/tenderforge",
+        "description": "标书，把招标文件变成可交付投标文件：本地部署的标书智能体。自动解读评分点、反推目录、逐章写作，导出前做废标/暗标/报价体检。支持任意 OpenAI 兼容模型。",
+        "stars": 2,
+        "pushed_at": "2026-11-24T07:22:24Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "46387278/BidFlow-OSS",
+        "html_url": "https://github.com/46387278/BidFlow-OSS",
+        "description": "面向 ToG/ToB 业务的工程与采购团队，AI 招投标工作台，提供项目雷达扫描、标书拆解和标书初稿生成。开源 · 纯 Python 标准库 · 数据不出本机 · Apache-2.0。",
+        "stars": 1,
+        "pushed_at": "2026-11-30T04:47:44Z",
+        "license": "Apache-2.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Jkcode8/toubiao-assistant",
+        "html_url": "https://github.com/Jkcode8/toubiao-assistant",
+        "description": "投标文件（技术标）编制技能：读招标文件 → 定目录 → 写正文 → 查废标/查重 → 出排版 Word。面向 Agent Skills 协议。",
+        "stars": 0,
+        "pushed_at": "2026-11-09T12:02:38Z",
+        "license": "MIT",
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  },
+  {
+    "query": "topic:proposal-generation",
+    "status": "ok",
+    "generated_at": "2026-12-09T05:05:15+00:00",
+    "candidates": [
+      {
+        "full_name": "shandianT/bid-dog",
+        "html_url": "https://github.com/shandianT/bid-dog",
+        "description": "中标狗：AI Agent 驱动的标书生成桌面应用，从读标、评分废标检查、素材复用到 Word 出件。",
+        "stars": 10,
+        "pushed_at": "2026-09-24T06:32:46Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Alessandro624/BandAI",
+        "html_url": "https://github.com/Alessandro624/BandAI",
+        "description": "BandAI is a CrewAI-powered multi-agent orchestration platform that automates the discovery, adversarial legal evaluation, and proposal generation for Italian public tenders (bandi)",
+        "stars": 5,
+        "pushed_at": "2026-05-28T15:39:29Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "williamjxj/AutoBidder",
+        "html_url": "https://github.com/williamjxj/AutoBidder",
+        "description": "AI-powered proposal automation agent. Seamlessly integrates job scraping, requirement analysis, and personalized proposal drafting into a high-speed workflow.",
+        "stars": 5,
+        "pushed_at": "2026-07-26T20:08:45Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "griv32/agentic-proposal-generator",
+        "html_url": "https://github.com/griv32/agentic-proposal-generator",
+        "description": "Agentic Proposal Generator: Multi-agent AI system using Claude Agent SDK that converts B2B discovery call transcripts into business proposals.",
+        "stars": 5,
+        "pushed_at": "2025-10-13T08:03:19Z",
+        "license": "GPL-3.0",
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "GustavoAdolfoNavarroPacheco/fullservice-agents",
+        "html_url": "https://github.com/GustavoAdolfoNavarroPacheco/fullservice-agents",
+        "description": "Ocho agentes de IA (Claude Code y Perplexity) para el flujo comercial de Campuslands — Full Service: prospección, presentaciones, alcances, cotizaciones, licitaciones y contratos. Incluye la web de guías de usuario y de desarrollador.",
+        "stars": 2,
+        "pushed_at": "2026-11-13T16:42:04Z",
+        "license": "NOASSERTION",
+        "archived": false,
+        "language": "HTML"
+      },
+      {
+        "full_name": "sanjayrkshetty/proposal-engine",
+        "html_url": "https://github.com/sanjayrkshetty/proposal-engine",
+        "description": "Production 5-agent pipeline automating pre-sales: discovery → scoping → pricing → proposal. 6 BUs, 22 services. Groq + Llama 3.3. Adversarial CriticAgent.",
+        "stars": 2,
+        "pushed_at": "2026-06-01T20:03:09Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "Cordycepsers/proposal_master",
+        "html_url": "https://github.com/Cordycepsers/proposal_master",
+        "description": "An enterprise-grade system that automatically discovers open tenders, analyzes RFP requirements, generates competitive proposals, and submits responses to maximize revenue through automated bid management.",
+        "stars": 2,
+        "pushed_at": "2026-09-30T17:59:33Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      },
+      {
+        "full_name": "phucsystem/llm-project-proposal-generation-agent",
+        "html_url": "https://github.com/phucsystem/llm-project-proposal-generation-agent",
+        "description": "LLM agent for automated project proposal generation",
+        "stars": 1,
+        "pushed_at": "2026-02-06T03:34:02Z",
+        "license": null,
+        "archived": false,
+        "language": null
+      },
+      {
+        "full_name": "RanitDERIA/tata-rfp",
+        "html_url": "https://github.com/RanitDERIA/tata-rfp",
+        "description": "AI-powered RFP response platform that automates proposal generation using LlamaIndex and GPT-4. Extract questions from documents and generate contextual responses 80% faster with intelligent document indexing and team collaboration.",
+        "stars": 1,
+        "pushed_at": "2025-10-21T18:46:07Z",
+        "license": null,
+        "archived": false,
+        "language": "TypeScript"
+      },
+      {
+        "full_name": "chigwell/outline-ai",
+        "html_url": "https://github.com/chigwell/outline-ai",
+        "description": "outline-ai converts text into structured summaries, proposals, or outlines, automating publication creation with clarity and ease.",
+        "stars": 1,
+        "pushed_at": "2025-12-22T11:10:09Z",
+        "license": null,
+        "archived": false,
+        "language": "Python"
+      }
+    ]
+  }
+]

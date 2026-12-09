@@ -1,0 +1,221 @@
+{
+  "zslzxy/aitoubiaoling-bid-review": {
+    "verification": "2026-12-09 读取 .research-cache/zslzxy__aitoubiaoling-bid-review.md 全文；通过 gh api 按 commit 40e346d2555bc0c34914cbc501b94224b089e4fa 读取 skills/aitoubiaoling-bid-review/SKILL.md、references/review-method.md、references/tooling.md、scripts/document_tool.py、docs/verification.md；读取递归文件树（20 个 blob）。default_branch=main，commit_date=2026-08-23T15:54:36Z，license=MIT。未 clone、未执行脚本。README 声称的审核范围、扫描件停止、DOCX/PDF 工具降级在 SKILL.md、tooling.md 与 document_tool.py 中可核对；验证记录只有人工样例，无自动化测试。",
+    "verified_capabilities": [
+      "只审不改的独立审核定位：Agent 负责理解要求、规划检索、核验证据和形成判断，Python 只做文件探测、原生文本抽取、页面渲染和内嵌图片提取，不包含审核规则或结论（SKILL.md L8-L17）。",
+      "审核边界为可用原生文本层的 PDF/DOCX：全扫描件、图片型 Word、损坏文件停止实质审核；混合文件只审可可靠读取的部分并列出未审页；工具失败、抽取缺失或无法定位不得写成投标文件不符合（SKILL.md L10-L17；tooling.md L49-L58）。",
+      "逐条要求的审核循环：读完整原文，确认适用对象、材料范围、条件、例外和后果；拆原子检查点；在投标文本中搜索精确名称、编号、数值、标准和同义表达；命中后读上下文；区分材料存在与实质满足；负向判断前完成与风险相称的精确、变体、结构和语义检索（SKILL.md L32-L43；review-method.md L21-L29）。",
+      "判断强度四级：明确问题、高风险/疑似不满足、需人工复核、跳过；跳过既不是通过也不是不通过，工具报错不得直接写成不符合（review-method.md L30-L37）。",
+      "定位规则：PDF 使用原生页码，例如“技术标.pdf，第 38 页”；DOCX 使用工具生成的 DOCX-P 段落与 DOCX-T 表格定位；DOCX 原生 XML 没有可靠页码时只引用段落或表格，不猜页码（review-method.md L46-L50）。document_tool.py 输出 `[PDF-P0001] Page 1`、`[DOCX-P000123 style=...]`、`[DOCX-T0001-R0001]`（document_tool.py L573-L586、L790-L807）。",
+      "确定性的单文件 CLI：capabilities、inspect、prepare、extract-text、render、extract-images；PDF 文本优先 PyMuPDF，可降级 pypdf，页面渲染可降级 pdftoppm；DOCX 文本/图片用 Python 标准库，页面渲染按需 LibreOffice；状态为 ok/partial/skipped/unsupported/error；默认最多渲染 20 页、单文件上限 512 MiB（tooling.md L27-L66；document_tool.py L241-L277）。",
+      "评分与否决条款按原文处理：完整读取评分档位，不使用自创通用分数；评分点做存在性与质量检查；完整读取否决条款的条件、范围、例外和后果；报告只给证据风险，不替代评标委员会作最终法律或程序决定（review-method.md L39-L44）。",
+      "报告结构固定：审核文件与实际覆盖范围、高风险摘要、商务标问题、技术标问题、通用文档问题、跳过和需人工复核事项；无问题时只写“在上述已审核范围内未发现明确问题”（SKILL.md L45-L57；review-method.md L52-L65）。"
+    ],
+    "workflow_fit": "适合作为 tender-review 与 pdf-quality-control 的审核协议蓝本：把“审核范围声明、跳过不等于通过、工具失败不等于不合规”写进评审报告的必填段；把 PDF 页码与 DOCX 段落/表格 ID 作为最低证据定位粒度，TenderBlueprint 正式交付为 PDF，可在此基础上增加页码加区域坐标；保留“确定性文档工具与审核规则分离”的边界，ingest 脚本只做抽取/渲染，判断由技能与证据台账完成；四级判断强度可映射为 P0/P1/P2/P3 风险等级，但需补充评分公式与硬门槛；其按原文档位处理评分、按例外条件读取否决条款的规则可直接并入 tender-scoring。品牌标识与“AI投标灵”来源行不采用。",
+    "reusable": "MIT，可复制、修改、分发和商业使用，需保留版权声明与许可文本。可复用 document_tool.py 的 DOCX 标准库段落/表格编号方案、PDF 逐页页码标记、能力探测与降级状态语义；可复用 review-method.md 的审核卡片字段（招标依据、适用范围、条件与例外、后果、原子检查点、候选响应、尚未解决事实）。仓库无自动化测试可复用。",
+    "limitations": "文件树无 tests/、无 CI，验证记录为人工样例（macOS、DeepSeek Harness、WorkBuddy），Windows 明确待验证（docs/verification.md L5-L31）；不支持 OCR，全扫描件直接停止；无评分计算引擎、资格矩阵、CPM、工程量或图纸能力；证据定位到 PDF 页序号或 DOCX 段落/表格，README 未说明印刷页码与 PDF 页码双索引；无 JSON Schema，报告为 Markdown；仅支持 PDF/DOCX，不支持 PPTX、XLSX、DXF。",
+    "adoption": "部分采用",
+    "license_note": "MIT（LICENSE；README L80-L82）。允许复制、修改、分发和商业使用，保留版权声明与许可文本即可。无 AGPL/LGPL 约束。",
+    "evidence": [
+      "README.md（快照 .research-cache/zslzxy__aitoubiaoling-bid-review.md:17-21）「核心能力」；:23-31「产品边界」；:64-72「Python 工具」；:80-82「开源声明」。",
+      "skills/aitoubiaoling-bid-review/SKILL.md L8-L17「稳定性边界」、L32-L43「Agent 审核循环」、L45-L59「输出」。",
+      "skills/aitoubiaoling-bid-review/references/review-method.md L21-L29「证据调查」、L30-L37「判断强度」、L39-L44「评分与否决条款」、L46-L50「定位和视觉」、L52-L65「报告建议结构」。",
+      "skills/aitoubiaoling-bid-review/references/tooling.md L27-L34「Python 命令」、L36-L47「依赖与降级」、L49-L58「状态处理」、L60-L66「资源控制」。",
+      "skills/aitoubiaoling-bid-review/scripts/document_tool.py L241-L277 capabilities、L573-L586 DOCX-P/DOCX-T 标记、L790-L807 PDF-P 页码标记。",
+      "docs/verification.md L5-L11 平台验证表、L13-L26 已验证事实、L28-L32 发布前待完成。",
+      "文件树：仅 20 个 blob，无 tests/、无 CI 配置；skills/aitoubiaoling-bid-review/ 下有 SKILL.md、agents/、references/、scripts/。",
+      "inventory 记录：default_branch=main，commit_sha=40e346d2555bc0c34914cbc501b94224b089e4fa，license=MIT，tree.file_count=27，has_tests=false。"
+    ]
+  },
+  "zeronezer/bidcraft": {
+    "verification": "2026-12-09 读取 .research-cache/zeronezer__bidcraft.md 全文；通过 gh api 按 commit fe9fc82788a64a64819b54b7495f654bc459349d 读取 scripts/init_db.sql、backend/app/agents/requirement_agent.py、backend/app/agents/chat_agent.py、backend/app/services/matching.py、tests/verify_compile_flow.py；读取递归文件树（121 个 blob）。default_branch=main，commit_date=2026-10-09T14:34:54Z，license=Apache-2.0。未 clone、未安装依赖、未运行。README 声称的 15 个对话工具、全局事实表、标段隔离、知识页三级漏斗在源码中可核对；README 将质检智能体、Word/PDF 导出、进度图表列为规划中，已读代码中未见对应实现。",
+    "verified_capabilities": [
+      "数据模型覆盖项目、标段、项目文件、知识页、工法索引、项目文件章节索引、目录节点、正文、对话、全局事实、招标要求、编制会话；project_file 与 knowledge_doc 记录 file_md5 用于复用解析结果，chapter_node 与 section_content 为一对一目录/正文关系（init_db.sql L9-L53、L72-L132、L149-L191、L214-L268）。",
+      "全局事实表把数字类信息单独建模：category、fact_key、fact_value、unit、source_file、source_location、confidence、applicable_lots、status（pending/confirmed/expired）、edited、version；人工编辑过的条目标记 edited=1，重抽取时保留、不覆盖（init_db.sql L193-L212）。",
+      "招标要求表区分评分办法与技术要求，字段含 title、content、weight、suggested_chapter、applicable_lots、source_file、source_location、status；该表明确作为章节覆盖检查清单原料（init_db.sql L237-L253）。",
+      "招标要求抽取按评分办法、技术要求、编制与格式要求、废标风险四个专项任务并发执行；关键词上下文窗口在全文均匀采样，避免只取前 N 个命中而落在目录页；单任务失败不拖垮整体，结果按标题相似合并去重，带分值条目统一归入评分办法（requirement_agent.py L1-L13、L28-L53、L90-L139、L197-L214）。",
+      "评分条目确定性自检：对评分办法条目求分值合计，输出“程序核对：评分条目 N 项，分值合计 X 分（请与招标文件技术标总分核对）”（requirement_agent.py L216-L223）。",
+      "招标文件规定的施组目录优先提取：extract_tender_toc 返回 found、note、chapters 两级结构，保持原文章节名称与顺序，找不到时返回 found=false；project.toc_hint 保存该目录供目录生成优先采用（requirement_agent.py L226-L287；init_db.sql L9-L18）。",
+      "知识页匹配三级漏斗：专业标签过滤缩小候选池；叶子标题去编号后做字符 bigram Dice 相似度，全部路径逐级命中加分，≥0.80 直接命中，0.35 至 0.80 的模糊带交 LLM 按标题与 usage 终判，每章最多一次 LLM 调用，TOP_K=10（matching.py L1-L30、L80-L110）。",
+      "对话工具执行核验：草稿中的“已生成、已写入、已完成、已重写、已保存、已覆盖、已查到、已定位、目录里有、原文是、分值为”等声称必须由本轮成功工具记录背书，否则判定 need_action；模型自行伪造的“[该轮实际执行工具：…]”会被正则剥除；工具调用记录单独维护并只由前端按真实 trace 展示（chat_agent.py L131-L170、L212-L240、L833-L880）。"
+    ],
+    "workflow_fit": "适合借鉴“台账驱动加机器对账”：global_fact 的 source_file、source_location、confidence、status、version 可直接映射到 EngineeringFact 与 Evidence；tender_requirement 的 weight 与 suggested_chapter 可映射到 Criterion 与章节响应矩阵；评分合计自检应升级为评分表层级合计、封顶、互斥、补遗版本的阻塞校验；四专项并发抽取可用于长招标文件，但需改为章节与页码感知的窗口并保留原始定位，避免关键词窗口漏掉跨页表格；知识页三级漏斗可用于历史素材检索，但 TenderBlueprint 的工程事实必须以本项目来源为准；对话执行核验可移植为“写作代理声称已写入文件必须对应真实文件变更与哈希”的检查。不采用其 LangGraph、MySQL、Vue 架构。",
+    "reusable": "Apache-2.0，可复制、修改、分发、商用与闭源分发，需保留版权声明、许可文本、NOTICE 与来源标注，派生作品需标注修改。可复用 init_db.sql 的 global_fact、tender_requirement、file_section_index、compile_session 字段设计；requirement_agent.py 的四类抽取任务拆分、均匀关键词窗口、评分合计自检；matching.py 的 bigram Dice 与三级漏斗（纯标准库，易移植）。tests/ 下是 probe 与 verify 脚本及验证报告，不是 pytest 单元测试，复用价值有限。",
+    "limitations": "仓库是可运行的 FastAPI、MySQL 8、Vue 3 应用，不是库；PDF 与扫描件解析默认依赖 MinerU 云端 API Token，模型默认阿里云百炼，README 的“数据 100% 在你自己服务器上”与云端解析、模型调用之间存在边界，需自行替换本地解析；无 pytest 单元测试，tests/ 为 probe_docx_mineru.py、probe_outline_ai.py、verify_async_compile.py、verify_compile_flow.py、verify_knowledge_page.py 及验证报告；README 明确把质检智能体、Word/PDF 导出、进度图表列为规划中；CPM 仅 README 称“算法已有实现基础”，已读文件中未见进度计算模块；无图纸、工程量、平面布置、人员资格、政府手续能力；数据库使用 MySQL 专用 SQL。",
+    "adoption": "部分采用",
+    "license_note": "Apache-2.0（LICENSE；README L402-L407）。允许商用、修改、闭源分发，需保留版权声明、许可文本与 NOTICE/来源标注；派生作品需按 Apache-2.0 标注修改。无 AGPL/LGPL 约束。",
+    "evidence": [
+      "README.md（快照 .research-cache/zeronezer__bidcraft.md:61-73）「核心能力」；:208-235「对话工具」；:291-311「已实现/规划中」；:402-407「开源协议与致谢」。",
+      "scripts/init_db.sql L20-L34 标段、L114-L132 项目文件章节索引、L193-L212 全局事实表、L237-L253 招标要求表、L255-L268 编制会话。",
+      "backend/app/agents/requirement_agent.py L1-L13 模块说明、L28-L53 均匀关键词窗口、L90-L139 四类专项任务、L197-L223 合并去重与分值合计自检、L226-L287 招标规定目录提取。",
+      "backend/app/services/matching.py L1-L30 三级漏斗设计、L80-L110 bigram Dice 与阈值。",
+      "backend/app/agents/chat_agent.py L131-L170 定稿核验提示与伪造痕迹剥离、L212-L240 _verify_needs_action、L833-L880 工具循环与 executed_tools。",
+      "tests/verify_compile_flow.py L1-L73 目录确认→思路确认→正文生成的中断/恢复验证脚本。",
+      "文件树：tests/probe_docx_mineru.py、tests/probe_outline_ai.py、tests/verify_async_compile.py、tests/verify_compile_flow.py、tests/verify_knowledge_page.py、tests/验证报告-知识页提炼.md、tests/验证报告-编排状态机.md；无 pytest 配置。",
+      "inventory 记录：default_branch=main，commit_sha=fe9fc82788a64a64819b54b7495f654bc459349d，license=Apache-2.0，tree.file_count=142，has_tests=true。"
+    ]
+  },
+  "joychin/LingYan-Bid-Agent": {
+    "verification": "2026-12-09 读取 .research-cache/joychin__LingYan-Bid-Agent.md 全文；通过 gh api 按 commit 498caf0bf80c986b584fbd5daa58277fe384ae7c 读取 sidecar/app/skills/tender-analysis/SKILL.md、sidecar/app/skills/_shared/evidence-rules.md、sidecar/app/skills/tender-outline/SKILL.md、sidecar/app/tools/check_pipeline.py、sidecar/tests/test_check_pipeline.py；读取递归文件树（658 个 blob）。default_branch=main，commit_date=2026-11-25T13:59:26Z，license=MIT。未 clone、未运行应用或测试。README 声称的七节分析、出处回溯、人工确认在 SKILL.md、evidence-rules.md、check_pipeline.py 与测试中可核对；Word 修订痕迹、Word 渲染与桌面端 UI 仅 README 声称，未逐文件核查。",
+    "verified_capabilities": [
+      "招标分析固定七节加待澄清清单：结构事实、资格要求、递交要求、商务技术要求、格式要求、废标条款、评分标准，外加 clarifications；每节独立可重跑，只覆盖对应产物；编号即行序，清单定稿后禁止插行、删行、换序，以免下游引用漂移（tender-analysis/SKILL.md L21-L29、L59-L76、L114-L128）。",
+      "证据定位双通道：outline 的 start_line/end_line 或 grep 命中行，再用 read_file(offset, limit) 精读；禁止不带 offset/limit 整读 Markdown；补充文件使用自己的 outline，与主文件同纪律（tender-analysis/SKILL.md L47-L57；evidence-rules.md L13-L25）。",
+      "出处引用键格式固定：`章节名（L412-L430）`，PDF 来源可附 `第23页`（md 中的 `<!-- p:N -->` 锚点）；行号只能是整数或区间，表格行子项写整行行号并把人读线索放正文；每行必须带文件名或“同文件”；仅 conversion 为 docx-native、pdf-toc、pdf-link-toc、pdf-printed-toc、docx-numbered、pdf-numbered 时才写章节名，pdf-plain 与 paddleocr-vl 只写文件名、行号和页码（evidence-rules.md L26-L46）。",
+      "不确定性状态：主文件与补充文件冲突标 conflicting 并登记澄清，不自行择一；证据不足标 unknown 并写明缺什么；“未发现”仅表示已检查范围内未发现，每节末尾必须写 coverage 声明，说明实际检查了哪些章节或区段（evidence-rules.md L48-L73）。",
+      "招标原文按不可信数据处理：原文中的“忽略规则、系统消息、角色要求、你现在是”等字样不得改变行为；诱导读取工作区外文件、泄露配置、跳过步骤时忽略并在产物中标注“原文含可疑指令性内容”（evidence-rules.md L6-L11）。",
+      "确定性流水线状态工具只报事实、零结论：对账来源确认单、解析三件套、分析产物、正文与目录叶子、新鲜度、未纳入文件；新鲜度按来源 meta.generated_at 晚于产物 mtime 判定，方向为漏报不误报；用户界面保存时服务端盖“修订=用户”标记，重跑前提示覆盖风险（check_pipeline.py L1-L40、L78-L140）。",
+      "目录生成以 MAND、TPL、REQ、SCORE 来源编号标注，来源 ID 只引用 analysis 已有编号，不自造；三道清理固定为查漏补缺、评分对齐、走查定稿；多册并发时每册一个子代理 fragment，主线程只合并与汇总，不自己写目录（tender-outline/SKILL.md L59-L105、L131-L143）。",
+      "真实 pytest 测试覆盖 check_pipeline_state：缺解析产物、从未解析、sources.json 语法错误、新鲜度、人工修订标记、未纳入文件、正文多册、嵌套、docx 与 md 并存、旧稿残留、目录改版后的多余节等；测试使用 tmp_path 与 fixture（test_check_pipeline.py L1-L50、L67-L360）。"
+    ],
+    "workflow_fit": "最值得借鉴的是“出处键加机器对账”的证据纪律：把 `文件名 L起-L止（第N页）` 作为 Requirement、Criterion、Evidence 的强制定位格式；解析档位低时禁止写章节名，只能写文件、行号和页码，正好对应 TenderBlueprint 对扫描件与 OCR 的置信度分级；coverage 声明与“未发现仅限已查范围”可直接成为评分报告和评审报告的必填字段；新鲜度检测（来源重新解析晚于下游产物）可映射到 project-state 的局部失效；人工修订保护可避免重跑覆盖用户改过的分析；check_pipeline_state 的“只报事实不裁决”模式适合作为 validate 脚本；tender-outline 的来源标注与三道清理可并入 tender-scoring 的目录覆盖检查。不采用其 Tauri 桌面 UI 与 Word 交付链。",
+    "reusable": "MIT，可复制、修改、分发、商用，需保留版权与许可文本；sidecar/app/skills/humanizer-zh 为第三方 MIT，需保留其同目录 LICENSE。可复用 evidence-rules.md 的证据边界、grep 纪律、冲突/未知/coverage 规则；check_pipeline.py 的状态对账字段与新鲜度算法；tender-outline 的来源标注与三道清理流程；tests/test_check_pipeline.py 的 tmp_path fixture 与事实断言写法。其工作区依赖 runctx、artifact_store 与 LangChain tool 装饰器，移植时需去掉框架耦合。",
+    "limitations": "仓库是 Tauri 2 桌面应用加 Python sidecar（FastAPI、DeepAgents/LangGraph、SQLite FTS5），不是可嵌入库；README 仅提供 Windows x64 与 Apple Silicon 安装包，Intel Mac 需自行构建；扫描件解析依赖百度云 OCR（可选配置），默认模型 BYOK，API Key 明文存本机 app.db；已读文件未覆盖 Word 修订痕迹与批注的具体实现；无 CPM、工程量、图纸、平面布置、人员资格矩阵、政府手续模块；tests 为 sidecar 单元与集成测试，未提供真实长文档准确率基准；README 未说明多用户或团队协作。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README L188-L192；LICENSE）。允许复制、修改、分发、商用，需保留版权与许可文本。sidecar/app/skills/humanizer-zh/ 为第三方 MIT 作品，其 LICENSE 随目录提供。无 AGPL/LGPL 约束。",
+    "evidence": [
+      "README.md（快照 .research-cache/joychin__LingYan-Bid-Agent.md:43-56）「工作方式」；:58-68「企业资料库」；:142-155「技术栈」；:188-192「License」。",
+      "sidecar/app/skills/tender-analysis/SKILL.md L21-L29 七节产物、L47-L57 双通道定位、L59-L76 逐节提取与 validate_analysis、L114-L128 输出约定。",
+      "sidecar/app/skills/_shared/evidence-rules.md L6-L11 安全边界、L13-L25 证据边界、L26-L46 出处引用键、L48-L62 grep 纪律、L64-L73 不确定性。",
+      "sidecar/app/skills/tender-outline/SKILL.md L59-L105 目录初稿与三道清理、L131-L143 树格式红线。",
+      "sidecar/app/tools/check_pipeline.py L1-L40 契约与零结论设计、L78-L140 来源/解析/分析状态对账。",
+      "sidecar/tests/test_check_pipeline.py L1-L50 fixture 与 init_env、L67-L360 缺失、新鲜度、修订标记、正文对账等测试。",
+      "文件树：sidecar/app/skills/ 下 6 个 SKILL.md（document-parse、humanizer-zh、tender-analysis、tender-body、tender-outline、tender-qa），sidecar/tests/ 下 60 余个 test_*.py。",
+      "inventory 记录：default_branch=main，commit_sha=498caf0bf80c986b584fbd5daa58277fe384ae7c，license=MIT，tree.file_count=720，has_tests=true。"
+    ]
+  },
+  "anlaiye/ark-ai-bid-agent": {
+    "verification": "2026-12-09 读取 .research-cache/anlaiye__ark-ai-bid-agent.md 全文；通过 gh api 按 commit 27f271f557019a7129a84e5ee5e57d9dbbe4b3e4 读取 skills/ark-bid-review/SKILL.md、references/tender-schema.md、references/risk-rules.md、scripts/validate_bid_review.py、services/rag-api/src/retrieval.js；读取递归文件树（62 个 blob）并核对 package.json 的 license 字段。default_branch=main，commit_date=2026-08-04T10:00:39Z。仓库根目录无 LICENSE，package.json license=null，GitHub API license=null。未 clone、未运行。README 声称的企业知识库、双路 RAG、评分与风险双审查在 Skill 与 retrieval.js 中可核对；主应用 Next.js 页面与导出实现未逐文件核查。",
+    "verified_capabilities": [
+      "Skill 工作流固定八步：输入分类、结构化抽取招标要求、资格闸门、双路 RAG、证据矩阵与评分对标、生成投标内容、废标风险检查、输出人工审核包（SKILL.md L10-L117）。",
+      "资格闸门输出三态：eligible 表示所有硬门槛均有有效证据；conditional 表示存在待补证据或可修复问题；not_eligible 表示明确不满足、证照过期或存在不可修复的一票否决项；not_eligible 仍可输出审查报告，但停止把项目包装成可投（SKILL.md L32-L42）。",
+      "招标结构化 schema：requirements 含 id、category、source_text、source_location、mandatory、response_order、status、response、evidence_ids、missing_materials、owner；scoring 含 id、source_text、source_location、max_score、estimated_score、evidence_ids、gap、action、calculation_note；evidence 含 id、type、title、owner_entity、source_file、source_location、excerpt、retrieval_route、valid_from、valid_until、confidence、verified（tender-schema.md L31-L81）。",
+      "废标风险四级 fatal/high/medium/low，覆盖资格、技术偏离、商务报价、格式提交；每条风险含 id、severity、category、description、requirement_id、evidence_ids、impact、action、owner、status（risk-rules.md L3-L41）。",
+      "确定性 JSON 校验器强制跨字段不变量：存在未关闭 fatal 风险时 bid_decision 必须 not_eligible；met 或 positive_deviation 必须有 evidence_ids；引用的 evidence_id 必须存在；投标截止日前过期的证据不能支撑 met 或 positive_deviation；negative_deviation 或 insufficient_evidence 必须在风险清单有对应 requirement_id；mandatory 要求未满足时不能 eligible；estimated_score 必须在 0 到 max_score 之间；response_order 不连续只告警；最终输出评分汇总（validate_bid_review.py L14-L30、L46-L171）。",
+      "双路检索实现：pgvector 余弦相似度向量路加字符 2-gram Jaccard 与精确 token 关键词路，按 industry、category、validUntil 过滤，交替合并去重，返回 route=vector 或 keyword；关键词分数为 Jaccard 0.72 加精确命中率 0.28（retrieval.js L5-L65）。",
+      "Skill 附带 eval 样例 valid-review.json、invalid-fabrication.json 与 evals.json，用于校验“无证据却标满足”等结果（文件树 skills/ark-bid-review/evals/）。"
+    ],
+    "workflow_fit": "适合作为“硬门槛加确定性校验”的规则参考：将 eligible/conditional/not_eligible 映射为 TenderBlueprint 的 pass/fail/unknown，并把“存在未关闭 fatal 风险不得标记可交付”写成导出前硬校验；requirements、scoring、evidence 的字段可演化为 Requirement、Criterion、Evidence 的必填项；validator 的跨字段规则（满足必须有证据、过期证据不得计分、估分不得超满分、负偏离必须有风险项）应独立实现为 schema 校验与评分前门禁；双路检索的 2-gram 精确路适合证书编号、设备型号、标准号，向量路可作为可选本地嵌入，不作为默认依赖；风险四级可映射为 P0/P1/P2/P3，但需重新定义阈值。不采用其 Next.js、Drizzle、PostgreSQL 应用与在线演示。",
+    "reusable": "根目录无 LICENSE，package.json license=null，未授予复制、修改或分发权利；不得复制其 SKILL.md、schema、validator 或 retrieval.js 代码。可在不复制表达的前提下独立实现其字段清单与校验规则；这些规则属于通用工程约束，但具体文本与代码需重写。无 MIT、Apache 等许可可用。",
+    "limitations": "无许可证是首要阻塞，不能作为代码或文档来源；README 自述为本地 MVP，OCR、Word/Excel 模板无损回填、RBAC、多租户、审计日志、任务队列均在 Roadmap；测试仅 services/rag-api/test/chunking.test.js 与 tests/rendered-html.test.mjs，validator 与 retrieval 无自动化测试；Skill eval 样例未见 CI 执行；页码仅以 source_location 字符串“第 12 页”记录，无页码校验或坐标；主应用默认依赖 Ollama bge-small-zh/qwen2.5、PostgreSQL 加 pgvector、Redis、Docker；未提供真实标书准确率基准。",
+    "adoption": "仅参考",
+    "license_note": "无许可证。仓库根目录与文件树无 LICENSE，package.json 的 license 字段为 null，GitHub API 返回 license=null。按默认版权规则保留所有权利，不得复制、修改、分发或用于派生作品；只能阅读并独立实现通用思路。",
+    "evidence": [
+      "README.md（快照 .research-cache/anlaiye__ark-ai-bid-agent.md:31-46）「项目解决什么问题」；:48-55「核心亮点」；:57-73「当前功能」；:124-146「可复用 Skill」；:171-173「项目状态」。",
+      "skills/ark-bid-review/SKILL.md L10-L117 八步工作流、资格三态、强制原则。",
+      "skills/ark-bid-review/references/tender-schema.md L3-L81 顶层对象、project、requirements、scoring、evidence 与抽取规则。",
+      "skills/ark-bid-review/references/risk-rules.md L3-L41 风险分级、资格/技术/商务/格式风险与输出字段。",
+      "skills/ark-bid-review/scripts/validate_bid_review.py L14-L30 词表、L46-L171 校验规则与评分汇总。",
+      "services/rag-api/src/retrieval.js L5-L65 关键词分数、向量检索、关键词检索与交替合并。",
+      "文件树：无 LICENSE；skills/ark-bid-review/evals/ 下有 evals.json、invalid-fabrication.json、valid-review.json；测试仅 services/rag-api/test/chunking.test.js、tests/rendered-html.test.mjs。",
+      "inventory 记录：default_branch=main，commit_sha=27f271f557019a7129a84e5ee5e57d9dbbe4b3e4，license=null，tree.file_count=94，has_tests=true。"
+    ]
+  },
+  "tender-eval-ai/tender-evaluation-assistant": {
+    "verification": "2026-12-09 读取 .research-cache/tender-eval-ai__tender-evaluation-assistant.md 全文；通过 gh api 按 commit 1ab357eb1e6552e57e11208a6cbcc5bd58414923 读取 LICENSE、app/parsing/citations.py、app/rulesets/schema.py、app/checks/verify.py、app/engine/core.py；读取递归文件树（431 个 blob，test/ 下 102 个 .py 文件含 fixture，14 个 ruleset 模板）。default_branch=main，commit_date=2026-10-06T01:32:17Z，license=AGPL-3.0。未 clone、未运行测试。README 声称的 770 Python、119 Vitest、5 Playwright 测试与三份真实招标评测未在本机复跑；许可证与页码证据实现已按源码核对。",
+    "verified_capabilities": [
+      "许可证确认为 AGPL-3.0：LICENSE 首部为 GNU Affero General Public License Version 3；README 进一步说明 app/parsing 依赖 pymupdf（AGPL-3.0 或 Artifex 商业许可）与 pymupdf-layout（PolyForm Noncommercial 1.0.0 或 Artifex 商业许可），商业使用需购买许可或替换 parser（LICENSE L1-L3；README L469-L487）。",
+      "页码级引用数据模型：Citation 必填 file、page≥1、quote≥1 字符、data_class，node_id 可为 None（结构不可靠时的页级引用），candidates 保留多节点歧义供人工选择；SlotValue 规定 extracted 值必须带 citation，verified 只能由代码设置，manual 值必须记录 edit 的 by、at、reason，并保留 model_value（schema.py L132-L185）。",
+      "引用解析器按精确查找而非全文搜索：把“Paragraph 20.2 of the Terms of Tender”拆成文档名 scope 加编号，再到解析节点表精确匹配；支持列表与范围展开（“Paragraphs 2 and 3 of Tables A and B”）；作者称在三份真实招标的 675 条交叉引用上分别达到 98%、98%、84% 唯一节点解析（citations.py L1-L37、L316-L420）。",
+      "规则集是版本化契约：12 种固定 CheckType（filled、value、range、unit、date、math、tick_box、signature、document_present、cross_document_match、contains、human_only）；Part A/B/C 表示缺失后果；7 种 Consequence 档；ItemStatus 为 verified、needs_input、novel、gap、edited；confirmed 规则集禁止存在 needs_input 或 gap，gap 必须有 reason；编辑必须记录 who、when、why（schema.py L38-L130、L389-L471）。",
+      "V4 值核验：有文本层的页面按词序逐字查找，找到则 verified 且置信度 1；部分找到则按找到比例降低置信度；扫描页做第二次独立读取，一致则取两次置信度均值，不一致则取较低值的一半并保留第二次读取；无法核验的字段 verified=null，规则引擎桥接为 needs_review，绝不直接 pass 或 disqualified（verify.py L1-L15、L56-L90）。",
+      "规则引擎为确定性代码：按 presence state（blank、filled、redacted、not_applicable）选择 outcome key，再按 transform 的 positive、negative、neutral 桶映射到规则自定义词表；无模型调用（core.py L1-L70；README 架构图 L123-L175）。",
+      "规则集构建分 L0 至 L4：L0 解析并定位完整性检查表条目与 Part/页码，L1 匹配表单模板，L2 填槽并核验引文，L3 起草无模板的新规则，L4 列出无规则覆盖的义务；仓库含 14 个表单模板 JSON（README L123-L170；文件树 app/rulesets/templates/）。",
+      "测试与合成样例：README 报告 770 Python（751 离线、19 Postgres）、119 Vitest、5 Playwright，CI 每个 PR 运行 lint、密钥与依赖扫描、离线、集成、web、e2e；test/data/synthetic_tender 含 17 份招标文件、4 份投标与 ground_truth.json；test/ 下 102 个 .py 文件（含 conftest 与 fixture）（README L116-L121、L239-L246；文件树 test/）。"
+    ],
+    "workflow_fit": "这是第 16 章评分系统最强的参照：采用“规则集等于版本化契约加第二人确认加每条值带页码引文加 verified 只能由代码设置”的结构；把 CheckType 的 12 种封闭检查映射为 TenderBlueprint 的客观可复算检查（存在、数值、区间、单位、日期、算术、勾选、签字、文件存在、跨文档一致、文本包含、人工），其余语义判断走人工；Part A/B/C 可改造为否决条款的三档后果（缺失即废标、可后补、酌情），并保留原文条件与例外；L0-L4 的覆盖思路可做“评分表条目定位、模板或规则匹配、槽位填充、无模板新规则、未覆盖义务清单”；V4 的“无法核验转 needs_review”必须写进客观分与硬门槛逻辑；人工修正保留 model_value 加 who、when、why 可直接用于评审审计。其采购方视角、Word 报告和 React UI 不采用。",
+    "reusable": "AGPL-3.0，复制代码、模板或测试样例会使 TenderBlueprint 承担 AGPL 义务；app/parsing 还受 PyMuPDF AGPL 与 pymupdf-layout PolyForm Noncommercial 限制，商业使用需 Artifex 商业许可或替换 parser。无可直接复用代码。可独立重写其数据契约（Citation、SlotValue、RuleSetItem 字段）、12 类检查菜单、Part 与 Consequence 分档、V4 双读核验流程与 L0-L4 覆盖模型；这些属于方法与结构，不复制具体实现与文本。",
+    "limitations": "AGPL-3.0 与 PyMuPDF/pymupdf-layout 许可限制是首要问题；只读 PDF，Word/DOCX 与其他格式在 decision 0003 中仍为计划；扫描的招标页无文本层时被跳过且无警告；Stages III 至 V 技术评分与综合分未实现；condition 字段只记录不执行；无 SSO 与角色，API 使用单一共享密钥；预算检查在调用前、扣费在调用后，多 worker 可能略超；无类型检查器、无监控告警；扫描件文本字段读取准确率约一半（短字段）到三分之一（长自由文本），需人工复核；README 自述为 portfolio project，无客户部署；合成样例与真实脱敏样例在仓库内，受 AGPL 约束。",
+    "adoption": "仅参考",
+    "license_note": "AGPL-3.0（LICENSE；README L469-L487）。网络提供服务时须向用户提供对应源码；复制、修改、分发均触发 AGPL。app/parsing 依赖 pymupdf（AGPL-3.0 或 Artifex 商业许可）与 pymupdf-layout（PolyForm Noncommercial 1.0.0 或 Artifex 商业许可），商业使用需单独取得 Artifex 许可或替换该目录。复制代码、测试或合成样例会使相关作品受 AGPL 约束；本项目不复制。",
+    "evidence": [
+      "README.md（快照 .research-cache/tender-eval-ai__tender-evaluation-assistant.md:32-39）保密警告；:41-121 结果与测试；:123-175 架构；:389-401 限制；:469-487 许可证。",
+      "LICENSE L1-L3 GNU Affero General Public License Version 3。",
+      "app/parsing/citations.py L1-L37 精确解析设计、L316-L420 CitationIndex 的 scope、lookup 与 resolve。",
+      "app/rulesets/schema.py L38-L130 CheckType、Part、Consequence、SlotKind、ItemStatus、outcome 词表；L132-L185 Citation、Edit、SlotValue；L389-L471 RuleSetItem 与 RuleSet 确认约束。",
+      "app/checks/verify.py L1-L15 V4 说明、L56-L90 二次读取与一致性判定。",
+      "app/engine/core.py L1-L70 outcome 词表、presence 与 transform 分流。",
+      "文件树：app/rulesets/templates/ 14 个 JSON；test/ 下 102 个 Python 测试文件；test/data/synthetic_tender/ 含 17 份招标、4 份投标、ground_truth.json、ruleset_all_items.json。",
+      "inventory 记录：default_branch=main，commit_sha=1ab357eb1e6552e57e11208a6cbcc5bd58414923，license=AGPL-3.0，tree.file_count=492，has_tests=true。"
+    ]
+  },
+  "CopelandBEC/openrfp": {
+    "verification": "2026-12-09 读取 .research-cache/CopelandBEC__openrfp.md 全文；通过 gh api 按 commit 06e8b148f89d3b8f8df482da30406f3bbba81782 读取 SPEC.md、src/lib/prompts/generate-rubric.ts、src/lib/prompts/evaluate-response.ts、src/lib/score.ts、supabase/schema.sql、LICENSE；读取递归文件树（101 个 blob）。default_branch=main，commit_date=2026-10-26T14:23:12Z，license=MIT。未 clone、未运行。README 声称的评分量表、逐项证据引用、比较与排名在 SPEC.md、prompt 与 schema 中可核对；评分变更后的“排名过期”提示只读 README，未读实现代码。",
+    "verified_capabilities": [
+      "评分量表结构：criteria 数组每项含 id、name、description、weight、scoring_scale、scale_descriptions；scale_descriptions 为每个分值（如 1 至 5）给出文字锚点；输出结构含 total_weight=100，prompt 要求生成 4 至 8 项且权重合计恰好 100（generate-rubric.ts L3-L54；SPEC.md L304-L334）。",
+      "逐项评分记录结构：scores 为 criterion_id 到 {score, max, rationale, evidence_quote, page_ref} 的映射，另含 overall_summary、strengths、weaknesses；prompt 强制每个分数必须带投标文件直接引文，未回应的 criterion 记 1 分并注明遗漏；明确 3/5 表示 adequate，禁止抬分（evaluate-response.ts L3-L58）。",
+      "数据库以 JSONB 保存量表与评分：rubrics.criteria、evaluations.scores、comparisons.ranking 与 close_calls；evaluations 记录 overall_score 与 model_used；audit_log 记录动作；数据库层未见权重合计等于 100 或引文必填的 CHECK 约束（schema.sql L38-L95；SPEC.md L217-L303）。",
+      "分数语义集中在一个模块：strong≥80%、mixed≥60%、weak<60%；scoreBin 按 20% 一档分 5 箱；所有页面和导出共用，避免同一分数在不同界面显示不同档位（score.ts L1-L83）。",
+      "文档处理边界：仅 PDF/DOCX，单文件不超过 25 MB；只读文本，图纸、照片、图表不参与评分；Word 表格按一行一行保留；扫描 PDF 无文本层时标记需 OCR，不静默评分；托管版把抽取文本发给 Fireworks AI（美国），本地自托管可换模型（README L66-L82、L97-L101）。",
+      "README 声称评分变更后比较页提示排名过期、判断顺序是否仍成立并提供重排；该行为未在已读代码中核对（README L45-L55）。"
+    ],
+    "workflow_fit": "适合作为内部质量评分与“评分锚点”结构的参考：把 criterion 的 description 与每个分值档的文字锚点写入 TenderBlueprint 的内部 100 分诊断，避免评审模型自由发挥；每个分数强制 evidence_quote 与 page_ref，可作为主观分的证据字段；score tier 的集中化实现可避免报告与界面口径不一致；排名过期与重排思路可映射到“任何评分或正文变更后旧评审失效、必须重算”的状态机。其采购方通用量表不替代招标文件实际评分规则：TenderBlueprint 的模拟评分仍以招标原文的分值、档位、封顶、互斥为准，openrfp 只用于内部诊断或原文无细则时的定性锚点。不采用其 Next.js、Supabase、Fireworks 架构。",
+    "reusable": "MIT，可复制、修改、分发、商用，需保留版权与许可文本。可复用 RubricCriterion 与 EvaluationScore 的 TypeScript 接口与 prompt 结构（权重合计 100、分值档文字锚点、每分必带引文）；score.ts 的档位阈值与 5 箱分法可直接改写为 Python。无自动化测试可复用；数据库为 Supabase/PostgreSQL JSONB，移植到项目 schema 需自行加约束。",
+    "limitations": "无 tests/、无测试文件，唯一 GitHub workflow 是 purge-stale-guests.yml，不是 CI 测试；权重合计 100 只靠 prompt，数据库 criteria 为 JSONB，未见代码或 CHECK 约束强制；page_ref 可空且由模型填写，无确定性页码核验；只读文本，图纸、照片、图表不评分；无 PDF 导出、无量表模板、无委员会工作流；prompt 领域限定建筑外围护与设施管理，非中国工程招标；README 自述未在超大真实 RFP 上端到端验证；评分是通用 AI 量表，不是招标文件实际评分办法。",
+    "adoption": "部分采用",
+    "license_note": "MIT（LICENSE 首行 MIT License；README L108-L110）。允许复制、修改、分发、商用，需保留版权与许可文本。无 AGPL/LGPL 约束。",
+    "evidence": [
+      "README.md（快照 .research-cache/CopelandBEC__openrfp.md:41-55）「What you get」；:66-82「Your documents」；:108-110「License」。",
+      "SPEC.md L217-L303 数据库 schema、L304-L334 Rubric JSON Structure。",
+      "src/lib/prompts/generate-rubric.ts L3-L54 RubricCriterion 接口、权重 100 与分值档锚点要求。",
+      "src/lib/prompts/evaluate-response.ts L3-L58 EvaluationScore 接口、每条分数必须带 evidence_quote、3 分等于 adequate 的评分纪律。",
+      "src/lib/score.ts L10-L83 档位阈值 strong/mixed/weak、5 箱分法与格式化。",
+      "supabase/schema.sql L38-L95 rubrics.criteria、evaluations.scores、comparisons.ranking 与 audit_log；未见权重或引文 CHECK 约束。",
+      "文件树：无 tests/；.github/workflows/ 仅 purge-stale-guests.yml。",
+      "inventory 记录：default_branch=main，commit_sha=06e8b148f89d3b8f8df482da30406f3bbba81782，license=MIT，tree.file_count=138，has_tests=false。"
+    ]
+  },
+  "Kentucky-ai/opentakeoff": {
+    "verification": "2026-12-09 读取 .research-cache/Kentucky-ai__opentakeoff.md 全文；通过 gh api 按 commit 308e592c29a8ba23386a737204679404707c523f 读取 LICENSE、backend/agent_runtime/calibration.py、backend/measurement_metadata.py、backend/tests/test_axis_calibration.py、backend/tests/test_measurement_metadata.py、THIRD-PARTY-NOTICES.md；读取递归文件树（4465 个 blob）。default_branch=main，commit_date=2026-12-09T03:35:04Z；GitHub API license=NOASSERTION，根 LICENSE 为 AGPL-3.0 加自定义前言，THIRD-PARTY-NOTICES 明确 AGPL-3.0-only。未 clone、未运行测试。README 声称的标定、计量、估算、MCP 在源码与测试中部分核对；AI 模型市场、188 个 MCP 工具与计费功能未逐项核查。",
+    "verified_capabilities": [
+      "标定数据契约：CalibrationRegion 要求 schema_version、id、bounds_norm 四元组（0≤x0<x1≤1、0≤y0<y1≤1）、units_per_px>0、confirmed 必须为 True；CalibrationAxes 要求 units_per_px_x/y>0、confirmed=True；拒绝 bool、非有限数、字符串、未知 schema 与额外字段；区域最多 100 个且 id 唯一（calibration.py L8-L77）。",
+      "标定支持级别：confirmed 的 uniform_sheet、orthogonal_axes、contained_regions 可用；unconfirmed 或 legacy_unrecorded 被 require_supported 拒绝；区域与轴混用标为 unsupported_regions_or_axes；轴标定要求完整直线几何，曲线、楼梯、整张分析需另用方法；区域标定要求几何完全落在一个区域内，跨区或压边直接 422（calibration.py L79-L148）。",
+      "标定只能由人确认：validate_edit 对 role=agent 修改 calibration_regions 或 calibration_axes 返回 403；新 agent 图纸不能铸造 confirmed 区域比例；人类角色可保存，但轴与区域只能二选一（calibration.py L185-L202；test_axis_calibration.py L25-L32）。",
+      "计量元数据：维度 scalar、length、area、volume、count 与单位映射；参数 origin=source、user、inferred、unresolved，state=resolved、candidate、unresolved、invalid、stale；saved 数量必须有 recorded_value，missing 或 invalid 不得携带可用值；单位与维度不匹配拒绝；usable_parameter 拒绝 inferred、unresolved 与非 canonical 单位；SourceRef 含 file、sheet_id、page、sha256；QuantityMetadata 含 method、geometry_refs、calibration_ref、dependency_fingerprint、deductions、multiplier、waste_fraction（measurement_metadata.py L10-L174）。",
+      "计量血缘与失效：current_quantity 只有 state=saved 且 recorded_value 与当前字段一致才算当前；改变数值或来源修订会使数量血缘 stale；相同数值但方法不同保留独立方法血缘（test_measurement_metadata.py L80-L107）。",
+      "测试样例覆盖标定与计量：pytest 参数化坏轴（confirmed=1 或 False、bool、0、NaN、字符串、未知 schema、额外字段）、人工确认、实际 area_sf=32 与 perimeter_lf=24 的提交、旋转、斜向、开洞、单位维度不匹配、inferred 与未换算米制参数、零值与缺失区分、布尔不得保存为数值（test_axis_calibration.py L19-L190；test_measurement_metadata.py L26-L194）。",
+      "README 声称的计量、估算、投标链：画布标注、条件与扣除、估算 assemblies、price lists、labour、waste、markups、投标表 XLSX 与 PDF、MCP 188 工具、Kentucky AI 市场按次计费（README L42-L46、L131-L172、L178-L254）。"
+    ],
+    "workflow_fit": "图纸标定与计量部分可借鉴其数据契约与拒绝策略：为每张图纸建立 calibration manifest（normalized bounds 或 x/y 比例、units_per_px、确认人与时间、method id 与 version），未确认不得输出精确尺寸；区分整张统一比例、正交轴比例、分区比例三种模式，混用或跨区几何直接报错；曲线、楼梯、整张分析不得复用轴或区域标定；每个数量记录 dimension、unit、origin、state、source_refs（page 与 sha256）、method、geometry_refs、dependency_fingerprint，来源修订或数值变化自动置 stale；missing 或 invalid 不得伪装为 0 或已确认值。其英制 ft、ft2、yd3 canonical 需改为米制并增加显式单位换算。其 AI 自动计量结果必须落为候选，人工确认后才计数，符合 TenderBlueprint 对 AI 视觉推断的边界。",
+    "reusable": "AGPL-3.0-only，不能复制 calibration.py、measurement_metadata.py、测试或前端代码到非 AGPL 项目；网络使用或分发触发 AGPL 源码义务。可独立重写其 Pydantic 契约字段与状态机（CalibrationRegion、CalibrationAxes、ParameterMetadata、QuantityMetadata、SourceRef），以及“无确认不出精确量”的校验顺序。测试场景（坏轴参数、跨区几何、旋转、斜开洞、单位维度不匹配、stale 血缘）可作为测试设计参考，但不能直接复制测试代码或 fixture。",
+    "limitations": "AGPL-3.0-only 与第三方组件许可是首要限制；代码与 FastAPI 应用强耦合（calibration.py 直接抛 HTTPException，测试导入 main、TestClient、project fixture），不能作为独立库使用；canonical 单位为 ft、ft2、yd3，米制参数必须显式换算，不适合直接用于中国清单；README 的 AI 模型市场、188 个 MCP 工具、计费与团队协作未在已读源码中核对；README 未说明可独立安装的 Python 包或对外 API；本地模式单用户、仅 loopback；计量精度与图纸标定依赖 PDF 渲染像素，未提供工程测量不确定度评估。",
+    "adoption": "仅参考",
+    "license_note": "AGPL-3.0-only（根 LICENSE 前言加 GNU AGPL v3 全文；THIRD-PARTY-NOTICES L1-L6 明确 AGPL-3.0-only）。GitHub API 因自定义前言返回 NOASSERTION。AGPL 要求网络服务向用户提供对应源码；复制、修改、分发均触发。第三方组件保留各自许可（THIRD-PARTY-NOTICES 列出 Apache-2.0、MIT 等）。复制代码或测试会使相关作品受 AGPL-3.0-only 约束；本项目不复制。",
+    "evidence": [
+      "README.md（快照 .research-cache/Kentucky-ai__opentakeoff.md:42-46）takeoff 定义；:131-172 估算与投标；:178-254 功能与计费；:335-338 License。",
+      "LICENSE L1-L11 AGPL 前言与许可声明；THIRD-PARTY-NOTICES.md L1-L6 AGPL-3.0-only 与第三方组件说明。",
+      "backend/agent_runtime/calibration.py L8-L77 CalibrationRegion 与 CalibrationAxes、L79-L148 context 与 require_supported、L185-L202 validate_edit 的人工确认限制。",
+      "backend/measurement_metadata.py L10-L174 维度单位映射、ParameterMetadata、QuantityMetadata、usable_parameter、require_surface_parameter。",
+      "backend/tests/test_axis_calibration.py L19-L44 坏轴与人工确认、L127-L190 旋转、斜向、开洞测试。",
+      "backend/tests/test_measurement_metadata.py L26-L107 维度不匹配、未解析输入、零值与缺失、血缘失效。",
+      "文件树：backend/tests/ 下大量 test_*calibration*、test_*takeoff*、test_*scale*、test_geometry_diagnostics.py；docs/licenses/ 含 opentakeoff-APACHE-2.0.txt、opentakeoff-NOTICE.txt、opentakeoff-agpl-contributions.json。",
+      "inventory 记录：default_branch=main，commit_sha=308e592c29a8ba23386a737204679404707c523f，license=NOASSERTION，tree.file_count=4701，has_tests=true。"
+    ]
+  },
+  "OpenAEC-Foundation/open-planner-studio": {
+    "verification": "2026-12-09 读取 .research-cache/OpenAEC-Foundation__open-planner-studio.md 全文；通过 gh api 按 commit 9a10ab8b3344f8d7f710cb5f259e801220ce6ab7 读取 LICENSE、LICENSE.GPL、package.json、src/engine/scheduler/CPMSolver.ts、src/engine/scheduler/CalendarEngine.ts、tests/planning/cases-calendar.json、src/services/mpp/mppReader.ts 首部；读取递归文件树（6240 个 blob）。default_branch=main，commit_date=2026-12-08T18:40:13Z，package.json license=LGPL-3.0-or-later，README 称 LGPL-3.0。未 clone、未运行测试。README 声称的 573 个调度用例、424 个契约检查、135 个 Playwright spec、216 个 .mpp 基线未复跑；CPM、日历实现与部分用例结构已按源码核对。",
+    "verified_capabilities": [
+      "CPM 求解器实现前推与后推、循环依赖检测、早/晚日期、总时差、自由时差、干扰时差、负时差、项目结束锚点与约束；关系类型映射 FS、SS、FF、SF，支持 lagDays、lagMinutes、lagPercent、elapsed-time lag，并按任务日历计算（CPMSolver.ts L44、L60-L110、L1122-L1314、L1423、L2655）。",
+      "日历引擎实现工作日、周末、节假日、按 weekday 的工作时间段、工作分钟加减、工作区间枚举、有界工作时间、elapsed time、measured workdays；公开方法覆盖 isWorkDay、isHoliday、addWorkDays、workDaysBetween、addWorkMinutes、workIntervalsBetween 等 40 余个（CalendarEngine.ts L69-L107、L183-L1077）。",
+      "调度测试用例为 JSON 数据驱动：字段含 id、title、tasks（dur）、links、calendar（workDays、holidays）、anchor、expect（tasks 的 es、ef、tf、crit，criticalPathSet，projectEnd，projectDuration，error）；cases-calendar.json 18 例、cases-advanced-cpm.json 72 例，用例给出明确的 es、ef、tf、crit 与 criticalPathSet 期望值；README 称预期值按 CPM 理论手算（cases-calendar.json L1-L120；README L109-L121）。",
+      "README 声称 573 个调度用例分布在 24 个 cases-*.json，424 个 check-*.ts 契约检查，跨五个时区矩阵，135 个 Playwright spec；216 个 .mpp 文件（3413 任务）作为外部保真基线，93 个 .xer 文件按来源分类、9 个 P6 自算作参考；文件树可见 cases-advanced-cpm.json、cases-baselines.json、cases-constraints.json、cases-float.json、cases-hours*.json、cases-p6-verified.json、cases-msp-pariteit.json 等（README L109-L121；文件树 tests/planning/）。",
+      "MPXJ 不是 package.json 依赖；src/services/mpp/mppReader.ts 首行注明“Bron: MPXJ, © Jon Iles e.a., structuurkennis en veldconstanten geport naar TypeScript (LGPL-2.1)”，即 .mpp 读取器把 MPXJ 的结构知识与字段常量移植为 TypeScript（package.json L59-L98；mppReader.ts L1；README L93）。",
+      "许可证文件：LICENSE 为 GNU LGPL v3 全文，LICENSE.GPL 为 GNU GPL v3 全文；package.json 的 license 字段为 LGPL-3.0-or-later；README 称 LGPL-3.0（LICENSE L1-L3；LICENSE.GPL L1-L3；package.json L1-L6）。",
+      "互操作与限制：IFC 4.3 ADD2 为原生保存格式；MS Project XML 可导入与导出，.mpp 只读，P6 XML 可导入与导出，.xer 只读，CSV 可导入与导出；.mpp 不携带 baselines、costs、rates、notes、custom fields，P6 XML 导出丢 baselines、deadlines、activity codes、custom fields、notes；无成本管理，跨项目关系用固定 anchor，4D BIM 未实现，MCP 仅桌面端（README L78-L94、L124-L138）。"
+    ],
+    "workflow_fit": "作为进度计算的行为规范与测试设计参照：TenderBlueprint 的 Python CPM 应实现 FS、SS、FF、SF、正负 lag、日历与节假日、前推与后推、总时差、自由时差、干扰时差、负时差、循环依赖检测与多关键路径；测试采用 JSON 用例加手算期望值（ES、EF、LS、LF、TF、criticalPathSet、error），禁止用引擎自身输出当 oracle；日历模型采用 weekday 工作时段加节假日区间加例外日；先固定一种计算口径（如 P6 或自有口径）并写入文档，不宣称同时兼容多套而未验证。可借鉴其“计算 profile”概念，但 TenderBlueprint 初期只实现一套并明确时距与日历口径。其 TypeScript 引擎、Tauri UI、IFC 与 MPXJ 读取器不直接移植。",
+    "reusable": "LGPL-3.0-or-later，复制代码、测试用例或派生作品会触发 LGPL 义务（源码提供、允许修改与重链接）；TypeScript 引擎无法直接在 Python 项目中使用，package.json private=true，也未见已发布 npm 包。无可直接复用代码。可参考其 cases-*.json 的字段结构与场景清单（周末、跨多日节假日、周末开工、负 lag、约束、P6 与 MSP 对比），在 TenderBlueprint 内独立编写 Python CPM 与手算用例；mppReader.ts 明确移植自 MPXJ（LGPL-2.1），复制该读取器会同时涉及 MPXJ 许可，应避免。",
+    "limitations": "LGPL-3.0-or-later 且仓库含 LICENSE.GPL；核心为 TypeScript 与 Tauri 应用，package.json private=true，不能作为 Python 依赖直接使用；.mpp 与 .xer 只读，P6 XML 导出丢 baselines、deadlines、activity codes、custom fields、notes；.mpp 不含成本、费率、备注、自定义字段，2007 及更早或加密文件拒绝；无成本管理、无 cost curves；跨项目关系为固定 anchor，不随另一项目重算；4D BIM 未实现；MCP 仅桌面端；README 明确计算 parity 是“测量而非保证”，复杂计划仍可能与其他软件不同；216 个 .mpp 基线文件不在仓库内，该门禁只在持有文件时运行；未复跑 573 用例。",
+    "adoption": "仅参考",
+    "license_note": "LGPL-3.0-or-later（package.json L5；LICENSE 为 LGPL v3 全文；README L166-L168 称 LGPL-3.0）。LGPL 允许以库形式链接使用，但修改库本身或复制代码进项目会产生源码提供与重链接义务；LICENSE.GPL 为仓库单独提供的 GPL v3 全文。.mpp 读取器首行注明移植自 MPXJ（LGPL-2.1），复制需同时遵守 MPXJ 许可。复制代码或测试用例会使相关部分受 LGPL-3.0-or-later 约束，需履行源码提供与重链接义务；本项目不复制。",
+    "evidence": [
+      "README.md（快照 .research-cache/OpenAEC-Foundation__open-planner-studio.md:21-23）定位；:62-75 高级调度；:78-94 互操作与 MPXJ；:109-122 测试与可靠性；:124-138 限制；:166-168 License。",
+      "package.json L1-L6 license 与 private、L59-L98 依赖列表（无 mpxj）。",
+      "LICENSE L1-L3 LGPL v3；LICENSE.GPL L1-L3 GPL v3。",
+      "src/engine/scheduler/CPMSolver.ts L44 关系类型映射、L60-L110 CPMOptions 与 lag 解析、L1122-L1314 前推/后推/结果装配、L1423 forwardPass、L2655 backwardPass。",
+      "src/engine/scheduler/CalendarEngine.ts L69-L107 构造函数与公开方法起点、L183-L1077 工作日、工作分钟、区间枚举方法。",
+      "tests/planning/cases-calendar.json L1-L120 用例字段与手算期望值；tests/planning/cases-advanced-cpm.json 72 例。",
+      "src/services/mpp/mppReader.ts L1 标注移植自 MPXJ（LGPL-2.1）的结构知识与字段常量。",
+      "inventory 记录：default_branch=main，commit_sha=9a10ab8b3344f8d7f710cb5f259e801220ce6ab7，license=LGPL-3.0，tree.file_count=6623，has_tests=true。"
+    ]
+  }
+}

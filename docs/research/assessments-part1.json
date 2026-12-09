@@ -1,0 +1,220 @@
+{
+  "railwise-cn/tender-master": {
+    "verification": "2026-12-09 读取 .research-cache/railwise-cn__tender-master.md 全文；通过 gh api 按 commit d294415de623e858182d60a1df50e36548e772d9 读取 SKILL.md、references/checklists.md、references/outline-generation.md、references/thick-proposal-rules.md、scripts/bid_quality_check.py；读取递归文件树（74 个 blob）。default_branch=master，commit_date=2026-07-24T22:46:14Z，license=MIT。未 clone、未安装、未执行上游脚本。README 声称的九步流程、三份基准表、评分镜像目录、五专家评审均能在 SKILL.md 与 references 原文中核对；监测/测绘两个端到端样例的 00~06 产物可在文件树中看到，但未运行验证其内容正确性。",
+    "verified_capabilities": [
+      "九步固定流程且顺序锁死：①招标解析→①.5标的模式判定→②三份基准表→③评分镜像目录→④提示词+风控台账→⑤逐章撰写→⑥全文合并→⑦质检+五专家评审→⑧标准化排版→⑨归档闭环；每步产出独立文件，用户回复“确认通过”才进入下一步（SKILL.md「九步固定流程」；README「九步流程」）。",
+      "三份基准表列结构固定：评分对标表（编号/评分项/分值/得分条件/拟响应章节/自评）、技术响应表（T 编号/招标原文/参数要求/是否★/响应章节/偏离判定/佐证）、废标核查表（编号/原文/类型/触发条件/是否★/核查/状态）；T-NNN 要求“目录一个子节=提示词一条=正文一个响应小节”（SKILL.md「步骤②」；references/checklists.md「三份基准表模板」）。",
+      "评分镜像目录：以评审表为骨架，每个评分项至少对应一个二/三级标题；技术响应表每行填充最底层子节；目录条目后用 HTML 注释标来源与分值，如 `<!-- 评审表3.1, 10分；T-001 -->`；底部附 100 分覆盖检查（SKILL.md「步骤③」；references/outline-generation.md「输出格式」）。",
+      "风险台账与正文物理隔离：撰写提示词严禁包含评分分值、废标条款和硬约束值；风控台账仅供步骤⑦质检，正文写作严禁加载风控台账（SKILL.md「权限边界」第4条、「步骤④」）。",
+      "五专家评审模拟：合规官、技术架构师、评分评委、交付/运维负责人、商务/法务，0-5 打分，并转化为含负责人/目标章节/所需证据/预期得分影响的整改计划；货物类、混合类、服务类可追加对应评委（SKILL.md「步骤⑦」；references/checklists.md「Expert Review Scorecard」）。",
+      "无第三方依赖的确定性质检：扫描占位符、极短章节、需求覆盖缺口、证据引用不足，BLOCKER 时退出码 2；命令参数为 `--workspace --requirements --proposal --out`（SKILL.md「步骤⑦」；scripts/bid_quality_check.py）。",
+      "四模式分类与厚标书规则：goods/software-platform/hybrid/service 四模式控制目录、厚度、表格与质检；厚标书要求“机制+场景+表单+输出成果”，最小正文小节≥3-5 段，软件平台/复杂混合类可按合同额每 1 万元≈1 页、重大项目的 300-500 页基线（SKILL.md「步骤①.5」；references/thick-proposal-rules.md「核心规则」）。",
+      "端到端样例覆盖监测与测绘：地铁保护区第三方监测样例含 00_source~06_delivery 的解析、三份基准表、评分镜像目录、风控台账、章节、五专家评审卡、质检报告、DOCX 与报价；城市地形测绘样例含 12 章骨架、商务标投标函/资格审查对照/商务偏离表（文件树 examples/地铁保护区第三方监测示例、examples/城市地形测绘样例）。"
+    ],
+    "workflow_fit": "可作为 TenderBlueprint 主流程骨架的主要参照：读标阶段采用其“技术评分细则/技术需求规范/废标否决条款”三分法与逐字摘录+来源锚点；MAND/REQ/SCORE 采用其三份基准表结构，并把 T-NNN 作为跨目录、写作任务、正文小节的唯一锚点；评分镜像目录可直接改造为 Typst 大纲生成规则，目录注释改为 Typst 侧车 JSON 或注释；分章写作沿用“写作提示词/风控台账物理隔离”，避免分值、废标条款进入正文；合稿质检沿用确定性脚本+五专家评审+整改后仅复检整改项。施工适配需替换其监测/测绘专用章节与报价脚本，补充施工组织设计、工程量清单、进度计划、危大工程等施工模块。",
+    "reusable": "可复用三张基准表的字段设计、T-NNN 全链路锚点规则、目录 HTML 注释的来源+分值标注法、00_source~06_delivery 工作区布局、`bid_quality_check.py` 的检查项与退出码语义、五专家评分卡结构。代码与文档为 MIT，复制或改编需保留版权与许可声明；建议按 Typst 与施工场景重写，而非直接搬运脚本。",
+    "limitations": "仓库无 tests/CI；两个样例是监测与测绘项目，README「覆盖范围」明确写“纯施工类的施工组织设计、工程量清单、施工进度需另配施工标流程”，建筑施工技术标不能直接套用；脚本为可选依赖，未验证在无 pdfplumber/python-docx 环境下的降级行为；工程计算仅见监测报价估算（2002 标准），无施工进度、资源、危大工程计算；输出链为 Markdown→DOCX，不含 Typst；README 未说明模型兼容性测试或真实投标项目的可复现评测。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README「License」与仓库 LICENSE）。允许复制、修改、分发与商业使用，需保留版权声明与许可文本；其 references 中若含来自其他项目的文本，README 称“沿用来源项目许可”，复制具体段落前应逐项核对来源。",
+    "evidence": [
+      "README.md（快照 .research-cache/railwise-cn__tender-master.md:20-27）「九步流程」；:31-64「目录结构」；:95-102「覆盖范围」；:104-106「License」。",
+      "SKILL.md「九步固定流程」「工作区目录结构」「步骤①」「步骤①.5」「步骤②」「步骤③」「步骤④」「步骤⑤」「步骤⑦」。",
+      "references/checklists.md「三份基准表模板」「Expert Review Scorecard」。",
+      "references/outline-generation.md「映射规则：评审项→章节」「输出格式」。",
+      "references/thick-proposal-rules.md「核心规则」「输出标准」。",
+      "scripts/bid_quality_check.py：PLACEHOLDER_PATTERNS、EVIDENCE_WORDS、requirement_covered、main() 返回 2 当存在 BLOCKER。",
+      "文件树：examples/地铁保护区第三方监测示例/00_source~06_delivery、examples/城市地形测绘样例/00_source~06_delivery、references/ 13 份文档、scripts/ 8 个脚本。",
+      "inventory 记录：default_branch=master，commit_sha=d294415de623e858182d60a1df50e36548e772d9，license=MIT，tree.file_count=94。"
+    ]
+  },
+  "joychin/tender-writing-suite": {
+    "verification": "2026-12-09 读取 .research-cache/joychin__tender-writing-suite.md 全文；通过 gh api 按 commit 4f70f8b45286993bf5acc07c082cc1dd9118c930 读取 tender-writing-suite/SKILL.md、tender-analysis/SKILL.md、tender-writing/SKILL.md、tender-docx/SKILL.md、tender-review/SKILL.md；读取递归文件树（65 个 blob）。default_branch=main，commit_date=2026-12-05T09:55:18Z，license=MIT。未 clone、未执行脚本或测试。MAND/TPL/REQ/SCORE 四个表名来自 README「写标书的三类事故」原文；tender-analysis/SKILL.md 只写“四张登记表+废标全扫”，未在已读文件中重复四个缩写，故表名归为 README 明确声称、源码侧以“四张登记表/来源 ID”佐证。",
+    "verified_capabilities": [
+      "第零步至第七步流水线+六道确认门：第零步问答体检、第一步解析、第二步要点提取、第三步目录树、第四步写作准备、第五步逐节生成、第六步全局校验、第七步合册；G1-G6 每门交付确认面后停轮，禁止同轮连过（tender-writing-suite/SKILL.md「步序与停轮」「技能路由」）。",
+      "四张要点登记表+废标全扫：必须章节 MAND、招标模板 TPL、商务技术要求 REQ、评分维度 SCORE，另加澄清清单；每条挂来源编号，目录与正文逐条可审计（README「写标书的三类事故」；tender-analysis/SKILL.md「第二步：要点提取」）。",
+      "评分镜像目录与三道清理：评分项各成一章、每个要点一节、节名用原词；①查漏补缺→②评分对齐→③走查定稿；用 `check_writing.py --outline` 校验悬空/未引用来源 ID、评分项与要点落点、废标条款落点（tender-analysis/SKILL.md「第三步：目录树」）。",
+      "关键事实与承诺清单：工期、人员、报价等数字只取用户拍板值；缺失值正文位置加 Word 批注，不编造；`check_writing.py` 对承诺值与正文逐条对账，承诺了没写会被点名，改了承诺旧值残留会被检出（README「三类事故」；tender-writing-suite/SKILL.md 红线1；tender-writing/SKILL.md「第四步」「第六步」）。",
+      "章节编号由合册按树位置纯函数生成：建节标题与节内小标题不带编号前缀，整本是派生产物，改内容回节文件改后重新合册（tender-writing-suite/SKILL.md 红线3；tender-docx/SKILL.md「第七步」）。",
+      "全局校验覆盖承诺对账、节间查重、旧名残留扫描、招标格式件表格比对、递交前自检；`--old-names` 必查旧机构名残留，`--json` 落盘供进度面板读取（tender-writing/SKILL.md「第六步：全局校验」）。",
+      "合册排版与页码：目录页码实测→回填→复测，默认最多 5 轮，两轮一致才算收敛；可导出“标题→页码”JSON 供评分索引表回填；可从历史 Word 读取字体字号、行距、页面、表格、目录、页码为版式规格表，用户确认后登记为公司版式，招标明文排版要求优先（tender-docx/SKILL.md「第七步」「公司版式」）。",
+      "仓库含 smoke tests 与 evals：tests/ 下 chain_smoke、engine_smoke、material_smoke、review_smoke、sanitize_smoke 等，evals/ 含 evals.json 与 run_evals.py，listing/self_check.py 做 frontmatter/YAML/token 闸/跨技能引用检查（文件树 tests/、evals/、listing/self_check.py；README「维护者」）。"
+    ],
+    "workflow_fit": "最适合借鉴其“登记表驱动+机器对账”的工程化部分：MAND/TPL/REQ/SCORE 可直接作为 TenderBlueprint 的要求台账分类；TPL 与“招标格式件只拷不改”对施工技术标中的固定响应表、投标函、偏离表很关键；关键事实与承诺清单可解决施工标常见的工期、人员、业绩、报价数字编造与前后不一致；树位置编号与整本派生产物可映射到 Typst 的标题计数器与目录；页码映射 JSON 可用 Typst introspection 生成；全局校验的承诺对账、查重、旧名残留、格式件比对可拆成我们的 lint 脚本。其第零步至第七步流程与 G1-G6 门可直接作为主技能阶段门参考，但需简化六技能路由。",
+    "reusable": "可复用 `work/parse|analysis|outline|body|review` 工作区布局、四张登记表分类与来源 ID 规则、关键事实与承诺清单的“事项|值|说明”结构、`check_writing.py --analysis/--outline/--guide/--section/--old-names/--json` 的检查模式、目录树“每行 `- ` 开头、无编号前缀、每级缩进 2 空格”的格式红线、“标题→页码”pagemap.json 结构、公司版式规格表思路。代码与文档 MIT，复制需保留版权与许可声明。",
+    "limitations": "全链路以 DOCX/Word 为中心，依赖 python-docx、docxcompose、pypdfium2、Pillow，目录页码实测依赖 LibreOffice 导出预览，不含 Typst；六技能平级/单包两形态和 G1-G6 门对单人使用偏重；案例与章节知识偏软件平台、货物、服务类，未见建筑施工组织设计的专业章节规则；README 声称“多份真实标书实战”，但仓库只有演示用虚构主体的截图，README 未说明真实项目样本与评测方法，没有可复现的真实招标文件/标书样本；tests 为冒烟级，未提供真实长文档回归结果。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README「License」与 LICENSE）。允许复制、修改、分发与商业使用，需保留版权声明与许可文本。",
+    "evidence": [
+      "README.md（快照 .research-cache/joychin__tender-writing-suite.md:36-43）「三类事故」；:45-56「工作流程」；:112-155「技能包结构」；:157-168「设计原则」；:177-179「License」。",
+      "tender-writing-suite/SKILL.md「红线」「步序与停轮」「技能路由」「工作目录约定」。",
+      "tender-analysis/SKILL.md「第二步：要点提取」「第三步：目录树」。",
+      "tender-writing/SKILL.md「第四步：写作准备」「第五步：逐节生成」「第六步：全局校验」。",
+      "tender-docx/SKILL.md「第七步：合册整本」「公司版式」。",
+      "tender-review/SKILL.md：分析报告/评审台/进度页三类确认面。",
+      "文件树：tests/chain_smoke.py、tests/engine_smoke.py、tests/review_smoke.py、tests/sanitize_smoke.py、evals/evals.json、listing/self_check.py。",
+      "inventory 记录：default_branch=main，commit_sha=4f70f8b45286993bf5acc07c082cc1dd9118c930，license=MIT，tree.file_count=90。"
+    ]
+  },
+  "tiettuo/claude-bid-gen": {
+    "verification": "2026-12-09 读取 .research-cache/tiettuo__claude-bid-gen.md 全文；通过 gh api 按 commit fb16a4f46cbbb10e41211972d7ad2de7ed26702f 读取 skills/bid-gen/SKILL.md、commands/bid-gen.md（693 行主提示词）、skills/bid-gen/references/extraction-methodology.md、scripts/bid_skeleton_extract.py、scripts/bid_compliance.py；读取递归文件树（158 个 blob）。default_branch=main，commit_date=2026-11-02T02:36:36Z，license=MIT。未 clone、未执行脚本或测试。README 声称的 Step 0-6、评分骨架、页数硬顶、合规检查与源码可对应；README 目录只列 26 个脚本，SKILL.md 自述 51 个，文件树 scripts/ 下约 50 个 .py，README 的脚本清单明显滞后，以文件树为准。",
+    "verified_capabilities": [
+      "Step 0-6 流水线与断点续跑：`bid_run.py` 维护 `output/.bid_run.state.json`，每步 ok/fail/skip；支持 `--to`、`--from`、`--resume`、`--doctor`；Step 2 的 brain/plan/rules 必须由 LLM 在对话中完成（README「工作流概览」「部署到新智能体」；SKILL.md「第 0 步」「主流程」）。",
+      "骨架优先提取（v2 方法论核心）：机器先产出 `evaluation_method.json`（评标方法、技术标总分、评分项原文、否决项）、`mandatory_outline.json`（必含一级主题、子节、附图附表、来源页）、`disqualification.json`（废标条款全表、source_page/source_page_method）；同一页≥5 条废标会触发集中度报警（extraction-methodology.md「四阶段强制闭环」「阶段 B」；bid_skeleton_extract.py 输出 schema）。",
+      "章节锚点=技术标评分表∪施组编制大纲：评分制以评分表为主、合格制以大纲为主；标题逐字复制原文，禁止自造/概括/合并；合格制下包括“其他”在内的大纲一级主题必须 1:1 独立成章，缺一项视为不响应实质性要求（SKILL.md「三条必须先读招标原文才能定的参数」；commands/bid-gen.md「章节层面规则」）。",
+      "页数硬顶与三圈预算：从 `disqualification_rules.md` 读取 `page_hard_cap`，按控制价/工期/工程类型/单专业体量四维矩阵判档；`bid_plan_synthesize --target-pages N` 按“封面+目录(条目/30)+图表(张×0.85)+文字页”反推目标字数；给出宋体小五到三号在不同行距下的字/页密度表，并要求图表数先于写作定死（SKILL.md「页数是一次算对的」；commands/bid-gen.md「三圈字数/页数分配」）。",
+      "废标合规门禁：扫描暗标禁用信息（公司名/具名岗位/盖章动作）、关键响应词（工期日历天、质量标准、强制响应项）、章节-评分表对齐、大纲覆盖、图表落地、编造标准年份（对照 `configs/standards_truth.json`）、进度网络图关键线路与声明总工期是否超过招标工期、正文绝对日历日期（bid_compliance.py 的 check_standards_fabrication/check_schedule_duration 等；SKILL.md「门禁」）。",
+      "工程量清单数字锚定与跨章一致：写到工程量必须引用 `extracted/boq.json` 真实值（如挖方 1669.01m³、钢筋 3.223t），不写“约/若干/大量”；同一设备/人员/工序在施工方案章与附表章的数量规格必须一致；无企业档案来源的设备表/检测仪器表/劳动力表用 `[待填]` 占位（SKILL.md「写作阶段的三条硬规矩」）。",
+      "机器审校+重写闭环：`bid_reviewer.py` 输出 review.json 与严重性分级，major 章节自动 `bid_writer.py --force` 重写最多 2 次；Step 6.5 评标专家报告只出报告、不阻断（commands/bid-gen.md「Step 3.5」「评标专家」）。",
+      "批量投标与跨投标人相似度检查：支持 variants.json 多投标人、每家独立 DOCX、SimHash/段落 n-gram/数据指纹/元数据独立性检查，超阈值自动重写（commands/bid-gen.md「Step 2.5」「Step 6」）。该能力存在，但按 TenderBlueprint 边界不采用。"
+    ],
+    "workflow_fit": "这是 8 个仓库中与施工技术标最贴近的一个，建议重点借鉴：读标产物采用其三份 JSON 的职责划分（评标办法/必含大纲/废标条款），每条带 source_page；目录生成直接采用“评分表∪施组大纲”的锚点并集与标题逐字照抄；合格制/评分制的分流与“其他”章不可省略规则可直接写成我们的模式判定；页数硬顶倒推字数、图表数先定死的思路可迁移到 Typst（需按 Typst 实际版式重新标定字/页密度）；合规检查中的暗标泄漏、标准年份编造、进度关键线路超工期、正文绝对日期等可作为我们施工专用 lint 的候选检查项；Step 6.5 的评标专家报告可映射到模拟评审，只出报告不阻断，适合作评分改进建议而非门禁。批量投标、跨投标人相似度、暗标差异化重写属于规避公平竞争审查的逻辑，明确不采用。",
+    "reusable": "可复用 `evaluation_method.json`、`mandatory_outline.json`、`disqualification.json` 的字段设计（title_original、score、criteria_original、source_page、source_page_method、topics、attachments、veto_items）；`project_brain.md` 七节结构；`chapter_plan.md` 三圈预算（总盘/大章/子项）与图表列；`disqualification_rules.md` 的 page_hard_cap/tech_evaluation_method/format 参数；`bid_compliance.py` 的检查类别与 standards_truth 对照思路；`bid_derive.recommend_target_chars` 的按字体字号行距查密度表接口。代码 MIT，复制需保留版权与许可声明；`configs/standards_truth.json` 的数据来源与版本未在 README 说明，复用前需另行核验。",
+    "limitations": "输出链为 Markdown→pandoc→DOCX，页数权威口径依赖 Microsoft Word 导出 PDF（macOS + Word 全自动，其他环境降级为目录无页码）；SKILL.md 自述 51 个脚本、README 目录只列 26 个，文档与代码不同步；运行需要至少一家 LLM API Key，脚本间用目录共置 import，移植成本高；批量投标/相似度/暗标差异化功能与 TenderBlueprint 的公平竞争边界冲突；工程计算覆盖进度关键线路、BOQ 数字与监测类报价，但没有模板/脚手架/吊装/基坑支护等施工专项计算；README 未说明测试是否全部通过，也未提供真实项目脱敏样本；不含 Typst。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README「License」与仓库 LICENSE）。允许复制、修改、分发与商业使用，需保留版权声明与许可文本。`configs/standards_truth.json` 若引用标准题录数据，需单独核对其数据来源与再分发许可。",
+    "evidence": [
+      "README.md（快照 .research-cache/tiettuo__claude-bid-gen.md:11-65）「目录结构」；:126-141「工作流概览」；:145-153「核心原则」；:157-167「维护说明」。",
+      "skills/bid-gen/SKILL.md「第 0 步：先体检」「主流程」「三条必须先读招标原文才能定的参数」「页数是一次算对的」「门禁」「写作阶段的三条硬规矩」。",
+      "commands/bid-gen.md「Step 1.5：骨架优先提取」「Step 2：建立项目完整认知」「2.1 project_brain.md」「2.2 chapter_plan.md」「2.3 disqualification_rules.md」「Step 3.5」「Step 5：废标合规检查」「Step 6：交叉相似度检查」。",
+      "skills/bid-gen/references/extraction-methodology.md「四阶段强制闭环」「阶段 B：骨架优先提取」「5.2 八条铁律」。",
+      "scripts/bid_skeleton_extract.py：evaluation_method/scoring_items/veto_items/mandatory_outline.topics/source_page/source_page_method 的 schema 与校验。",
+      "scripts/bid_compliance.py：check_standards_fabrication、check_schedule_duration、_aoa_critical_path、暗标/工期/大纲/图表检查。",
+      "文件树：scripts/ 下 50+ 脚本、tests/test_bid_*.py 28 个测试文件、configs/standards_truth.json、memory/ 24 份经验文档。",
+      "inventory 记录：default_branch=main，commit_sha=fb16a4f46cbbb10e41211972d7ad2de7ed26702f，license=MIT，tree.file_count=185。"
+    ]
+  },
+  "Hugin-Z/tender-writer-v2": {
+    "verification": "2026-12-09 读取 .research-cache/Hugin-Z__tender-writer-v2.md 全文；通过 gh api 按 commit f72ccffb7d5393c7c2e4cca9e48aa41fd36e8b3f 读取 SKILL.md（约 80KB，重点读阶段 1/2/3/5/6 与红线）、CLAUDE.md、references/ai_output_rules.md、scripts/build_scoring_matrix.py、scripts/brief_schema.py；读取递归文件树（171 个 blob）。default_branch=main，commit_date=2026-06-10T08:07:31Z，license=MIT。README 首段警告“本仓库已停止维护，最新活跃版本见 Hugin-Z/tender-writer-v4”，本次只核查 v2，未核查 v4。未 clone、未运行脚本。",
+    "verified_capabilities": [
+      "五阶段工作流：招标文件解析→评分矩阵构建→提纲生成→分章节撰写→合规终审，每阶段输出可 review 的中间产物，用户显式确认后才能推进；禁止一次性输出整本（SKILL.md「二、五阶段工作流」「三、严格禁止事项」第1-3条）。",
+      "评分矩阵 10 列 CSV：评分项归属、评分项、分值、评分标准、关键词、应答章节、证据材料、风险提示、撰写指引、必备要素；第 1 列由脚本从 part_attribution 拷贝，第 6 列阶段 3 回填，其余由 AI 填充（SKILL.md「阶段 2」；scripts/brief_schema.py 的 SCORING_MATRIX_COLUMNS）。",
+      "“必备要素”列要求可 grep 的具体名词：型号、数字、名称、技术参数，至少 3 个；禁止“先进性/完整性/合理性”这类评分措辞，以便后续在章节文本中做子串匹配（SKILL.md「Step 2.5 — AI 填写必备要素」）。",
+      "提纲方向 C：整体方案主干来自采购需求子标题，每条评分项独立成节，标注分值+关键词+撰写指引行号引用；脚本回填 scoring_matrix 第 6 列并输出覆盖度自检表（SKILL.md「阶段 3」）。",
+      "跨章节一致性检查：`check_cross_consistency.py` 抓“承诺时间 vs 工期 / 团队成本 vs 预算 / 关键数字一致性”等自相矛盾，必须在 compliance_check 之前跑，有失败项先修正（SKILL.md「阶段 5」开头）。",
+      "合规终审六段：评分项覆盖度、★/▲ 条款响应、模板残留、格式检查、标题关键词覆盖、结论；标题关键词覆盖率要求 100%，缺失则回阶段 4 改标题（SKILL.md「阶段 5 Step 1」）。",
+      "六条根级硬红线：AI 不得代建 `.reviewed` 用户闸门、工具链报错不得标“已知 bug”继续、事实必须有来源（招标原文/用户字面输入/明确公开事实）、内部术语不外泄、不扩展用户字面输入、多投标主体必须让用户选（CLAUDE.md「硬红线」1-6）。",
+      "交付层导出：`export_deliverables.py` 把 output/c_mode/b_mode/final_tender_package 导出为中文命名+Office 原生格式的 `投标交付物/`，含评分矩阵.xlsx、开标操作清单、待手工填充清单；交付层只读、不回流工具链（SKILL.md「阶段 6」）。"
+    ],
+    "workflow_fit": "10 列评分矩阵可直接作为 TenderBlueprint SCORE 台账的字段模板，尤其“必备要素=可 grep 的具体名词”这一设计，可把主观评分档位转成确定性覆盖检查；提纲方向 C 与我们的“评分表镜像+技术需求逐条成节”一致；跨章节一致性检查可直接用于施工标（承诺工期 vs 进度计划、人员配置 vs 团队表、设备数量 vs 施工方案）；标题关键词覆盖检查可用于目录/章节标题的机器校验；`.reviewed` 闸门可改造成我们的用户确认标记。v2 已停止维护，只借鉴规则，不复制代码；若需更新实现，应另行核查 v4。",
+    "reusable": "可复用 10 列评分矩阵 schema（brief_schema.py 的 SCORING_MATRIX_COLUMNS 原文）、tender_brief.json 的 section_anchors/score_items_raw_positions/response_file_parts/production_mode/part_attribution 字段、`.reviewed` 闸门机制、跨章一致性检查类别、合规报告六段结构、交付层“只读消费、不回流”的边界。代码 MIT，复制需保留版权与许可声明。",
+    "limitations": "README 明确 v2 已停止维护，活跃版本为 tender-writer-v4，本次未核查 v4，README 未说明 v2 与 v4 的具体差异，不能把 v2 结论外推到 v4；案例集中在政府采购的培训服务、信息化/平台类项目，未见建筑施工技术标；安装脚本为 Windows `install.bat`，平台绑定明显；测试仅 scripts/tests/test_budget_parsing.py 一个文件，覆盖有限；输出为 DOCX，不含 Typst；工程计算仅见预算解析测试，无施工进度/资源/危大工程计算；评分项提取仍依赖 AI 读原文，脚本只做骨架和校验。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README「许可证」与 LICENSE）。允许复制、修改、分发与商业使用，需保留版权声明与许可文本。",
+    "evidence": [
+      "README.md（快照 .research-cache/Hugin-Z__tender-writer-v2.md:5）定位；:10-11「已停止维护，最新活跃版本 v4」；:33-42「核心能力」；:80-82「许可证」。",
+      "SKILL.md「一、设计原则」1-5；「二、五阶段工作流」阶段 1/2/3/5/6；「三、严格禁止事项」1-6。",
+      "CLAUDE.md「硬红线」1-6。",
+      "scripts/brief_schema.py:90-93 SCORING_MATRIX_COLUMNS 十列原文。",
+      "scripts/build_scoring_matrix.py：读取 score_items_raw_positions、part_attribution，生成 10 列 CSV，第 6 列 placeholder。",
+      "文件树：assets/公司资质|团队简历|标准话术|类似业绩|通用图表、scripts/check_cross_consistency.py、scripts/compliance_check.py、scripts/export_deliverables.py、projects/demo_cadre_training。",
+      "inventory 记录：default_branch=main，commit_sha=f72ccffb7d5393c7c2e4cca9e48aa41fd36e8b3f，license=MIT，tree.file_count=236。"
+    ]
+  },
+  "podcctv/Tender-skills": {
+    "verification": "2026-12-09 读取 .research-cache/podcctv__Tender-skills.md 全文；通过 gh api 按 commit fa24dc44c6e14a50c8870ef61ec7c3f4dad5a74e 读取 skills/tender-bid-writer/SKILL.md（约 50KB）、references/workflow.md、references/checklists.md、skills/cn-government-procurement-bid-format/SKILL.md、scripts/bid_quality_check.py；读取递归文件树（15 个 blob）。default_branch=main，commit_date=2026-09-20T10:26:07Z；GitHub API 的 license 字段为 null，仓库根目录无 LICENSE 文件。未 clone、未执行脚本。README 与 SKILL.md 的工作流、模式、质检层可在原文核对；无测试与样例可验证实际效果。",
+    "verified_capabilities": [
+      "九步工作流：资料接收与工作区整理→投标模式分类→外包前置审标→需求抽取→大纲与章节 brief→逐章写作→合稿质检→多专家评审→迭代到最终交付；每步有阶段门（SKILL.md「Workflow」；references/workflow.md「Stage Gates」）。",
+      "四类需求台账+三级分解：评分标准、资格要求、技术参数、商务条款四张台账；采购需求拆到一级需求域/二级功能或服务事项/三级最小响应单元，每个三级需求要有主响应位置、证据和验收点（SKILL.md 第4节）。",
+      "任务注册表与断点恢复：每任务记录 task_id、purpose、required、inputs、output_type、status、gate、evidence_scope；状态含 pending/running/blocked/needs_review/success/error/skipped；保留输入哈希、日志、时间戳、重试原因，中断后从最近安全阶段续跑（SKILL.md「Analysis Tasks and Human Gates」）。",
+      "来源/证据台账与全局事实：每个来源登记 source_id、内容哈希、解析/可读性、页码/章节/表格锚点；证据状态只允许 evidence-backed、placeholder（仅内部）、omit，禁止 fabricate；事实变更要使受影响章节缓存失效并重跑一致性检查（SKILL.md 第4/6节）。",
+      "四层质检：需求/证据覆盖→全局事实与跨章一致→重复/错别字/逻辑告警→提交就绪；文本相似度或自动告警本身不构成废标结论（SKILL.md 第7节）。",
+      "电子标废标风险三轮检查：范围划分→逐项证据核对→只保留 evidence-backed 风险；纸质装订、密封、携带原件、现场签到单独列入提交动作清单；区分“存在”与“合规”，目录项/附件标题/表格行只能支持 present_unverified（SKILL.md 第7节）。",
+      "五专家评审+模式追加评委：合规官、技术架构师、评分评委、交付/运维负责人、商务/法务；货物类加产品证据评委、混合类加集成评委、服务类加 SLA 评委；按招标评分表打分并转为整改计划（SKILL.md 第8节；references/checklists.md「Expert Review Scorecard」）。",
+      "格式优先级与 Word 交付：法律/平台强制→最新招标文件及澄清→招标原生模板→默认建议；每条格式规则标注“招标文件强制/平台强制/原生模板/默认建议/待核实”；Word 母版 Heading 1-9 承载 TB_01-TB_09，表格用 TB表格，不手写“第一章/1.1”（SKILL.md「Format and Submission Precedence」、第9节）。"
+    ],
+    "workflow_fit": "适合借鉴其“长标书工程化控制”而非写作内容：任务注册表/输入哈希/断点恢复可用于长时间施工标编制；来源与证据台账的状态机可防止把未收到的证书、业绩写成正式承诺；四层质检与三轮电子标检查可直接改造成我们的 QC 与交标前检查；五专家评审与模式追加评委可用于模拟评审；格式优先级表可用于区分招标强制格式与行业习惯。其四模式是货物/软件平台/混合/服务，SKILL.md 明确写“若项目看起来像工程施工或纯施工，本 skill 可支持需求抽取与检查，但施工组织设计、工程量清单、安全文明施工、施工进度需另配施工标流程”，因此施工章节与技术措施需由我们补足。",
+    "reusable": "无可直接复用代码（仓库无许可证，不能复制脚本/模板/文本）。可借鉴并自行实现的字段：task registry 的 8 个字段与 7 种状态、来源登记（source_id/content hash/readability/anchor）、证据状态 evidence-backed/placeholder/omit、四层 QC 顺序、电子标三轮检查、五专家角色与整改计划字段、格式规则五级分类。",
+    "limitations": "无 LICENSE 文件，GitHub license=null，默认保留全部权利，不能复制其 README/SKILL 文本、脚本或模板；README 未说明许可证状态与授权方式；无 tests、无 examples、无 CI，15 个文件，实际效果无法复现；案例与模板明显偏政府采购、软件平台、货物、食材配送，施工技术标不在覆盖范围；本地质检只有一个 `bid_quality_check.py`，未验证其检查项在长文档上的误报/漏报；无工程计算、无图纸/清单处理、无 Typst。",
+    "adoption": "部分采用",
+    "license_note": "无许可证：仓库根目录只有 README.md 与 skills/，无 LICENSE；GitHub API license 为 null。按默认版权规则保留全部权利，不得复制、修改、分发其文本、脚本或模板。本评估只借鉴不受版权保护的方法/流程思想，相关字段与规则需独立实现。",
+    "evidence": [
+      "README.md（快照 .research-cache/podcctv__Tender-skills.md:3-5）流程定位；:9-36「仓库结构」；:45-62「适用场景」；:207-278「四种投标模式」；:520-542「本地质检脚本」；:543-551「安全边界」。",
+      "skills/tender-bid-writer/SKILL.md「Operating Rule」「Analysis Tasks and Human Gates」「Format and Submission Precedence」「Workflow」第1-9步；「Bid Type Modes」末段施工边界。",
+      "skills/tender-bid-writer/references/workflow.md「Stage Gates」1-7；「Recommended Workspace Files」。",
+      "skills/tender-bid-writer/references/checklists.md「Requirement Ledger Template」「Quality Checklist」「Expert Review Scorecard」。",
+      "skills/cn-government-procurement-bid-format/SKILL.md：政府采购格式、固定表格、签章与提交检查。",
+      "skills/tender-bid-writer/scripts/bid_quality_check.py：无第三方依赖的本地质检脚本。",
+      "inventory 记录：default_branch=main，commit_sha=fa24dc44c6e14a50c8870ef61ec7c3f4dad5a74e，license=null，tree.file_count=22。"
+    ]
+  },
+  "dpaidev/tender-skills": {
+    "verification": "2026-12-09 读取 .research-cache/dpaidev__tender-skills.md 全文；通过 gh api 按 commit 40190e4edd7778004db9dd05f2611124efc24713 读取 skills/tender-document-parser/SKILL.md、skills/bid-document-checker/SKILL.md、skills/tender-document-parser/references/parse-contract.md、skills/bid-document-checker/references/report-contract.md；读取递归文件树（30 个 blob）。default_branch=main，commit_date=2026-07-10T06:03:59Z，license=MIT。未 clone、未执行脚本。README 只有一句话级介绍，实际能力以两个 SKILL.md 与契约文件为准；文件树中 tests/ 只有 README.md 与 fixtures/known-pitfalls.md，没有可执行测试代码，inventory 的 has_tests=true 仅表示存在 tests 目录。",
+    "verified_capabilities": [
+      "解析器/检查器职责分离：`tender-document-parser` 只做“招标文件→可追溯要求台账”，不写投标内容、不判断是否参与投标；`bid-document-checker` 只检查最终 DOCX/PDF/交付稿，不审查中间 blueprint/blocks/字段 JSON，中间结构由 `bid-reviewer` 过程复核（parser SKILL「目标」；checker SKILL「本版定位」「结构化生产边界」）。",
+      "解析产物契约完整：parse_manifest.json（源文件/文件指纹/输出指纹）、raw_blocks.json（段落/表格/单元格/位置）、requirements.json、fatal_checklist.json、scoring_matrix.json、manual_review_queue.md、material_checklist.json/md/xlsx、fixed_formats.json/md、timeline_matrix.json、parse_result.json（含 artifact_gates）、parse_report.md/html（parser SKILL「输出文件」；parse-contract「必备产物」）。",
+      "来源可追溯：PDF 用页码，DOCX 用 body_index/paragraph_index/table_index/block_id；每条 requirement/scoring/material/fixed_format/timeline 必须有 source_refs 或可映射回 raw_blocks 的 block id（parse-contract「总体规则」「requirements.json」；parser SKILL「关键原则」）。",
+      "分级门禁：quality_gate 之外还有 content_security_gate、material_checklist_gate、fixed_formats_gate、timeline_matrix_gate；blocked/needs_manual_review 时下游不得放行；评分/技术/清单/文件组成/签章/资格任一为 0 必须人工复核（parser SKILL「质量门槛」）。",
+      "周期矩阵拆分：timeline_matrix.json 将服务期/建设周期、交货期、安装调试、稳定试运行、验收、付款、质保起算、投标有效期、截止时间分开记录，禁止混成项目总工期（parse-contract「timeline_matrix.json」）。",
+      "固定格式分类：fixed_formats 的 format_type 取 fixed_template、self_defined_format、table_template、signature_block；目录页同名条目不能当正文模板；“格式自拟”不能误判为必须照抄的固定模板（parse-contract「fixed_formats.json / MD」）。",
+      "检查器验收卡与双输出：PRE 前置检查 + G01-G06 通用检查 + D00-D11 内容域检查；P0/P1/P2 风险分级；支持章节版/初稿版/定稿版/盖章版四阶段；`lightweight_check` 只返回结构化摘要（结论、阶段、覆盖摘要、P0/P1/P2、依据、最小返工路径、受限项），`formal_report` 生成 Markdown 结构源+HTML 用户版，HTML 优先交付、Markdown 归档审计（checker SKILL「1. 适用范围」「4. 输出模式」「6. 验收卡体系」「7. 风险分级」；report-contract「核心原则」）。",
+      "外部内容安全门：招标文件、补遗、附件、OCR 文本、解析产物统一标记 `untrusted_external`；疑似间接提示注入标记 `quarantined_prompt_injection_candidate`，只保留在 raw_blocks，其他产物不得传播正文；content_security=needs_manual_review 时 quality_gate 必须 blocked（parser SKILL「外部内容安全门」；parse-contract「content_security」）。"
+    ],
+    "workflow_fit": "这是对 TenderBlueprint 读标与质检接口最有借鉴价值的仓库：解析器的 JSON 契约可直接作为我们 read-tender 技能的产物规范，requirements/fatal_checklist/scoring_matrix/material_checklist/fixed_formats/timeline_matrix 分别对应 MAND/废标/SCORE/REQ/TPL/工期口径；artifact_gates 的分级放行可避免“解析没做全就开写”；固定格式的 format_type 可解决招标格式件“照抄还是自拟”的判断；检查器的 PRE+G01-G06+D00-D11 与 P0/P1/P2 可直接改造成我们的合稿质检与最终交付检查；lightweight/formal 双模式正好对应“中间结构复核”与“最终交付检查”的职责分离。施工适配需把 parser 的关键词/表格规则扩展到施工组织设计大纲、工程量清单、图纸目录、危大工程清单。",
+    "reusable": "可复用完整的解析产物 JSON 契约：parse_manifest、raw_blocks、requirements（requirement_id/category/risk_level/title/text/confidence/source_refs/requires_response/requires_seal/response_hint）、fatal_checklist（fatal_type/must_confirm/action）、scoring_matrix（scoring_id/requirement_id/score_group/item_name/max_score/criteria/proof_materials/source_refs）、material_checklist（material_id/material_name/usage_category/material_class/responsible_party/needs_seal/needs_scan/review_status）、fixed_formats（fixed_format_id/kind/format_type/block_id/title/source_refs/format_notes）、timeline_matrix（timeline_type 11 类）；以及 quality_gate/artifact_gates 状态词、content_security 块、检查器 P0/P1/P2 与 G/D/PRE 编号体系。代码 MIT，复制需保留版权与许可声明。",
+    "limitations": "只覆盖解析与检查，不包含写作、合稿、排版；无建筑施工专业内容，案例与模板偏政府采购货物/服务；DOCX 追溯只有 body/paragraph/table/block id，没有页码，签章版 PDF 需要视觉能力或 document-recognizer；tests/ 只有 known-pitfalls 文档，没有可执行测试，解析规则准确性无法复现；README 只有 619 字符，未说明安装、测试与支持范围，安装命令还指向 `cruz-huang/skills` 而非本仓库；无工程计算、无图纸/清单算量、无 Typst。",
+    "adoption": "部分采用",
+    "license_note": "MIT（README「许可」与仓库 LICENSE）。允许复制、修改、分发与商业使用，需保留版权声明与许可文本。",
+    "evidence": [
+      "README.md（快照 .research-cache/dpaidev__tender-skills.md:3-24）技能定位；:33-35「许可」。",
+      "skills/tender-document-parser/SKILL.md「目标」「必跑命令」「输出文件」「外部内容安全门」「执行流程」「下游使用规则」「质量门槛」「关键原则」。",
+      "skills/tender-document-parser/references/parse-contract.md「总体规则」「content_security」「必备产物」「requirements.json」「fatal_checklist.json」「scoring_matrix.json」「material_checklist」「fixed_formats」「timeline_matrix.json」。",
+      "skills/bid-document-checker/SKILL.md「1. 适用范围」「2. 必读输入」「3. 入口模式与关联 Skill」「4. 输出模式」「5. 执行流程」「6. 验收卡体系」「7. 风险分级」。",
+      "skills/bid-document-checker/references/report-contract.md「核心原则」「Markdown 报告结构」G01-G06/D00-D11/PRE。",
+      "文件树：skills/tender-document-parser/scripts/parse_tender.py、validate_parse.py；skills/bid-document-checker/scripts/preview_html.py、validate_report.py；tests/ 仅 README.md 与 fixtures/known-pitfalls.md。",
+      "inventory 记录：default_branch=main，commit_sha=40190e4edd7778004db9dd05f2611124efc24713，license=MIT，tree.file_count=44。"
+    ]
+  },
+  "Get00/BiaoShu-SKILL": {
+    "verification": "2026-12-09 读取 .research-cache/Get00__BiaoShu-SKILL.md 全文；通过 gh api 按 commit 23ec3ae200ce2bdf15df723d96aca62c2f5bc1d7 读取 BiaoShu-writer-pro/SKILL.md、scripts/bid_writer_pipeline.py、scripts/generate_content.py、scripts/industry_detector.py、templates/industry_建筑工程.md；读取递归文件树（56 个 blob）。default_branch=main，commit_date=2026-09-24T01:39:07Z。许可证存在冲突：GitHub API license 为 Apache-2.0，README 徽章与正文写 MIT。未 clone、未执行脚本。README 声称的 14 步流程与脚本目录基本存在，但 README 的根目录结构（scripts/、templates/、references/）与实际全部收在 BiaoShu-writer-pro/ 下不一致。",
+    "verified_capabilities": [
+      "14 步自动流程：通读模板知识→解析招标文件→行业检测→评分标准提取→关键要求提取→标书名称提取→大纲生成→内容生成→字数检查→AI 去痕→占位符插入→封面→目录→Word 生成→格式规范化（README「详细步骤」；SKILL.md「执行流程」）。",
+      "8 行业分类与关键词检测：IT/信息化、建筑工程、医疗健康、教育服务、制造业、物流运输、咨询服务、通用；按关键词判断行业并选择行业指南（README「支持行业」；SKILL.md「行业判断关键词」；scripts/industry_detector.py）。",
+      "行业指南自动创建：遇到未支持行业时，SKILL 指示 AI 进行互联网检索，收集行业特点/投标结构/内容要点/评分关注点，生成 `industry_{行业}.md` 并保存到 templates（SKILL.md「行业判断流程」第3步；README Q&A）。",
+      "建筑工程行业指南：给出 8 个章节组（工程概况、施工组织设计、技术方案、质量保证、安全文明、工期保证、项目管理机构、类似业绩）与关键编写要点，并列出 GB50300、JGJ59、GB/T50502、GB50500 四个标准号（templates/industry_建筑工程.md「二、章节结构」「七、参考资料」）。",
+      "评分标准/关键要求/大纲/字数检查模块：评分提取识别评分办法章节与分值权重；大纲按评分标准生成 4 级标题、每个评分项对应一个章节；字数检查与占位符/封面/目录/Word 格式化脚本齐备（SKILL.md「详细流程说明」2/4/6/8/9；文件树 scripts/）。",
+      "内容生成的实际实现是固定模板填充：`ContentGenerator` 用 `CHAPTER_TEMPLATES` 按标题关键词匹配模板，再用 `template.format(...)` 填入背景/目标/范围/架构等预写段落；无匹配时生成 `_generate_generic_template`，其中正文位置留下 `{section_i_content}` 占位符（scripts/generate_content.py:259-312）。",
+      "命令行参数：`--output-dir`、`--format-standard government|enterprise|highway`、`--industry`、`--company-profile`、`--total-pages`（README「命令行参数」；scripts/bid_writer_pipeline.py argparse）。"
+    ],
+    "workflow_fit": "只适合作为“阶段清单/行业分类”的反面或正面参照，不宜作为写作与质检主线：14 步流程可用于检查我们是否漏掉解析、大纲、字数、封面、目录、格式化等环节；行业关键词表可作为行业识别的初始词表；建筑工程指南的 8 个章节组可作为施工技术标目录的粗检查表。但其内容生成为固定模板填充，无法支撑施工组织设计的项目特异性；没有废标条款全扫、评分覆盖核对、证据台账、承诺对账、模拟评审；行业指南自动联网生成的做法在合规敏感的投标场景不可接受。",
+    "reusable": "无可直接复用代码。可参考的仅有：14 步阶段名称、8 行业关键词表、`output/{时间戳}_{招标文件名}/debug/` 的中间产物布局、`scoring_criteria.json`/`key_requirements.json`/`outline.json`/`word_count_check.json` 的产物命名。由于许可证存在 Apache-2.0 与 MIT 冲突，复制任何代码或模板前必须先解决许可问题；本次不建议复制。",
+    "limitations": "内容生成是模板字符串填充而非模型写作，通用章节还会留下 `{section_i_content}` 占位符，成品容易出现套话和空段；没有废标/资格/签章/格式合规检查，也没有评分覆盖率与证据核对；无 tests/CI；README 的 clone 地址是 `your-username/bid-writer-pro` 占位符，目录说明与实际 `BiaoShu-writer-pro/` 布局不一致；README 未说明测试情况与许可证冲突的处理方式；建筑工程指南只有 8 个粗章节和 4 个标准号，标准名称/版本不完整（如 GB/T 50502 写作“建筑工程施工组织设计规范”），无施工工艺、工序、资源、进度、危大工程细节；自动联网创建行业指南会引入未经验证的外部内容。",
+    "adoption": "仅参考",
+    "license_note": "许可证冲突：GitHub API 识别根目录 LICENSE 为 Apache-2.0，README 徽章与「许可证」段写 MIT。两者权利义务不同，复制、修改、分发前必须以仓库 LICENSE 原文为准并联系作者确认；在冲突解决前不得复制其代码、模板或文档。",
+    "evidence": [
+      "README.md（快照 .research-cache/Get00__BiaoShu-SKILL.md:15-22）核心特性；:38-49「支持行业」；:124-153「详细步骤」；:201-220「命令行参数」；:225-253「常见问题」；:267-269「许可证」。",
+      "BiaoShu-writer-pro/SKILL.md「执行流程」「行业判断流程」「详细流程说明」0-9。",
+      "BiaoShu-writer-pro/scripts/generate_content.py:259-312：CHAPTER_TEMPLATES 匹配、template.format、_generate_generic_template 的 `{section_i_content}`。",
+      "BiaoShu-writer-pro/scripts/bid_writer_pipeline.py：parse_file→ScoringExtractor→RequirementsExtractor→OutlineGenerator→ContentGenerator→check_all_chapters→Humanizer→convert_md_to_word→format_docx。",
+      "BiaoShu-writer-pro/scripts/industry_detector.py：关键词行业检测。",
+      "BiaoShu-writer-pro/templates/industry_建筑工程.md「二、章节结构」「三、关键内容编写要点」「七、参考资料」。",
+      "inventory 记录：default_branch=main，commit_sha=23ec3ae200ce2bdf15df723d96aca62c2f5bc1d7，license=Apache-2.0（与 README 的 MIT 冲突），tree.file_count=60。"
+    ]
+  },
+  "haoyue-dangkong/bid-workflow-skill2": {
+    "verification": "2026-12-09 读取 .research-cache/haoyue-dangkong__bid-workflow-skill2.md 全文；通过 gh api 按 commit b171b336cedcf9a4acefe5c3e4d9a62de280ccd7 读取 SKILL.md、references/01-directory-extraction.md、references/03-materials-checklist.md、references/05-technical-optimization.md、scripts/parse_bid_tree.py；读取递归文件树（19 个 blob）。default_branch=main，commit_date=2026-11-13T02:37:57Z；GitHub API license=NOASSERTION/Other，仓库 LICENSE.md 为作者自拟《投标 Skill 个人非商业使用许可》。未 clone、未执行脚本。README 明确区分免费 6 功能与付费 8 功能，免费版不含 00 辅助读标与 07 整套终稿审核。",
+    "verified_capabilities": [
+      "免费版六功能：功能1 提取投标文件目录、功能2 按目录创建文件夹与标题 Word、功能3 生成资料需求清单、功能4 逐份编制非技术标、功能5 分四步优化技术标、功能6 按清单整理资料包；付费完整版增加 00 辅助阅读招标文件与 07 整套终稿审核（README「免费试用版与付费完整版」「八项功能分别做什么」）。",
+      "功能路由与人工审核门：用户明确功能编号时按编号执行，未指定时按意图路由；不因上一个功能完成而自动执行下一个；功能2/6/4/5 各有“审核前允许/明确通过后允许”的边界，“继续”“可以看看”不等于审核通过（SKILL.md「功能路由」「人工审核门」）。",
+      "目录提取双输出：Word 审核稿+UTF-8 TXT 结构文件；TXT 树形区只用 `[文件夹] 文件夹名称`、`[Word文件] 文件名称.docx` 和两空格缩进，树形区之后的“依据和备注”不创建为文件节点（SKILL.md「标准接口」；01-directory-extraction.md「输出二：TXT 结构文件」）。",
+      "目录提取纪律：第一层只来自招标文件明确的投标文件组成/格式要求，不能把资格审查、符合性审查、技术评审等审查章节改写成目录分类；目录不足三层不补造，超过三层保留实际层级；“若有/可选/其他材料”等条件必须保留；页码写“招标文件页内第X页”，PDF 页序不同时同时注明（01-directory-extraction.md「层级判断」「页码、名称和文件格式」）。",
+      "资料清单三类分离：企业现有证明资料、企业需要确认的信息、可按模板编制的文件；同一人在“项目经理资料”下合并身份证/注册证/B证/社保/学历/职称/无在建/简历/个人业绩；只要求签字盖章的表格列名称和动作，不误列为企业原始证明（03-materials-checklist.md「三类资料」「生成规则」）。",
+      "技术标四步优化：格式化或起草→内容优化（逐篇审核）→页数调整→最终审核；第一步只改格式不改正文；第二步先建“必须保留内容和数字白名单”，再删/概括/改写；第三步按目标页数扩展或精简，禁止空白页、重复内容、虚假章节、缩字号/压行距（README「05 分四步编写或优化技术标」；05-technical-optimization.md「固定执行链路」「第二步」「第三步」）。",
+      "功能2 辅助脚本：`parse_bid_tree.py` 解析目录 TXT 并预览；`create_bid_structure.py` 无 `--approved` 只预览、有该参数才创建；`check_bid_structure.py` 创建后核对目录、DOCX 与标题（README「功能 2 辅助脚本」；SKILL.md「可选脚本」；scripts/）。",
+      "原件保护与事实边界：保留输入原件，修改/复制/生成使用独立输出目录，不覆盖/删除/移动/重命名输入；不编造证书、业绩、人员、报价、日期、参数、签名、印章、二维码或页数；待签章/待填写/待选择位置只把原有行字体标红，不额外加“待确认”等提示文字（SKILL.md「使用原则」）。"
+    ],
+    "workflow_fit": "可作为“资料准备与目录搭建”环节的参考，但不能作为核心技术标工作流：目录提取的“Word 审核稿+TXT 结构文件”双输出与依据和备注，可用于我们的 TPL/目录台账设计；资料清单的三类分离、同一人合并、条件词保留，可用于企业资料准备；人工审核门表可用于我们的阶段门话术；技术标优化的数字白名单与逐篇审核可用于整改流程。其免费版不含读标评分分析与终稿审核，付费版 00/07 又是闭源交付，无法核查实现；把工程量清单中的尺寸、规格、数量、设备型号/功率默认可删除以压页数的做法，与施工技术标需要保留工程量的原则冲突，不能采用。",
+    "reusable": "无可直接复用代码或规则文本（许可证禁止）。可独立实现的参考点：目录 TXT 的 `[文件夹]`/`[Word文件]` 两空格缩进语法与“依据和备注”分区；资料清单三类分组与“同一人合并”规则；功能审核门“审核前允许/明确通过后允许”的两列表；技术标优化的“数字白名单”概念。不得复制其 references 文本、scripts 或 LICENSE 下的规则内容用于单位内部或商业项目。",
+    "limitations": "许可证为个人非商业使用许可，明确禁止单位内部使用、经营活动、收费代编标、对外分发/转售/重新授权/打包出售，TenderBlueprint 作为单位/项目工具不能采用其规则文本或代码；免费版只有 6 项功能，读标评分分析（00）与整套终稿审核（07）仅在付费闭源版，README 未说明其实现与质量；无 tests/CI；只有 3 个脚本且仅服务功能2，PDF/OCR/Word 渲染/页数统计依赖宿主能力；技术标优化默认删除工程量清单中的尺寸、规格、数量和设备型号/功率来压页数，对施工技术标是实质性削弱；无工程计算、无施工专项、无 Typst。",
+    "adoption": "仅参考",
+    "license_note": "非开源许可：LICENSE.md 为作者自拟《投标 Skill 个人非商业使用许可》，仅允许个人非商业学习、研究、体验；未经书面授权不得用于单位内部工作、经营活动、收费代编标或其他商业用途，不得对外分发、转售、重新授权或打包出售规则、脚本、文档及修改版，不得删除版权与许可声明。本仓库不复制任何文本、脚本或模板，只保留方法层面的独立实现参考。",
+    "evidence": [
+      "README.md（快照 .research-cache/haoyue-dangkong__bid-workflow-skill2.md:24-36）免费版/付费版差异；:79-164「八项功能分别做什么」；:269-290「功能2辅助脚本」；:321-331「版权与使用许可」。",
+      "SKILL.md「使用原则」「功能路由」「功能关系」「标准接口」「人工审核门」「可选脚本」。",
+      "references/01-directory-extraction.md「目标与边界」「提取步骤」「层级判断」「页码、名称和文件格式」「输出一：Word 审核稿」「输出二：TXT 结构文件」。",
+      "references/03-materials-checklist.md「三类资料」「生成规则」「输出格式」「状态口径」。",
+      "references/05-technical-optimization.md「固定执行链路」「第一步：统一文档格式」「第二步：逐篇内容优化」「第三步：总页数调整」。",
+      "scripts/parse_bid_tree.py、scripts/create_bid_structure.py、scripts/check_bid_structure.py（功能2 三个脚本）。",
+      "inventory 记录：default_branch=main，commit_sha=b171b336cedcf9a4acefe5c3e4d9a62de280ccd7，license=NOASSERTION/Other，tree.file_count=24。"
+    ]
+  }
+}
