@@ -1,0 +1,12 @@
+{
+  "name": "tenderblueprint-antv-poc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AntV Infographic SSR 兼容性验证（Phase 0）",
+  "scripts": {
+    "render": "node render.cjs"
+  },
+  "dependencies": {
+    "@antv/infographic": "0.2.20"
+  }
+}
