@@ -1,0 +1,35 @@
+# 依赖目录
+node_modules/
+vendor/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# 构建产物
+dist/
+build/
+out/
+*.log
+
+# 环境变量与密钥
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地临时文件
+tmp/
+temp/
+*.tmp
