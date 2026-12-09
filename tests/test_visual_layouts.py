@@ -28,6 +28,12 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-process([04 / 工序], [主工序], ([预留预埋], [主干管], [调试验收]))",
         "#import \"../layouts.typ\": *\n#tb-compare([05 / 对比], [方案对比], [方案甲], [工期短], [方案乙], [成本低])",
         "#import \"../layouts.typ\": *\n#tb-table-page([06 / 参数], [主要参数], ([参数], [数值]), (([面积], [28,600]), ([工期], [420])))",
+        "#import \"../layouts.typ\": *\n#tb-timeline([07 / 时间线], [阶段节点], (([第1月], [准备], [临设]), ([第3月], [主干管], [安装])))",
+        "#import \"../layouts.typ\": *\n#tb-grid-2x2([08 / 四宫格], [管理要点], (([质量], [三检制]), ([安全], [作业许可]), ([进度], [周计划]), ([资源], [峰值控制])))",
+        "#import \"../layouts.typ\": *\n#tb-image-gallery([09 / 三图], [工程图片], ([图一], [图二], [图三]))",
+        "#import \"../layouts.typ\": *\n#tb-big-number([10 / 数字], [关键数字], [420], [日历天], [总工期合成示例])",
+        "#import \"../layouts.typ\": *\n#tb-checklist([11 / 清单], [检查清单], ([临边防护], [漏保测试], [试压记录]))",
+        "#import \"../layouts.typ\": *\n#tb-org([12 / 组织], [项目组织], [项目经理], ([技术负责人], [生产经理], [质量安全]))",
     ]
     (tmp_path / "pages").mkdir(exist_ok=True)
     for i, text in enumerate(pages, 1):
@@ -35,20 +41,23 @@ def test_visual_layouts_compile(tmp_path) -> None:
     config = {
         "title": "版式测试",
         "pages": [
-            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数"][i - 1], "path": f"pages/{i:02d}.typ"}
-            for i in range(1, 7)
+            {"id": str(i), "title": ["封面", "指标", "成果", "工序", "对比", "参数", "时间线", "四宫格", "三图", "数字", "清单", "组织"][i - 1], "path": f"pages/{i:02d}.typ"}
+            for i in range(1, 13)
         ],
-        "max_pages": 6,
+        "max_pages": 12,
         "theme": "green",
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
     report = build_visual(tmp_path)
-    assert report["pages"] == 6
+    assert report["pages"] == 12
     assert report["theme"] == "green"
     assert report["blockers"] is False
     assert "#3D8B55" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
     from pypdf import PdfReader
 
     text = "\n".join((p.extract_text() or "") for p in PdfReader(str(tmp_path / "build" / "visual" / "main.pdf")).pages)
-    for needle in ("机电安装工程", "28,600", "按四个作业面", "预留预埋", "方案甲", "主要参数"):
+    for needle in (
+        "机电安装工程", "28,600", "按四个作业面", "预留预埋", "方案甲", "主要参数",
+        "阶段节点", "管理要点", "工程图片", "关键数字", "检查清单", "项目组织",
+    ):
         assert needle in text

@@ -86,3 +86,77 @@
   #v(14pt)
   #table(columns: header.len(), table.header(..header), ..rows.flatten())
 ]
+
+#let tb-timeline(kicker, title, rows) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #table(columns: (auto, 1fr, 1fr), table.header([时间], [节点], [说明]), ..rows.flatten())
+]
+
+#let tb-grid-2x2(kicker, title, items) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #grid(columns: (1fr, 1fr), gutter: 12pt,
+    ..items.map(((head, body)) => block(fill: tb-light, radius: 6pt, inset: 14pt, height: 5.6cm, [
+      #text(fill: tb-navy, size: 13pt, weight: "bold")[#head]
+      #v(6pt)
+      #text(fill: rgb("#3D4B5A"), size: 10pt)[#body]
+    ])).flatten(),
+  )
+]
+
+#let tb-image-gallery(kicker, title, images) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #grid(columns: (1fr,) * images.len(), gutter: 10pt,
+    ..images.map(item => block(fill: tb-light, radius: 5pt, inset: 10pt, height: 11cm, item)).flatten(),
+  )
+]
+
+#let tb-big-number(kicker, title, value, label, body) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(18pt)
+  #grid(columns: (1fr, 1.4fr), gutter: 18pt,
+    block(fill: tb-light, radius: 8pt, inset: 18pt, height: 9cm, [
+      #text(fill: tb-accent, size: 42pt, weight: "bold")[#value]
+      #v(8pt)
+      #text(fill: tb-navy, size: 12pt)[#label]
+    ]),
+    body,
+  )
+]
+
+#let tb-checklist(kicker, title, items) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for item in items {
+    block(fill: tb-light, radius: 4pt, inset: (x: 12pt, y: 8pt), width: 100%)[
+      #text(fill: tb-accent, weight: "bold")[✓] #h(6pt) #text(fill: tb-navy, size: 11pt)[#item]
+    ]
+    v(6pt)
+  }
+]
+
+#let tb-org(kicker, title, root, children) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(16pt)
+  #align(center)[
+    #block(fill: tb-navy, radius: 6pt, inset: 12pt, [#text(fill: white, size: 13pt, weight: "bold")[#root]])
+  ]
+  #v(10pt)
+  #grid(columns: (1fr,) * children.len(), gutter: 12pt,
+    ..children.map(item => block(fill: tb-light, radius: 6pt, inset: 12pt, [#text(fill: tb-navy, size: 11pt)[#item]])).flatten(),
+  )
+]
