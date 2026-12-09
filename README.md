@@ -5,7 +5,7 @@
 ## 状态
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、26 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；82 项测试通过。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、27 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；82 项测试通过。
 - **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`ingest --ocr`）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构与招标要求自动抽取尚未实现。
 - Phase 3–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
 
