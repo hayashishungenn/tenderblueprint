@@ -197,3 +197,31 @@ def build_review_plan(project_dir: Path) -> dict:
         ]
         save_state(root, state)
         return report
+
+
+def update_issue_status(
+    project_dir: Path,
+    issue_id: str,
+    status: str,
+    recheck_result: str = "",
+) -> dict:
+    valid = {"open", "fixing", "fixed", "verified", "waived", "blocked"}
+    if status not in valid:
+        raise ReviewError("invalid_issue_status", f"问题状态无效: {status}")
+    root = project_dir.expanduser().resolve()
+    issues = _items(root, "issues.json")
+    target = next((i for i in issues if i.get("issue_id") == issue_id), None)
+    if target is None:
+        raise ReviewError("issue_not_found", f"问题不存在: {issue_id}")
+    for index, issue in enumerate(issues):
+        messages = validate_document(issue, "issue")
+        if messages:
+            raise ReviewError(
+                "issue_schema", "问题登记未通过 schema 校验", {"index": index, "errors": messages}
+            )
+    target["status"] = status
+    if recheck_result:
+        target["recheck_result"] = recheck_result
+        target["recheck_at"] = utc_now()
+    atomic_write_json(root / "data" / "issues.json", issues)
+    return target

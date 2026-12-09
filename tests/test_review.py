@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
-from tenderblueprint.evaluation.review import ReviewError, build_review_plan
+from tenderblueprint.evaluation.review import ReviewError, build_review_plan, update_issue_status
 from tenderblueprint.workflow.state import init_project, load_state
 
 
@@ -125,3 +125,23 @@ def test_visual_review_rendering(tmp_path) -> None:
     assert (project / "review" / "rendered" / "document" / "page-0001.png").is_file()
     data = json.loads((project / "review" / "visual-review.json").read_text(encoding="utf-8"))
     assert data["pages"][0]["status"] == "pending"
+
+
+def test_update_issue_status(tmp_path) -> None:
+    project = make_project(
+        tmp_path,
+        [{"issue_id": "i-1", "priority": "P1", "description": "缺图", "status": "open"}],
+    )
+    add_artifacts(project)
+    assert build_review_plan(project)["blockers"] is True
+    issue = update_issue_status(project, "i-1", "verified", "补图并复核")
+    assert issue["status"] == "verified"
+    report = build_review_plan(project)
+    assert report["blockers"] is False
+
+
+def test_update_issue_missing(tmp_path) -> None:
+    project = make_project(tmp_path)
+    with pytest.raises(ReviewError) as exc:
+        update_issue_status(project, "missing", "fixed")
+    assert exc.value.code == "issue_not_found"

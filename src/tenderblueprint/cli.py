@@ -19,7 +19,7 @@ from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
-from .evaluation.review import ReviewError, build_review_plan
+from .evaluation.review import ReviewError, build_review_plan, update_issue_status
 from .quality.export import ExportError, export_project
 from .quality.visual_review import VisualReviewError, summary as visual_summary, update_page_status
 from .planning.plan import PlanError, build_plan
@@ -417,6 +417,14 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
 
 def cmd_review(args: argparse.Namespace) -> int:
+    if args.issue_id is not None:
+        if not args.issue_status:
+            raise ReviewError("issue_status_required", "--issue-id 必须同时给 --issue-status")
+        issue = update_issue_status(
+            Path(args.project), args.issue_id, args.issue_status, args.recheck or ""
+        )
+        print(json.dumps(issue, ensure_ascii=False, indent=2))
+        return 0
     if args.mark_page is not None:
         if not args.page_status:
             raise VisualReviewError("page_status_required", "--mark-page 必须同时给 --page-status")
@@ -568,6 +576,9 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--mark-page", type=int, help="回填视觉审核页码")
     review.add_argument("--page-status", choices=["pending", "reviewed", "rejected"], help="视觉审核状态")
     review.add_argument("--note", help="视觉审核说明")
+    review.add_argument("--issue-id", help="回填整改问题 ID")
+    review.add_argument("--issue-status", choices=["open", "fixing", "fixed", "verified", "waived", "blocked"], help="整改状态")
+    review.add_argument("--recheck", help="复评说明")
     review.set_defaults(func=cmd_review)
 
     score = sub.add_parser("score", help="按评分规则汇总模拟技术标得分")
