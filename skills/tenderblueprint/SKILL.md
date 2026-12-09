@@ -26,7 +26,7 @@ metadata:
 | 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、3 套 profile、20 个正文组件、章节合并与 PDF 校验 |
 | 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、6 类版式组件、尺寸/页数校验 |
 | 模拟评分 | 已实现基础：`tenderblueprint score`；规则汇总、封顶/互斥/未知区间 |
-| 独立评审协议 | 已实现基础：`tenderblueprint review`；8 类任务、P0/P1 闸门、逐页渲染与审核回填 |
+| 独立评审协议 | 已实现基础：`tenderblueprint review`；8 类任务、P0/P1 闸门、逐页渲染、视觉/整改回填 |
 | 正式交付 | 已实现基础：`tenderblueprint export`；评审闸门、PDF 校验、哈希 manifest、DRAFT |
 | 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
 | 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期、时间轴/流程图 |
@@ -77,7 +77,7 @@ uv run tenderblueprint resume --project <目录> --base-date YYYY-MM-DD
 uv run tenderblueprint procedures --project <目录> [--base-date YYYY-MM-DD]
 uv run tenderblueprint build --project <目录> --mode document
 uv run tenderblueprint score --project <目录> [--strict]
-uv run tenderblueprint review --project <目录> [--strict] [--mark-page N --page-status reviewed|rejected]
+uv run tenderblueprint review --project <目录> [--strict] [--mark-page N --page-status reviewed|rejected] [--issue-id ID --issue-status verified]
 uv run tenderblueprint export --project <目录> [--include-visual] [--draft] [--require-visual-review]
 uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
