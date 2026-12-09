@@ -5,10 +5,11 @@
 ## 状态
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、29 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；118 项测试通过。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、29 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；137 项测试通过。
 - **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`ingest --ocr`）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构与招标要求自动抽取尚未实现。
 - **Phase 3 进行中**：`plan` 实现整数工作日 CPM、关键路径、资源峰值/限额；`draw` 生成横道图、单代号网络图与施工平面 SVG；日历、资源平衡、双代号网络图尚未实现。
 - **Phase 4 进行中**：`personnel` 人员资格矩阵/证书有效期；`procedures` 手续适用性/时限检查；`personnel` 输出组织架构 SVG；`resume` 生成 JSON/Typst/PDF 简历；手续时间轴/流程图；AntV 12 类样例与 CeTZ 施工平面/系统原理图已完成；暗标/长文本验证未完成。
+- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；137 项测试通过。
 - Phase 5–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
 
 详细进度与限制见 [`docs/development-status.md`](docs/development-status.md)。
