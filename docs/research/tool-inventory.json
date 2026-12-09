@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T12:29:29+00:00",
+  "generated_at": "2026-12-09T12:50:31+00:00",
   "source": "docs/requirements/tenderblueprint-taskbook.md §2.7/§2.9/§19.1/§19.2",
   "method": "登记与分类；未安装、未执行候选工具；未核实项明确标注。",
   "tool_count": 221,
@@ -29,9 +29,9 @@
       "url": "",
       "license": "LGPL-3.0",
       "priority": "P1",
-      "status": "README核查",
-      "decision": "备选",
-      "note": "工程矢量图；保留许可声明，Phase 4 实测"
+      "status": "PoC实测（基础）",
+      "decision": "采用（基础）",
+      "note": "施工平面/系统原理图已编译验证"
     },
     {
       "name": "LaTeX",
@@ -1905,7 +1905,7 @@
       "priority": "P1",
       "status": "PoC部分通过",
       "decision": "条件采用（可选）",
-      "note": "SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理"
+      "note": "13 DSL/10 模板/12类；原生 foreignObject 与远程字体不兼容 Typst，需后处理"
     },
     {
       "name": "AntV 官方 Skills",
@@ -2035,7 +2035,7 @@
       "priority": "P0",
       "status": "PoC实测",
       "decision": "采用",
-      "note": "115 项测试"
+      "note": "118 项测试"
     },
     {
       "name": "Vitest",

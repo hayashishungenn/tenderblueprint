@@ -91,9 +91,10 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 
 | 项目 | 版本 | 状态 | 说明 |
 |---|---|---|---|
-| AntV Infographic | 0.2.20（npm） | 条件验证 | Node 26；原始 SSR 的 foreignObject 文本在 Typst 中丢失；后处理后 4/5 模板通过；未进入核心依赖 |
+| AntV Infographic | 0.2.20（npm） | 条件验证 | 13 DSL/10 模板、12 类语义样例；后处理后 9/10 模板可视通过，list-row 失败，safety 仅 3 层 |
 | Alibaba PuHuiTi 远程字体 | 未采用 | 不采用 | 原始 SSR 注入 AntV CDN 样式表；改用本地 SimSun/Source Han |
 | 后处理器 | `scripts/research/antv_foreignobject_to_text.py` | PoC | 近似换行/对齐；非生产适配器 |
+| CeTZ | 0.4.2 | 已验证（基础） | 施工平面与冷冻水系统原理图；坐标/标注/文字可检索；LGPL-3.0 |
 
 ## 工程文件格式
 
@@ -125,5 +126,5 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
-- 未完成 AntV 12 类工程图解、长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证（Phase 4）。
+- AntV 12 类语义样例已完成，但长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证未完成。
 - 未提供安装脚本与卸载脚本（Phase 10）。

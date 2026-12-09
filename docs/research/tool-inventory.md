@@ -1,6 +1,6 @@
 # 全量工具候选清单（v4.0/v4.1 Phase 0）
 
-- 生成时间（UTC）：2026-12-09T12:29:29+00:00
+- 生成时间（UTC）：2026-12-09T12:50:31+00:00
 - 范围：任务书 §2.7 全部工具/标准/算法 + §2.9 建筑空间建模与模型协同候选 + §19.1/§19.2 格式。
 - 方法：只做登记与初步分类，不安装、不执行；未核实项明确标注，不作为依赖白名单。
 - 优先级：P0 核心、P1 可选输出、P2 商业/平台或扩展、扩展=按需评估。
@@ -144,7 +144,7 @@
 
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
-| antvis/Infographic | open | P1 | MIT | PoC部分通过 | 条件采用（可选） | SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理 |
+| antvis/Infographic | open | P1 | MIT | PoC部分通过 | 条件采用（可选） | 13 DSL/10 模板/12类；原生 foreignObject 与远程字体不兼容 Typst，需后处理 |
 | AntV 官方 Skills | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | AntV 官方文档/模板画廊 | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | lyw405/infographic-cli | open | P2 | 未核实 | 未核实 | 待评估 | 本地 CLI 参考 |
@@ -276,7 +276,7 @@
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
 | Typst | open | P0 | Apache-2.0 | PoC实测 | 采用 | 文字型/图片型 PDF 直接编译已通过 PoC |
-| Typst CeTZ | open | P1 | LGPL-3.0 | README核查 | 备选 | 工程矢量图；保留许可声明，Phase 4 实测 |
+| Typst CeTZ | open | P1 | LGPL-3.0 | PoC实测（基础） | 采用（基础） | 施工平面/系统原理图已编译验证 |
 | LaTeX | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Pandoc | open | P1 | GPL-2.0-or-later | 未实测 | 参考/外部工具 | 文档迁移；不作为库链接 |
 | Quarto | open | P1 | 未核实 | 未核实 | 待评估 |  |
@@ -323,7 +323,7 @@
 
 | 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
 |---|---|---|---|---|---|---|
-| Typst CeTZ | open | P1 | LGPL-3.0 | README核查 | 备选 | 工程矢量图；保留许可声明，Phase 4 实测 |
+| Typst CeTZ | open | P1 | LGPL-3.0 | PoC实测（基础） | 采用（基础） | 施工平面/系统原理图已编译验证 |
 | SVG | standard | P2 | 规范 | 规范（非软件包） | 纳入设计 |  |
 | SVG.js | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | svgwrite | open | P1 | 未核实 | 未核实 | 待评估 |  |
@@ -344,7 +344,7 @@
 | Playwright | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | LibreOffice Headless | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Open XML SDK Validator | open | P1 | 未核实 | 未核实 | 待评估 |  |
-| pytest | open | P0 | MIT | PoC实测 | 采用 | 115 项测试 |
+| pytest | open | P0 | MIT | PoC实测 | 采用 | 118 项测试 |
 | Vitest | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | Hypothesis | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Git | open | P2 | 未核实 | 未核实 | 待评估 |  |

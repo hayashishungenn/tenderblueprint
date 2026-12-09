@@ -57,6 +57,6 @@
 
 ## 7. 当前状态
 
-- 已验证：5 个模板 SSR；timeline/comparison/SWOT/hierarchy 后处理后视觉与文本检索通过；list 失败。
-- 未验证：12 类工程语义、长文本、窄版 A4、16:9、黑白暗标、缺字体/图标、非法 DSL、性能与浏览器后端。
+- 已验证：13 个 DSL、10 个模板，形成 12 类工程语义样例；后处理后 9/10 模板视觉与文本检索通过；list-row 失败；安全管理模板仅支持 3 层。
+- 未验证：长文本、窄版 A4、16:9、黑白暗标、缺字体/图标、非法 DSL、性能与浏览器后端。
 - 决策：`docs/adr/0009-antv-infographic.md`；报告：`docs/research/antv-infographic.md`。
