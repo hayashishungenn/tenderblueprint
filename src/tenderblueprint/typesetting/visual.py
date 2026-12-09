@@ -130,6 +130,9 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         if not template.is_file():
             raise VisualBuildError("template_missing", "缺少图片型模板 base.typ")
         shutil.copyfile(template, out_dir / "base.typ")
+        layouts = _repo_root() / "templates" / "visual" / "layouts.typ"
+        if layouts.is_file():
+            shutil.copyfile(layouts, out_dir / "layouts.typ")
         atomic_write_json(out_dir / "visual.json", config)
         main = [
             '#let config = json("visual.json")',
