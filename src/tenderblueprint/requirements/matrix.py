@@ -50,6 +50,13 @@ def build_response_matrix(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="analyze"):
         state = load_state(root)
+        for stale in (
+            root / "analysis" / "response-matrix.json",
+            root / "analysis" / "response-matrix.csv",
+            root / "analysis" / "coverage.json",
+        ):
+            if stale.exists():
+                stale.unlink()
         req_reg = _reg(root, "requirements.json", "requirement", required=True)
         crit_reg = _reg(root, "criteria.json", "criterion")
         block_reg = _reg(root, "content_blocks.json", "content_block")

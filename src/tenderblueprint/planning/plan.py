@@ -80,6 +80,15 @@ def build_plan(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="plan"):
         state = load_state(root)
+        # P0-05：先清理旧产物，失败时不留下可被误当成功的旧计划
+        for stale in (
+            root / "plans" / "schedule.json",
+            root / "plans" / "schedule.csv",
+            root / "plans" / "resource-plan.json",
+            root / "plans" / "resource-histogram.csv",
+        ):
+            if stale.exists():
+                stale.unlink()
         activity_items = _items(root, "activities.json")
         if not activity_items:
             raise PlanError("no_activities", "尚未登记活动，无法计算进度")

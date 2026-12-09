@@ -72,6 +72,14 @@ def build_personnel_plan(
         raise PersonnelError("invalid_base_date", f"基准日期无效: {base_date}")
     with ProjectLock(root, purpose="personnel"):
         state = load_state(root)
+        for stale in (
+            root / "plans" / "personnel-matrix.json",
+            root / "plans" / "personnel-matrix.csv",
+            root / "plans" / "personnel-matrix-public.json",
+            root / "plans" / "org-chart.svg",
+        ):
+            if stale.exists():
+                stale.unlink()
         requirements = _items(root, "personnel_requirements.json")
         persons = _items(root, "persons.json")
         evidence = _items(root, "evidence.json")

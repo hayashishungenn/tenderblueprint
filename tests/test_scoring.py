@@ -39,10 +39,14 @@ def test_group_cap() -> None:
         groups=[GroupRule(group_id="g1", mode="sum", cap=25)],
         declared_total=30,
     )
-    assert report.total_max == 30
+    assert report.total_max == 25
     assert report.certain_score == 25
     assert report.optimistic_high == 25
     assert any(i["code"] == "group_cap_applied" for i in report.issues)
+    assert any(
+        i["code"] == "total_mismatch" and i["severity"] == "blocker"
+        for i in report.issues
+    )
 
 
 def test_group_max_mode() -> None:
@@ -67,8 +71,9 @@ def test_group_mutex_violation() -> None:
         groups=[GroupRule(group_id="g1", mode="mutex")],
         declared_total=20,
     )
-    assert any(i["code"] == "group_mutex_violation" for i in report.issues)
+    assert any(i["code"] == "mutex_violation" for i in report.issues)
     assert report.optimistic_high == 17
+    assert report.total_max == 20
 
 
 def test_criterion_mutex_group() -> None:
@@ -156,3 +161,73 @@ def test_unknown_group_member_rejected() -> None:
             declared_total=10,
         )
     assert exc.value.code == "unknown_group_member"
+
+
+def test_group_max_total_is_max_not_sum() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=5, score=4, group="g"),
+            Criterion(id="b", max_score=5, score=5, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode="max")],
+        declared_total=5,
+    )
+    assert report.total_max == 5
+    assert not [i for i in report.issues if i["code"] == "total_mismatch"]
+
+
+def test_criterion_mutex_total_is_max() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=5, mutex_group="m"),
+            Criterion(id="b", max_score=10, score=3, mutex_group="m"),
+        ],
+        declared_total=10,
+    )
+    assert report.total_max == 10
+    assert any(i["code"] == "mutex_violation" for i in report.issues)
+
+
+def test_parent_cycle_rejected() -> None:
+    with pytest.raises(ScoreError) as exc:
+        score_criteria(
+            [
+                Criterion(id="a", max_score=1, parent_id="b"),
+                Criterion(id="b", max_score=1, parent_id="a"),
+            ],
+            declared_total=1,
+        )
+    assert exc.value.code == "parent_cycle"
+
+
+def test_non_finite_rejected() -> None:
+    with pytest.raises(ScoreError) as exc:
+        Criterion(id="a", max_score=float("nan"))
+    assert exc.value.code == "non_finite_score"
+
+
+def test_group_member_cannot_be_parent() -> None:
+    with pytest.raises(ScoreError) as exc:
+        score_criteria(
+            [
+                Criterion(id="p", max_score=10, is_summary=True),
+                Criterion(id="c", max_score=10, parent_id="p"),
+            ],
+            groups=[GroupRule(group_id="g", members=("p",))],
+            declared_total=10,
+        )
+    assert exc.value.code == "group_member_not_effective"
+
+
+def test_coverage_under_group_cap() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=5, group="g"),
+            Criterion(id="b", max_score=10, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode="sum", cap=15)],
+        declared_total=15,
+    )
+    assert report.total_max == 15
+    assert report.unknown_ids == ["b"]
+    assert report.coverage == 0.6667

@@ -27,6 +27,9 @@ def draw_schedule(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="draw"):
         state = load_state(root)
+        for stale in (root / "plans" / "gantt.svg", root / "plans" / "network.svg"):
+            if stale.exists():
+                stale.unlink()
         schedule_path = root / "plans" / "schedule.json"
         if not schedule_path.is_file():
             raise GraphicsError(

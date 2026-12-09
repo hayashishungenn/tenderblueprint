@@ -181,3 +181,20 @@ def test_plan_cli_cycle_exit_code(tmp_path, capsys) -> None:
         ],
     )
     assert main(["plan", "--project", str(project), "--json"]) == 1
+
+
+def test_failed_replan_removes_stale_outputs(tmp_path) -> None:
+    project = make_plan_project(tmp_path)
+    build_plan(project)
+    assert (project / "plans" / "schedule.json").is_file()
+    write_json(
+        project / "data" / "activities.json",
+        [
+            {"id": "A", "duration_days": 1, "predecessors": [{"id": "B"}]},
+            {"id": "B", "duration_days": 1, "predecessors": [{"id": "A"}]},
+        ],
+    )
+    with pytest.raises(PlanError):
+        build_plan(project)
+    assert not (project / "plans" / "schedule.json").exists()
+    assert not (project / "plans" / "schedule.csv").exists()

@@ -102,13 +102,22 @@ def test_expired_certificate_blocks(tmp_path) -> None:
 
 def test_anonymized_resume_data(tmp_path) -> None:
     project = make_project(tmp_path)
-    build_resumes(project, base_date="2026-12-31", anonymize=True, compile_pdf=False)
-    data = json.loads(
-        (project / "plans" / "resumes" / "p-1" / "person.json").read_text(encoding="utf-8")
+    report = build_resumes(
+        project, base_date="2026-12-31", anonymize=True, compile_pdf=False
     )
+    assert not (project / "plans" / "resumes" / "p-1").exists()
+    public_id = report["files"][0]["person_id"]
+    assert public_id.startswith("P-") and public_id != "p-1"
+    person_dir = project / "deliverables" / "public" / "personnel" / public_id
+    data = json.loads((person_dir / "person.json").read_text(encoding="utf-8"))
     assert data["name"] == "***"
     assert data["certificates"][0]["number"] == "***"
-    assert data["evidence_ids"] == ["***"]
+    assert data["evidence_ids"] == []
+    assert data["work_history"][0]["project"].startswith("项目")
+    assert "description" not in data["work_history"][0]
+    serialized = json.dumps(data, ensure_ascii=False)
+    for forbidden in ("张三", "12345678", "某医院", "ev-1"):
+        assert forbidden not in serialized
 
 
 def test_invalid_base_date(tmp_path) -> None:
@@ -144,3 +153,16 @@ def test_resume_cli_strict(tmp_path, capsys) -> None:
             "--strict",
         ]
     ) == 1
+
+
+@needs_typst
+def test_public_pdf_has_no_private_identity(tmp_path) -> None:
+    project = make_project(tmp_path)
+    report = build_resumes(project, base_date="2026-12-31", anonymize=True)
+    pdf = project / report["files"][0]["pdf"]
+    from pypdf import PdfReader
+
+    text = PdfReader(str(pdf)).pages[0].extract_text() or ""
+    for forbidden in ("张三", "12345678", "某医院", "ev-1", "TenderBlueprint", "证据 ID"):
+        assert forbidden not in text
+    assert "项目经理" in text and "一级建造师" in text

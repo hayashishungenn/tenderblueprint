@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -64,31 +65,62 @@ def _load(root: Path) -> list[dict]:
     return data
 
 
-def _polygon_ring(item: dict) -> list[tuple[float, float]]:
+def _polygon_ring(item: dict, scale: float = 1.0) -> list[tuple[float, float]]:
     geom = item.get("geometry") or {}
     coords = geom.get("coordinates")
     if geom.get("type") != "Polygon" or not isinstance(coords, list) or not coords:
         raise SiteDrawError(
             "invalid_geometry", f"{item.get('feature_id')} 不是 Polygon"
         )
+    if len(coords) > 1:
+        raise SiteDrawError(
+            "polygon_holes_unsupported",
+            f"{item.get('feature_id')} 含内环（洞），当前版本未实现，需显式处理",
+        )
     ring = coords[0]
-    return [(float(p[0]), float(p[1])) for p in ring]
+    points = []
+    for point in ring:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            raise SiteDrawError("invalid_geometry", f"{item.get('feature_id')} 坐标无效")
+        x, y = float(point[0]), float(point[1])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise SiteDrawError(
+                "non_finite_coordinate", f"{item.get('feature_id')} 含非有限坐标"
+            )
+        points.append((x * scale, y * scale))
+    return points
 
 
-def _line(item: dict) -> list[tuple[float, float]]:
+def _line(item: dict, scale: float = 1.0) -> list[tuple[float, float]]:
     geom = item.get("geometry") or {}
     coords = geom.get("coordinates")
     if geom.get("type") != "LineString" or not isinstance(coords, list):
         raise SiteDrawError(
             "invalid_geometry", f"{item.get('feature_id')} 不是 LineString"
         )
-    return [(float(p[0]), float(p[1])) for p in coords]
+    points = []
+    for point in coords:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            raise SiteDrawError("invalid_geometry", f"{item.get('feature_id')} 坐标无效")
+        x, y = float(point[0]), float(point[1])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise SiteDrawError(
+                "non_finite_coordinate", f"{item.get('feature_id')} 含非有限坐标"
+            )
+        points.append((x * scale, y * scale))
+    return points
 
 
 def draw_site(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="draw-site"):
         state = load_state(root)
+        for stale in (
+            root / "plans" / "site-layout.svg",
+            root / "plans" / "site-checks.json",
+        ):
+            if stale.exists():
+                stale.unlink()
         items = _load(root)
         for index, item in enumerate(items):
             messages = validate_document(item, "layout_feature")
@@ -98,14 +130,50 @@ def draw_site(project_dir: Path) -> dict:
                     "布置数据未通过 schema 校验",
                     {"index": index, "errors": messages},
                 )
-        boundary_item = next(
-            (i for i in items if i.get("kind") in BOUNDARY_KINDS), None
-        )
-        if boundary_item is None:
+        boundaries = [i for i in items if i.get("kind") in BOUNDARY_KINDS]
+        if not boundaries:
             raise SiteDrawError(
                 "site_boundary_missing", "缺少 kind=site_boundary 的场地边界"
             )
-        boundary = _polygon_ring(boundary_item)
+        if len(boundaries) > 1:
+            raise SiteDrawError(
+                "multiple_boundaries",
+                "存在多个场地边界；须明确阶段或拆分项目，不得取第一个",
+            )
+        boundary_item = boundaries[0]
+        calibrated = bool(boundary_item.get("calibrated", False))
+        coordinate_system = str(boundary_item.get("coordinate_system") or "")
+        unit = str(boundary_item.get("unit") or "")
+        if calibrated:
+            if not coordinate_system and not unit:
+                raise SiteDrawError(
+                    "calibration_unit_missing",
+                    "已标定但缺少 coordinate_system/unit，无法确定坐标尺度",
+                )
+            if unit not in ("", "m", "mm") and coordinate_system not in (
+                "local-m",
+                "local-mm",
+                "m",
+                "mm",
+            ):
+                raise SiteDrawError(
+                    "unsupported_coordinate_system",
+                    f"不支持的坐标系/单位: {coordinate_system or unit}",
+                )
+            scale = 0.001 if (unit == "mm" or coordinate_system == "local-mm") else 1.0
+            unit = "m"
+        else:
+            scale = 1.0
+            coordinate_system = coordinate_system or "unknown"
+            unit = unit or "unknown"
+        for item in items:
+            declared = str(item.get("unit") or "")
+            if calibrated and declared and declared not in ("m", "mm"):
+                raise SiteDrawError(
+                    "unit_mismatch",
+                    f"{item.get('feature_id')} 使用不支持的离散单位: {declared}",
+                )
+        boundary = _polygon_ring(boundary_item, scale)
         features = []
         routes = []
         for item in items:
@@ -116,7 +184,7 @@ def draw_site(project_dir: Path) -> dict:
                     FeatureSpec(
                         id=str(item.get("feature_id")),
                         kind=str(item.get("kind") or "facility"),
-                        exterior=tuple(_polygon_ring(item)),
+                        exterior=tuple(_polygon_ring(item, scale)),
                         stage=item.get("stage"),
                         label=str(item.get("purpose") or ""),
                     )
@@ -131,19 +199,21 @@ def draw_site(project_dir: Path) -> dict:
                 routes.append(
                     RouteSpec(
                         id=str(item.get("feature_id")),
-                        points=tuple(_line(item)),
+                        points=tuple(_line(item, scale)),
                         width_m=float(width),
                         kind=str(item.get("kind") or "route"),
                         stage=item.get("stage"),
                     )
                 )
 
+        stages = {str(i.get("stage")) for i in items if i.get("stage")}
         site = SiteSpec(
             boundary=tuple(boundary),
             features=tuple(features),
             routes=tuple(routes),
-            calibrated=bool(boundary_item.get("calibrated", True)),
-            coordinate_system=str(boundary_item.get("coordinate_system") or "local-m"),
+            calibrated=calibrated,
+            coordinate_system=coordinate_system,
+            note=unit,
         )
         try:
             check = check_layout(site)
@@ -156,9 +226,18 @@ def draw_site(project_dir: Path) -> dict:
         svg_path = plans / "site-layout.svg"
         checks_path = plans / "site-checks.json"
         svg_path.write_text(svg, encoding="utf-8", newline="\n")
+        mixed_stages = len(stages) > 1
         atomic_write_json(
             checks_path,
-            {"generated_at": utc_now(), **check.as_dict()},
+            {
+                "generated_at": utc_now(),
+                "calibrated": calibrated,
+                "coordinate_system": coordinate_system,
+                "unit": unit,
+                "concept_only": not calibrated,
+                "mixed_stages": mixed_stages,
+                **check.as_dict(),
+            },
         )
 
         stage = state.setdefault("stages", {}).setdefault(
@@ -182,6 +261,9 @@ def draw_site(project_dir: Path) -> dict:
             "errors": len([i for i in check.issues if i.severity == "error"]),
             "warnings": len([i for i in check.issues if i.severity == "warning"]),
             "calibrated": site.calibrated,
+            "coordinate_system": coordinate_system,
+            "concept_only": not calibrated,
+            "mixed_stages": mixed_stages,
             "svg": str(svg_path),
             "checks": str(checks_path),
             "svg_bytes": len(svg.encode("utf-8")),
@@ -218,7 +300,11 @@ def _render_site_svg(site: SiteSpec, check) -> str:
         f'<rect width="{width}" height="{height}" fill="#F4F6F8"/>',
         f'<text x="{margin}" y="26" font-family="{FONT}" font-size="18" font-weight="bold" fill="#12304A">施工平面布置示意</text>',
         f'<text x="{margin}" y="44" font-family="{FONT}" font-size="10" fill="#6B7785">数据源 data/layout_features.json；'
-        + ("尺寸与站位待现场复核（底图未标定）" if not site.calibrated else "坐标单位由项目数据声明")
+        + (
+            "概念性施工布置示意，尺寸及站位待现场复核（底图未标定）"
+            if not site.calibrated
+            else f"已标定；坐标基准 {site.coordinate_system}，单位 {site.note}"
+        )
         + "</text>",
     ]
     boundary_points = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in site.boundary)
@@ -262,6 +348,16 @@ def _render_site_svg(site: SiteSpec, check) -> str:
         f'<line x1="{margin + 100}" y1="{legend_y + 17}" x2="{margin + 140}" y2="{legend_y + 17}" stroke="#E8A33D" stroke-width="8"/>'
         f'<text x="{margin + 146}" y="{legend_y + 21}" font-family="{FONT}" font-size="10" fill="#12304A">临时道路</text>'
     )
+    if site.calibrated:
+        bar_m = 10
+        bar_len = bar_m * scale
+        bx, by = width - margin - bar_len - 60, legend_y + 17
+        parts.append(
+            f'<line x1="{bx:.2f}" y1="{by:.2f}" x2="{bx + bar_len:.2f}" y2="{by:.2f}" stroke="#12304A" stroke-width="2"/>'
+            f'<line x1="{bx:.2f}" y1="{by - 4:.2f}" x2="{bx:.2f}" y2="{by + 4:.2f}" stroke="#12304A"/>'
+            f'<line x1="{bx + bar_len:.2f}" y1="{by - 4:.2f}" x2="{bx + bar_len:.2f}" y2="{by + 4:.2f}" stroke="#12304A"/>'
+            f'<text x="{bx + bar_len / 2:.2f}" y="{by - 7:.2f}" font-family="{FONT}" font-size="9" fill="#12304A" text-anchor="middle">10 m</text>'
+        )
     if errors:
         parts.append(
             f'<text x="{margin}" y="{legend_y + 44}" font-family="{FONT}" font-size="10" fill="#C0392B">存在几何错误，详见 plans/site-checks.json</text>'

@@ -172,3 +172,99 @@ def test_nothing_to_draw(tmp_path) -> None:
     with pytest.raises(GraphicsError) as exc:
         draw_all(tmp_path)
     assert exc.value.code == "nothing_to_draw"
+
+
+def test_uncalibrated_defaults_to_concept(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    boundary = next(i for i in data if i["feature_id"] == "site")
+    boundary.pop("calibrated")
+    write_json(project / "data" / "layout_features.json", data)
+    result = draw_all(project)
+    assert result["concept_only"] is True
+    checks = json.loads((project / "plans" / "site-checks.json").read_text(encoding="utf-8"))
+    assert checks["calibrated"] is False
+    assert "概念性" in (project / "plans" / "site-layout.svg").read_text(encoding="utf-8")
+
+
+def test_calibrated_without_unit_rejected(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    boundary = next(i for i in data if i["feature_id"] == "site")
+    boundary.pop("coordinate_system")
+    write_json(project / "data" / "layout_features.json", data)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == "calibration_unit_missing"
+
+
+def test_multiple_boundaries_rejected(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    data.append(
+        {
+            "feature_id": "site-2",
+            "kind": "site_boundary",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[0, 0], [50, 0], [50, 50], [0, 50], [0, 0]]],
+            },
+            "calibrated": True,
+            "coordinate_system": "local-m",
+        }
+    )
+    write_json(project / "data" / "layout_features.json", data)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == "multiple_boundaries"
+
+
+def test_polygon_holes_rejected(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    office = next(i for i in data if i["feature_id"] == "office")
+    office["geometry"]["coordinates"] = [
+        [[5, 5], [25, 5], [25, 20], [5, 20], [5, 5]],
+        [[10, 10], [12, 10], [12, 12], [10, 12], [10, 10]],
+    ]
+    write_json(project / "data" / "layout_features.json", data)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == "polygon_holes_unsupported"
+
+
+def test_non_finite_coordinate_rejected(tmp_path) -> None:
+    project = make_site_project(tmp_path)
+    data = json.loads((project / "data" / "layout_features.json").read_text(encoding="utf-8"))
+    office = next(i for i in data if i["feature_id"] == "office")
+    office["geometry"]["coordinates"][0][0][0] = float("inf")
+    write_json(project / "data" / "layout_features.json", data)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == "non_finite_coordinate"
+
+
+def test_mm_coordinates_converted_to_metres(tmp_path) -> None:
+    init_project(tmp_path, name="毫米坐标")
+    write_json(
+        tmp_path / "data" / "layout_features.json",
+        [
+            {
+                "feature_id": "site",
+                "kind": "site_boundary",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [[0, 0], [120000, 0], [120000, 90000], [0, 90000], [0, 0]]
+                    ],
+                },
+                "calibrated": True,
+                "coordinate_system": "local-mm",
+                "unit": "mm",
+            }
+        ],
+    )
+    result = draw_all(tmp_path)
+    assert result["calibrated"] is True
+    checks = json.loads((tmp_path / "plans" / "site-checks.json").read_text(encoding="utf-8"))
+    assert checks["boundary_area_m2"] == 10800

@@ -63,6 +63,14 @@ def build_procedure_plan(project_dir: Path, base_date: str | None = None) -> dic
         raise ProcedureError("invalid_base_date", f"基准日期无效: {base_date}")
     with ProjectLock(root, purpose="procedures"):
         state = load_state(root)
+        for stale in (
+            root / "plans" / "procedure-plan.json",
+            root / "plans" / "procedure-plan.csv",
+            root / "plans" / "procedure-timeline.svg",
+            root / "plans" / "procedure-flow.svg",
+        ):
+            if stale.exists():
+                stale.unlink()
         items = _items(root)
         for index, item in enumerate(items):
             messages = validate_document(item, "procedure")
