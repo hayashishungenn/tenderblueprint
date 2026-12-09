@@ -1,10 +1,12 @@
 // TenderBlueprint 图片型技术标模板（16:9 默认）
 // 页面内容由 build --mode visual 组装；页面文件可 import 本文件的组件。
 
-#let tb-accent = rgb("#E8A33D")
-#let tb-navy = rgb("#12304A")
-#let tb-light = rgb("#F4F6F8")
-#let tb-muted = rgb("#6B7785")
+#import "theme.typ": accent, navy, light, muted
+
+#let tb-accent = accent
+#let tb-navy = navy
+#let tb-light = light
+#let tb-muted = muted
 
 #let tb-visual-page(
   body,

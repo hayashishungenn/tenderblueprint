@@ -115,6 +115,13 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         ):
             if stale.exists():
                 stale.unlink()
+        theme_name = str(config.get("theme") or "engineering")
+        theme_path = (
+            _repo_root() / "templates" / "visual" / "themes" / f"{theme_name}.typ"
+        )
+        if not theme_path.is_file():
+            raise VisualBuildError("theme_missing", f"主题不存在: {theme_name}")
+        shutil.copyfile(theme_path, out_dir / "theme.typ")
         if (out_dir / "pages").exists():
             shutil.rmtree(out_dir / "pages")
         includes, warnings = _prepare_pages(root, config, out_dir)
@@ -301,6 +308,7 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             "page_size_pt": size,
             "text_chars": text_chars,
             "font_family": config["font_family"],
+            "theme": theme_name,
             "warnings": warnings,
             "page_index": page_index,
             "issues": issues,

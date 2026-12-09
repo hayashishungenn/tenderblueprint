@@ -39,11 +39,14 @@ def test_visual_layouts_compile(tmp_path) -> None:
             for i in range(1, 7)
         ],
         "max_pages": 6,
+        "theme": "green",
     }
     write_json(tmp_path / "data" / "visual_config.json", config)
     report = build_visual(tmp_path)
     assert report["pages"] == 6
+    assert report["theme"] == "green"
     assert report["blockers"] is False
+    assert "#3D8B55" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
     from pypdf import PdfReader
 
     text = "\n".join((p.extract_text() or "") for p in PdfReader(str(tmp_path / "build" / "visual" / "main.pdf")).pages)
