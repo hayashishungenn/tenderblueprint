@@ -50,7 +50,12 @@ KNOWN = {
     "Docling": ("MIT", "P2", "未实测", "待验证", "文档结构解析候选"),
     "playwright": ("Apache-2.0", "P2", "未实测", "备选", "仅用于渲染对照，不进入核心"),
     "Pydantic": ("MIT", "P1", "未实测", "备选", "可选严格模型校验；当前用 jsonschema"),
-    "pytest": ("MIT", "P0", "PoC实测", "采用", "62 项测试"),
+    "pytest": ("MIT", "P0", "PoC实测", "采用", "74 项测试"),
+    "antvis/Infographic": ("MIT", "P1", "PoC部分通过", "条件采用（可选）", "SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理"),
+    "lyw405/infographic-cli": ("未核实", "P2", "未核实", "待评估", "本地 CLI 参考"),
+    "TyCoding/langchat-slides": ("未核实", "P2", "未核实", "仅参考", "信息图与幻灯片组合参考"),
+    "HellowVirgil/dsh-antv-infographic": ("未核实", "P2", "未核实", "仅参考", "Harness 信息图预览参考"),
+    "fxss5201/slidev-addon-infographic": ("未核实", "P2", "未核实", "仅参考", "Slidev 集成参考"),
 }
 
 
@@ -144,6 +149,9 @@ def build_entries() -> list[dict]:
     fmt = "文件格式与数据校验"
     for n in ["Markdown", "JSON", "JSON Schema", "YAML", "CSV", "XML", "OOXML", "ODF", "MSPDI XML", "XER", "DXF", "DWG", "SVG", "PDF/A", "IFC", "STEP", "OpenAPI", "Pydantic", "Zod", "Ajv", "Open XML SDK"]:
         add(n, fmt, "standard" if n in ("Markdown", "JSON", "YAML", "CSV", "XML", "OOXML", "ODF", "MSPDI XML", "XER", "DXF", "DWG", "SVG", "PDF/A", "IFC", "STEP", "OpenAPI") else "open")
+    info = "声明式信息图（v4.1）"
+    for n in ["antvis/Infographic", "AntV 官方 Skills", "AntV 官方文档/模板画廊", "lyw405/infographic-cli", "TyCoding/langchat-slides", "HellowVirgil/dsh-antv-infographic", "fxss5201/slidev-addon-infographic"]:
+        add(n, info)
     auto = "自动化与质量验证"
     for n in ["Playwright", "LibreOffice Headless", "Open XML SDK Validator", "veraPDF", "pytest", "Vitest", "Hypothesis", "Git"]:
         add(n, auto)
@@ -278,7 +286,7 @@ def build_format_matrix() -> list[dict]:
     rows = []
     verified = {
         "PDF": {"read": "已验证（pypdf 文本层）", "create": "已验证（Typst）", "validate": "部分支持（结构/页数）"},
-        "SVG": {"create": "PoC（手写脚本）", "render": "PoC（Typst 嵌入）"},
+        "SVG": {"create": "PoC（手写/AntV 后处理，部分模板）", "render": "PoC（Typst 嵌入）"},
         "JSON": {"read": "已验证", "create": "已验证", "validate": "已验证（jsonschema）"},
         "DOCX": {"read": "已验证（基础文本/表格）"},
         "PPTX": {"read": "已验证（基础文本）"},
@@ -314,7 +322,7 @@ def build_format_matrix() -> list[dict]:
 def write_markdown(entries: list[dict], formats: list[dict]) -> None:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     lines = [
-        "# 全量工具候选清单（v4.0 Phase 0）",
+        "# 全量工具候选清单（v4.0/v4.1 Phase 0）",
         "",
         f"- 生成时间（UTC）：{now}",
         "- 范围：任务书 §2.7 全部工具/标准/算法 + §2.9 建筑空间建模与模型协同候选 + §19.1/§19.2 格式。",
@@ -357,7 +365,7 @@ def write_markdown(entries: list[dict], formats: list[dict]) -> None:
 
 def write_format_markdown(rows: list[dict]) -> None:
     lines = [
-        "# 格式能力矩阵（v4.0 Phase 0）",
+        "# 格式能力矩阵（v4.0/v4.1 Phase 0）",
         "",
         "- 状态图例：已验证 / 部分支持 / PoC / 未验证 / 不支持 / 授权或环境阻塞。",
         "- 六类能力：read、create、edit、convert、render、validate；模型格式另记 save、reopen、属性、属性保留、几何精度、依赖完整性、语义往返。",

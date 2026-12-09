@@ -2,111 +2,674 @@
   "queried_for": "TenderBlueprint Phase 0 upstream inventory",
   "source": "docs/requirements/tenderblueprint-taskbook.md",
   "github": [
-    {"name": "railwise-cn/tender-master", "section": "2.2", "grade": "A", "focus": "九步流程、评分镜像目录、风险隔离、五专家评审、厚标书控制"},
-    {"name": "joychin/tender-writing-suite", "section": "2.2", "grade": "A", "focus": "MAND/TPL/REQ/SCORE 分类、分节编写、编号、清洗、机器对账"},
-    {"name": "tiettuo/claude-bid-gen", "section": "2.2", "grade": "A", "focus": "施工组织设计生成流程、评分骨架、强制目录、合规检查"},
-    {"name": "Hugin-Z/tender-writer-v2", "section": "2.2", "grade": "A", "focus": "分阶段协作契约、评分逐项追踪和验收门槛"},
-    {"name": "Hugin-Z/tender-writer", "section": "2.2", "grade": "C", "focus": "早期版本，核查与 v2 关系"},
-    {"name": "podcctv/Tender-skills", "section": "2.2", "grade": "A", "focus": "通用 Agent 调用、合稿质检、模拟评审、提交清单"},
-    {"name": "dpaidev/tender-skills", "section": "2.2", "grade": "A", "focus": "中间结构化审查与最终交付检查的职责分离"},
-    {"name": "Get00/BiaoShu-SKILL", "section": "2.2", "grade": "A", "focus": "行业识别、专业知识库扩展、技术评分适配"},
-    {"name": "haoyue-dangkong/bid-workflow-skill2", "section": "2.2", "grade": "A", "focus": "招标解析、资料准备、目录与技术标优化标准流程"},
-    {"name": "zslzxy/aitoubiaoling-bid-review", "section": "2.2", "grade": "A", "focus": "独立审核、证据定位、风险分类、最终稿检查"},
-    {"name": "gechengling/tender-bidding-assistant", "section": "2.2", "grade": "C", "focus": "条款分类、模板、合规预审；政策内容需重查"},
-    {"name": "zeronezer/bidcraft", "section": "2.2", "grade": "A", "focus": "知识库复用、对话式修订、长篇生成、缓存"},
-    {"name": "joychin/LingYan-Bid-Agent", "section": "2.2", "grade": "A", "focus": "本地资料管理、事实回溯、关键承诺审批、修订流程"},
-    {"name": "anlaiye/ark-ai-bid-agent", "section": "2.2", "grade": "A", "focus": "企业知识库、双路检索、技术参数及评分提取、偏离风险"},
-    {"name": "cyberdaddyleo/AItoubiao", "section": "2.2", "grade": "C", "focus": "企业资质、人员和业绩真实引用、版本回退、交标前体检"},
-    {"name": "96syh/biaoshu", "section": "2.2", "grade": "C", "focus": "原文事实源、响应矩阵、正文生成与合规工作流"},
-    {"name": "shandianT/bid-dog", "section": "2.2", "grade": "C", "focus": "素材复用、评分点和废标审查、隐私边界"},
-    {"name": "FB208/OpenBidKit_Yibiao", "section": "2.2", "grade": "C", "focus": "投标工具箱、图文生成、知识库和检查；需进一步审查"},
-    {"name": "niackWang/bid-ai-pro", "section": "2.2", "grade": "C", "focus": "模板匹配、并行写作与合稿；模板授权需核查"},
-    {"name": "panviviplus/bid-engine", "section": "2.2", "grade": "C", "focus": "素材库与独立审核入口"},
-    {"name": "chichihaixiaojian666/biaoshu-skill", "section": "2.2", "grade": "C", "focus": "商业标书 API 客户端输入输出契约；不依赖付费 API"},
-    {"name": "13653221196/tenderforge", "section": "2.3", "grade": "C", "focus": "重名仓库，源码和功能待核实"},
-    {"name": "MeenalSinha/TenderForge", "section": "2.3", "grade": "C", "focus": "企业招标情报与方案准备"},
-    {"name": "Yash-Annapure/TenderFlow", "section": "2.3", "grade": "C", "focus": "RFP 结构化、知识检索、人工审核与草稿组织"},
-    {"name": "shunshun0712/TenderFlow", "section": "2.3", "grade": "C", "focus": "招投标信息聚合；只借鉴数据归一化"},
-    {"name": "heisenberg-alt/tender-engine", "section": "2.3", "grade": "C", "focus": "重名候选，先核实功能"},
-    {"name": "tender-eval-ai/tender-evaluation-assistant", "section": "2.3", "grade": "A", "focus": "页码级规则证据、独立投标审查、评审报告、评测案例"},
-    {"name": "CopelandBEC/openrfp", "section": "2.3", "grade": "A", "focus": "评审量表、逐项评分、证据原文和解释"},
-    {"name": "GiorgosPanagopoulos/bidpilot", "section": "2.3", "grade": "C", "focus": "资格规则、差距分析、引用式分节技术方案"},
-    {"name": "Wegenerate-art/autobid-ai", "section": "2.3", "grade": "C", "focus": "确定性资格门槛、任务分层；排除自动提交"},
-    {"name": "teja05-45/TenderAI", "section": "2.3", "grade": "C", "focus": "招标元数据、结构化问答、检查清单及时间线"},
-    {"name": "agentskills/agentskills", "section": "2.4", "grade": "A", "focus": "标准 SKILL.md、渐进披露、校验工具及版本"},
-    {"name": "typst/typst", "section": "2.4", "grade": "B", "focus": "核心编译、查询、字体、布局及 PDF 输出"},
-    {"name": "typst/packages", "section": "2.4", "grade": "C", "focus": "包分发、版本固定、可复现构建"},
-    {"name": "Gakusyun/typst-author-chinese", "section": "2.4", "grade": "A", "focus": "中文标点、缩进、字体、中英混排、编译验证"},
-    {"name": "statzhero/typst-skill", "section": "2.4", "grade": "A", "focus": "通用 Typst 技能与模板规则"},
-    {"name": "ChanMeng666/typst-claude-skill", "section": "2.4", "grade": "C", "focus": "通用模板与技能组织"},
-    {"name": "lucifer1004/claude-skill-typst", "section": "2.4", "grade": "C", "focus": "Typst 语言及包开发规则"},
-    {"name": "apcamargo/typst-skills", "section": "2.4", "grade": "A", "focus": "author 技能及 Touying 技能复用边界"},
-    {"name": "Myriad-Dreamin/tinymist", "section": "2.4", "grade": "B", "focus": "开发期 LSP、实时预览、诊断；非运行必需"},
-    {"name": "qjcg/awesome-typst", "section": "2.4", "grade": "C", "focus": "资源发现"},
-    {"name": "typst-cn/awesome-typst-cn", "section": "2.4", "grade": "C", "focus": "中文资源发现"},
-    {"name": "YDX-2147483647/best-of-typst", "section": "2.4", "grade": "C", "focus": "候选库发现"},
-    {"name": "typst/templates", "section": "2.4", "grade": "C", "focus": "文档模板候选"},
-    {"name": "touying-typ/seaslides", "section": "2.4", "grade": "A", "focus": "图片型标书：素材策划、主题、页面级 Typst、直接 PDF"},
-    {"name": "touying-typ/touying", "section": "2.4", "grade": "B", "focus": "固定页面排版、图表及主题"},
-    {"name": "polylux-typ/polylux", "section": "2.4", "grade": "C", "focus": "演示页面布局替代方案"},
-    {"name": "statzhero/typst-touying-skill", "section": "2.4", "grade": "A", "focus": "演示文稿模板及技能规则"},
-    {"name": "Noi1r/typst-slide", "section": "2.4", "grade": "C", "focus": "信息密度、公式和多图版面设计"},
-    {"name": "TeXlyre/texlyre", "section": "2.4", "grade": "C", "focus": "可选编辑体验参考"},
-    {"name": "johannesbrandenburger/typst-mcp", "section": "2.4", "grade": "C", "focus": "可选 MCP 适配参考"},
-    {"name": "rendercv/rendercv", "section": "2.4", "grade": "A", "focus": "人员简历数据模型、模板分离、结构化验证"},
-    {"name": "jinhao-huang/SimplePaper", "section": "2.4", "grade": "C", "focus": "中文长篇排版候选"},
-    {"name": "YeyouminTian/tongji-thesis-typst", "section": "2.4", "grade": "C", "focus": "长篇中文文档、图表编号候选"},
-    {"name": "bill-mca/doc-publisher", "section": "2.4", "grade": "C", "focus": "内容与输出分离候选"},
-    {"name": "cetz-package/cetz", "section": "2.5", "grade": "B", "focus": "工程矢量图、坐标与标注"},
-    {"name": "statzhero/typst-cetz-skill", "section": "2.5", "grade": "A", "focus": "CeTZ 代码生成与绘图规则"},
-    {"name": "fletcher-package/fletcher", "section": "2.5", "grade": "B", "focus": "组织架构、工序流程、网络图"},
-    {"name": "lilaq-project/lilaq", "section": "2.5", "grade": "B", "focus": "劳动力直方图、曲线、统计图"},
-    {"name": "mermaid-js/mermaid", "section": "2.5", "grade": "C/B", "focus": "备选关系图渲染"},
-    {"name": "mozman/ezdxf", "section": "2.5", "grade": "B", "focus": "DXF 几何及图层读取"},
-    {"name": "shapely/shapely", "section": "2.5", "grade": "B", "focus": "边界、交叠、缓冲区、空间关系计算"},
-    {"name": "IfcOpenShell/IfcOpenShell", "section": "2.5", "grade": "B", "focus": "可选 IFC/BIM 构件读取"},
-    {"name": "Kentucky-ai/opentakeoff", "section": "2.5", "grade": "A/C", "focus": "图纸标定、工程计量与可追踪结果"},
-    {"name": "OpenAEC-Foundation/open-planner-studio", "section": "2.5", "grade": "A", "focus": "CPM、日历、时差、计划测试样例、MPXJ 互换"},
-    {"name": "google/or-tools", "section": "2.5", "grade": "B", "focus": "有限资源约束、可行性及优化"},
-    {"name": "lhideki/project-scheduler", "section": "2.5", "grade": "C", "focus": "本地 WBS、资源平衡、基线和计划比较"},
-    {"name": "MNSBaanu/OpenPlan", "section": "2.5", "grade": "C", "focus": "WBS、CPM、资源数据与 SVG 图表"},
-    {"name": "bardsoftware/ganttproject", "section": "2.5", "grade": "C", "focus": "工程计划交互、数据格式、关键路径参考"},
-    {"name": "taskjuggler/TaskJuggler", "section": "2.5", "grade": "C", "focus": "文本驱动资源计划参考"},
-    {"name": "opf/openproject", "section": "2.5", "grade": "C", "focus": "工作包与计划管理（原 OpenProject/openproject 已迁移）"},
-    {"name": "constructelligence-lab/open-source-construction-tools", "section": "2.5", "grade": "C", "focus": "建筑开源软件目录"},
-    {"name": "bbl-dres/plan-extract", "section": "2.5", "grade": "C", "focus": "图纸解析、CAD/PDF、几何技术路线"},
-    {"name": "jgm/pandoc", "section": "2.6", "grade": "B", "focus": "历史文档读取、Markdown/Typst 内容迁移"},
-    {"name": "pymupdf/PyMuPDF", "section": "2.6", "grade": "B", "focus": "PDF 坐标级文本、图像、渲染、字体及元数据"},
-    {"name": "opendatalab/MinerU", "section": "2.6", "grade": "B", "focus": "扫描与复杂 PDF 解析候选"},
-    {"name": "docling-project/docling", "section": "2.6", "grade": "B", "focus": "文档结构解析、表格与来源保留"},
-    {"name": "PaddlePaddle/PaddleOCR", "section": "2.6", "grade": "B", "focus": "中文 OCR 与版面识别候选"},
-    {"name": "python-openxml/python-docx", "section": "2.6", "grade": "B", "focus": "读取历史 Word 文档"},
-    {"name": "scanny/python-pptx", "section": "2.6", "grade": "B", "focus": "读取历史 PPTX 页面和素材"},
-    {"name": "jsvine/pdfplumber", "section": "2.6", "grade": "B", "focus": "PDF 文本和表格提取备选"},
-    {"name": "py-pdf/pypdf", "section": "2.6", "grade": "B", "focus": "PDF 结构及元数据检查备选"},
-    {"name": "qpdf/qpdf", "section": "2.6", "grade": "B", "focus": "PDF 结构校验与可选无损处理"},
-    {"name": "veraPDF/veraPDF-library", "section": "2.6", "grade": "B", "focus": "PDF/A 验证候选"},
-    {"name": "mozilla/pdf.js", "section": "2.6", "grade": "C", "focus": "补充核查：PDF 渲染与文本层参考"},
-    {"name": "tesseract-ocr/tesseract", "section": "2.6", "grade": "C", "focus": "补充核查：OCR 备选"},
-    {"name": "guangshu100/BidMaster-Pro", "section": "2.7", "grade": "C", "focus": "补充检索：全流程招投标 Agent，AGPL 仅参考架构"},
-    {"name": "Kitty04031994/bid-writing-skill", "section": "2.7", "grade": "C", "focus": "补充检索：evidence-based technical bid writing skill"},
-    {"name": "NeoMei/SuperWriter", "section": "2.7", "grade": "C", "focus": "补充检索：multi-host technical bid writing skill"},
-    {"name": "Jkcode8/toubiao-assistant", "section": "2.7", "grade": "C", "focus": "补充检索：技术标编制 Agent Skill"},
-    {"name": "hjbjltnc/word-format-checker", "section": "2.7", "grade": "C", "focus": "补充检索：暗标/技术标 Word 格式检查规则"},
-    {"name": "xinsuifan-web/Tender-Assistant-V2.5", "section": "2.7", "grade": "C", "focus": "补充检索：招标与投标文档 Agent 原型"},
-    {"name": "46387278/BidFlow-OSS", "section": "2.7", "grade": "C", "focus": "补充检索：纯 Python 标准库的招投标工作台"},
-    {"name": "pjagielski/tenderkit", "section": "2.7", "grade": "C", "focus": "重名核查：波兰公共采购公告与 MCP 工具"},
-    {"name": "hanbon-labs/wenbiao", "section": "2.7", "grade": "C", "focus": "补充检索：评分点拆解与分章草稿工作流"},
-    {"name": "longsky21/dsh-bidding", "section": "2.7", "grade": "C", "focus": "补充检索：行业无关投标文件工作台"},
-    {"name": "Maxbase91/procurement-skills", "section": "2.7", "grade": "C", "focus": "补充检索：采购合同红线等 Agent Skills"}
+    {
+      "name": "railwise-cn/tender-master",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "九步流程、评分镜像目录、风险隔离、五专家评审、厚标书控制"
+    },
+    {
+      "name": "joychin/tender-writing-suite",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "MAND/TPL/REQ/SCORE 分类、分节编写、编号、清洗、机器对账"
+    },
+    {
+      "name": "tiettuo/claude-bid-gen",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "施工组织设计生成流程、评分骨架、强制目录、合规检查"
+    },
+    {
+      "name": "Hugin-Z/tender-writer-v2",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "分阶段协作契约、评分逐项追踪和验收门槛"
+    },
+    {
+      "name": "Hugin-Z/tender-writer",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "早期版本，核查与 v2 关系"
+    },
+    {
+      "name": "podcctv/Tender-skills",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "通用 Agent 调用、合稿质检、模拟评审、提交清单"
+    },
+    {
+      "name": "dpaidev/tender-skills",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "中间结构化审查与最终交付检查的职责分离"
+    },
+    {
+      "name": "Get00/BiaoShu-SKILL",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "行业识别、专业知识库扩展、技术评分适配"
+    },
+    {
+      "name": "haoyue-dangkong/bid-workflow-skill2",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "招标解析、资料准备、目录与技术标优化标准流程"
+    },
+    {
+      "name": "zslzxy/aitoubiaoling-bid-review",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "独立审核、证据定位、风险分类、最终稿检查"
+    },
+    {
+      "name": "gechengling/tender-bidding-assistant",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "条款分类、模板、合规预审；政策内容需重查"
+    },
+    {
+      "name": "zeronezer/bidcraft",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "知识库复用、对话式修订、长篇生成、缓存"
+    },
+    {
+      "name": "joychin/LingYan-Bid-Agent",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "本地资料管理、事实回溯、关键承诺审批、修订流程"
+    },
+    {
+      "name": "anlaiye/ark-ai-bid-agent",
+      "section": "2.2",
+      "grade": "A",
+      "focus": "企业知识库、双路检索、技术参数及评分提取、偏离风险"
+    },
+    {
+      "name": "cyberdaddyleo/AItoubiao",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "企业资质、人员和业绩真实引用、版本回退、交标前体检"
+    },
+    {
+      "name": "96syh/biaoshu",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "原文事实源、响应矩阵、正文生成与合规工作流"
+    },
+    {
+      "name": "shandianT/bid-dog",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "素材复用、评分点和废标审查、隐私边界"
+    },
+    {
+      "name": "FB208/OpenBidKit_Yibiao",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "投标工具箱、图文生成、知识库和检查；需进一步审查"
+    },
+    {
+      "name": "niackWang/bid-ai-pro",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "模板匹配、并行写作与合稿；模板授权需核查"
+    },
+    {
+      "name": "panviviplus/bid-engine",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "素材库与独立审核入口"
+    },
+    {
+      "name": "chichihaixiaojian666/biaoshu-skill",
+      "section": "2.2",
+      "grade": "C",
+      "focus": "商业标书 API 客户端输入输出契约；不依赖付费 API"
+    },
+    {
+      "name": "13653221196/tenderforge",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "重名仓库，源码和功能待核实"
+    },
+    {
+      "name": "MeenalSinha/TenderForge",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "企业招标情报与方案准备"
+    },
+    {
+      "name": "Yash-Annapure/TenderFlow",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "RFP 结构化、知识检索、人工审核与草稿组织"
+    },
+    {
+      "name": "shunshun0712/TenderFlow",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "招投标信息聚合；只借鉴数据归一化"
+    },
+    {
+      "name": "heisenberg-alt/tender-engine",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "重名候选，先核实功能"
+    },
+    {
+      "name": "tender-eval-ai/tender-evaluation-assistant",
+      "section": "2.3",
+      "grade": "A",
+      "focus": "页码级规则证据、独立投标审查、评审报告、评测案例"
+    },
+    {
+      "name": "CopelandBEC/openrfp",
+      "section": "2.3",
+      "grade": "A",
+      "focus": "评审量表、逐项评分、证据原文和解释"
+    },
+    {
+      "name": "GiorgosPanagopoulos/bidpilot",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "资格规则、差距分析、引用式分节技术方案"
+    },
+    {
+      "name": "Wegenerate-art/autobid-ai",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "确定性资格门槛、任务分层；排除自动提交"
+    },
+    {
+      "name": "teja05-45/TenderAI",
+      "section": "2.3",
+      "grade": "C",
+      "focus": "招标元数据、结构化问答、检查清单及时间线"
+    },
+    {
+      "name": "agentskills/agentskills",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "标准 SKILL.md、渐进披露、校验工具及版本"
+    },
+    {
+      "name": "typst/typst",
+      "section": "2.4",
+      "grade": "B",
+      "focus": "核心编译、查询、字体、布局及 PDF 输出"
+    },
+    {
+      "name": "typst/packages",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "包分发、版本固定、可复现构建"
+    },
+    {
+      "name": "Gakusyun/typst-author-chinese",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "中文标点、缩进、字体、中英混排、编译验证"
+    },
+    {
+      "name": "statzhero/typst-skill",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "通用 Typst 技能与模板规则"
+    },
+    {
+      "name": "ChanMeng666/typst-claude-skill",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "通用模板与技能组织"
+    },
+    {
+      "name": "lucifer1004/claude-skill-typst",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "Typst 语言及包开发规则"
+    },
+    {
+      "name": "apcamargo/typst-skills",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "author 技能及 Touying 技能复用边界"
+    },
+    {
+      "name": "Myriad-Dreamin/tinymist",
+      "section": "2.4",
+      "grade": "B",
+      "focus": "开发期 LSP、实时预览、诊断；非运行必需"
+    },
+    {
+      "name": "qjcg/awesome-typst",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "资源发现"
+    },
+    {
+      "name": "typst-cn/awesome-typst-cn",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "中文资源发现"
+    },
+    {
+      "name": "YDX-2147483647/best-of-typst",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "候选库发现"
+    },
+    {
+      "name": "typst/templates",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "文档模板候选"
+    },
+    {
+      "name": "touying-typ/seaslides",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "图片型标书：素材策划、主题、页面级 Typst、直接 PDF"
+    },
+    {
+      "name": "touying-typ/touying",
+      "section": "2.4",
+      "grade": "B",
+      "focus": "固定页面排版、图表及主题"
+    },
+    {
+      "name": "polylux-typ/polylux",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "演示页面布局替代方案"
+    },
+    {
+      "name": "statzhero/typst-touying-skill",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "演示文稿模板及技能规则"
+    },
+    {
+      "name": "Noi1r/typst-slide",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "信息密度、公式和多图版面设计"
+    },
+    {
+      "name": "TeXlyre/texlyre",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "可选编辑体验参考"
+    },
+    {
+      "name": "johannesbrandenburger/typst-mcp",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "可选 MCP 适配参考"
+    },
+    {
+      "name": "rendercv/rendercv",
+      "section": "2.4",
+      "grade": "A",
+      "focus": "人员简历数据模型、模板分离、结构化验证"
+    },
+    {
+      "name": "jinhao-huang/SimplePaper",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "中文长篇排版候选"
+    },
+    {
+      "name": "YeyouminTian/tongji-thesis-typst",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "长篇中文文档、图表编号候选"
+    },
+    {
+      "name": "bill-mca/doc-publisher",
+      "section": "2.4",
+      "grade": "C",
+      "focus": "内容与输出分离候选"
+    },
+    {
+      "name": "cetz-package/cetz",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "工程矢量图、坐标与标注"
+    },
+    {
+      "name": "statzhero/typst-cetz-skill",
+      "section": "2.5",
+      "grade": "A",
+      "focus": "CeTZ 代码生成与绘图规则"
+    },
+    {
+      "name": "fletcher-package/fletcher",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "组织架构、工序流程、网络图"
+    },
+    {
+      "name": "lilaq-project/lilaq",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "劳动力直方图、曲线、统计图"
+    },
+    {
+      "name": "mermaid-js/mermaid",
+      "section": "2.5",
+      "grade": "C/B",
+      "focus": "备选关系图渲染"
+    },
+    {
+      "name": "mozman/ezdxf",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "DXF 几何及图层读取"
+    },
+    {
+      "name": "shapely/shapely",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "边界、交叠、缓冲区、空间关系计算"
+    },
+    {
+      "name": "IfcOpenShell/IfcOpenShell",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "可选 IFC/BIM 构件读取"
+    },
+    {
+      "name": "Kentucky-ai/opentakeoff",
+      "section": "2.5",
+      "grade": "A/C",
+      "focus": "图纸标定、工程计量与可追踪结果"
+    },
+    {
+      "name": "OpenAEC-Foundation/open-planner-studio",
+      "section": "2.5",
+      "grade": "A",
+      "focus": "CPM、日历、时差、计划测试样例、MPXJ 互换"
+    },
+    {
+      "name": "google/or-tools",
+      "section": "2.5",
+      "grade": "B",
+      "focus": "有限资源约束、可行性及优化"
+    },
+    {
+      "name": "lhideki/project-scheduler",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "本地 WBS、资源平衡、基线和计划比较"
+    },
+    {
+      "name": "MNSBaanu/OpenPlan",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "WBS、CPM、资源数据与 SVG 图表"
+    },
+    {
+      "name": "bardsoftware/ganttproject",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "工程计划交互、数据格式、关键路径参考"
+    },
+    {
+      "name": "taskjuggler/TaskJuggler",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "文本驱动资源计划参考"
+    },
+    {
+      "name": "opf/openproject",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "工作包与计划管理（原 OpenProject/openproject 已迁移）"
+    },
+    {
+      "name": "constructelligence-lab/open-source-construction-tools",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "建筑开源软件目录"
+    },
+    {
+      "name": "bbl-dres/plan-extract",
+      "section": "2.5",
+      "grade": "C",
+      "focus": "图纸解析、CAD/PDF、几何技术路线"
+    },
+    {
+      "name": "jgm/pandoc",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "历史文档读取、Markdown/Typst 内容迁移"
+    },
+    {
+      "name": "pymupdf/PyMuPDF",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "PDF 坐标级文本、图像、渲染、字体及元数据"
+    },
+    {
+      "name": "opendatalab/MinerU",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "扫描与复杂 PDF 解析候选"
+    },
+    {
+      "name": "docling-project/docling",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "文档结构解析、表格与来源保留"
+    },
+    {
+      "name": "PaddlePaddle/PaddleOCR",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "中文 OCR 与版面识别候选"
+    },
+    {
+      "name": "python-openxml/python-docx",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "读取历史 Word 文档"
+    },
+    {
+      "name": "scanny/python-pptx",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "读取历史 PPTX 页面和素材"
+    },
+    {
+      "name": "jsvine/pdfplumber",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "PDF 文本和表格提取备选"
+    },
+    {
+      "name": "py-pdf/pypdf",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "PDF 结构及元数据检查备选"
+    },
+    {
+      "name": "qpdf/qpdf",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "PDF 结构校验与可选无损处理"
+    },
+    {
+      "name": "veraPDF/veraPDF-library",
+      "section": "2.6",
+      "grade": "B",
+      "focus": "PDF/A 验证候选"
+    },
+    {
+      "name": "mozilla/pdf.js",
+      "section": "2.6",
+      "grade": "C",
+      "focus": "补充核查：PDF 渲染与文本层参考"
+    },
+    {
+      "name": "tesseract-ocr/tesseract",
+      "section": "2.6",
+      "grade": "C",
+      "focus": "补充核查：OCR 备选"
+    },
+    {
+      "name": "guangshu100/BidMaster-Pro",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：全流程招投标 Agent，AGPL 仅参考架构"
+    },
+    {
+      "name": "Kitty04031994/bid-writing-skill",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：evidence-based technical bid writing skill"
+    },
+    {
+      "name": "NeoMei/SuperWriter",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：multi-host technical bid writing skill"
+    },
+    {
+      "name": "Jkcode8/toubiao-assistant",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：技术标编制 Agent Skill"
+    },
+    {
+      "name": "hjbjltnc/word-format-checker",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：暗标/技术标 Word 格式检查规则"
+    },
+    {
+      "name": "xinsuifan-web/Tender-Assistant-V2.5",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：招标与投标文档 Agent 原型"
+    },
+    {
+      "name": "46387278/BidFlow-OSS",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：纯 Python 标准库的招投标工作台"
+    },
+    {
+      "name": "pjagielski/tenderkit",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "重名核查：波兰公共采购公告与 MCP 工具"
+    },
+    {
+      "name": "hanbon-labs/wenbiao",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：评分点拆解与分章草稿工作流"
+    },
+    {
+      "name": "longsky21/dsh-bidding",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：行业无关投标文件工作台"
+    },
+    {
+      "name": "Maxbase91/procurement-skills",
+      "section": "2.7",
+      "grade": "C",
+      "focus": "补充检索：采购合同红线等 Agent Skills"
+    },
+    {
+      "name": "antvis/Infographic",
+      "section": "2.5.1",
+      "grade": "B",
+      "focus": "AI 友好 DSL、模板、主题、SVG 导出、SSR；P0 候选，验证 Typst 兼容与离线"
+    },
+    {
+      "name": "lyw405/infographic-cli",
+      "section": "2.5.1",
+      "grade": "C/B",
+      "focus": "本地 CLI 到 SVG 参考"
+    },
+    {
+      "name": "TyCoding/langchat-slides",
+      "section": "2.5.1",
+      "grade": "C",
+      "focus": "信息图在固定页面/幻灯片的组合参考"
+    },
+    {
+      "name": "HellowVirgil/dsh-antv-infographic",
+      "section": "2.5.1",
+      "grade": "C",
+      "focus": "DeepSeek Harness 信息图预览/导出参考"
+    },
+    {
+      "name": "fxss5201/slidev-addon-infographic",
+      "section": "2.5.1",
+      "grade": "C",
+      "focus": "信息图与页面布局集成参考"
+    }
   ],
   "external": [
-    {"name": "Timeliney", "section": "2.5", "grade": "B", "url": "https://typst.app/universe/package/timeliney/", "focus": "甘特图渲染；不负责真实进度计算", "platform": "typst-universe"},
-    {"name": "Graphviz", "section": "2.5", "grade": "C/B", "url": "https://gitlab.com/graphviz/graphviz", "focus": "复杂网络图布局备选", "platform": "gitlab"},
-    {"name": "openpyxl", "section": "2.6", "grade": "B", "url": "https://foss.heptapod.net/openpyxl/openpyxl", "focus": "工程量清单和人员计划表读取及内部 XLSX 报告", "platform": "heptapod"},
-    {"name": "Typst Universe: biz-report", "section": "2.4", "grade": "C", "url": "https://typst.app/universe/package/biz-report/", "focus": "候选模板", "platform": "typst-universe"},
-    {"name": "Typst Universe: basic-report", "section": "2.4", "grade": "C", "url": "https://typst.app/universe/package/basic-report/", "focus": "候选模板", "platform": "typst-universe"},
-    {"name": "Typst Universe: gbt9704-gongwen", "section": "2.4", "grade": "C", "url": "https://typst.app/universe/package/gbt9704-gongwen/", "focus": "中文公文格式候选", "platform": "typst-universe"}
+    {
+      "name": "Timeliney",
+      "section": "2.5",
+      "grade": "B",
+      "url": "https://typst.app/universe/package/timeliney/",
+      "focus": "甘特图渲染；不负责真实进度计算",
+      "platform": "typst-universe"
+    },
+    {
+      "name": "Graphviz",
+      "section": "2.5",
+      "grade": "C/B",
+      "url": "https://gitlab.com/graphviz/graphviz",
+      "focus": "复杂网络图布局备选",
+      "platform": "gitlab"
+    },
+    {
+      "name": "openpyxl",
+      "section": "2.6",
+      "grade": "B",
+      "url": "https://foss.heptapod.net/openpyxl/openpyxl",
+      "focus": "工程量清单和人员计划表读取及内部 XLSX 报告",
+      "platform": "heptapod"
+    },
+    {
+      "name": "Typst Universe: biz-report",
+      "section": "2.4",
+      "grade": "C",
+      "url": "https://typst.app/universe/package/biz-report/",
+      "focus": "候选模板",
+      "platform": "typst-universe"
+    },
+    {
+      "name": "Typst Universe: basic-report",
+      "section": "2.4",
+      "grade": "C",
+      "url": "https://typst.app/universe/package/basic-report/",
+      "focus": "候选模板",
+      "platform": "typst-universe"
+    },
+    {
+      "name": "Typst Universe: gbt9704-gongwen",
+      "section": "2.4",
+      "grade": "C",
+      "url": "https://typst.app/universe/package/gbt9704-gongwen/",
+      "focus": "中文公文格式候选",
+      "platform": "typst-universe"
+    }
   ],
-  "name_collisions": ["TenderAtlas", "TenderMatrix", "TenderCraft", "TenderStudio", "TenderKit"]
+  "name_collisions": [
+    "TenderAtlas",
+    "TenderMatrix",
+    "TenderCraft",
+    "TenderStudio",
+    "TenderKit"
+  ]
 }

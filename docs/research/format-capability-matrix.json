@@ -18,7 +18,7 @@
     "category": "输出/交付",
     "priority": "P0",
     "read": "未验证",
-    "create": "PoC（手写脚本）",
+    "create": "PoC（手写/AntV 后处理，部分模板）",
     "edit": "未验证",
     "convert": "未验证",
     "render": "PoC（Typst 嵌入）",

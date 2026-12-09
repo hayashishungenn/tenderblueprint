@@ -1,6 +1,6 @@
-# 全量工具候选清单（v4.0 Phase 0）
+# 全量工具候选清单（v4.0/v4.1 Phase 0）
 
-- 生成时间（UTC）：2026-12-09T05:59:22+00:00
+- 生成时间（UTC）：2026-12-09T10:30:05+00:00
 - 范围：任务书 §2.7 全部工具/标准/算法 + §2.9 建筑空间建模与模型协同候选 + §19.1/§19.2 格式。
 - 方法：只做登记与初步分类，不安装、不执行；未核实项明确标注，不作为依赖白名单。
 - 优先级：P0 核心、P1 可选输出、P2 商业/平台或扩展、扩展=按需评估。
@@ -8,8 +8,8 @@
 ## 汇总
 
 - P0: 6
-- P1: 81
-- P2: 127
+- P1: 82
+- P2: 133
 
 ## BIM、建筑模型及工程量提取
 
@@ -139,6 +139,18 @@
 | Sharp | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | libvips | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | FFmpeg | open | P2 | 未核实 | 未核实 | 待评估 |  |
+
+## 声明式信息图（v4.1）
+
+| 工具/候选 | 类型 | 优先级 | 许可证 | 状态 | 结论 | 说明 |
+|---|---|---|---|---|---|---|
+| antvis/Infographic | open | P1 | MIT | PoC部分通过 | 条件采用（可选） | SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理 |
+| AntV 官方 Skills | open | P2 | 未核实 | 未核实 | 待评估 |  |
+| AntV 官方文档/模板画廊 | open | P2 | 未核实 | 未核实 | 待评估 |  |
+| lyw405/infographic-cli | open | P2 | 未核实 | 未核实 | 待评估 | 本地 CLI 参考 |
+| TyCoding/langchat-slides | open | P2 | 未核实 | 未核实 | 仅参考 | 信息图与幻灯片组合参考 |
+| HellowVirgil/dsh-antv-infographic | open | P2 | 未核实 | 未核实 | 仅参考 | Harness 信息图预览参考 |
+| fxss5201/slidev-addon-infographic | open | P2 | 未核实 | 未核实 | 仅参考 | Slidev 集成参考 |
 
 ## 工程图纸
 
@@ -332,7 +344,7 @@
 | Playwright | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | LibreOffice Headless | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Open XML SDK Validator | open | P1 | 未核实 | 未核实 | 待评估 |  |
-| pytest | open | P0 | MIT | PoC实测 | 采用 | 62 项测试 |
+| pytest | open | P0 | MIT | PoC实测 | 采用 | 74 项测试 |
 | Vitest | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | Hypothesis | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Git | open | P2 | 未核实 | 未核实 | 待评估 |  |

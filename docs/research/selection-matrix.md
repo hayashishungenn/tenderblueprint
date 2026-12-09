@@ -1,7 +1,7 @@
 # 技术选型矩阵（Phase 0）
 
 - 生成日期：2026-12-09
-- 证据来源：`docs/research/upstream-inventory.json`（97 个 GitHub 仓库 + 6 个非 GitHub 条目）、`docs/research/assessments.json`（24 个 A 级仓库深度核查）、`docs/research/tool-inventory.json`（214 个工具候选）、`docs/research/format-capability-matrix.json`（103 种格式）、`docs/research/poc-report.md`
+- 证据来源：`docs/research/upstream-inventory.json`（102 个 GitHub 仓库 + 6 个非 GitHub 条目）、`docs/research/assessments.json`（25 个仓库/项目深度核查）、`docs/research/tool-inventory.json`（221 个工具候选）、`docs/research/format-capability-matrix.json`（103 种格式）、`docs/research/poc-report.md`
 - 验证等级：**PoC 实测** > **README/SKILL/源码树核查** > **仅元数据**。未实测的能力不得写成已支持。
 
 ## 1. 核心运行时
@@ -59,7 +59,7 @@
 | Get00/BiaoShu-SKILL、haoyue-dangkong/bid-workflow-skill2 模板 | 许可证冲突/个人非商业限制，且内容生成质量与合规检查不足 |
 | 自动报价、自动报名、自动投标、相似度规避 | 任务书范围外 |
 
-## 5. 多格式工程文件（v4.0，按需）
+## 5. 多格式工程文件（v4.0+，按需）
 
 | 层级 | 格式/能力 | 决策 | 当前状态 |
 |---|---|---|---|
@@ -72,7 +72,7 @@
 - 仅转换得到的文件不得宣称原生读写；未实现能力不得写入用户文档。
 - 决策依据：`docs/adr/0007-multi-format-adapters.md`。
 
-## 6. 三维与模型协同（v4.0，可选）
+## 6. 三维与模型协同（v4.0+，可选）
 
 | 层级 | 能力 | 决策 | 当前状态 |
 |---|---|---|---|
@@ -83,3 +83,16 @@
 - 二维主线不依赖三维软件；概念模型不得冒充深化设计；动画不得替代专业计算。
 - 决策依据：`docs/adr/0008-3d-modeling-optional.md`；数据契约见 `skills/tenderblueprint/references/spatial-modeling.md`。
 - 全量候选见 `docs/research/tool-inventory.md`（214 项）。
+
+
+## 7. 声明式信息图（v4.1）
+
+| 候选 | 许可证 | 验证状态 | 结论 |
+|---|---|---|---|
+| AntV Infographic 0.2.20 | MIT | SSR 5 模板；后处理后 4/5 可视与文本检索通过 | 条件采用为可选后端；原生 SVG 不兼容 Typst，必须后处理与本地字体 |
+| AntV 官方 Skills / 文档 / 模板画廊 | MIT / 文档 | README/源码核查 | 参考 DSL、模板选择与结构设计；不整体载入 |
+| lyw405/infographic-cli | 未核实 | 元数据 | 待评估 |
+| langchat-slides / dsh-antv-infographic / slidev-addon | 未核实 | 元数据 | 仅参考组合方式，不作为依赖 |
+| 手写 SVG / CeTZ | 许可明确 | 已有 PoC | 回退路径；精确几何与标注优先 |
+
+证据：`docs/research/antv-infographic.md`；决策：`docs/adr/0009-antv-infographic.md`。

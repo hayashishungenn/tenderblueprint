@@ -322,7 +322,10 @@ def md_table(recs: list[dict]) -> list[str]:
         sha = (r.get("commit_sha") or "")[:7]
         url = r.get("canonical_url") or r.get("name")
         name = f"[{r['name']}]({url})" if r.get("canonical_url") else r["name"]
-        note = (r.get("limitations") or r.get("focus") or "").replace("|", "/")[:80]
+        raw_note = r.get("limitations") or r.get("focus") or ""
+        if isinstance(raw_note, list):
+            raw_note = "; ".join(str(x) for x in raw_note)
+        note = str(raw_note).replace("|", "/")[:80]
         lines.append(
             f"| {name} | {r.get('grade','')} | {r.get('status','')} | {r.get('stars','') or ''} | "
             f"{(r.get('pushed_at') or '')[:10]} | {lic} | {r.get('language','') or ''} | {sha} | "

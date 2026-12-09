@@ -1,0 +1,47 @@
+{
+  "antvis/Infographic": {
+    "verification": "GitHub 元数据、README、package.json、src/ssr/renderer.ts、exporter/font.ts、utils/text.ts、官方 SSR 示例；npm @antv/infographic 0.2.20 以 --ignore-scripts 安装；实际运行 5 个模板的 SSR 与 Typst 嵌入测试。commit 5e456896e2c9731c5f031a9a6b50c36eb856f585。",
+    "verified_capabilities": [
+      "提供 `@antv/infographic/ssr` 的 `renderToString(options, init)`，接受 DSL 字符串或 options，返回 SVG 字符串（src/ssr/index.ts、renderer.ts）",
+      "官方仓库含 infographic-syntax-creator、infographic-creator、infographic-structure-creator、infographic-item-creator、infographic-template-updater 五个技能",
+      "官方 SSR 示例覆盖 list、timeline、comparison、hierarchy、quadrant、bar chart、SWOT、手绘等结构（__tests__/unit/ssr/examples）",
+      "实际 SSR 成功渲染中文 timeline、comparison、SWOT、hierarchy、list 五类 DSL，输出 3–13KB SVG；MEM 允许",
+      "原生输出标题与数据标签位于 foreignObject 的 HTML span；仅少量装饰性数字使用原生 <text>",
+      "原生输出注入 2 条 Alibaba PuHuiTi 远程 XML stylesheet；SSR 字体嵌入逻辑依赖 document.fonts 与网络字体 CSS",
+      "使用受控 foreignObject→<text> 后处理后：4/5 模板在 Typst 中视觉效果可接受，PDF 文本可检索（timeline 305 字符、comparison/SWOT/hierarchy 均提取到中文）",
+      "后处理 SVG 移除远程 stylesheet 后无外部 URL、无 script/事件属性，可在离线环境由 Typst 渲染（使用本地字体）"
+    ],
+    "workflow_fit": [
+      "施工阶段/里程碑：sequence-timeline 模板",
+      "方案对比、重难点对策：compare-binary/compare-swot 模板",
+      "WBS 层级：hierarchy-tree 模板",
+      "适合由 Agent 选择模板并生成 DSL，再由确定性 CLI 渲染与审查；不由模型逐图手写 SVG"
+    ],
+    "reusable": [
+      "信息图 DSL 的结构：template + data(title/desc/lists/sequences/compares/root)",
+      "模板路由与语义结构选择思路",
+      "SSR 受控子进程调用方式；不引入常驻服务"
+    ],
+    "limitations": [
+      "原生 SSR SVG 依赖 foreignObject，Typst 直接嵌入丢失标题与数据标签；不后处理不可用",
+      "原生 SVG 依赖 AntV CDN 字体样式表，离线不成立；必须移除并改用本地字体",
+      "后处理为按字符宽度估算换行/对齐；list-row-simple-horizontal-arrow 模板视觉错位，不能声称全模板可用",
+      "仅实测 5 个模板；未验证 v4.1 要求的 12 类工程语义、长文本、窄版 A4、16:9、黑白暗标",
+      "未对比浏览器无头后端；未做 200 模板数量核实、性能、Token 与人工调整次数统计",
+      "SSR 存在 XML stylesheet 注入与资源嵌入逻辑，生产适配器需白名单清洗与安全审查",
+      "npm 依赖未进入 Python 项目默认依赖；Node 适配器为可选"
+    ],
+    "adoption": "部分采用（带条件）",
+    "license_note": "仓库 MIT；npm 包 license MIT。Alibaba PuHuiTi 字体通过远程 CSS 加载，字体许可与离线使用需单独核实；PoC 改用本地 SimSun/Source Han 字体。",
+    "evidence": [
+      "package.json: exports './ssr' -> lib/ssr/index.js；version 0.2.20；license MIT",
+      "src/ssr/index.ts: export { renderToString } from './renderer'",
+      "src/ssr/renderer.ts: exportToSVG(node, { embedResources: true }); injectXMLStylesheet(svg)",
+      "src/utils/text.ts: createTextElement 使用 foreignObject + span",
+      "src/exporter/font.ts: 远程字体 CSS/woff2 逻辑",
+      "__tests__/unit/ssr/examples/01-11：官方示例模板",
+      "PoC：raw chinese.svg 嵌入 Typst 后 PDF 仅提取 84 字符（仅 STEP 1-5 + Typst 文本），中文标签缺失；后处理 SVG 提取 305 字符，中文标签完整",
+      "PoC：comparison、SWOT、hierarchy 视觉通过；list-row-simple-horizontal-arrow 视觉错位"
+    ]
+  }
+}

@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-09T05:59:22+00:00",
+  "generated_at": "2026-12-09T10:30:05+00:00",
   "source": "docs/requirements/tenderblueprint-taskbook.md §2.7/§2.9/§19.1/§19.2",
   "method": "登记与分类；未安装、未执行候选工具；未核实项明确标注。",
-  "tool_count": 214,
+  "tool_count": 221,
   "format_count": 103,
   "entries": [
     {
@@ -1895,6 +1895,97 @@
       "note": ""
     },
     {
+      "name": "antvis/Infographic",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "MIT",
+      "priority": "P1",
+      "status": "PoC部分通过",
+      "decision": "条件采用（可选）",
+      "note": "SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理"
+    },
+    {
+      "name": "AntV 官方 Skills",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "AntV 官方文档/模板画廊",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": ""
+    },
+    {
+      "name": "lyw405/infographic-cli",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "待评估",
+      "note": "本地 CLI 参考"
+    },
+    {
+      "name": "TyCoding/langchat-slides",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "仅参考",
+      "note": "信息图与幻灯片组合参考"
+    },
+    {
+      "name": "HellowVirgil/dsh-antv-infographic",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "仅参考",
+      "note": "Harness 信息图预览参考"
+    },
+    {
+      "name": "fxss5201/slidev-addon-infographic",
+      "categories": [
+        "声明式信息图（v4.1）"
+      ],
+      "kind": "open",
+      "url": "",
+      "license": "未核实",
+      "priority": "P2",
+      "status": "未核实",
+      "decision": "仅参考",
+      "note": "Slidev 集成参考"
+    },
+    {
       "name": "Playwright",
       "categories": [
         "自动化与质量验证"
@@ -1944,7 +2035,7 @@
       "priority": "P0",
       "status": "PoC实测",
       "decision": "采用",
-      "note": "62 项测试"
+      "note": "74 项测试"
     },
     {
       "name": "Vitest",
@@ -2825,7 +2916,7 @@
       "category": "输出/交付",
       "priority": "P0",
       "read": "未验证",
-      "create": "PoC（手写脚本）",
+      "create": "PoC（手写/AntV 后处理，部分模板）",
       "edit": "未验证",
       "convert": "未验证",
       "render": "PoC（Typst 嵌入）",

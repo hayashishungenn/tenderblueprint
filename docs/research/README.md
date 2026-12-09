@@ -2,17 +2,18 @@
 
 | 文件 | 内容 |
 |---|---|
-| `upstream-inventory.json` | 97 个 GitHub 仓库元数据（默认分支、commit SHA、Star、许可证、文件树特征、README 快照摘要）+ 6 个非 GitHub 条目；查询时间 2026-12-09 |
+| `upstream-inventory.json` | 102 个 GitHub 仓库元数据（默认分支、commit SHA、Star、许可证、文件树特征、README 快照摘要）+ 6 个非 GitHub 条目；查询时间 2026-12-09 |
 | `upstream-inventory.md` | 便于阅读的分组登记表 |
-| `assessments.json` | 24 个 A/A-C 级仓库的深度核查结论（README/SKILL.md/源码树，未执行代码） |
+| `assessments.json` | 25 个仓库/项目的深度核查结论（README/SKILL.md/源码树，未执行代码） |
 | `assessments-part1/2/3.json` | 分批核查原始结果 |
 | `name-collisions.json` | TenderAtlas/TenderMatrix/TenderCraft/TenderStudio/TenderKit 重名检索 |
 | `name-collisions.md` | 重名与补充检索结论 |
 | `github-search-samples.json` | 中英文关键词与 topic 检索样本 |
 | `poc-report.md` | Typst/CPM/几何/评分最小验证与缺陷记录 |
 | `selection-matrix.md` | 技术选型与采用结论（含多格式、三维扩展） |
-| `tool-inventory.json` / `.md` | 214 个工具/API/标准/算法候选登记与 P0/P1/P2 分类 |
+| `tool-inventory.json` / `.md` | 221 个工具/API/标准/算法候选登记与 P0/P1/P2 分类 |
 | `format-capability-matrix.json` / `.md` | 103 种格式的 read/create/edit/convert/render/validate 能力登记 |
+| `antv-infographic.md` | AntV SSR、foreignObject 后处理与 Typst 兼容性实测 |
 | `third-party-licenses.md` | 依赖、字体、研究参考的许可清单 |
 
 ## 方法

@@ -28,6 +28,8 @@
 | 组件 | 版本 | 许可证 | 说明 |
 |---|---|---|---|
 | PyMuPDF | 2.2 | AGPL-3.0（另有商业许可） | 仅本机验证脚本使用；不上传、不作为默认依赖。AGPL 对网络服务/分发有传染性义务，分发前必须替换或取得商业许可 |
+| @antv/infographic | 0.2.20 | MIT | 仅 Phase 0 候选验证；不在 pyproject 依赖中，不作为默认后端 |
+| Alibaba PuHuiTi（远程 CSS） | — | 字体许可需单独核实 | 原始 SSR 会注入 AntV CDN 字体样式表；PoC 未采用，改用本地 SimSun/Source Han |
 | pymupdf-layout | 2.2 | 上游报告为 PolyForm Noncommercial（需复核） | 由 PyMuPDF 2.x 引入；禁止用于商业分发场景，建议固定 PyMuPDF < 2 或改用 pypdf |
 | pymupdf4llm | 2.2 | 随 PyMuPDF 生态（需复核） | 同上 |
 
