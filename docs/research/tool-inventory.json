@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T10:30:05+00:00",
+  "generated_at": "2026-12-09T10:39:04+00:00",
   "source": "docs/requirements/tenderblueprint-taskbook.md §2.7/§2.9/§19.1/§19.2",
   "method": "登记与分类；未安装、未执行候选工具；未核实项明确标注。",
   "tool_count": 221,
@@ -1254,11 +1254,11 @@
       ],
       "kind": "open",
       "url": "",
-      "license": "未核实",
+      "license": "GPL-2.0",
       "priority": "P1",
-      "status": "未核实",
-      "decision": "待评估",
-      "note": ""
+      "status": "PoC实测（pdftoppm）",
+      "decision": "采用（外部工具）",
+      "note": "扫描 PDF 页面渲染；外部进程调用，注意 GPL 分发义务"
     },
     {
       "name": "QPDF",
@@ -1371,11 +1371,11 @@
       ],
       "kind": "open",
       "url": "",
-      "license": "未核实",
+      "license": "Apache-2.0",
       "priority": "P1",
-      "status": "未核实",
-      "decision": "待评估",
-      "note": ""
+      "status": "PoC实测（可选）",
+      "decision": "采用（可选）",
+      "note": "chi_sim+eng；扫描 PDF/图片 OCR 已测试，结果需人工复核"
     },
     {
       "name": "veraPDF",
@@ -2901,7 +2901,7 @@
       "format": "PDF",
       "category": "输出/交付",
       "priority": "P0",
-      "read": "已验证（pypdf 文本层）",
+      "read": "已验证（pypdf 文本层；可选 Tesseract OCR）",
       "create": "已验证（Typst）",
       "edit": "未验证",
       "convert": "未验证",

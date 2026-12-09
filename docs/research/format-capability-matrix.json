@@ -3,7 +3,7 @@
     "format": "PDF",
     "category": "输出/交付",
     "priority": "P0",
-    "read": "已验证（pypdf 文本层）",
+    "read": "已验证（pypdf 文本层；可选 Tesseract OCR）",
     "create": "已验证（Typst）",
     "edit": "未验证",
     "convert": "未验证",

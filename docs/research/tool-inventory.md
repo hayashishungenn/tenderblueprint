@@ -1,6 +1,6 @@
 # 全量工具候选清单（v4.0/v4.1 Phase 0）
 
-- 生成时间（UTC）：2026-12-09T10:30:05+00:00
+- 生成时间（UTC）：2026-12-09T10:39:04+00:00
 - 范围：任务书 §2.7 全部工具/标准/算法 + §2.9 建筑空间建模与模型协同候选 + §19.1/§19.2 格式。
 - 方法：只做登记与初步分类，不安装、不执行；未核实项明确标注，不作为依赖白名单。
 - 优先级：P0 核心、P1 可选输出、P2 商业/平台或扩展、扩展=按需评估。
@@ -41,7 +41,7 @@
 | PDF.js | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | PDFium | open | P2 | 未核实 | 未核实 | 待评估 |  |
 | pypdfium2 | open | P1 | 未核实 | 未核实 | 待评估 |  |
-| Poppler | open | P1 | 未核实 | 未核实 | 待评估 |  |
+| Poppler | open | P1 | GPL-2.0 | PoC实测（pdftoppm） | 采用（外部工具） | 扫描 PDF 页面渲染；外部进程调用，注意 GPL 分发义务 |
 | QPDF | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | Ghostscript | open | P2 | AGPL-3.0（或商业） | 未实测 | 备选（许可风险） | 渲染/转换；分发前评估 |
 | Apache PDFBox | open | P1 | 未核实 | 未核实 | 待评估 |  |
@@ -50,7 +50,7 @@
 | Marker | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | OCRmyPDF | open | P1 | 未核实 | 未核实 | 待评估 |  |
 | PaddleOCR | open | P2 | Apache-2.0 | 未实测 | 待验证 | 中文 OCR；Phase 2 按需 |
-| Tesseract OCR | open | P1 | 未核实 | 未核实 | 待评估 |  |
+| Tesseract OCR | open | P1 | Apache-2.0 | PoC实测（可选） | 采用（可选） | chi_sim+eng；扫描 PDF/图片 OCR 已测试，结果需人工复核 |
 | veraPDF | open | P1 | GPL-3.0（待复核） | 未实测 | 待验证 | 仅招标要求 PDF/A 时使用 |
 
 ## 三维建模与协同（3ds Max）

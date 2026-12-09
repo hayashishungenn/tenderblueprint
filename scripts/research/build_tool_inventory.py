@@ -52,6 +52,9 @@ KNOWN = {
     "Pydantic": ("MIT", "P1", "未实测", "备选", "可选严格模型校验；当前用 jsonschema"),
     "pytest": ("MIT", "P0", "PoC实测", "采用", "74 项测试"),
     "antvis/Infographic": ("MIT", "P1", "PoC部分通过", "条件采用（可选）", "SSR 5 模板实测；原生 foreignObject 与远程字体不兼容 Typst，需后处理"),
+    "Tesseract OCR": ("Apache-2.0", "P1", "PoC实测（可选）", "采用（可选）", "chi_sim+eng；扫描 PDF/图片 OCR 已测试，结果需人工复核"),
+    "Poppler": ("GPL-2.0", "P1", "PoC实测（pdftoppm）", "采用（外部工具）", "扫描 PDF 页面渲染；外部进程调用，注意 GPL 分发义务"),
+    "pdftoppm": ("GPL-2.0", "P1", "PoC实测（可选）", "采用（外部工具）", "Poppler PDF 渲染工具"),
     "lyw405/infographic-cli": ("未核实", "P2", "未核实", "待评估", "本地 CLI 参考"),
     "TyCoding/langchat-slides": ("未核实", "P2", "未核实", "仅参考", "信息图与幻灯片组合参考"),
     "HellowVirgil/dsh-antv-infographic": ("未核实", "P2", "未核实", "仅参考", "Harness 信息图预览参考"),
@@ -285,7 +288,7 @@ FORMATS = [
 def build_format_matrix() -> list[dict]:
     rows = []
     verified = {
-        "PDF": {"read": "已验证（pypdf 文本层）", "create": "已验证（Typst）", "validate": "部分支持（结构/页数）"},
+        "PDF": {"read": "已验证（pypdf 文本层；可选 Tesseract OCR）", "create": "已验证（Typst）", "validate": "部分支持（结构/页数）"},
         "SVG": {"create": "PoC（手写/AntV 后处理，部分模板）", "render": "PoC（Typst 嵌入）"},
         "JSON": {"read": "已验证", "create": "已验证", "validate": "已验证（jsonschema）"},
         "DOCX": {"read": "已验证（基础文本/表格）"},
