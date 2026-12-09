@@ -68,6 +68,10 @@ node render.cjs
 
 详见 `docs/research/antv-infographic.md`。
 
+## 端到端
+
+合成项目完整链路（ingest→…→export）实测见 `docs/research/e2e-phase9.md`。
+
 ## 性能
 
 100/300/500 页合成正文实测：约 4.17/7.24/11.26 秒，详见 `docs/research/performance.md`。
