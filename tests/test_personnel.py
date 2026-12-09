@@ -68,6 +68,8 @@ def test_valid_personnel_matrix(tmp_path) -> None:
     assert row["valid_persons"] == ["p-1"]
     assert (project / "plans" / "personnel-matrix.json").is_file()
     assert (project / "plans" / "personnel-matrix.csv").is_file()
+    assert (project / "plans" / "org-chart.svg").is_file()
+    assert "项目经理" in (project / "plans" / "org-chart.svg").read_text(encoding="utf-8")
     assert load_state(project)["stages"]["planning"]["status"] == "in_progress"
 
 
@@ -121,3 +123,36 @@ def test_personnel_cli_strict(tmp_path, capsys) -> None:
             "--strict",
         ]
     ) == 1
+
+
+def test_org_chart_hierarchy(tmp_path) -> None:
+    project = make_project(tmp_path)
+    reqs = json.loads(
+        (project / "data" / "personnel_requirements.json").read_text(encoding="utf-8")
+    )
+    reqs.append(
+        {
+            "position_id": "pos-tech",
+            "title": "技术负责人",
+            "headcount": 1,
+            "reports_to": "pos-pm",
+            "required_certificates": [],
+        }
+    )
+    write_json(project / "data" / "personnel_requirements.json", reqs)
+    persons = json.loads((project / "data" / "persons.json").read_text(encoding="utf-8"))
+    persons.append(
+        {
+            "person_id": "p-2",
+            "name": "李四",
+            "role": "技术负责人",
+            "position_id": "pos-tech",
+            "certificates": [],
+            "evidence_ids": ["ev-1"],
+        }
+    )
+    write_json(project / "data" / "persons.json", persons)
+    build_personnel_plan(project, base_date="2026-12-31")
+    svg = (project / "plans" / "org-chart.svg").read_text(encoding="utf-8")
+    assert "项目经理" in svg and "技术负责人" in svg
+    assert "李四" in svg

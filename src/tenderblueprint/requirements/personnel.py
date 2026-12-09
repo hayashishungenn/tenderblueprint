@@ -18,6 +18,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from ..graphics.org import org_chart_svg
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -248,6 +249,9 @@ def build_personnel_plan(
         _write_csv(plans / "personnel-matrix.csv", rows)
         if anonymize:
             atomic_write_json(plans / "personnel-matrix-public.json", _anonymize(report))
+        if requirements:
+            org_svg = org_chart_svg(requirements, persons, anonymize=anonymize)
+            (plans / "org-chart.svg").write_text(org_svg, encoding="utf-8", newline="\n")
 
         stage = state.setdefault("stages", {}).setdefault(
             "planning",
@@ -263,6 +267,8 @@ def build_personnel_plan(
             {"artifact_id": "personnel-matrix", "path": "plans/personnel-matrix.json"},
             {"artifact_id": "personnel-matrix-csv", "path": "plans/personnel-matrix.csv"},
         ]
+        if requirements:
+            stage["artifacts"].append({"artifact_id": "org-chart", "path": "plans/org-chart.svg"})
         save_state(root, state)
         return report
 
