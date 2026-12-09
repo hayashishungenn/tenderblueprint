@@ -19,6 +19,7 @@ from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
+from .evaluation.review import ReviewError, build_review_plan
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
 from .typesetting.visual import VisualBuildError, build_visual
@@ -413,6 +414,25 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    report = build_review_plan(Path(args.project))
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"评审任务 {len(report['tasks'])} 个，未解决问题 {report['open_issues']}，"
+            f"其中 P0/P1 {len(report['blocking_issues'])}"
+        )
+        if report["missing_artifacts"]:
+            print("缺少前置产物: " + ", ".join(report["missing_artifacts"]))
+        for issue in report["blocking_issues"]:
+            print(f"  - [{issue['priority']}] {issue['issue_id']} {issue['description']}")
+        print("输出: review/review-plan.json")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     report = build_scoring_report(Path(args.project))
     if args.json:
@@ -506,6 +526,12 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
 
+    review = sub.add_parser("review", help="生成分角色独立评审计划与交付闸门")
+    review.add_argument("--project", required=True, help="项目目录")
+    review.add_argument("--json", action="store_true", help="输出 JSON")
+    review.add_argument("--strict", action="store_true", help="存在 P0/P1 或缺失正式 PDF 时返回非零")
+    review.set_defaults(func=cmd_review)
+
     score = sub.add_parser("score", help="按评分规则汇总模拟技术标得分")
     score.add_argument("--project", required=True, help="项目目录")
     score.add_argument("--json", action="store_true", help="输出 JSON")
@@ -580,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
