@@ -235,3 +235,26 @@ def test_criterion_without_evidence_not_scoreable(tmp_path) -> None:
     assert report["summary"]["criteria_coverage"] == 0.0
     criterion_row = next(r for r in report["rows"] if r["kind"] == "criterion")
     assert criterion_row["scoreable"] is False
+
+
+def test_pdf_page_mapping(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    req_path = project / "data" / "requirements.json"
+    reqs = json.loads(req_path.read_text(encoding="utf-8"))
+    reqs[0]["target_section"] = "ch1"
+    write_json(req_path, reqs)
+    crit_path = project / "data" / "criteria.json"
+    crits = json.loads(crit_path.read_text(encoding="utf-8"))
+    crits[0]["chapter_id"] = "ch1"
+    write_json(crit_path, crits)
+    write_json(
+        project / "build" / "document" / "page-index.json",
+        [{"chapter_id": "ch1", "title": "工程概况", "start_page": 3}],
+    )
+    report = build_response_matrix(project)
+    assert report["summary"]["page_index_available"] is True
+    req_row = next(r for r in report["rows"] if r["kind"] == "requirement")
+    crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    assert req_row["pdf_page"] == 3
+    assert crit_row["pdf_page"] == 3
+    assert crit_row["page_mapping"] == "chapter_index"

@@ -77,6 +77,24 @@ def build_response_matrix(project_dir: Path) -> dict:
         boq_items = boq_reg["items"]
         units = unit_reg["items"]
         evidence_ids = {e.get("evidence_id") for e in evidence}
+        page_map: dict[str, int] = {}
+        page_sources: list[str] = []
+        for rel in ("build/document/page-index.json", "build/visual/page-index.json"):
+            path = root / rel
+            if not path.exists():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(data, list):
+                continue
+            page_sources.append(rel)
+            for item in data:
+                key = item.get("chapter_id") or item.get("page_id")
+                page = item.get("start_page") or item.get("pdf_page")
+                if key and isinstance(page, int):
+                    page_map[str(key)] = page
         req_ids = {r.get("req_id") for r in requirements}
         crit_ids = {c.get("criterion_id") for c in criteria}
 
@@ -207,6 +225,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                             "text": text[:160],
                         }
                     )
+            mapped_page = page_map.get(str(req.get("target_section") or ""))
             rows.append(
                 {
                     "kind": "requirement",
@@ -223,6 +242,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "target": req.get("target_section") or "",
                     "content_blocks": req_blocks.get(rid, []),
                     "evidence_ids": evidence_ids_req,
+                    "pdf_page": mapped_page,
+                    "page_mapping": "chapter_index" if mapped_page else "unavailable",
                     "notes": "",
                 }
             )
@@ -249,6 +270,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                 criteria_covered += 1
             if not evidence_ok:
                 criteria_without_evidence.append(cid)
+            explicit_page = crit.get("pdf_page")
+            mapped_page = explicit_page if explicit_page else page_map.get(str(crit.get("chapter_id") or ""))
             rows.append(
                 {
                     "kind": "criterion",
@@ -265,6 +288,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "target": crit.get("chapter_id") or "",
                     "content_blocks": crit_blocks.get(cid, []),
                     "evidence_ids": evidence_ids_crit,
+                    "pdf_page": mapped_page,
+                    "page_mapping": "explicit" if explicit_page else ("chapter_index" if mapped_page else "unavailable"),
                     "notes": (crit.get("rule_text") or "")[:160],
                 }
             )
@@ -387,6 +412,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "duplicate_boq_codes": len(duplicate_boq_codes),
                 "unit_dictionary": len(units),
                 "boq_unknown_units": len(boq_unknown_units),
+                "page_index_available": bool(page_map),
                 "blockers": blockers,
             },
             "issues": issues,
@@ -402,6 +428,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "boq_quantity_invalid": quantity_invalid,
             "duplicate_boq_codes": duplicate_boq_codes,
             "boq_unknown_units": boq_unknown_units,
+            "page_index_sources": page_sources,
             "rows": rows,
         }
 
@@ -442,6 +469,8 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         "target",
         "content_blocks",
         "evidence_ids",
+        "pdf_page",
+        "page_mapping",
         "notes",
     ]
     with path.open("w", encoding="utf-8-sig", newline="") as fh:
