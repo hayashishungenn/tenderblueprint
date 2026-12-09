@@ -22,6 +22,7 @@ metadata:
 | CPM（整数工作日，FS/SS/FF/SF + 时距） | 已实现并有测试；无日历/资源平衡 |
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
+| 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 基础诊断 |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
 | 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
 | PDF 全页视觉审核、暗标身份排查 | **未实现**（Phase 7/8） |
@@ -59,11 +60,12 @@ metadata:
 uv run tenderblueprint doctor
 uv run tenderblueprint init --project <目录> [--name <名称>]
 uv run tenderblueprint ingest --project <目录> [--ocr]
+uv run tenderblueprint analyze --project <目录> [--strict]
 uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`plan`、`draw`、`build`、`score`、`review`、`export` 尚未实现为 CLI 命令，不得在文档或回答中宣称可用。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan`、`draw`、`build`、`score`、`review`、`export` 尚未实现为 CLI 命令，不得在文档或回答中宣称可用。
 
 ## 项目目录约定
 
