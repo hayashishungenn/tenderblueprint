@@ -61,3 +61,23 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "阶段节点", "管理要点", "工程图片", "关键数字", "检查清单", "项目组织",
     ):
         assert needle in text
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_additional_themes_compile(tmp_path) -> None:
+    init_project(tmp_path, name="主题测试")
+    (tmp_path / "pages").mkdir(exist_ok=True)
+    (tmp_path / "pages" / "01.typ").write_text(
+        '#import "../layouts.typ": *\n#tb-kpi([01 / 指标], [关键指标], (("1", "测试"),))',
+        encoding="utf-8",
+    )
+    for theme in ("blue", "warm"):
+        config = {
+            "title": "主题测试",
+            "theme": theme,
+            "pages": [{"id": "1", "title": "指标", "path": "pages/01.typ"}],
+        }
+        write_json(tmp_path / "data" / "visual_config.json", config)
+        report = build_visual(tmp_path)
+        assert report["theme"] == theme
+        assert report["blockers"] is False
