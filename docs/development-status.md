@@ -1,0 +1,53 @@
+# 开发状态
+
+- 更新时间：2026-12-09
+- 当前版本：0.1.0
+- 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.0）；v2.0/v3.0 存档于 `docs/requirements/archive/`
+- 测试：`uv run pytest` → 64 passed
+
+## 阶段进度
+
+| Phase | 状态 | 已完成 | 未完成/限制 |
+|---|---|---|---|
+| 0 上游与全量工具调研、PoC | 完成（受控范围） | 97 个 GitHub 仓库 + 6 个外部条目登记；24 个 A 级深度核查；214 个工具/API 候选与 103 种格式能力矩阵；8 份 ADR；选型矩阵；许可证；Typst/CPM/几何/评分 PoC | 商业软件/封闭格式未安装、未实测；B 级依赖未逐个做最小实验；未执行上游代码 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 7 份 references；CLI `doctor/init/status/validate`；项目状态、原子写入、任务锁；22 个 JSON Schema（含模型/协同）；引用完整性校验；64 项测试 | 安装/卸载脚本、原生 Harness 实测、完整项目模板样例未做 |
+| 2 资料解析与招标要求 | 未开始 | — | PDF/DOCX/XLSX/DXF 解析、MAND/TPL/REQ/SCORE/DISQ 登记、补遗冲突 |
+| 3 施工组织、平面、进度资源 | 未开始 | CPM 与几何内核 PoC 完成 | 日历、资源平衡、平面与进度联动、场地校验接入流程 |
+| 4 人员、手续、工程绘图 | 未开始 | — | 简历数据模型、资格有效期、属地手续、CeTZ 图形 |
+| 5 文字型 Typst | 未开始（PoC 已有） | 8 页中文样例、跨页表头 | 模板产品化、长篇性能、暗标、历史 DOCX 样式复刻 |
+| 6 图片型 Typst | 未开始（PoC 已有） | 6 种版式 | 30 种版式、5 套主题、多尺寸、历史 PPTX 样式复刻 |
+| 7 评分与专家评审 | 未开始（PoC 已有） | 评分汇总引擎 | 评分规则抽取、评审协议、整改复评 |
+| 8 PDF 审核与交付 | 未开始 | pypdf/PyMuPDF 检查脚本 | 全页机器/视觉检查、元数据泄露、复现构建 |
+| 9 双模式端到端案例 | 未开始 | — | 同项目双模式一致性与人工审查 |
+| 10 跨平台核心发布 | 未开始 | — | 安装脚本、兼容矩阵实测、发布包 |
+| 11 可选工程文件适配 | 未开始 | `interchange/` 契约占位 | DOCX/PPTX/DXF/MSPDI/XER 原生可编辑与目标软件验证 |
+| 12 商业封闭格式 | 未开始 | — | MPP/DWG 独立授权、平台、版本验证 |
+| 13 开放模型与空间建模 | 未开始 | 模型/协同 Schema 已定义 | IFC/STEP、场地/建筑模型、坐标/属性、渲染 |
+| 14 BIM 协同与模拟 | 未开始 | — | 多专业聚合、碰撞/净高、量算、4D/5D |
+| 15 商业软件与点云 | 未开始 | — | Revit/SketchUp/3ds Max/Navisworks 等，按需验证 |
+
+## 关键产物
+
+- `docs/research/upstream-inventory.json` / `.md`：97 个 GitHub 仓库登记。
+- `docs/research/assessments.json`：24 个 A 级仓库核查结论。
+- `docs/research/tool-inventory.json` / `.md`：214 个工具/API/标准/算法候选分类。
+- `docs/research/format-capability-matrix.json` / `.md`：103 种格式的六类能力登记。
+- `docs/research/poc-report.md`：PoC 实测数据与缺陷记录。
+- `docs/adr/0001–0008`：架构、Typst、数据、许可、CPM、跨 Harness、多格式、三维。
+- `examples/poc/document/document.typ`、`examples/poc/visual/visual.typ`：可复现样例。
+- `src/tenderblueprint/`：CLI、状态、Schema、CPM、几何、评分、可选格式适配入口。
+- `skills/tenderblueprint/SKILL.md`：主技能入口。
+
+## 阻塞与待决策
+
+- 无硬阻塞。
+- PyMuPDF 2.x 的 AGPL/PolyForm 许可不适合默认分发；正式 PDF 视觉审核方案需在 Phase 8 决定。
+- 公开 PDF 的字体策略需按项目授权确定；Source Han 优先，SimSun 仅本机。
+- 多格式适配与三维能力未实现；商业格式需授权与目标软件环境，当前不能承诺任何原生读写。
+- B 级依赖（docling、pdfplumber、MinerU、OR-Tools、CeTZ 等）尚未做安装/兼容实验。
+
+## 下一步
+
+1. Phase 2：实现输入索引、PDF 文本层提取、招标要求登记（MAND/TPL/REQ/SCORE/DISQ），并以合成扫描件/跨页评分表/补遗冲突样例测试。
+2. 同步补充 `init` 生成的初始登记样例，避免用户手写空 Schema。
+3. 将 PoC 验证脚本纳入 CI 前，先解决 PyMuPDF 许可或替换渲染方案。

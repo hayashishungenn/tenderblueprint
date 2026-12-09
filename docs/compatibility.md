@@ -1,0 +1,83 @@
+# 兼容性与版本矩阵
+
+- 更新日期：2026-12-09
+- 状态图例：**已验证**=本仓库实际运行通过；**仅文档**=按官方规范编写但未在本机实测；**未验证**=尚未测试。
+
+## 环境
+
+| 项目 | 版本/平台 | 状态 | 说明 |
+|---|---|---|---|
+| Windows 11 x64（10.0.26300） | 当前开发机 | 已验证 | 开发、测试、Typst 编译、CLI 均在此环境运行 |
+| macOS | — | 未验证 | 不使用平台专有路径；锁文件与原子写入需实测 |
+| Linux | — | 未验证 | 同上 |
+| Python | 3.14.3 | 已验证 | `requires-python >= 3.11`；3.11–3.13 未实测 |
+| Typst CLI | 0.15.1 | 已验证 | 两份 PoC 编译通过；其他版本未验证 |
+| uv | 0.13.13 | 已验证 | 依赖安装与测试 |
+| Node.js | 26.14.0 | 仅环境存在 | 核心不依赖 Node |
+
+## Harness / Agent 平台
+
+| Harness | 基础文件 + CLI 模式 | 原生 Skill 加载 | 说明 |
+|---|---|---|---|
+| ZCode | 已验证（本会话运行 CLI/测试） | 未验证 | 技能目录已按标准组织，尚未走原生发现流程 |
+| Codex | 未验证 | 未验证 | 规范兼容，待实测 |
+| Claude Code | 未验证 | 未验证 | 规范兼容，待实测 |
+| Cursor | 未验证 | 未验证 | 待核实其 Skill 支持范围 |
+| Gemini CLI / OpenCode / Antigravity / WorkBuddy / Command Code / OpenClaw / Hermes / DeepSeek Harness | 未验证 | 未验证 | 不宣称原生支持 |
+
+基础模式要求宿主具备文件读取与命令执行能力；`SKILL.md` 与 CLI 不依赖某个模型 SDK。
+
+## 字体
+
+| 字体 | 本机 | 用途 | 许可提示 |
+|---|---|---|---|
+| SimSun / NSimSun | 有 | 文字型正文（PoC） | 微软/商业字体，公开分发前核查嵌入许可 |
+| SimHei / Microsoft YaHei | 有 | 标题、图片型文字（备选） | 同上 |
+| Source Han Sans | 有 | 图片型与标题（PoC） | SIL OFL 1.1，优先用于公开分发 |
+| Source Han Serif SC | 仅有 Heavy 900 | 不用于正文 | 字重不全；模板需检查实际可用字重 |
+| FangSong / KaiTi / STFangsong / STKaiti | 有 | 招标指定字体时的候选 | 商业字体，按项目授权处理 |
+
+模板不得静默替换招标规定字体；缺失时报告并请求用户提供字体文件或授权。
+
+## PDF 工具
+
+| 工具 | 版本 | 状态 | 许可 |
+|---|---|---|---|
+| pypdf | 7.3.1 | 已验证（页数、尺寸、元数据、文本） | BSD-3-Clause |
+| PyMuPDF | 2.2 | 仅开发机验证（字体、图片、渲染预览） | AGPL-3.0；2.x 附带 pymupdf-layout（PolyForm Noncommercial） |
+| qpdf / veraPDF | — | 未安装、未验证 | 后续按需评估 |
+
+## Typst 包
+
+| 包 | 版本 | 状态 |
+|---|---|---|
+| 原生 Typst | 0.15.1 | 已验证（PoC 仅使用原生功能） |
+| CeTZ | 未安装 | 未验证；LGPL-3.0 |
+| Touying | 未安装 | 未验证；MIT |
+| Fletcher / Lilaq / Timeliney | 未安装 | 未验证 |
+
+## 工程文件格式
+
+| 格式 | 状态 | 说明 |
+|---|---|---|
+| PDF（Typst） | 已验证 | 双模式 PoC 编译、字体嵌入、跨页表头 |
+| SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
+| JSON / JSON Schema | 已验证 | 22 个 Schema 与引用校验 |
+| CSV / XLSX | 未实现 | Phase 2/11 |
+| DOCX / PPTX / DXF / MSPDI XML / XER | 未实现 | Phase 11 可选 |
+| MPP / DWG | 未验证 | 需商业授权与目标软件，Phase 12 |
+| IFC / STEP / 点云 / 三维格式 | 未实现 | Phase 13–15 可选 |
+
+完整能力矩阵：`docs/research/format-capability-matrix.md`（103 种格式）。未验证能力不得声称支持。
+
+## 已知限制
+
+- 未实现 DOCX/PPTX/XLSX/PDF/DXF 解析（Phase 2）。
+- 未实现日历日期、多日历、资源平衡、工期压缩（Phase 3）。
+- 未实现 30 种图片型版式、5 套主题、A3/4:3/自定义尺寸、历史 PPTX 样式复刻（Phase 6）。
+- 未实现历史 DOCX 样式提取与复刻（Phase 5）。
+- 未实现 PDF 全页视觉审核、暗标身份排查、PDF/A 验证（Phase 7/8）。
+- 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
+- 未实现 MPP/DWG 原生读写（Phase 12）。
+- 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
+- 未提供安装脚本与卸载脚本（Phase 10）。
