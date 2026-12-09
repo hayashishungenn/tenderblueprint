@@ -23,7 +23,7 @@ metadata:
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
-| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、章节合并与 PDF 校验 |
+| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、3 套 profile、13 个正文组件、章节合并与 PDF 校验 |
 | 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装与尺寸/页数校验 |
 | 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
 | 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期、时间轴/流程图 |
