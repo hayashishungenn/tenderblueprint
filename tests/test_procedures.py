@@ -43,6 +43,10 @@ def test_valid_procedure_plan(tmp_path) -> None:
     assert report["applicable"] == 1
     assert (project / "plans" / "procedure-plan.json").is_file()
     assert (project / "plans" / "procedure-plan.csv").is_file()
+    timeline = (project / "plans" / "procedure-timeline.svg").read_text(encoding="utf-8")
+    flow = (project / "plans" / "procedure-flow.svg").read_text(encoding="utf-8")
+    assert "施工许可证" in timeline and "施工许可证" in flow
+    assert "基准日" in timeline
     assert load_state(project)["stages"]["planning"]["status"] == "in_progress"
 
 

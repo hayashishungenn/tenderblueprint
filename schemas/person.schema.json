@@ -9,7 +9,40 @@
     "person_id": { "type": "string", "minLength": 1 },
     "name": { "type": "string", "minLength": 1 },
     "role": { "type": "string", "minLength": 1 },
+    "position_id": { "type": "string" },
+    "education": { "type": "string" },
+    "major": { "type": "string" },
+    "professional_title": { "type": "string" },
+    "years_experience": { "type": "number", "minimum": 0 },
+    "registration_category": { "type": "string" },
     "qualifications": { "type": "array", "items": { "type": "string" } },
+    "work_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "project": { "type": "string" },
+          "role": { "type": "string" },
+          "period": { "type": "string" },
+          "description": { "type": "string" },
+          "evidence_id": { "type": "string" }
+        }
+      }
+    },
+    "performance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "period": { "type": "string" },
+          "evidence_id": { "type": "string" }
+        }
+      }
+    },
     "certificates": {
       "type": "array",
       "items": {

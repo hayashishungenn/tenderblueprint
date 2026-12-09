@@ -22,6 +22,7 @@ from .planning.plan import PlanError, build_plan
 from .requirements.matrix import build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
 from .requirements.procedures import ProcedureError, build_procedure_plan
+from .requirements.resume import ResumeError, build_resumes
 from .schema import validate_project
 from .workflow.state import (
     STATE_FILENAME,
@@ -385,6 +386,30 @@ def cmd_procedures(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_resume(args: argparse.Namespace) -> int:
+    report = build_resumes(
+        Path(args.project),
+        base_date=args.base_date,
+        anonymize=args.anonymize,
+        compile_pdf=not args.no_pdf,
+    )
+    if args.json:
+        _print_json(report)
+    else:
+        print(f"已生成 {report['count']} 份人员简历，基准日 {report['base_date']}")
+        if report["anonymize"]:
+            print("输出为脱敏版本（姓名/证书号/证据 ID）")
+        errors = [i for i in report["issues"] if i["severity"] == "error"]
+        if errors:
+            print(f"简历问题 {len(errors)} 项:")
+            for item in errors:
+                print(f"  - {item['message']}")
+        print("输出: plans/resumes/index.json")
+    if args.strict and report["blockers"]:
+        return 1
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -443,6 +468,15 @@ def build_parser() -> argparse.ArgumentParser:
     draw.add_argument("--json", action="store_true", help="输出 JSON")
     draw.set_defaults(func=cmd_draw)
 
+    resume = sub.add_parser("resume", help="生成人员简历 JSON、Typst 与 PDF")
+    resume.add_argument("--project", required=True, help="项目目录")
+    resume.add_argument("--base-date", required=True, help="招标基准日 YYYY-MM-DD")
+    resume.add_argument("--anonymize", action="store_true", help="输出脱敏简历")
+    resume.add_argument("--no-pdf", action="store_true", help="只生成 JSON/Typst，不编译 PDF")
+    resume.add_argument("--json", action="store_true", help="输出 JSON")
+    resume.add_argument("--strict", action="store_true", help="证书过期/缺证据时返回非零")
+    resume.set_defaults(func=cmd_resume)
+
     personnel = sub.add_parser("personnel", help="人员资格矩阵与证书有效期校验")
     personnel.add_argument("--project", required=True, help="项目目录")
     personnel.add_argument("--base-date", required=True, help="招标基准日 YYYY-MM-DD")
@@ -477,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

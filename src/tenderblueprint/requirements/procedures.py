@@ -16,6 +16,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from ..graphics.procedures import procedure_flow_svg, procedure_timeline_svg
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -164,6 +165,12 @@ def build_procedure_plan(project_dir: Path, base_date: str | None = None) -> dic
         }
         atomic_write_json(plans / "procedure-plan.json", report)
         _write_csv(plans / "procedure-plan.csv", rows)
+        (plans / "procedure-timeline.svg").write_text(
+            procedure_timeline_svg(items, base_date), encoding="utf-8", newline="\n"
+        )
+        (plans / "procedure-flow.svg").write_text(
+            procedure_flow_svg(items), encoding="utf-8", newline="\n"
+        )
 
         stage = state.setdefault("stages", {}).setdefault(
             "planning",
@@ -178,6 +185,8 @@ def build_procedure_plan(project_dir: Path, base_date: str | None = None) -> dic
         stage["artifacts"] = existing + [
             {"artifact_id": "procedure-plan", "path": "plans/procedure-plan.json"},
             {"artifact_id": "procedure-plan-csv", "path": "plans/procedure-plan.csv"},
+            {"artifact_id": "procedure-timeline", "path": "plans/procedure-timeline.svg"},
+            {"artifact_id": "procedure-flow", "path": "plans/procedure-flow.svg"},
         ]
         save_state(root, state)
         return report
