@@ -1,0 +1,5 @@
+# 统一换行符处理，文本文件入库时规范为 LF
+* text=auto
+*.md text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf
