@@ -24,6 +24,7 @@ metadata:
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
 | 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、章节合并与 PDF 校验 |
+| 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装与尺寸/页数校验 |
 | 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
 | 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期、时间轴/流程图 |
 | 人员简历 | 已实现基础：`tenderblueprint resume`；JSON/Typst/PDF；缺数据写“未提供” |
@@ -76,7 +77,7 @@ uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 只支持整数工作日 CPM，无日历日期、资源平衡与工期压缩；`draw` 只生成横道图与单代号网络图；`build` 当前仅 document 模式；`score`、`review`、`export` 尚未实现，不得在文档或回答中宣称可用。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 只支持整数工作日 CPM，无日历日期、资源平衡与工期压缩；`draw` 只生成横道图与单代号网络图；`build` 当前支持 document/visual 两种模式；`score`、`review`、`export` 尚未实现，不得在文档或回答中宣称可用。
 
 ## 项目目录约定
 
