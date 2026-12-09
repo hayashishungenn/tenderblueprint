@@ -46,6 +46,7 @@ SCHEMAS = {
     "conflict": "conflict.schema.json",
     "open_question": "open-question.schema.json",
     "missing_data": "missing-data.schema.json",
+    "unit": "unit.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
@@ -75,6 +76,7 @@ DATA_FILES = {
     "conflicts.json": "conflict",
     "open_questions.json": "open_question",
     "missing_data.json": "missing_data",
+    "units.json": "unit",
 }
 
 
@@ -178,6 +180,7 @@ def validate_project(project_dir: Path) -> dict:
         "conflict": "conflict_id",
         "open_question": "question_id",
         "missing_data": "missing_id",
+        "unit": "unit_id",
     }
     for filename, schema_name in DATA_FILES.items():
         path = data_dir / filename

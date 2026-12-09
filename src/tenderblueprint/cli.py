@@ -276,7 +276,8 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         )
         print(
             f"清单 {summary['boq_items']} 项：数量缺失 {summary['boq_quantity_missing']}，"
-            f"负数量 {summary['boq_quantity_invalid']}，重复编码 {summary['duplicate_boq_codes']}"
+            f"负数量 {summary['boq_quantity_invalid']}，重复编码 {summary['duplicate_boq_codes']}，"
+            f"未知单位 {summary['boq_unknown_units']}"
         )
         if report["unaddressed_mandatory"]:
             print("未覆盖强制项:")

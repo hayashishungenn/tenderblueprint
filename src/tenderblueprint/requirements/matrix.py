@@ -51,6 +51,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         questions = _items(root, "open_questions.json")
         missing = _items(root, "missing_data.json")
         boq_items = _items(root, "boq_items.json")
+        units = _items(root, "units.json")
 
         req_blocks: dict[str, list[str]] = {}
         crit_blocks: dict[str, list[str]] = {}
@@ -157,6 +158,20 @@ def build_response_matrix(project_dir: Path) -> dict:
             if code:
                 code_counts[code] = code_counts.get(code, 0) + 1
         duplicate_boq_codes = sorted(code for code, count in code_counts.items() if count > 1)
+        unit_symbols = set()
+        for unit in units:
+            symbol = unit.get("symbol")
+            if symbol:
+                unit_symbols.add(symbol)
+            for alias in unit.get("aliases") or []:
+                unit_symbols.add(alias)
+        boq_unknown_units = sorted(
+            {
+                b.get("unit")
+                for b in boq_items
+                if b.get("unit") and b.get("unit") not in unit_symbols
+            }
+        ) if unit_symbols else []
 
         blockers = bool(
             unaddressed or open_disq or open_conflicts or blocking_questions
@@ -187,6 +202,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "boq_quantity_missing": len(quantity_missing),
                 "boq_quantity_invalid": len(quantity_invalid),
                 "duplicate_boq_codes": len(duplicate_boq_codes),
+                "unit_dictionary": len(units),
+                "boq_unknown_units": len(boq_unknown_units),
                 "blockers": blockers,
             },
             "unaddressed_mandatory": unaddressed,
@@ -198,6 +215,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "boq_quantity_missing": quantity_missing,
             "boq_quantity_invalid": quantity_invalid,
             "duplicate_boq_codes": duplicate_boq_codes,
+            "boq_unknown_units": boq_unknown_units,
             "rows": rows,
         }
 

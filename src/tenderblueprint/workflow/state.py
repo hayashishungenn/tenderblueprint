@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import __version__
+from ..requirements.units import default_units
 from ..schema import DATA_FILES, validate_document
 
 STATE_FILENAME = "project-state.json"
@@ -100,7 +101,7 @@ def init_project(root: Path, name: str | None = None) -> dict:
     for filename in DATA_FILES:
         path = root / "data" / filename
         if not path.exists():
-            atomic_write_json(path, [])
+            atomic_write_json(path, default_units() if filename == "units.json" else [])
 
     now = utc_now()
     project_name = name or root.name

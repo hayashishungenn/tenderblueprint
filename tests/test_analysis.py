@@ -153,13 +153,16 @@ def test_boq_diagnostics(tmp_path) -> None:
             {"item_id": "boq-1", "code": "0301", "description": "管道", "quantity": None, "unit": "m"},
             {"item_id": "boq-2", "code": "0301", "description": "阀门", "quantity": 3, "unit": "个"},
             {"item_id": "boq-3", "code": "0302", "description": "支架", "quantity": -1, "unit": "kg"},
+            {"item_id": "boq-4", "code": "0303", "description": "特殊项", "quantity": 1, "unit": "怪单位"},
         ],
     )
     report = build_response_matrix(project)
     summary = report["summary"]
-    assert summary["boq_items"] == 3
+    assert summary["boq_items"] == 4
     assert summary["boq_quantity_missing"] == 1
     assert summary["boq_quantity_invalid"] == 1
     assert summary["duplicate_boq_codes"] == 1
     assert report["boq_quantity_missing"] == ["boq-1"]
     assert report["duplicate_boq_codes"] == ["0301"]
+    assert summary["boq_unknown_units"] == 1
+    assert report["boq_unknown_units"] == ["怪单位"]

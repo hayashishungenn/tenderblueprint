@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/unit.schema.json",
+  "title": "Unit",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["unit_id", "symbol", "dimension"],
+  "properties": {
+    "unit_id": { "type": "string", "minLength": 1 },
+    "symbol": { "type": "string", "minLength": 1 },
+    "aliases": { "type": "array", "items": { "type": "string" } },
+    "dimension": {
+      "enum": ["length", "area", "volume", "mass", "time", "count", "currency", "power", "flow", "pressure", "temperature", "other"]
+    },
+    "base_unit": { "type": "string" },
+    "factor_to_base": { "type": ["number", "null"] },
+    "notes": { "type": "string" }
+  }
+}

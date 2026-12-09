@@ -29,6 +29,8 @@ def test_init_creates_structure_and_state(tmp_path) -> None:
     for rel in ("input", "data", "typesetting/document", "deliverables/public"):
         assert (tmp_path / rel).is_dir()
     assert json.loads((tmp_path / "data" / "sources.json").read_text(encoding="utf-8")) == []
+    units = json.loads((tmp_path / "data" / "units.json").read_text(encoding="utf-8"))
+    assert any(u["symbol"] == "m" for u in units)
     summary = state_summary(tmp_path)
     assert summary["name"] == "某医院机电改造"
     assert summary["stages"]["ingest"] == "not_started"
