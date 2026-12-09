@@ -56,6 +56,14 @@
 | Touying | 未安装 | 未验证；MIT |
 | Fletcher / Lilaq / Timeliney | 未安装 | 未验证 |
 
+## 声明式信息图
+
+| 项目 | 版本 | 状态 | 说明 |
+|---|---|---|---|
+| AntV Infographic | 0.2.20（npm） | 条件验证 | Node 26；原始 SSR 的 foreignObject 文本在 Typst 中丢失；后处理后 4/5 模板通过；未进入核心依赖 |
+| Alibaba PuHuiTi 远程字体 | 未采用 | 不采用 | 原始 SSR 注入 AntV CDN 样式表；改用本地 SimSun/Source Han |
+| 后处理器 | `scripts/research/antv_foreignobject_to_text.py` | PoC | 近似换行/对齐；非生产适配器 |
+
 ## 工程文件格式
 
 | 格式 | 状态 | 说明 |
@@ -63,7 +71,7 @@
 | PDF（Typst） | 已验证 | 双模式 PoC 编译、字体嵌入、跨页表头 |
 | PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；无 OCR |
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
-| JSON / JSON Schema | 已验证 | 22 个 Schema 与引用校验 |
+| JSON / JSON Schema | 已验证 | 23 个 Schema 与引用校验 |
 | DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；复杂结构与样式未实现 |
 | XLSX | 已验证（基础读取） | 工作表/行/单元格统计；公式、合并、图表未对账 |
 | DXF | 已验证（基础读取） | 实体数量、图层、单位/版本摘要；无几何计量 |
@@ -86,4 +94,5 @@
 - 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
+- 未完成 AntV 12 类工程图解、长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证（Phase 4）。
 - 未提供安装脚本与卸载脚本（Phase 10）。

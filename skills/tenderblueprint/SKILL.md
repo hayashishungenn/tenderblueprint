@@ -27,6 +27,7 @@ metadata:
 | PDF 全页视觉审核、暗标身份排查 | **未实现**（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |
+| AntV 声明式信息图 | **条件可用（PoC）**：5 模板中 4 个通过后处理；未完成 12 类与暗标验证，不得宣称已集成 |
 
 遇到未实现的能力：明确报告 `not_implemented`，给出人工替代步骤；不得声称已自动完成。
 
@@ -94,6 +95,7 @@ project/
 | `references/typst-visual.md` | 图片型 30 种版式、尺寸、信息密度、逐页评审 |
 | `references/scoring-review.md` | 三层评估、评分汇总、P0–P3 整改、PDF 检查 |
 | `references/spatial-modeling.md` | 可选三维建模、模型协同、碰撞/净高、4D/5D 的边界与契约 |
+| `references/infographic.md` | AntV 信息图场景路由、DSL/后处理/安全检查与当前限制 |
 
 ## 交付前自检
 

@@ -42,6 +42,7 @@ SCHEMAS = {
     "model_view": "model-view.schema.json",
     "model_link": "model-link.schema.json",
     "coordination_issue": "coordination-issue.schema.json",
+    "infographic_asset": "infographic-asset.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
@@ -67,6 +68,7 @@ DATA_FILES = {
     "model_views.json": "model_view",
     "model_links.json": "model_link",
     "coordination_issues.json": "coordination_issue",
+    "infographic_assets.json": "infographic_asset",
 }
 
 
@@ -166,6 +168,7 @@ def validate_project(project_dir: Path) -> dict:
         "model_view": "view_id",
         "model_link": "link_id",
         "coordination_issue": "issue_id",
+        "infographic_asset": "infographic_id",
     }
     for filename, schema_name in DATA_FILES.items():
         path = data_dir / filename
@@ -281,6 +284,7 @@ def validate_project(project_dir: Path) -> dict:
     check_list("model_sources.json", registries.get("model_source", []), "linked_models", "model_source", "model_id")
     check_list("coordination_issues.json", registries.get("coordination_issue", []), "model_ids", "model_source", "model_id")
     check_list("coordination_issues.json", registries.get("coordination_issue", []), "element_ids", "model_element", "element_id")
+    check_list("infographic_assets.json", registries.get("infographic_asset", []), "evidence_ids", "evidence", "evidence_id")
 
     target_map = {
         "boq": ("boq_item", "item_id"),

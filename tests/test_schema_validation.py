@@ -178,6 +178,33 @@ def build_project(tmp_path: Path) -> Path:
         ],
     )
     write_json(
+        tmp_path / "data" / "infographic_assets.json",
+        [
+            {
+                "infographic_id": "info-1",
+                "figure_id": "图4-1",
+                "semantic_structure": {"type": "sequence"},
+                "template_id": "sequence-timeline-rounded-rect-node",
+                "theme": "antv",
+                "width": 460,
+                "height": 377,
+                "unit": "px",
+                "language": "zh",
+                "data": {"title": "施工阶段"},
+                "evidence_ids": ["ev-1"],
+                "dsl_path": "assets/diagrams/timeline.dsl",
+                "renderer": {
+                    "name": "@antv/infographic",
+                    "version": "0.2.20",
+                    "backend": "ssr",
+                    "postprocessor": "foreignobject-to-text/0.1",
+                },
+                "svg_path": "assets/diagrams/timeline.svg",
+                "status": "rendered",
+            }
+        ],
+    )
+    write_json(
         tmp_path / "data" / "coordination_issues.json",
         [
             {
@@ -282,3 +309,13 @@ def test_missing_state(tmp_path) -> None:
     report = validate_project(tmp_path)
     assert not report["valid"]
     assert report["errors"][0]["code"] == "state_missing"
+
+
+def test_infographic_evidence_dangling(tmp_path) -> None:
+    project = build_project(tmp_path)
+    path = project / "data" / "infographic_assets.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["evidence_ids"] = ["ev-missing"]
+    write_json(path, data)
+    report = validate_project(project)
+    assert any(e["code"] == "dangling_reference" for e in report["errors"])

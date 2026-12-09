@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/infographic-asset.schema.json",
+  "title": "Infographic Asset",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["infographic_id", "template_id", "dsl_path", "svg_path"],
+  "properties": {
+    "infographic_id": { "type": "string", "minLength": 1 },
+    "figure_id": { "type": "string" },
+    "semantic_structure": { "type": ["object", "string"] },
+    "template_id": { "type": "string", "minLength": 1 },
+    "theme": { "type": "string" },
+    "width": { "type": "number", "exclusiveMinimum": 0 },
+    "height": { "type": "number", "exclusiveMinimum": 0 },
+    "unit": { "type": "string" },
+    "language": { "type": "string" },
+    "data": { "type": "object" },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } },
+    "dsl_path": { "type": "string", "minLength": 1 },
+    "renderer": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "backend": { "type": "string" },
+        "postprocessor": { "type": "string" }
+      }
+    },
+    "resource_dependencies": { "type": "array", "items": { "type": "string" } },
+    "svg_path": { "type": "string", "minLength": 1 },
+    "svg_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "checks": { "type": "object" },
+    "output_page": { "type": ["integer", "string"] },
+    "status": {
+      "enum": ["draft", "rendered", "reviewed", "stale", "blocked", "rejected"]
+    }
+  }
+}
