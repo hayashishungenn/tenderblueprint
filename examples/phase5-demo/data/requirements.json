@@ -1,0 +1,12 @@
+[
+  {
+    "req_id": "req-1",
+    "text": "提供完整的施工组织设计",
+    "category": "MAND",
+    "mandatory": true,
+    "applicability": "applicable",
+    "status": "verified",
+    "target_section": "ch1",
+    "evidence_ids": []
+  }
+]

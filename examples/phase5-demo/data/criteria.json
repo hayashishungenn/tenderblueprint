@@ -1,0 +1,11 @@
+[
+  {
+    "criterion_id": "crit-1",
+    "rule_text": "施工组织设计完整性（合成）",
+    "max_score": 10,
+    "kind": "subjective",
+    "status": "scored",
+    "chapter_id": "ch1",
+    "evidence_ids": []
+  }
+]
