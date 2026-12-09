@@ -43,6 +43,12 @@ def make_project(tmp_path: Path, profile: str | None = None) -> Path:
 #tb-metric-grid((("28,600 m²", "建筑面积"), ("420 天", "计划工期")))
 #tb-numbered-steps(([施工准备], [预留预埋], [主干管安装]))
 #tb-long-table(([序号], [名称], [说明]), range(1, 31).map(i => ([#i], [合成项 #i], [说明 #i])), caption: [长表])
+#tb-attachment-index((([1], [合成附件一], [附件 A]),), caption: [附件索引测试])
+#tb-revision-table((([V1], [2026-12-01], [初稿], [编制人]),), caption: [修订记录测试])
+#tb-formula-block($ Q = p times n $, caption: [公式测试])
+#tb-image-triplet([左图], [中图], [右图], caption: [三图测试])
+#tb-toc()
+#tb-landscape-page[横向页组件测试]
 ''',
         encoding="utf-8",
     )
@@ -58,7 +64,21 @@ def test_components_compile(tmp_path) -> None:
     from pypdf import PdfReader
 
     text = "\n".join((p.extract_text() or "") for p in PdfReader(str(project / "build" / "document" / "main.pdf")).pages)
-    for needle in ("参数表", "工序表", "检查表", "风险表", "人员表", "证据表", "施工准备", "合成项 30"):
+    for needle in (
+        "参数表",
+        "工序表",
+        "检查表",
+        "风险表",
+        "人员表",
+        "证据表",
+        "施工准备",
+        "合成项 30",
+        "附件索引测试",
+        "修订记录测试",
+        "公式测试",
+        "三图测试",
+        "横向页组件测试",
+    ):
         assert needle in text
 
 

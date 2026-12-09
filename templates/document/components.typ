@@ -73,3 +73,29 @@
   table.header([单位], [岗位], [签字/日期]),
   ..rows.flatten(),
 )
+
+#let tb-landscape-page(body) = page(flipped: true, margin: 2cm)[#body]
+
+#let tb-image-caption(image, caption: none) = figure(image, caption: caption)
+
+#let tb-image-triplet(left, middle, right, caption: none) = figure(
+  grid(columns: (1fr, 1fr, 1fr), gutter: 6pt, left, middle, right),
+  caption: caption,
+)
+
+#let tb-formula-block(formula, caption: none) = figure(
+  block(align(center, formula)),
+  caption: caption,
+)
+
+#let tb-toc(depth: 2) = outline(title: [目 录], indent: auto, depth: depth)
+
+#let tb-attachment-index(rows, caption: [附件索引]) = figure(
+  table(columns: (auto, 1fr, 1fr), table.header([序号], [附件名称], [页/位置]), ..rows.flatten()),
+  caption: caption,
+)
+
+#let tb-revision-table(rows, caption: [修订记录]) = figure(
+  table(columns: (auto, auto, 1fr, auto), table.header([版本], [日期], [修改说明], [编制人]), ..rows.flatten()),
+  caption: caption,
+)
