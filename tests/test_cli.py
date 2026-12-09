@@ -72,3 +72,14 @@ def test_validate_failure_exit_code(tmp_path, capsys) -> None:
 def test_missing_project_status_errors(tmp_path, capsys) -> None:
     code = main(["status", "--project", str(tmp_path / "missing"), "--json"])
     assert code == 1
+
+
+def test_ingest_command(tmp_path, capsys) -> None:
+    project = tmp_path / "proj"
+    assert main(["init", "--project", str(project)]) == 0
+    capsys.readouterr()
+    (project / "input" / "notes.txt").write_text("招标文件要点", encoding="utf-8")
+    code, summary = run_json(capsys, ["ingest", "--project", str(project), "--json"])
+    assert code == 0
+    assert summary["files"] == 1
+    assert summary["by_type"]["txt"] == 1

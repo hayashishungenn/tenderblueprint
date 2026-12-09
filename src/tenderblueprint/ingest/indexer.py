@@ -1,0 +1,473 @@
+"""输入资料索引与文本层提取（Phase 2 第一步）。
+
+支持：
+- PDF 文本层逐页提取；扫描/混合/加密/损坏分别登记
+- DOCX、PPTX、XLSX、DXF、TXT/MD/CSV 的可选解析
+- 图片按二进制登记，不含 OCR
+- 文件 SHA-256、类型、页数、文本字符数、来源 ID
+
+明确限制：
+- 不做 OCR；扫描件标记 scanned_or_no_text，不假装已读
+- 不解析 DWG；要求提供 PDF/DXF
+- 不提取复杂表格结构、图纸几何或评分规则
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+from ..workflow.state import (
+    ProjectLock,
+    atomic_write_json,
+    load_state,
+    save_state,
+    utc_now,
+)
+
+TEXT_SUFFIXES = {".txt", ".md", ".markdown", ".csv"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
+TYPE_BY_SUFFIX = {
+    ".pdf": "pdf",
+    ".docx": "docx",
+    ".pptx": "pptx",
+    ".xlsx": "xlsx",
+    ".csv": "csv",
+    ".txt": "txt",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".dxf": "dxf",
+    ".ifc": "ifc",
+    **{s: "image" for s in IMAGE_SUFFIXES},
+}
+
+
+class IngestError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def source_id_for(relative_path: str) -> str:
+    return "src-" + hashlib.sha256(relative_path.encode("utf-8")).hexdigest()[:12]
+
+
+def detect_type(path: Path) -> str:
+    suffix = path.suffix.lower()
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(8)
+    except OSError:
+        return "other"
+    if head.startswith(b"%PDF"):
+        return "pdf"
+    if head.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(path) as zf:
+                names = zf.namelist()
+        except zipfile.BadZipFile:
+            return "other"
+        if any(name.startswith("word/") for name in names):
+            return "docx"
+        if any(name.startswith("ppt/") for name in names):
+            return "pptx"
+        if any(name.startswith("xl/") for name in names):
+            return "xlsx"
+        return "other"
+    if suffix == ".dwg":
+        return "other"  # DWG 明确不支持，登记为其他并要求导出
+    return TYPE_BY_SUFFIX.get(suffix, "other")
+
+
+def _read_text_file(path: Path) -> tuple[str, str]:
+    for encoding in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return path.read_text(encoding=encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    return path.read_text(encoding="utf-8", errors="replace"), "utf-8-replace"
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _extract_pdf(path: Path, out_dir: Path) -> dict:
+    result: dict = {
+        "parser": "pypdf",
+        "status": "unparsed",
+        "page_count": None,
+        "text_chars": 0,
+        "pages": [],
+        "notes": [],
+    }
+    try:
+        from pypdf import PdfReader
+    except ImportError:  # pragma: no cover - 核心依赖缺失
+        result["status"] = "parser_missing"
+        result["notes"].append("未安装 pypdf，无法读取 PDF")
+        return result
+    try:
+        reader = PdfReader(str(path))
+    except Exception as exc:
+        result["status"] = "unparseable"
+        result["notes"].append(f"PDF 打开失败: {exc}")
+        return result
+    if reader.is_encrypted:
+        result["status"] = "encrypted"
+        result["notes"].append("PDF 已加密，未尝试解密；请提供可读取版本")
+        return result
+    page_count = len(reader.pages)
+    result["page_count"] = page_count
+    total = 0
+    for index, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception as exc:
+            text = ""
+            result["notes"].append(f"第 {index} 页文本提取失败: {exc}")
+        chars = len(text.strip())
+        total += chars
+        entry = {"page": index, "chars": chars, "printed_page": None}
+        if chars:
+            rel = out_dir / f"p{index:04d}.txt"
+            _write_text(rel, text)
+            entry["text_path"] = str(rel).replace("\\", "/")
+        result["pages"].append(entry)
+    result["text_chars"] = total
+    if page_count == 0:
+        result["status"] = "empty"
+    elif total == 0:
+        result["status"] = "scanned_or_no_text"
+    elif any(p["chars"] == 0 for p in result["pages"]):
+        result["status"] = "mixed"
+    else:
+        result["status"] = "text_layer"
+    return result
+
+
+def _extract_docx(path: Path, out_dir: Path) -> dict:
+    result = {"parser": "python-docx", "status": "unparsed", "text_chars": 0, "notes": []}
+    try:
+        import docx
+    except ImportError:
+        result["status"] = "parser_missing"
+        result["notes"].append("未安装 python-docx")
+        return result
+    try:
+        document = docx.Document(str(path))
+    except Exception as exc:
+        result["status"] = "unparseable"
+        result["notes"].append(f"DOCX 打开失败: {exc}")
+        return result
+    parts = [p.text for p in document.paragraphs if p.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells]
+            if any(cells):
+                parts.append("\t".join(cells))
+    text = "\n".join(parts)
+    _write_text(out_dir / "document.txt", text)
+    result["status"] = "text_layer"
+    result["text_chars"] = len(text)
+    result["paragraphs"] = len(document.paragraphs)
+    result["tables"] = len(document.tables)
+    return result
+
+
+def _extract_pptx(path: Path, out_dir: Path) -> dict:
+    result = {"parser": "python-pptx", "status": "unparsed", "text_chars": 0, "notes": []}
+    try:
+        from pptx import Presentation
+    except ImportError:
+        result["status"] = "parser_missing"
+        result["notes"].append("未安装 python-pptx")
+        return result
+    try:
+        prs = Presentation(str(path))
+    except Exception as exc:
+        result["status"] = "unparseable"
+        result["notes"].append(f"PPTX 打开失败: {exc}")
+        return result
+    parts = []
+    for index, slide in enumerate(prs.slides, 1):
+        texts = []
+        for shape in slide.shapes:
+            if hasattr(shape, "text") and shape.text.strip():
+                texts.append(shape.text.strip())
+        if texts:
+            parts.append(f"# slide {index}\n" + "\n".join(texts))
+    text = "\n\n".join(parts)
+    _write_text(out_dir / "slides.txt", text)
+    result["status"] = "text_layer"
+    result["text_chars"] = len(text)
+    result["slide_count"] = len(prs.slides)
+    return result
+
+
+def _extract_xlsx(path: Path, out_dir: Path) -> dict:
+    result = {"parser": "openpyxl", "status": "unparsed", "text_chars": 0, "notes": []}
+    try:
+        import openpyxl
+    except ImportError:
+        result["status"] = "parser_missing"
+        result["notes"].append("未安装 openpyxl")
+        return result
+    try:
+        workbook = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
+    except Exception as exc:
+        result["status"] = "unparseable"
+        result["notes"].append(f"XLSX 打开失败: {exc}")
+        return result
+    sheets = []
+    for sheet in workbook.worksheets:
+        rows = 0
+        cells = 0
+        chars = 0
+        for row in sheet.iter_rows(values_only=True):
+            rows += 1
+            for value in row:
+                if value is None:
+                    continue
+                cells += 1
+                chars += len(str(value))
+        sheets.append({"name": sheet.title, "rows": rows, "cells": cells})
+    workbook.close()
+    summary = {"sheets": sheets}
+    atomic_write_json(out_dir / "workbook.json", summary)
+    result["status"] = "text_layer"
+    result["text_chars"] = sum(s["cells"] for s in sheets)
+    result["sheet_count"] = len(sheets)
+    result["sheets"] = sheets
+    return result
+
+
+def _extract_dxf(path: Path, out_dir: Path) -> dict:
+    result = {"parser": "ezdxf", "status": "unparsed", "text_chars": 0, "notes": []}
+    try:
+        import ezdxf
+    except ImportError:
+        result["status"] = "parser_missing"
+        result["notes"].append("未安装 ezdxf")
+        return result
+    try:
+        doc = ezdxf.readfile(str(path))
+        modelspace = doc.modelspace()
+        entities = list(modelspace)
+        layers = [layer.dxf.name for layer in doc.layers]
+    except Exception as exc:
+        result["status"] = "unparseable"
+        result["notes"].append(f"DXF 读取失败: {exc}")
+        return result
+    summary = {
+        "dxfversion": doc.dxfversion,
+        "units": doc.header.get("$INSUNITS"),
+        "entity_count": len(entities),
+        "layers": layers,
+        "entity_types": sorted({e.dxftype() for e in entities}),
+    }
+    atomic_write_json(out_dir / "drawing.json", summary)
+    result["status"] = "parsed"
+    result["text_chars"] = 0
+    result["entity_count"] = len(entities)
+    result["layers"] = layers
+    return result
+
+
+def _extract_text(path: Path, out_dir: Path) -> dict:
+    text, encoding = _read_text_file(path)
+    _write_text(out_dir / "source.txt", text)
+    return {
+        "parser": "text",
+        "status": "text_layer",
+        "text_chars": len(text),
+        "encoding": encoding,
+        "notes": [],
+    }
+
+
+def _extract_image(path: Path) -> dict:
+    return {
+        "parser": "none",
+        "status": "binary_only",
+        "text_chars": 0,
+        "notes": ["图片未 OCR；如含招标文字，需人工核对或后续接入 OCR"],
+    }
+
+
+def _extract_other(path: Path) -> dict:
+    return {
+        "parser": "none",
+        "status": "unsupported",
+        "text_chars": 0,
+        "notes": [
+            f"暂不支持 {path.suffix or '未知'} 格式解析；PDF/DXF 等可读导出需由用户提供"
+        ],
+    }
+
+
+def _load_sources(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return data["items"]
+    return data if isinstance(data, list) else []
+
+
+def index_inputs(project_dir: Path) -> dict:
+    root = project_dir.expanduser().resolve()
+    with ProjectLock(root, purpose="ingest"):
+        state = load_state(root)
+        input_dir = root / "input"
+        if not input_dir.is_dir():
+            raise IngestError("input_missing", f"输入目录不存在: {input_dir}")
+        sources_path = root / "data" / "sources.json"
+        existing = {item.get("path"): item for item in _load_sources(sources_path)}
+        state_inputs = {item.get("source_id"): item for item in state.get("inputs", [])}
+        index_entries: list[dict] = []
+        seen_paths: set[str] = set()
+        by_type: dict[str, int] = {}
+        by_status: dict[str, int] = {}
+        total_chars = 0
+        unparseable: list[dict] = []
+
+        files = sorted(
+            p
+            for p in input_dir.rglob("*")
+            if p.is_file() and not p.name.startswith(".")
+        )
+        for path in files:
+            try:
+                resolved = path.resolve()
+                resolved.relative_to(root)
+            except ValueError:
+                raise IngestError("unsafe_input", f"输入文件越出项目目录: {path}")
+            rel = path.relative_to(root).as_posix()
+            seen_paths.add(rel)
+            sid = source_id_for(rel)
+            file_type = detect_type(path)
+            digest = sha256_file(path)
+            out_dir = root / "analysis" / "text" / sid
+            if file_type == "pdf":
+                extracted = _extract_pdf(path, out_dir)
+            elif file_type == "docx":
+                extracted = _extract_docx(path, out_dir)
+            elif file_type == "pptx":
+                extracted = _extract_pptx(path, out_dir)
+            elif file_type == "xlsx":
+                extracted = _extract_xlsx(path, out_dir)
+            elif file_type == "dxf":
+                extracted = _extract_dxf(path, out_dir)
+            elif file_type in ("txt", "markdown", "csv"):
+                extracted = _extract_text(path, out_dir)
+            elif file_type == "image":
+                extracted = _extract_image(path)
+            else:
+                extracted = _extract_other(path)
+
+            source_status = (
+                "registered"
+                if extracted["status"] in ("text_layer", "parsed", "binary_only", "mixed", "scanned_or_no_text", "empty")
+                else "unparseable"
+            )
+            record = {
+                "source_id": sid,
+                "path": rel,
+                "type": file_type,
+                "sha256": digest,
+                "status": source_status,
+                "extraction_method": extracted.get("parser"),
+                "notes": "; ".join(extracted.get("notes", []))[:500],
+            }
+            if isinstance(extracted.get("page_count"), int):
+                record["page_count"] = extracted["page_count"]
+            existing_item = existing.get(rel)
+            if existing_item and existing_item.get("source_id") == sid:
+                base = dict(existing_item)
+                base.update(record)
+                record = base
+            existing[rel] = record
+            state_inputs[sid] = {
+                "source_id": sid,
+                "path": rel,
+                "sha256": digest,
+                "type": file_type,
+                "registered_at": utc_now(),
+            }
+            entry = {
+                "source_id": sid,
+                "path": rel,
+                "type": file_type,
+                "sha256": digest,
+                "bytes": path.stat().st_size,
+                "source_status": source_status,
+                **extracted,
+            }
+            index_entries.append(entry)
+            by_type[file_type] = by_type.get(file_type, 0) + 1
+            by_status[extracted["status"]] = by_status.get(extracted["status"], 0) + 1
+            total_chars += int(extracted.get("text_chars") or 0)
+            if extracted["status"] in ("unparseable", "parser_missing", "unsupported", "encrypted"):
+                unparseable.append(
+                    {
+                        "path": rel,
+                        "type": file_type,
+                        "status": extracted["status"],
+                        "notes": extracted.get("notes", []),
+                    }
+                )
+
+        # 已登记但本次不存在的源文件标记 missing
+        for rel, item in existing.items():
+            if rel not in seen_paths:
+                item["status"] = "missing"
+                item.setdefault("notes", "")
+                item["notes"] = (item["notes"] + "; 输入文件未找到").strip("; ")
+
+        sources = sorted(existing.values(), key=lambda x: x.get("path", ""))
+        atomic_write_json(sources_path, sources)
+        state["inputs"] = sorted(state_inputs.values(), key=lambda x: x.get("path", ""))
+        now = utc_now()
+        stage = state.setdefault("stages", {}).setdefault(
+            "ingest",
+            {"status": "not_started", "started_at": None, "finished_at": None, "artifacts": [], "errors": []},
+        )
+        stage["status"] = "completed"
+        stage["started_at"] = stage.get("started_at") or now
+        stage["finished_at"] = now
+        stage["artifacts"] = [
+            {"artifact_id": "source-index", "path": "analysis/index.json"},
+            {"artifact_id": "source-registry", "path": "data/sources.json"},
+        ]
+        if state.get("status") == "draft":
+            state["status"] = "in_progress"
+        save_state(root, state)
+
+        summary = {
+            "generated_at": utc_now(),
+            "project_id": state.get("project_id"),
+            "files": len(index_entries),
+            "by_type": by_type,
+            "by_status": by_status,
+            "total_text_chars": total_chars,
+            "unparseable": unparseable,
+            "sources": index_entries,
+        }
+        atomic_write_json(root / "analysis" / "index.json", summary)
+        return summary

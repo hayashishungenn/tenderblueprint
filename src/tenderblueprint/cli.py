@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .ingest.indexer import IngestError, index_inputs
 from .schema import validate_project
 from .workflow.state import (
     STATE_FILENAME,
@@ -33,10 +34,12 @@ REQUIRED_FONTS = (
 )
 OPTIONAL_MODULES = {
     "shapely": "几何校验（extra: geometry）",
-    "pypdf": "PDF 结构检查（extra: pdf）",
-    "fitz": "PDF 渲染与检查（extra: pdf）",
-    "docx": "DOCX 读取（extra: docx）",
-    "openpyxl": "XLSX 读取（extra: xlsx）",
+    "pypdf": "PDF 文本层读取（核心依赖）",
+    "fitz": "PDF 渲染与检查（本机可选，AGPL）",
+    "docx": "DOCX 读取（extra: ingest）",
+    "pptx": "PPTX 读取（extra: ingest）",
+    "openpyxl": "XLSX 读取（extra: ingest）",
+    "ezdxf": "DXF 读取（extra: ingest）",
 }
 
 
@@ -197,6 +200,24 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ingest(args: argparse.Namespace) -> int:
+    summary = index_inputs(Path(args.project))
+    if args.json:
+        _print_json(summary)
+    else:
+        print(
+            f"已索引 {summary['files']} 个文件，文本字符 {summary['total_text_chars']}"
+        )
+        print("类型: " + "、".join(f"{k}={v}" for k, v in sorted(summary["by_type"].items())))
+        print("状态: " + "、".join(f"{k}={v}" for k, v in sorted(summary["by_status"].items())))
+        if summary["unparseable"]:
+            print("不可解析/受限:")
+            for item in summary["unparseable"]:
+                print(f"  - {item['path']} [{item['status']}] {'; '.join(item['notes'])}")
+        print("索引已写入 analysis/index.json")
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -238,6 +259,11 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
 
+    ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
+    ingest.add_argument("--project", required=True, help="项目目录")
+    ingest.add_argument("--json", action="store_true", help="输出 JSON")
+    ingest.set_defaults(func=cmd_ingest)
+
     return parser
 
 
@@ -251,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except ProjectError as exc:
+    except (ProjectError, IngestError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
