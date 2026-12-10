@@ -26,6 +26,7 @@ from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
 from .typesetting.style_map import map_docx_style, map_pptx_style
 from .typesetting.visual import VisualBuildError, build_visual
+from .requirements.candidates import RequirementImportError, import_requirements
 from .requirements.matrix import MatrixError, build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
 from .requirements.procedures import ProcedureError, build_procedure_plan
@@ -441,6 +442,36 @@ def cmd_style_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_req_import(args: argparse.Namespace) -> int:
+    report = import_requirements(
+        Path(args.project),
+        Path(args.file),
+        commit=args.commit,
+        allow_needs_check=args.allow_needs_check,
+    )
+    counts = report["counts"]
+    if args.json:
+        _print_json(report)
+    else:
+        print(
+            f"候选 {counts['total']} 项：通过 {counts['verified']}，"
+            f"待核验 {counts['needs_check']}，拒绝 {counts['rejected']}"
+        )
+        if report["committed"]:
+            print(
+                f"已写入要求 {report['imported']} 项，跳过 {report['skipped']} 项；"
+                f"冲突/证据已同步登记"
+            )
+            print("输出: analysis/requirement-import.json / data/requirements.json")
+        else:
+            print("未写入登记；确认后加 --commit")
+        for item in report["issues"]:
+            print(f"  - [{item['code']}] {item['candidate_id']} {item['message']}")
+    if not report["committed"] and report["issues"]:
+        return 1
+    return 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     if args.issue_id is not None:
         if not args.issue_status:
@@ -594,6 +625,18 @@ def build_parser() -> argparse.ArgumentParser:
     style_import.add_argument("--json", action="store_true", help="输出 JSON")
     style_import.set_defaults(func=cmd_style_import)
 
+    req_import = sub.add_parser("req-import", help="导入招标要求候选并做证据/结构校验")
+    req_import.add_argument("--project", required=True, help="项目目录")
+    req_import.add_argument("--file", required=True, help="候选 JSON 文件")
+    req_import.add_argument("--commit", action="store_true", help="校验通过后写入 data/ 登记")
+    req_import.add_argument(
+        "--allow-needs-check",
+        action="store_true",
+        help="允许摘录无法字面校验的候选入库（扫描件需人工核对）",
+    )
+    req_import.add_argument("--json", action="store_true", help="输出 JSON")
+    req_import.set_defaults(func=cmd_req_import)
+
     export = sub.add_parser("export", help="校验评审闸门并导出正式 PDF")
     export.add_argument("--project", required=True, help="项目目录")
     export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
@@ -688,7 +731,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
