@@ -1,0 +1,102 @@
+# T10/A10 CI：三平台矩阵 + 依赖锁定安装 + 漏洞/许可/秘密扫描。
+#
+# Action 版本与 SHA（2026-12-10 经 GitHub API 核实，非本地实跑结果）：
+#   actions/checkout        v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
+#   astral-sh/setup-uv      v10.4.2  36300bab3f61b84e19f32b6bd26b7897f3c7e951
+#   gitleaks/gitleaks-action v3.0.0 e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
+# pip-audit 不走 Action，经 `uvx pip-audit@2.10.1`（版本经 PyPI 核实）临时运行，
+# 不加入项目生产依赖。
+#
+# Typst：当前未在 runner 上固定安装 Typst 0.15.1；缺 Typst 时相关测试由
+# pytest 自身的 skipif 标记为 skipped，下方单独一步向 Step Summary 报告
+# runner 是否装有 typst，`pytest -ra` 再逐项列出 skipped 原因。
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # pyproject requires-python >=3.11，classifiers 含 3.11-3.14；
+        # 矩阵取下限 3.11 与仓库支持的较新版本 3.14。
+        python-version: ["3.11", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      # dev 之外必须带 geometry：tests/test_geometry.py 与 test_draw 的平面
+      # 校验需要 shapely（geometry extra），仅 dev 实测 9 项失败、264 通过。
+      - name: Install dependencies (locked)
+        run: uv sync --locked --extra dev --extra geometry --python ${{ matrix.python-version }}
+
+      - name: Report Typst availability (separately from pass/fail)
+        shell: bash
+        run: |
+          if command -v typst >/dev/null 2>&1; then
+            echo "typst: $(typst --version)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "typst: not found on runner; typst-dependent tests will be reported as skipped by pytest -ra" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Run tests
+        run: uv run --python ${{ matrix.python-version }} pytest -ra
+
+  security:
+    name: pip-audit + licenses + secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout (full history for secrets scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install dependencies (locked)
+        run: uv sync --locked --extra dev --python 3.14
+
+      # 导出锁定清单（含全部 extras，不含本项目自身）后用 uvx 临时运行 pip-audit。
+      # 该步骤需要网络访问 PyPI 漏洞数据库；在本机未实跑前以其退出码为准，
+      # 发现漏洞即失败，不预设“零漏洞”结论。
+      - name: Audit dependencies with pip-audit
+        run: |
+          uv export --locked --all-extras --format requirements-txt --no-emit-project --no-hashes > requirements-audit.txt
+          uvx pip-audit@2.10.1 -r requirements-audit.txt
+
+      - name: Check dependency licenses (offline whitelist)
+        run: uv run --python 3.14 python scripts/ci/check_licenses.py
+
+      # Gitleaks v3：个人账号无需 GITLEAKS_LICENSE；关闭 PR 评论以保持
+      # contents: read 最小权限（发现泄漏时以 job 失败和日志（不回显密钥值）为准）。
+      - name: Scan for secrets with gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
