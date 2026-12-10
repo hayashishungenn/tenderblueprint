@@ -34,7 +34,7 @@ metadata:
 | 人员简历 | 已实现基础：`tenderblueprint resume`；JSON/Typst/PDF；缺数据写“未提供” |
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额、单日历日期、局部资源平衡；`draw` 输出横道图/单代号网络图、FS/零时距双代号图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
-| 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；`style-import` 映射 Typst profile；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
+| 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；`style-import` 映射 Typst profile；可选 Tesseract OCR；`ingest --tables` 抽取表格结构、跨页续表与合并单元格并产出评分表结构候选（T14，可选 pdfplumber 后端）；OCR 表格、多行表头、评分语义与图纸几何未实现 |
 | PDF 全页视觉审核、暗标身份排查 | **部分实现**：视觉审核 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）与人工 reviewed/rejected 回填，正式导出默认强制逐页审核通过；`anonymity` 排查文本/元数据/注释/附件/书签/文件名，`bid_mode` 强制校验；自动缺陷识别、图片内文字与 Logo 排查、PDF/A、真实工程专家签认未实现（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |
@@ -69,7 +69,7 @@ metadata:
 ```bash
 uv run tenderblueprint doctor
 uv run tenderblueprint init --project <目录> [--name <名称>]
-uv run tenderblueprint ingest --project <目录> [--ocr]
+uv run tenderblueprint ingest --project <目录> [--ocr] [--tables] [--table-strategy lines|text]
 uv run tenderblueprint req-import --project <目录> --file <候选.json> [--commit] [--allow-needs-check]
 uv run tenderblueprint style-import --project <目录> --source <source_id> --mode document|visual [--name <名称>]
 uv run tenderblueprint analyze --project <目录> [--strict]
@@ -87,7 +87,7 @@ uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`review` 视觉审核为 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；正式 `export` 默认 fail-closed，强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT，事务发布与 public/internal manifest 分离；Markdown 仅支持域内结构，域外内容显式拒绝，并做构建后结构对账与 Typst 注入转义；wheel 通过 force-include 打包 schemas/templates/skills，`resources.resource_root` 包内优先、源码回退，安装清单记录 sha256 并在卸载时校验、保留已修改文件。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核；`--tables` 使用可选 pdfplumber 后端（`uv sync --extra tables`）抽取 PDF 表格结构，跨页续表与合并单元格由程序判定，评分表只产出结构候选（`analysis/tables/scoring-candidates.json`），分值/规则等语义仍由 Agent 抽取并经 `req-import` 校验；后端缺失时显式报 `backend_missing`，不返回空成功。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`review` 视觉审核为 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；正式 `export` 默认 fail-closed，强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT，事务发布与 public/internal manifest 分离；Markdown 仅支持域内结构，域外内容显式拒绝，并做构建后结构对账与 Typst 注入转义；wheel 通过 force-include 打包 schemas/templates/skills，`resources.resource_root` 包内优先、源码回退，安装清单记录 sha256 并在卸载时校验、保留已修改文件。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
 
 ## 项目目录约定
 

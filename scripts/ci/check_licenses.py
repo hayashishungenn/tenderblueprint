@@ -22,8 +22,11 @@ ROOT = Path(__file__).resolve().parents[2]
 # normalized name -> 已核实许可证标识（字符串照录核实来源）
 KNOWN_LICENSES: dict[str, str] = {
     "attrs": "MIT",
+    "cffi": "MIT-0",  # 已安装元数据 License-Expression: MIT-0（cryptography 传递依赖）
+    "charset-normalizer": "MIT",  # 已安装元数据 License-Expression: MIT（pdfminer.six 依赖）
     "colorama": "BSD-3-Clause",  # classifier: License :: OSI Approved :: BSD License
     "coverage": "Apache-2.0",
+    "cryptography": "Apache-2.0 OR BSD-3-Clause",  # 已安装元数据 License-Expression（pdfminer.six 依赖）
     "et-xmlfile": "MIT",
     "ezdxf": "MIT",  # classifier: License :: OSI Approved :: MIT License
     "fonttools": "MIT",
@@ -34,8 +37,11 @@ KNOWN_LICENSES: dict[str, str] = {
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
     "openpyxl": "MIT",
     "packaging": "Apache-2.0 OR BSD-2-Clause",
+    "pdfminer-six": "MIT",  # 已安装元数据 License-Expression: MIT（pdfplumber 依赖）
+    "pdfplumber": "MIT",  # classifier: License :: OSI Approved :: MIT License（extra: tables）
     "pillow": "MIT-CMU",
     "pluggy": "MIT",
+    "pycparser": "BSD-3-Clause",  # 已安装元数据 License-Expression: BSD-3-Clause（cffi 依赖）
     "pygments": "BSD-2-Clause",
     "pyparsing": "MIT",
     "pypdf": "BSD-3-Clause",

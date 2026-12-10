@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 300 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 334 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
 
 ## CLI 命令（共 18 个）
 
@@ -17,7 +17,7 @@
 | 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
 | 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入 |
 | Schema 与引用校验 | `validate` | 33 个 JSON Schema，引用完整性、输入哈希校验 |
-| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`） |
+| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选 |
 | 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | `analyze` | 强制与评分覆盖、冲突、待澄清、缺资料、清单单位与编码检查；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免） |
 | 进度计划 | `plan` | 整数工作日 CPM、关键路径、资源峰值与限额；`--start-date/--calendar` 单日历日期映射；`--level-resources` 总时差内局部资源平衡 |
@@ -34,7 +34,9 @@
 | 安装完整性 | `scripts/install.py` | manifest sha256 校验、修改文件保留、路径与符号链接防护、`--force` 备份；wheel 打包 schemas/templates/skills，仓外 venv 双模式构建已验证 |
 | 版式与长文本回归（T07） | `tests/test_visual_regressions.py` | 文字型 20 组件、图片型 30 版式、5 套主题结构性渲染检查（页数/尺寸/文本/bbox/空白页/边缘墨迹）；长 token 溢出已修复；未人工视觉签认 |
 | 合成机电暖通基准（T08） | `examples/benchmark-hvac/`、`scripts/e2e/run_benchmark_hvac.py` | 同一套合成事实生成 A4 14 页与 16:9 12 页，校验关键文本与页码索引一致；合成数据，未获真实项目授权，真实案例未完成 |
-| 补遗校验与追溯（T09） | `requirements/addendum.py`（Python API，无新增 CLI） | 结构化补遗条目 `replace`/`add`/`delete` 校验（来源/页码/摘录字面存在/目标要求），报告 `analysis/addendum-report.json`；跨页与合并单元格结构抽取、PDF 自动抽取、OCR 补遗仍 `not_implemented` |
+| 补遗校验与追溯（T09） | `requirements/addendum.py`（Python API，无新增 CLI） | 结构化补遗条目 `replace`/`add`/`delete` 校验（来源/页码/摘录字面存在/目标要求），报告 `analysis/addendum-report.json`；PDF 自动补遗抽取与 OCR 补遗仍 `not_implemented`；表格结构抽取由 T14 承担 |
+| PDF 表格结构抽取（T14） | `ingest --tables [--table-strategy lines|text]`（ADR-0028） | 可选 pdfplumber 0.11.11 后端（MIT）；跨页续表合并、合并单元格 row_span/col_span/covered_by、评分表结构候选 `analysis/tables/`；OCR 表格、多行表头、评分语义未实现，真实招标样本未验证 |
+| BoQ 跨单位换算对账（T15） | `engineering/boq_reconcile.py`（Python API，无新增 CLI，ADR-0029） | Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定；报告 `analysis/boq-reconciliation.json`；清单表结构解析与图纸对账未实现 |
 | MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
 | CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）配置已建立，含 pip-audit、依赖许可检查、gitleaks；GitHub Actions 未实跑 |
 
@@ -42,7 +44,7 @@
 
 | 能力 | 现状与缺口 |
 |---|---|
-| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验与追溯已实现；跨页评分表结构化抽取、跨页与合并单元格结构抽取、复杂表格结构还原、图纸几何提取未完成 |
+| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验与追溯、T14 表格结构与跨页续表/合并单元格抽取、T15 BoQ 跨单位对账已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、多行表头、图纸几何提取、真实招标样本验证未完成 |
 | OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
 | 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI 最小切片可用；多日历、班次、OR-Tools RCPSP、赶工与双代号支持域扩展、MPP/XER/日历/实际日期未实现 |
 | 排版深度 | 20 组件与 30 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
@@ -56,7 +58,7 @@
 | 能力 | 状态 |
 |---|---|
 | DOCX/PPTX/XLSX/DXF/XER 可编辑输出 | 未实现（Phase 11 可选）；MSPDI 仅最小切片已实现（T13），MPP/XER/日历/实际日期未实现 |
-| PDF 自动补遗抽取、跨页与合并单元格结构抽取、OCR 补遗抽取 | 未实现，标记 `not_implemented`（T09 边界）；补遗条目须由 Agent 提供结构化 JSON 后校验 |
+| PDF 自动补遗抽取、OCR 补遗抽取 | 未实现，标记 `not_implemented`（T09 边界）；补遗条目须由 Agent 提供结构化 JSON 后校验；表格结构抽取已由 T14 实现，但不含语义评分抽取 |
 | MPP/DWG 原生读写、商业 CAD | 未实现，需商业授权与目标软件（Phase 12） |
 | IFC/STEP/BIM、点云、碰撞与净高、4D/5D、模型渲染 | 未实现（Phase 13–15 可选） |
 | 真实工程专家签认、独立评审意见与整改复评定案 | 未完成（Phase 7/8 后续） |
@@ -78,11 +80,13 @@
 | T06 clean wheel | 完成 | force-include schemas/templates/skills，`resource_root` 包内优先，仓外 venv 双模式验证 |
 | T07 版式与长文本回归 | 已实现（结构性回归） | 20 组件 / 30 版式 / 5 主题结构性渲染检查与长 token 溢出修复已完成（`tests/test_visual_regressions.py`）；未人工视觉签认，未建立人工视觉金标准 |
 | T08 合成机电暖通基准 | 已实现（合成范围） | `examples/benchmark-hvac/` A4 14 页、16:9 12 页双模式构建与页码索引校验通过；合成数据，未获真实项目授权，真实案例未完成 |
-| T09 补遗校验与追溯 | 已实现（校验切片） | `requirements/addendum.py` 支持 `replace`/`add`/`delete` 与追溯报告；跨页与合并单元格结构抽取、PDF 自动抽取、OCR 补遗未实现（`not_implemented`） |
+| T09 补遗校验与追溯 | 已实现（校验切片） | `requirements/addendum.py` 支持 `replace`/`add`/`delete` 与追溯报告；PDF 自动抽取、OCR 补遗未实现（`not_implemented`）；表格结构由 T14 另行承担 |
 | T10 三平台 CI 与安全门 | workflow 已建立（Actions 未实跑） | `.github/workflows/ci.yml` 三平台矩阵与 pip-audit/许可/gitleaks 门禁已建立；GitHub Actions 未实跑，跨平台实测未完成 |
 | T11 安装保留修改与 Harness 验收 | 完成（基础） | manifest 哈希、修改保留、路径防护、`--force` 备份已有；多 Harness 原生实测仍待补 |
 | T12 发布清单与能力台账 | 已建立 | `docs/release-checklist.md`、`CHANGELOG.md`、本文件、`CONTRIBUTING.md`、`SECURITY.md` 与校验脚本已建立；正式 Release/tag/签名未发布 |
 | T13 MSPDI XML 最小切片 | 已实现（最小切片） | `interchange/mspdi.py`（ADR-0027）：FS/SS/FF/SF、整数工作日；MPP/XER/日历/实际日期未实现，未以真实 MS Project 复验 |
+| T14 PDF 表格结构抽取 | 已实现（切片） | `ingest --tables` + 可选 pdfplumber 后端（ADR-0028）：跨页续表、合并单元格、评分结构候选；OCR 表格、多行表头、评分语义与真实样本未实现 |
+| T15 BoQ 跨单位换算对账 | 已实现（切片） | `engineering/boq_reconcile.py`（ADR-0029）：Decimal 换算、量纲冲突阻断、重复/拆分判定；清单表结构解析与图纸对账未实现 |
 
 ## 阶段状态摘要
 

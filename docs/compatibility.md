@@ -55,6 +55,7 @@
 | 工具 | 版本 | 状态 | 许可 |
 |---|---|---|---|
 | pypdf | 7.3.1 | 已验证（页数、尺寸、元数据、文本） | BSD-3-Clause |
+| pdfplumber | 0.11.11 | 可选后端已验证（合成 PDF 表格结构、跨页续表、合并单元格；真实招标样本未验证） | MIT |
 | PyMuPDF | 2.2 | 仅开发机验证（字体、图片、渲染预览） | AGPL-3.0；2.x 附带 pymupdf-layout（PolyForm Noncommercial） |
 | qpdf / veraPDF | — | 未安装、未验证 | 后续按需评估 |
 
@@ -112,7 +113,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 | 格式 | 状态 | 说明 |
 |---|---|---|
 | PDF（Typst） | 已验证 | 双模式 PoC 编译、字体嵌入、跨页表头 |
-| PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；可选 Tesseract OCR |
+| PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；可选 Tesseract OCR；`ingest --tables` 用 pdfplumber 抽取表格结构、跨页续表与合并单元格（OCR 表格未实现） |
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
 | JSON / JSON Schema | 已验证 | 33 个 Schema 与引用校验 |
 | DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；DOCX/PPTX 样式参数可映射为项目 Typst profile；复杂继承与自动视觉对照未实现 |
