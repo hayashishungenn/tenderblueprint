@@ -69,6 +69,8 @@ def draw_schedule(project_dir: Path, require_aoa: bool = False) -> dict:
                 "json": str(aoa_json_path),
                 "events": aoa["event_count"],
                 "dummies": aoa["dummy_count"],
+                "waits": aoa.get("wait_count", 0),
+                "virtual_activities": aoa.get("virtual_activity_count", 0),
                 "bytes": len(aoa_text.encode("utf-8")),
             }
         except AOAError as exc:
