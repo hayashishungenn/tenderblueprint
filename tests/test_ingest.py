@@ -246,3 +246,37 @@ def test_scanned_pdf_ocr(tmp_path) -> None:
     assert pdf_entry["text_chars"] > 0
     text = (project / pdf_entry["pages"][0]["text_path"]).read_text(encoding="utf-8")
     assert "机" in text or "电" in text
+
+
+def test_docx_style_extraction(tmp_path) -> None:
+    pytest.importorskip("docx")
+    project = make_project(tmp_path)
+    import docx
+    from docx.shared import Cm, Pt
+
+    document = docx.Document()
+    section = document.sections[0]
+    section.page_width = Cm(21)
+    section.page_height = Cm(29.7)
+    section.top_margin = Cm(2.5)
+    section.left_margin = Cm(2.5)
+    normal = document.styles["Normal"]
+    normal.font.name = "SimSun"
+    normal.font.size = Pt(10.5)
+    heading = document.styles["Heading 1"]
+    heading.font.name = "SimHei"
+    heading.font.size = Pt(16)
+    heading.font.bold = True
+    document.add_heading("工程概况", level=1)
+    document.add_paragraph("合成正文")
+    document.save(project / "input" / "styled.docx")
+
+    summary = index_inputs(project)
+    entry = summary["sources"][0]
+    assert "style_path" in entry
+    style = json.loads((project / entry["style_path"]).read_text(encoding="utf-8"))
+    assert style["sections"][0]["page_width_cm"] == 21.0
+    assert style["sections"][0]["margin_top_cm"] == 2.5
+    assert style["styles"]["Normal"]["font_name"] == "SimSun"
+    assert style["styles"]["Heading 1"]["size_pt"] == 16.0
+    assert style["styles"]["Heading 1"]["bold"] is True

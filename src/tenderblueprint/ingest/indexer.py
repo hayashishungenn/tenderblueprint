@@ -19,6 +19,7 @@ import json
 import zipfile
 from pathlib import Path
 
+from .docx_style import extract_docx_style
 from .ocr import ocr_available, ocr_image, pdf_page_to_png, tesseract_version
 from ..workflow.state import (
     ProjectLock,
@@ -237,6 +238,11 @@ def _extract_docx(path: Path, out_dir: Path) -> dict:
     result["text_chars"] = len(text)
     result["paragraphs"] = len(document.paragraphs)
     result["tables"] = len(document.tables)
+    style = extract_docx_style(path)
+    if style.get("status") == "parsed":
+        style_path = out_dir / "style.json"
+        atomic_write_json(style_path, style)
+        result["style_path"] = str(style_path).replace("\\", "/")
     return result
 
 
