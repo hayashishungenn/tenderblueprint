@@ -1,0 +1,10 @@
+[
+  {"id": "A", "name": "现场调查与施工准备", "duration_days": 15},
+  {"id": "B", "name": "既有系统拆除与保护", "duration_days": 25, "predecessors": [{"id": "A"}]},
+  {"id": "C", "name": "设备基础与预留预埋", "duration_days": 30, "predecessors": [{"id": "B"}]},
+  {"id": "D", "name": "冷热源设备更换与主干管安装", "duration_days": 50, "predecessors": [{"id": "C"}]},
+  {"id": "E", "name": "风系统与末端改造", "duration_days": 45, "predecessors": [{"id": "C"}]},
+  {"id": "F", "name": "水系统连接试压冲洗", "duration_days": 25, "predecessors": [{"id": "D"}, {"id": "E"}]},
+  {"id": "G", "name": "单机调试与系统平衡", "duration_days": 20, "predecessors": [{"id": "F"}]},
+  {"id": "H", "name": "联动调试分区验收", "duration_days": 30, "predecessors": [{"id": "G"}], "milestone": false}
+]

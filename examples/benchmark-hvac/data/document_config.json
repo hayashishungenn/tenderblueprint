@@ -1,0 +1,25 @@
+{
+  "title": "某医院综合楼暖通空调改造工程技术标",
+  "subtitle": "施工组织设计（合成基准）",
+  "tenderer": "某机电安装有限公司（合成基准）",
+  "date": "2026年12月",
+  "bid_mode": "bright",
+  "strict_format": true,
+  "font_body": "SimSun",
+  "font_heading": "SimHei",
+  "font_size_pt": 10.5,
+  "first_line_indent_em": 2,
+  "margin_x_cm": 2.5,
+  "margin_y_cm": 2.5,
+  "header_text": "某医院综合楼暖通空调改造工程技术标（合成基准）",
+  "page_numbering": "1",
+  "max_pages": 20,
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "工程概况与改造范围",
+      "path": "chapters/01.typ"
+    }
+  ],
+  "style_profile": "traditional"
+}

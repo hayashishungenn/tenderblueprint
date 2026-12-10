@@ -1,0 +1,86 @@
+"""T08 合成暖通基准：双模式真实构建、页数范围、关键文本与页码索引一致。
+
+合成数据，未获真实项目授权；正式 export 不在本测试范围（无人工逐页视觉审核）。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.cli import main
+
+ROOT = Path(__file__).resolve().parents[1]
+BENCH = ROOT / "examples" / "benchmark-hvac"
+SCRIPT = ROOT / "scripts" / "e2e" / "run_benchmark_hvac.py"
+
+
+def _load_script_module():
+    spec = importlib.util.spec_from_file_location("run_benchmark_hvac", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_benchmark_static_contract() -> None:
+    readme = (BENCH / "README.md").read_text(encoding="utf-8")
+    assert "合成数据，未获真实项目授权" in readme
+    assert "不冒充真实工程验收" in readme
+
+    doc_config = json.loads((BENCH / "data" / "document_config.json").read_text(encoding="utf-8"))
+    assert doc_config["chapters"][0]["id"] == "ch1"
+    assert doc_config["max_pages"] == 20
+    assert "合成基准" in doc_config["title"] + doc_config["subtitle"]
+
+    vis_config = json.loads((BENCH / "data" / "visual_config.json").read_text(encoding="utf-8"))
+    assert 10 <= len(vis_config["pages"]) <= 15
+    for page in vis_config["pages"]:
+        assert (BENCH / page["path"]).is_file(), page["path"]
+
+    chapter = (BENCH / "chapters" / "01.typ").read_text(encoding="utf-8")
+    for needle in ("工程概况与改造范围", "21,600", "280", "482",
+                   "186 台", "合成基准", "合成数据"):
+        assert needle in chapter, needle
+    # 不编造规范条号：章节源不出现标准编号式写法
+    assert not re.search(r"\b(GB|JGJ|CJJ)\s?\d", chapter)
+
+    blocks = json.loads((BENCH / "data" / "content_blocks.json").read_text(encoding="utf-8"))
+    assert blocks[0]["block_id"] == "block-1"
+    assert blocks[0]["criterion_ids"] == ["crit-1"]
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_benchmark_dual_mode_build(tmp_path) -> None:
+    module = _load_script_module()
+    project = module.materialize_project(tmp_path / "proj")
+
+    steps = [
+        ["init", "--project", str(project), "--name", "T08 合成暖通基准"],
+        ["plan", "--project", str(project)],
+        ["draw", "--project", str(project)],
+        ["build", "--project", str(project), "--mode", "document"],
+        ["build", "--project", str(project), "--mode", "visual"],
+    ]
+    for step in steps:
+        assert main(step) == 0, step
+
+    summary = module.verify_project(project)
+    assert summary["synthetic"] is True
+    assert 12 <= summary["document"]["pages"] <= 20
+    assert 10 <= summary["visual"]["pages"] <= 15
+    assert summary["document"]["blockers"] is False
+    assert summary["visual"]["blockers"] is False
+    assert summary["block_page_index"][0]["page"] == (
+        summary["document_page_index"][0]["start_page"])
+
+    assert (project / "build" / "document" / "main.pdf").is_file()
+    assert (project / "build" / "visual" / "main.pdf").is_file()
+    assert (project / "build" / "document" / "page-index.json").is_file()
+    assert (project / "build" / "document" / "block-page-index.json").is_file()
+    assert (project / "plans" / "gantt.svg").is_file()
+    assert (project / "plans" / "network.svg").is_file()
