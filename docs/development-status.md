@@ -3,7 +3,7 @@
 - 更新时间：2026-12-10
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run pytest` → 273 passed, 3 skipped
+- 测试：`uv run pytest` → 300 passed, 3 skipped
 
 ## 阶段进度
 
@@ -11,16 +11,16 @@
 |---|---|---|---|
 | 0 上游与全量工具调研、PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具/API 候选与 103 种格式能力矩阵；9 份 ADR；AntV 信息图 5 模板 PoC；选型矩阵；许可证；Typst/CPM/几何/评分 PoC | 商业软件/封闭格式未安装、未实测；B 级依赖未逐个做最小实验；未执行上游代码 |
 | 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 7 份 references；CLI `doctor/init/ingest/analyze/status/validate`；项目状态、原子写入、任务锁；33 个 JSON Schema（含模型/协同/信息图资产）；引用完整性校验；核心测试 | 通用安装/卸载脚本已实现；原生 Harness 路径与完整项目模板未实测 |
-| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`req-import` 校验 Agent 候选并生成证据/冲突；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免）；273 passed, 3 skipped | 跨页评分表、补遗自动比对、复杂表格结构、图纸几何、跨单位换算对账 |
-| 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV；`--start-date/--calendar` 单日历日期映射（周末/节假日/调休）；`--level-resources` 总时差内局部搜索资源平衡（不保证最优）；`draw`：横道图/单代号网络图、FS/零时距双代号网络图、施工平面 SVG 与几何检查；273 passed, 3 skipped | 多日历、RCPSP 最优求解、赶工、双代号支持域扩展、净距规则与三维联动 |
-| 4 人员、手续、工程绘图 | 进行中 | `personnel` 岗位人数/证书有效期/证据/脱敏矩阵；`procedures` 适用性/官方来源/依赖/逾期检查；组织架构 SVG；`resume` JSON/Typst/PDF；`procedures` 时间轴/流程图；AntV 12 类（10 模板）；CeTZ 施工平面/系统原理；273 passed, 3 skipped | 暗标、长文本、16:9、更多 CeTZ 图元 |
-| 5 文字型 Typst | 进行中 | `build --mode document`：配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义已实现；`style-import` 基础样式映射；`examples/phase5-demo` 12 页连续样板；T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`，未校准字体使用 `word_multiple` 时显式报错 | 图表资产、跨页续表、目录页码映射、历史 DOCX 复杂样式继承、100/300/500 页性能 |
-| 6 图片型 Typst | 进行中 | `build --mode visual`：16:9 页面配置、组装与校验；30 类版式组件（封面/指标/图文/工序/对比/表格）、5 套主题；Markdown 支持域/结构对账/注入转义已实现，wheel 仓外 venv 双模式构建已验证；`style-import` 页面/字体映射；`examples/phase5-demo` 10 页图册 | 旧 PPTX 母版/主题色深复刻、多尺寸、图片资产 |
-| 7 评分与专家评审 | 进行中 | `score`：评分规则、封顶/互斥/取最高、未知区间、`review/scoring-report.json`（严格解析与哈希绑定）；`review` 视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、`--synthetic` 拒绝、`--mode`）；273 passed, 3 skipped | 评分规则抽取、独立评审、整改复评、正式签认、真实工程签认 |
-| 8 PDF 审核与交付 | 进行中 | `export` 默认 fail-closed 正式闸门、事务发布、public/internal manifest 分离、`draft` 隔离、PDF 机器检查（页数/尺寸/文本/字体嵌入/元数据/注释/附件）、哈希 manifest；视觉审核 v2 人工逐页回填；`anonymity` 文本/元数据/注释/附件/书签/文件名排查与 `export --require-anonymity` 闸门（`bid_mode` 强制）；自动视觉缺陷识别/PDF/A/图片内文字未完成，真实工程专家签认未完成 |
-| 9 双模式端到端案例 | 进行中（合成） | `scripts/e2e/run_phase9_demo.py` 全链路通过：12 页 A4 + 10 页 16:9、评分/评审/视觉回填/正式导出 | 真实项目、专家签认、整改差异未完成 |
-| 10 跨平台核心发布 | 未开始 | wheel 资源打包与安装哈希（T06/T11）已实现 | 跨 Harness/跨平台兼容矩阵实测、正式发布包 |
-| 11 可选工程文件适配 | 未开始 | `interchange/` 契约占位 | DOCX/PPTX/DXF/MSPDI/XER 原生可编辑与目标软件验证 |
+| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`req-import` 校验 Agent 候选并生成证据/冲突；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免）；T09 补遗校验与追溯已实现（`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；300 passed, 3 skipped | 跨页评分表结构化抽取、复杂表格结构、图纸几何、跨单位换算对账；PDF 自动补遗抽取、跨页与合并单元格结构抽取、OCR 补遗抽取仍 `not_implemented` |
+| 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV；`--start-date/--calendar` 单日历日期映射（周末/节假日/调休）；`--level-resources` 总时差内局部搜索资源平衡（不保证最优）；`draw`：横道图/单代号网络图、FS/零时距双代号网络图、施工平面 SVG 与几何检查；T13 MSPDI XML 最小切片已实现（Python API、无新增 CLI、FS/SS/FF/SF、整数工作日，ADR-0027，未以真实 MS Project 复验）；300 passed, 3 skipped | 多日历、班次、时区、RCPSP 最优求解、赶工、双代号支持域扩展、净距规则与三维联动；MPP/XER 互通、日历与实际日期字段未实现 |
+| 4 人员、手续、工程绘图 | 进行中 | `personnel` 岗位人数/证书有效期/证据/脱敏矩阵；`procedures` 适用性/官方来源/依赖/逾期检查；组织架构 SVG；`resume` JSON/Typst/PDF；`procedures` 时间轴/流程图；AntV 12 类（10 模板）；CeTZ 施工平面/系统原理；T07 长文本结构性回归已完成（20 组件/30 版式范围）；300 passed, 3 skipped | 暗标长文本人工视觉签认、16:9 AntV 长文本验证、更多 CeTZ 图元 |
+| 5 文字型 Typst | 进行中 | `build --mode document`：配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义已实现；`style-import` 基础样式映射；`examples/phase5-demo` 12 页连续样板；T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`，未校准字体使用 `word_multiple` 时显式报错；T07 已完成 20 组件长文本结构性回归与长 token 溢出修复（未人工视觉签认）；T08 合成暖通基准 A4 14 页 | 图表资产、跨页续表、目录页码映射、历史 DOCX 复杂样式继承 |
+| 6 图片型 Typst | 进行中 | `build --mode visual`：16:9 页面配置、组装与校验；30 类版式组件（封面/指标/图文/工序/对比/表格）、5 套主题；Markdown 支持域/结构对账/注入转义已实现，wheel 仓外 venv 双模式构建已验证；`style-import` 页面/字体映射；`examples/phase5-demo` 10 页图册；T07 已完成 30 版式与 5 主题结构性渲染回归（未人工视觉签认）；T08 合成暖通基准图册 16:9 共 12 页 | 旧 PPTX 母版/主题色深复刻、多尺寸、图片资产 |
+| 7 评分与专家评审 | 进行中 | `score`：评分规则、封顶/互斥/取最高、未知区间、`review/scoring-report.json`（严格解析与哈希绑定）；`review` 视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、`--synthetic` 拒绝、`--mode`）；300 passed, 3 skipped | 评分规则抽取、独立评审、整改复评、正式签认、真实工程签认 |
+| 8 PDF 审核与交付 | 进行中 | `export` 默认 fail-closed 正式闸门、事务发布、public/internal manifest 分离、`draft` 隔离、PDF 机器检查（页数/尺寸/文本/字体嵌入/元数据/注释/附件）、哈希 manifest；视觉审核 v2 人工逐页回填；`anonymity` 文本/元数据/注释/附件/书签/文件名排查与 `export --require-anonymity` 闸门（`bid_mode` 强制）；T07 结构性渲染检查已完成（页数/尺寸/文本/bbox/空白页/边缘墨迹），人工视觉签认未完成；自动视觉缺陷识别/PDF/A/图片内文字未完成，真实工程专家签认未完成 |
+| 9 双模式端到端案例 | 进行中（合成） | `scripts/e2e/run_phase9_demo.py` 全链路通过：12 页 A4 + 10 页 16:9、评分/评审/视觉回填/正式导出；T08 合成机电暖通基准（`examples/benchmark-hvac/`）A4 14 页、16:9 12 页，合成数据未获真实项目授权 | 真实项目、真实授权章节、专家签认、整改差异未完成 |
+| 10 跨平台核心发布 | 进行中（配置已建立，未实跑） | wheel 资源打包与安装哈希（T06/T11）已实现；T10 三平台 CI workflow 已建立（`.github/workflows/ci.yml`，ubuntu/windows/macos × Python 3.11/3.14，含 pip-audit/许可/gitleaks 门禁），GitHub Actions 未实跑 | 跨 Harness/跨平台兼容矩阵实测、正式发布包、Release/tag（未发布） |
+| 11 可选工程文件适配 | 进行中（最小切片） | MSPDI XML 最小切片已实现（T13，`interchange/mspdi.py`，无 CLI）；`interchange/` 契约 | DOCX/PPTX/DXF/XER 原生可编辑输出与目标软件验证；MPP/DWG、真实 MS Project 互通复验未实现 |
 | 12 商业封闭格式 | 未开始 | — | MPP/DWG 独立授权、平台、版本验证 |
 | 13 开放模型与空间建模 | 未开始 | 模型/协同 Schema 已定义 | IFC/STEP、场地/建筑模型、坐标/属性、渲染 |
 | 14 BIM 协同与模拟 | 未开始 | — | 多专业聚合、碰撞/净高、量算、4D/5D |
@@ -36,7 +36,7 @@
 | P0-04 | 完成 | 最高分按封顶/取最高/互斥计算；父子环、非有限数、无效分组成员拒绝 |
 | P0-05 | 完成（基础） | plan/draw/site/analyze/personnel/procedures/resume 开始前清理旧产物；失败不保留旧 index/PDF |
 
-## 审计整改 T01–T11
+## 审计整改 T01–T13
 
 | 编号 | 状态 | 内容 |
 |---|---|---|
@@ -45,8 +45,14 @@
 | T05 | 完成 | Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义 |
 | T06 | 完成 | wheel force-include schemas/templates/skills；`resources.resource_root` 包内优先/源码回退；仓外 venv 双模式构建验证 |
 | T11 | 完成 | 安装 manifest sha256 校验、修改文件保留、路径/符号链接防护、`--force` 备份 |
+| T07 | 完成（结构性回归） | 版式与长文本回归：文字型 20 组件、图片型 30 版式、5 套主题逐项结构性渲染检查（页数/尺寸/文本/bbox/空白页/边缘墨迹），长 token 溢出已修复；未人工视觉签认，不建立人工视觉金标准 |
+| T08 | 完成（合成范围） | 合成机电暖通基准 `examples/benchmark-hvac/`：同一套合成事实生成 A4 14 页与 16:9 12 页并校验页码索引一致；合成数据，未获真实项目授权，真实授权章节与真实项目签认未完成 |
+| T09 | 完成（校验切片） | 补遗校验与追溯：`requirements/addendum.py` 支持 `replace`/`add`/`delete`、来源/页码/摘录字面校验、报告 `analysis/addendum-report.json`；PDF 自动补遗抽取、跨页表格与合并单元格结构抽取、OCR 补遗抽取仍 `not_implemented` |
+| T10 | 配置完成（未实跑） | 三平台 CI（ubuntu/windows/macos × Python 3.11/3.14）与 pip-audit、依赖许可检查（`scripts/ci/check_licenses.py`）、gitleaks 秘密扫描门已建立（`.github/workflows/ci.yml`）；GitHub Actions 未实跑，跨平台实测未完成 |
+| T12 | 完成（文档建立） | 发布清单（`docs/release-checklist.md`）、`CHANGELOG.md`、能力台账（`docs/capability-registry.md`）、治理文件（`CONTRIBUTING.md`、`SECURITY.md`）与能力一致性校验脚本已建立；正式 Release/tag/签名未发布 |
+| T13 | 完成（最小切片） | MSPDI XML 导入导出最小切片（`interchange/mspdi.py`、ADR-0027，Python API 无新增 CLI）：FS/SS/FF/SF、整数工作日（1 工作日 = 8 小时）、时距按 480 分钟整数倍校验；MPP/XER、日历、实际/基线日期、真实 MS Project 复验未实现 |
 
-全量测试：273 passed, 3 skipped。
+全量测试：300 passed, 3 skipped（此前 T04 收口历史快照为 273 passed, 3 skipped）。
 
 ## 关键产物
 
@@ -55,7 +61,7 @@
 - `docs/research/tool-inventory.json` / `.md`：221 个工具/API/标准/算法候选分类。
 - `docs/research/format-capability-matrix.json` / `.md`：103 种格式的六类能力登记。
 - `docs/research/poc-report.md`：PoC 实测数据与缺陷记录。
-- `docs/adr/0001–0026`：架构、Typst、数据、许可、CPM、跨 Harness、多格式、三维、信息图、双模式构建、评审、导出、样式导入、要求候选导入、单日历日期映射、资源平衡、双代号支持域、暗标身份排查、正式导出 fail-closed 与事务发布（0024）、Markdown 支持域与显式拒绝（0025）、wheel 资源打包与安装完整性（0026）。
+- `docs/adr/0001–0027`：架构、Typst、数据、许可、CPM、跨 Harness、多格式、三维、信息图、双模式构建、评审、导出、样式导入、要求候选导入、单日历日期映射、资源平衡、双代号支持域、暗标身份排查、正式导出 fail-closed 与事务发布（0024）、Markdown 支持域与显式拒绝（0025）、wheel 资源打包与安装完整性（0026）、MSPDI XML 最小交换切片（0027）。
 - `docs/research/antv-infographic.md`：AntV SSR/Typst 兼容性实测与限制。
 - `examples/poc/document/document.typ`、`examples/poc/visual/visual.typ`：可复现样例。
 - `src/tenderblueprint/`：CLI、状态、Schema、CPM、几何、评分、可选格式适配入口。
@@ -71,8 +77,8 @@
 
 ## 下一步
 
-1. Phase 2：补遗文件比对、跨页评分表结构化抽取、跨单位换算对账；要求语义抽取由 Agent 产出候选后经 `req-import` 校验。
-2. Phase 3：OR-Tools RCPSP、赶工、双代号支持域扩展、多日历与班次；日历数据需项目方提供依据。
-3. 真实工程专家签认、整改差异、自动视觉缺陷识别与 PDF/A 仍未完成，按 Phase 7/8 后续推进。
+1. Phase 2：PDF 自动补遗抽取、跨页表格与合并单元格结构抽取、OCR 补遗抽取（当前标记 `not_implemented`）、跨页评分表结构化抽取、跨单位换算对账；要求语义抽取由 Agent 产出候选后经 `req-import` 校验，补遗条目经 T09 校验模块处理。
+2. Phase 3：OR-Tools RCPSP、赶工、双代号支持域扩展、多日历与班次、MPP/XER 互通与真实 MS Project 复验；日历数据需项目方提供依据。
+3. 真实工程专家签认、整改差异、自动视觉缺陷识别与 PDF/A 仍未完成，按 Phase 7/8 后续推进；T07 仅完成结构性渲染检查。
 4. 同步补充 `init` 生成的初始登记样例，避免用户手写空 Schema。
-5. 将 PoC 验证脚本纳入 CI 前，先解决 PyMuPDF 许可或替换渲染方案。
+5. T10 CI workflow 已建立但 GitHub Actions 未实跑；后续首次触发结果须留档，PoC 验证脚本与 PyMuPDF 许可处理仍按 Phase 8 决策推进。

@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 300 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
 
 ## CLI 命令（共 18 个）
 
@@ -32,25 +32,31 @@
 | 暗标排查 | `anonymity` | 文本、元数据、注释、附件、书签与文件名身份信息排查 |
 | 正式导出 | `export` | 默认 fail-closed（强制逐页视觉审核通过），`--draft` 隔离，事务发布，public/internal manifest 分离，哈希记录 |
 | 安装完整性 | `scripts/install.py` | manifest sha256 校验、修改文件保留、路径与符号链接防护、`--force` 备份；wheel 打包 schemas/templates/skills，仓外 venv 双模式构建已验证 |
+| 版式与长文本回归（T07） | `tests/test_visual_regressions.py` | 文字型 20 组件、图片型 30 版式、5 套主题结构性渲染检查（页数/尺寸/文本/bbox/空白页/边缘墨迹）；长 token 溢出已修复；未人工视觉签认 |
+| 合成机电暖通基准（T08） | `examples/benchmark-hvac/`、`scripts/e2e/run_benchmark_hvac.py` | 同一套合成事实生成 A4 14 页与 16:9 12 页，校验关键文本与页码索引一致；合成数据，未获真实项目授权，真实案例未完成 |
+| 补遗校验与追溯（T09） | `requirements/addendum.py`（Python API，无新增 CLI） | 结构化补遗条目 `replace`/`add`/`delete` 校验（来源/页码/摘录字面存在/目标要求），报告 `analysis/addendum-report.json`；跨页与合并单元格结构抽取、PDF 自动抽取、OCR 补遗仍 `not_implemented` |
+| MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
+| CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）配置已建立，含 pip-audit、依赖许可检查、gitleaks；GitHub Actions 未实跑 |
 
 ## 部分实现
 
 | 能力 | 现状与缺口 |
 |---|---|
-| 文档解析深度 | PDF 文本层、Office 基础读取可用；跨页评分表结构化抽取、补遗自动比对、复杂表格结构还原、图纸几何提取未完成（T09） |
-| OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证 |
-| 进度优化 | 单日历与局部资源平衡可用；多日历、班次、OR-Tools RCPSP 最优求解、赶工与工期压缩、双代号支持域扩展未完成（T13） |
-| 排版深度 | 20 组件与 30 版式、5 主题可构建；逐版式视觉金标准未建立（T07），图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
-| 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；自动视觉缺陷识别、图片内文字与 Logo 排查、PDF/A 未实现 |
-| 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、长文本、窄版与 16:9 验证未完成，不宣称生产适配器 |
-| 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；真实授权工程章节与真实项目签认未完成（T08） |
-| 平台兼容 | Windows 11 + Python 3.14.3 已验证；Python 3.11–3.13、macOS、Linux 与多 Harness 原生路径未实测（T10） |
+| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验与追溯已实现；跨页评分表结构化抽取、跨页与合并单元格结构抽取、复杂表格结构还原、图纸几何提取未完成 |
+| OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
+| 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI 最小切片可用；多日历、班次、OR-Tools RCPSP、赶工与双代号支持域扩展、MPP/XER/日历/实际日期未实现 |
+| 排版深度 | 20 组件与 30 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
+| 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 仅结构性检查；自动视觉缺陷识别、图片内文字与 Logo 排查、PDF/A 未实现 |
+| 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、窄版与 16:9 的 AntV 长文本验证未完成，不宣称生产适配器 |
+| 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；T08 合成机电暖通基准 A4 14 页、16:9 12 页（合成数据，未获真实授权）；真实授权工程章节与真实项目签认未完成 |
+| 平台兼容 | Windows 11 + Python 3.14.3 已验证；T10 三平台 CI workflow 已建立但 GitHub Actions 未实跑；Python 3.11–3.13、macOS、Linux 与多 Harness 原生路径未实测 |
 
 ## 未实现
 
 | 能力 | 状态 |
 |---|---|
-| DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | 未实现（Phase 11 可选） |
+| DOCX/PPTX/XLSX/DXF/XER 可编辑输出 | 未实现（Phase 11 可选）；MSPDI 仅最小切片已实现（T13），MPP/XER/日历/实际日期未实现 |
+| PDF 自动补遗抽取、跨页与合并单元格结构抽取、OCR 补遗抽取 | 未实现，标记 `not_implemented`（T09 边界）；补遗条目须由 Agent 提供结构化 JSON 后校验 |
 | MPP/DWG 原生读写、商业 CAD | 未实现，需商业授权与目标软件（Phase 12） |
 | IFC/STEP/BIM、点云、碰撞与净高、4D/5D、模型渲染 | 未实现（Phase 13–15 可选） |
 | 真实工程专家签认、独立评审意见与整改复评定案 | 未完成（Phase 7/8 后续） |
@@ -70,13 +76,13 @@
 | T04 文字型排版校准 | 完成 | 宋体五号 10.5 pt、Word 等效 1.25 倍行距、首行缩进 2 字符；`leading` 0.9383 em 实测基线距 17.03 pt、缩进 21.0 pt，PDF 几何检查 `typography_checks` |
 | T05 Markdown 保真 | 完成 | 支持域显式拒绝、构建后结构对账、Typst 注入转义 |
 | T06 clean wheel | 完成 | force-include schemas/templates/skills，`resource_root` 包内优先，仓外 venv 双模式验证 |
-| T07 逐版式视觉金标准与真实正文夹具 | 未开始 | 20 组件 / 30 版式 / 5 主题逐项视觉基准与长文、暗标夹具尚缺 |
-| T08 授权真实工程章节基准 | 未开始 | 两类工程与严格暗标真实案例验证未完成；仅合成样例 |
-| T09 来源表格与补遗可追溯性强化 | 部分实现，未完成 | `req-import` 与证据模型可用；跨页评分表、补遗差异、清单单位与区域重复编码验证未完成 |
-| T10 跨平台 CI 与漏洞 / 许可门禁 | 未开始 | 无 CI workflow；覆盖率、漏洞与许可扫描门禁未建立 |
+| T07 版式与长文本回归 | 已实现（结构性回归） | 20 组件 / 30 版式 / 5 主题结构性渲染检查与长 token 溢出修复已完成（`tests/test_visual_regressions.py`）；未人工视觉签认，未建立人工视觉金标准 |
+| T08 合成机电暖通基准 | 已实现（合成范围） | `examples/benchmark-hvac/` A4 14 页、16:9 12 页双模式构建与页码索引校验通过；合成数据，未获真实项目授权，真实案例未完成 |
+| T09 补遗校验与追溯 | 已实现（校验切片） | `requirements/addendum.py` 支持 `replace`/`add`/`delete` 与追溯报告；跨页与合并单元格结构抽取、PDF 自动抽取、OCR 补遗未实现（`not_implemented`） |
+| T10 三平台 CI 与安全门 | workflow 已建立（Actions 未实跑） | `.github/workflows/ci.yml` 三平台矩阵与 pip-audit/许可/gitleaks 门禁已建立；GitHub Actions 未实跑，跨平台实测未完成 |
 | T11 安装保留修改与 Harness 验收 | 完成（基础） | manifest 哈希、修改保留、路径防护、`--force` 备份已有；多 Harness 原生实测仍待补 |
-| T12 发布清单与能力台账 | 进行中（本分支建立） | 本文件与 `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`、`docs/release-checklist.md` 及校验脚本随本分支建立，合并后状态由维护者确认 |
-| T13 规划扩展与可选适配器 | 未开始（P2） | 多日历、资源优化、MSPDI/XER/DXF 与三维扩展须独立 ADR 与 PoC |
+| T12 发布清单与能力台账 | 已建立 | `docs/release-checklist.md`、`CHANGELOG.md`、本文件、`CONTRIBUTING.md`、`SECURITY.md` 与校验脚本已建立；正式 Release/tag/签名未发布 |
+| T13 MSPDI XML 最小切片 | 已实现（最小切片） | `interchange/mspdi.py`（ADR-0027）：FS/SS/FF/SF、整数工作日；MPP/XER/日历/实际日期未实现，未以真实 MS Project 复验 |
 
 ## 阶段状态摘要
 
@@ -92,7 +98,7 @@
 | 7 评分与专家评审 | 进行中 |
 | 8 PDF 审核与交付 | 进行中 |
 | 9 双模式端到端案例 | 进行中（合成案例通过） |
-| 10 跨平台核心发布 | 未开始（wheel 与安装哈希已实现） |
-| 11–15 可选扩展 | 未开始，不得宣称支持 |
+| 10 跨平台核心发布 | 进行中（wheel 与安装哈希、T10 CI workflow 已建立，Actions 未实跑） |
+| 11–15 可选扩展 | 未开始（仅 T13 MSPDI 最小切片已实现），不得宣称其余支持 |
 
 详细进度见 `docs/development-status.md`（由维护者统一维护）；版本变更见 `CHANGELOG.md`；发布前核查见 `docs/release-checklist.md`。
