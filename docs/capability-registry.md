@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 367 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 375 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
 
 ## CLI 命令（共 18 个）
 
@@ -15,7 +15,7 @@
 | 能力 | 入口 | 说明与限制 |
 |---|---|---|
 | 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
-| 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入 |
+| 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入；`init` 生成空登记文件与 `data/samples/` 合成样例 |
 | Schema 与引用校验 | `validate` | 33 个 JSON Schema，引用完整性、输入哈希校验 |
 | 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引 |
 | 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
@@ -39,6 +39,7 @@
 | BoQ 跨单位换算对账（T15） | `engineering/boq_reconcile.py`（Python API，无新增 CLI，ADR-0029） | Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定；报告 `analysis/boq-reconciliation.json`；清单表结构解析与图纸对账未实现 |
 | DXF 图纸几何索引（T16） | `ingest --drawings`（ADR-0030） | ezdxf 解析图层、`$INSUNITS`/`$MEASUREMENT`、extents、块定义与 xref 登记、15 类实体几何、稳定 ID、unsupported 计数；`measurement_allowed=false`；DWG、标定、精确计量、嵌套块展开未实现 |
 | XLSX 工作表结构抽取（T17） | `ingest/sheets.py`（Python API，无新增 CLI，ADR-0031） | 公式与缓存值分离、合并区域锚点/covered_by、表头候选、日期 ISO、错误值标记；单表 200000 单元格上限显式截断；语义列映射、单位推断、BoQ 入库未实现 |
+| init 登记样例（T18） | `templates/project-samples/`、`init`（ADR-0032） | 来源/证据/要求/评分项/BoQ/活动/日历 7 个合成样例与 README，复制到 `data/samples/` 且不计入真实登记；缺模板报 `samples_missing`；不含真实企业/人员资料 |
 | MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
 | CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）配置已建立，含 pip-audit、依赖许可检查、gitleaks；GitHub Actions 未实跑 |
 
@@ -91,6 +92,7 @@
 | T15 BoQ 跨单位换算对账 | 已实现（切片） | `engineering/boq_reconcile.py`（ADR-0029）：Decimal 换算、量纲冲突阻断、重复/拆分判定；清单表结构解析与图纸对账未实现 |
 | T16 DXF 图纸几何索引 | 已实现（切片） | `ingest --drawings`（ADR-0030）：图层、单位头、块/xref 登记、15 类实体几何、稳定 ID；`measurement_allowed=false`，DWG/标定/精确计量未实现 |
 | T17 XLSX 工作表结构抽取 | 已实现（切片） | `ingest/sheets.py`（ADR-0031）：公式/缓存值分离、合并区域、表头候选；语义列映射与 BoQ 入库未实现 |
+| T18 init 登记样例 | 完成 | `templates/project-samples/` + `data/samples/` 合成样例（ADR-0032）；schema 校验通过，不计入真实登记 |
 
 ## 阶段状态摘要
 

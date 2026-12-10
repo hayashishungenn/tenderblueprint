@@ -3,20 +3,20 @@
 - 更新时间：2026-12-10
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run pytest` → 367 passed, 3 skipped
+- 测试：`uv run pytest` → 375 passed, 3 skipped
 
 ## 阶段进度
 
 | Phase | 状态 | 已完成 | 未完成/限制 |
 |---|---|---|---|
 | 0 上游与全量工具调研、PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具/API 候选与 103 种格式能力矩阵；9 份 ADR；AntV 信息图 5 模板 PoC；选型矩阵；许可证；Typst/CPM/几何/评分 PoC | 商业软件/封闭格式未安装、未实测；B 级依赖未逐个做最小实验；未执行上游代码 |
-| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI `doctor/init/ingest/analyze/status/validate`；项目状态、原子写入、任务锁；33 个 JSON Schema（含模型/协同/信息图资产）；引用完整性校验；核心测试 | 通用安装/卸载脚本已实现；原生 Harness 路径与完整项目模板未实测 |
-| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`req-import` 校验 Agent 候选并生成证据/冲突；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免）；T09 补遗校验与追溯已实现（`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；T14 PDF 表格结构抽取已实现（`ingest --tables`，可选 pdfplumber 0.11.11，跨页续表、合并单元格、评分结构候选，ADR-0028）；T15 BoQ 跨单位换算对账已实现（`engineering/boq_reconcile.py`，ADR-0029）；T16 DXF 图纸几何索引已实现（`ingest --drawings`，图层/单位/块/实体几何，不做标定计量，ADR-0030）；T17 XLSX 工作表结构抽取已实现（`ingest/sheets.py`，公式/缓存值/合并区域/表头候选，ADR-0031）；367 passed, 3 skipped | PDF 自动补遗抽取、OCR 补遗抽取、OCR 表格、多行表头（当前固定首行）、图纸标定与精确计量；评分语义抽取仍须 Agent + `req-import`；真实招标文件表格/图纸/清单样本未验证 |
-| 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV；`--start-date/--calendar` 单日历日期映射（周末/节假日/调休）；`--level-resources` 总时差内局部搜索资源平衡（不保证最优）；`draw`：横道图/单代号网络图、FS/零时距双代号网络图、施工平面 SVG 与几何检查；T13 MSPDI XML 最小切片已实现（Python API、无新增 CLI、FS/SS/FF/SF、整数工作日，ADR-0027，未以真实 MS Project 复验）；367 passed, 3 skipped | 多日历、班次、时区、RCPSP 最优求解、赶工、双代号支持域扩展、净距规则与三维联动；MPP/XER 互通、日历与实际日期字段未实现 |
-| 4 人员、手续、工程绘图 | 进行中 | `personnel` 岗位人数/证书有效期/证据/脱敏矩阵；`procedures` 适用性/官方来源/依赖/逾期检查；组织架构 SVG；`resume` JSON/Typst/PDF；`procedures` 时间轴/流程图；AntV 12 类（10 模板）；CeTZ 施工平面/系统原理；T07 长文本结构性回归已完成（20 组件/30 版式范围）；367 passed, 3 skipped | 暗标长文本人工视觉签认、16:9 AntV 长文本验证、更多 CeTZ 图元 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI `doctor/init/ingest/analyze/status/validate`；项目状态、原子写入、任务锁；`init` 生成 `data/samples/` 合成登记样例（T18，ADR-0032）；33 个 JSON Schema（含模型/协同/信息图资产）；引用完整性校验；核心测试 | 通用安装/卸载脚本已实现；原生 Harness 路径与完整项目模板未实测 |
+| 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`req-import` 校验 Agent 候选并生成证据/冲突；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免）；T09 补遗校验与追溯已实现（`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；T14 PDF 表格结构抽取已实现（`ingest --tables`，可选 pdfplumber 0.11.11，跨页续表、合并单元格、评分结构候选，ADR-0028）；T15 BoQ 跨单位换算对账已实现（`engineering/boq_reconcile.py`，ADR-0029）；T16 DXF 图纸几何索引已实现（`ingest --drawings`，图层/单位/块/实体几何，不做标定计量，ADR-0030）；T17 XLSX 工作表结构抽取已实现（`ingest/sheets.py`，公式/缓存值/合并区域/表头候选，ADR-0031）；375 passed, 3 skipped | PDF 自动补遗抽取、OCR 补遗抽取、OCR 表格、多行表头（当前固定首行）、图纸标定与精确计量；评分语义抽取仍须 Agent + `req-import`；真实招标文件表格/图纸/清单样本未验证 |
+| 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV；`--start-date/--calendar` 单日历日期映射（周末/节假日/调休）；`--level-resources` 总时差内局部搜索资源平衡（不保证最优）；`draw`：横道图/单代号网络图、FS/零时距双代号网络图、施工平面 SVG 与几何检查；T13 MSPDI XML 最小切片已实现（Python API、无新增 CLI、FS/SS/FF/SF、整数工作日，ADR-0027，未以真实 MS Project 复验）；375 passed, 3 skipped | 多日历、班次、时区、RCPSP 最优求解、赶工、双代号支持域扩展、净距规则与三维联动；MPP/XER 互通、日历与实际日期字段未实现 |
+| 4 人员、手续、工程绘图 | 进行中 | `personnel` 岗位人数/证书有效期/证据/脱敏矩阵；`procedures` 适用性/官方来源/依赖/逾期检查；组织架构 SVG；`resume` JSON/Typst/PDF；`procedures` 时间轴/流程图；AntV 12 类（10 模板）；CeTZ 施工平面/系统原理；T07 长文本结构性回归已完成（20 组件/30 版式范围）；375 passed, 3 skipped | 暗标长文本人工视觉签认、16:9 AntV 长文本验证、更多 CeTZ 图元 |
 | 5 文字型 Typst | 进行中 | `build --mode document`：配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义已实现；`style-import` 基础样式映射；`examples/phase5-demo` 12 页连续样板；T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`，未校准字体使用 `word_multiple` 时显式报错；T07 已完成 20 组件长文本结构性回归与长 token 溢出修复（未人工视觉签认）；T08 合成暖通基准 A4 14 页 | 图表资产、跨页续表、目录页码映射、历史 DOCX 复杂样式继承 |
 | 6 图片型 Typst | 进行中 | `build --mode visual`：16:9 页面配置、组装与校验；30 类版式组件（封面/指标/图文/工序/对比/表格）、5 套主题；Markdown 支持域/结构对账/注入转义已实现，wheel 仓外 venv 双模式构建已验证；`style-import` 页面/字体映射；`examples/phase5-demo` 10 页图册；T07 已完成 30 版式与 5 主题结构性渲染回归（未人工视觉签认）；T08 合成暖通基准图册 16:9 共 12 页 | 旧 PPTX 母版/主题色深复刻、多尺寸、图片资产 |
-| 7 评分与专家评审 | 进行中 | `score`：评分规则、封顶/互斥/取最高、未知区间、`review/scoring-report.json`（严格解析与哈希绑定）；`review` 视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、`--synthetic` 拒绝、`--mode`）；367 passed, 3 skipped | 评分规则抽取、独立评审、整改复评、正式签认、真实工程签认 |
+| 7 评分与专家评审 | 进行中 | `score`：评分规则、封顶/互斥/取最高、未知区间、`review/scoring-report.json`（严格解析与哈希绑定）；`review` 视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、`--synthetic` 拒绝、`--mode`）；375 passed, 3 skipped | 评分规则抽取、独立评审、整改复评、正式签认、真实工程签认 |
 | 8 PDF 审核与交付 | 进行中 | `export` 默认 fail-closed 正式闸门、事务发布、public/internal manifest 分离、`draft` 隔离、PDF 机器检查（页数/尺寸/文本/字体嵌入/元数据/注释/附件）、哈希 manifest；视觉审核 v2 人工逐页回填；`anonymity` 文本/元数据/注释/附件/书签/文件名排查与 `export --require-anonymity` 闸门（`bid_mode` 强制）；T07 结构性渲染检查已完成（页数/尺寸/文本/bbox/空白页/边缘墨迹），人工视觉签认未完成；自动视觉缺陷识别/PDF/A/图片内文字未完成，真实工程专家签认未完成 |
 | 9 双模式端到端案例 | 进行中（合成） | `scripts/e2e/run_phase9_demo.py` 全链路通过：12 页 A4 + 10 页 16:9、评分/评审/视觉回填/正式导出；T08 合成机电暖通基准（`examples/benchmark-hvac/`）A4 14 页、16:9 12 页，合成数据未获真实项目授权 | 真实项目、真实授权章节、专家签认、整改差异未完成 |
 | 10 跨平台核心发布 | 进行中（配置已建立，未实跑） | wheel 资源打包与安装哈希（T06/T11）已实现；T10 三平台 CI workflow 已建立（`.github/workflows/ci.yml`，ubuntu/windows/macos × Python 3.11/3.14，含 pip-audit/许可/gitleaks 门禁），GitHub Actions 未实跑 | 跨 Harness/跨平台兼容矩阵实测、正式发布包、Release/tag（未发布） |
@@ -55,8 +55,9 @@
 | T15 | 完成（切片） | BoQ 跨单位换算对账（`engineering/boq_reconcile.py`、ADR-0029，Python API 无新增 CLI）：Decimal 精度、同量纲基准换算汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定；报告 `analysis/boq-reconciliation.json`；清单表结构解析与图纸对账未实现 |
 | T16 | 完成（切片） | DXF 图纸几何索引（`ingest --drawings`、ADR-0030）：图层、`$INSUNITS`/`$MEASUREMENT`、extents、块定义与 xref 登记、布局、15 类实体几何与稳定 ID、unsupported 计数；`measurement_allowed=false`；DWG、标定、精确计量、三维实体解释、嵌套块展开未实现 |
 | T17 | 完成（切片） | XLSX 工作表结构抽取（`ingest/sheets.py`、ADR-0031，Python API 无新增 CLI）：双次加载分离公式与缓存值、合并区域锚点/covered_by、表头候选、日期 ISO、错误值标记；单表 200000 单元格上限显式截断；语义列映射、单位推断、BoQ 入库未实现 |
+| T18 | 完成 | `init` 登记样例（ADR-0032）：`templates/project-samples/` 提供来源/证据/要求/评分项/BoQ/活动/日历 7 个合成样例与 README，复制到 `data/samples/`（已存在不覆盖），经 schema 校验且不计入真实登记；缺模板报 `samples_missing` |
 
-全量测试：367 passed, 3 skipped（此前 T04 收口历史快照为 273 passed, 3 skipped）。
+全量测试：375 passed, 3 skipped（此前 T04 收口历史快照为 273 passed, 3 skipped）。
 
 ## 关键产物
 
@@ -84,5 +85,5 @@
 1. Phase 2：PDF 自动补遗抽取与 OCR 补遗抽取（当前 `not_implemented`）；T14 只产出结构候选，评分语义仍由 Agent 抽取并经 `req-import` 校验；真实招标文件表格、图纸与清单样本验证；多行表头与图纸标定/精确计量。
 2. Phase 3：OR-Tools RCPSP、赶工、双代号支持域扩展、多日历与班次、MPP/XER 互通与真实 MS Project 复验；日历数据需项目方提供依据。
 3. 真实工程专家签认、整改差异、自动视觉缺陷识别与 PDF/A 仍未完成，按 Phase 7/8 后续推进；T07 仅完成结构性渲染检查。
-4. 同步补充 `init` 生成的初始登记样例，避免用户手写空 Schema；BoQ 对账、表格/图纸/工作表抽取尚无 `init` 样例。
+4. `init` 已生成 `data/samples/` 合成登记样例（T18）；后续按真实项目反馈扩充样例覆盖（criteria 分组/封顶、资源配置、人员/手续），并保持样例不进入真实登记。
 5. T10 CI workflow 已建立但 GitHub Actions 未实跑；后续首次触发结果须留档，PoC 验证脚本与 PyMuPDF 许可处理仍按 Phase 8 决策推进。

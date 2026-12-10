@@ -16,7 +16,7 @@ metadata:
 
 | 能力 | 状态 |
 |---|---|
-| 项目初始化、状态、任务锁 | 已实现：`tenderblueprint init/status` |
+| 项目初始化、状态、任务锁 | 已实现：`tenderblueprint init/status`；`init` 生成空登记文件与 `data/samples/` 合成样例 |
 | Schema 与引用完整性校验 | 已实现：`tenderblueprint validate` |
 | 环境检查 | 已实现：`tenderblueprint doctor` |
 | CPM（整数工作日，FS/SS/FF/SF + 时距） | 已实现并有测试；`plan --start-date/--calendar` 支持单日历日期映射；`--level-resources` 提供总时差内局部资源平衡；多日历/RCPSP 未实现 |
