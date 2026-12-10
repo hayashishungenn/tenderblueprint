@@ -1,9 +1,24 @@
 #!/usr/bin/env python3
-"""TenderBlueprint Skill 安装/卸载。
+"""TenderBlueprint Skill 安装/卸载（安全增强版）。
 
-- 默认 dry-run，只打印将写入的文件
-- 不覆盖已有文件，除非显式 --force
-- 写安装清单，卸载只删除清单内文件
+- ``--dry-run`` 只打印计划（install/replace/keep/delete 等清单），不写任何文件。
+- 默认拒绝覆盖已存在文件；只有显式 ``--force`` 才覆盖，且覆盖前先把旧文件
+  备份到 ``<target>/.tenderblueprint-backups/<UTC 时间戳>/`` 下并在输出中报告。
+  备份不进 manifest，卸载不会删除备份。
+- 安装清单 manifest 记录每个安装文件的 sha256。卸载前逐个复验：
+  哈希一致才删除；哈希不符（modified）、符号链接、非普通文件一律保留并报告。
+  若保留了文件，manifest 改写为仅剩的保留/非法条目，便于再次审计。
+- 路径安全：源内与 manifest 内路径必须是目标目录内的相对路径，拒绝绝对路径、
+  盘符/UNC、反斜杠穿越、``..`` 越界与符号链接逃逸；安装到源目录内部或包含
+  源目录的目标目录同样拒绝。所有预检在写入前完成，预检失败不产生部分写入。
+- 幂等：重复 uninstall（包括从未安装、已卸载）返回 0 且不删除任何文件；
+  重复 install 在 ``--force`` 下对内容相同的文件不报错、不产生文件备份
+  （仅旧 manifest 会被备份）。manifest 结构损坏时卸载退出 1，不删任何文件。
+- 退出码：0 成功（含“已卸载”“保留修改文件”的报告型结果），
+  1 读取失败/清单损坏/复制失败并已回滚，2 预检拒绝（冲突或路径不安全）。
+
+不新增外部依赖，只用标准库。复制中途失败会删除本次新建文件、
+用备份恢复被覆盖文件、按原目标恢复被替换的符号链接（仅限本次运行内记录的变化）。
 """
 
 from __future__ import annotations
@@ -11,102 +26,510 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import shutil
 import sys
+import tempfile
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "tenderblueprint"
 MANIFEST = ".tenderblueprint-install.json"
+MANIFEST_VERSION = 1
+BACKUP_ROOT = ".tenderblueprint-backups"
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 64), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _posix(rel: Path) -> str:
+    return rel.as_posix()
+
+
+def _lexists(path: Path) -> bool:
+    return os.path.lexists(path)
+
+
+def _print_json(payload: object) -> None:
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def _safe_rel(raw: object) -> Path | None:
+    """把清单/外部给出的相对路径解析为安全的内部相对路径，不安全返回 None。
+
+    manifest 中路径以 POSIX 形式存储；反斜杠在 Windows 上是分隔符，
+    因此含反斜杠的条目一律拒绝，避免 ``..\\evil`` 之类穿越。
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    if "\\" in raw:
+        return None
+    if PureWindowsPath(raw).drive or PureWindowsPath(raw).is_absolute():
+        return None
+    posix = PurePosixPath(raw)
+    if posix.is_absolute():
+        return None
+    parts = posix.parts
+    if not parts or any(part in ("..", "") for part in parts):
+        return None
+    return Path(*parts)
+
+
+def _resolved_within(base: Path, candidate: Path) -> bool:
+    return candidate.resolve().is_relative_to(base.resolve())
 
 
 def collect() -> list[Path]:
-    if not (SKILL_DIR / "SKILL.md").is_file():
-        raise SystemExit("skills/tenderblueprint/SKILL.md 不存在")
-    return sorted(p.relative_to(SKILL_DIR) for p in SKILL_DIR.rglob("*") if p.is_file())
+    """收集源 Skill 的全部普通文件（相对路径）。
+
+    源目录中出现符号链接（文件或目录）直接拒绝，不跟随解析，
+    避免把目标目录外的文件伪装成本项目 Skill 内容装入。
+    """
+    skill_md = SKILL_DIR / "SKILL.md"
+    if skill_md.is_symlink() or not skill_md.is_file():
+        raise FileNotFoundError("skills/tenderblueprint/SKILL.md 不存在或是符号链接")
+    rels: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(SKILL_DIR):
+        dirnames.sort()
+        filenames.sort()
+        for name in dirnames:
+            entry = Path(dirpath) / name
+            if entry.is_symlink():
+                raise ValueError(f"源 Skill 目录含符号链接，拒绝安装: {entry}")
+        for name in filenames:
+            entry = Path(dirpath) / name
+            if entry.is_symlink():
+                raise ValueError(f"源 Skill 文件为符号链接，拒绝安装: {entry}")
+            if entry.is_file():
+                rels.append(entry.relative_to(SKILL_DIR))
+    return sorted(rels)
 
 
-def install(target: Path, dry_run: bool, force: bool) -> int:
-    target = target.expanduser().resolve()
-    if target == ROOT or ROOT in target.parents and target != ROOT:
-        pass
-    files = collect()
-    conflicts = [str(rel) for rel in files if (target / rel).exists()]
-    if conflicts and not force:
-        print("目标已存在以下文件，拒绝覆盖：", file=sys.stderr)
-        for rel in conflicts:
-            print(f"  - {rel}", file=sys.stderr)
-        return 2
-    plan = {
-        "action": "install",
-        "dry_run": dry_run,
-        "source": str(SKILL_DIR),
-        "target": str(target),
-        "files": [str(p).replace("\\", "/") for p in files],
-        "conflicts": conflicts,
+def _atomic_write_json(path: Path, data: object) -> None:
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=".tenderblueprint-", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, ensure_ascii=False, indent=2))
+            fh.write("\n")
+        try:
+            os.chmod(tmp_name, 0o644)
+        except OSError:
+            pass
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _empty_plan_lists() -> dict[str, list]:
+    return {
+        "install": [],
+        "replace": [],
+        "keep": [],
+        "delete": [],
+        "missing": [],
+        "invalid": [],
+        "backups": [],
+        "conflicts": [],
+        "files": [],
     }
-    if dry_run:
-        print(json.dumps(plan, ensure_ascii=False, indent=2))
-        return 0
-    target.mkdir(parents=True, exist_ok=True)
+
+
+def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
+    target = target.expanduser().resolve()
+    try:
+        files = collect()
+        source_hashes = {rel: sha256(SKILL_DIR / rel) for rel in files}
+    except (OSError, ValueError) as exc:
+        print(f"无法读取源 Skill: {exc}", file=sys.stderr)
+        return 1
+
+    src = SKILL_DIR.resolve()
+    if (
+        target == src
+        or target.is_relative_to(src)
+        or src.is_relative_to(target)
+    ):
+        print(
+            "拒绝安装：目标目录位于源 Skill 目录内，或目标目录包含源 Skill 目录",
+            file=sys.stderr,
+        )
+        return 2
+    if _lexists(target) and not target.is_dir():
+        print(f"目标不是目录: {target}", file=sys.stderr)
+        return 2
+
+    to_install: list[Path] = []
+    overwrite: list[Path] = []  # 已存在普通文件且内容与源不同
+    identical: list[Path] = []  # 已存在普通文件且内容与源相同
+    replace_links: list[Path] = []  # 已存在符号链接，仅 --force 时替换链接本身
+    unsafe: list[Path] = []
+    conflicts: list[Path] = []
     for rel in files:
         dst = target / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(SKILL_DIR / rel, dst)
-    manifest = {
-        "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        if not _resolved_within(target, dst):
+            unsafe.append(rel)
+            continue
+        if not _lexists(dst):
+            to_install.append(rel)
+            continue
+        conflicts.append(rel)
+        if dst.is_symlink():
+            replace_links.append(rel)
+        elif dst.is_dir():
+            unsafe.append(rel)
+        elif dst.is_file():
+            if sha256(dst) == source_hashes[rel]:
+                identical.append(rel)
+            else:
+                overwrite.append(rel)
+        else:
+            unsafe.append(rel)
+
+    manifest_path = target / MANIFEST
+    manifest_exists = _lexists(manifest_path)
+    if manifest_exists:
+        conflicts.append(Path(MANIFEST))
+
+    # --force 覆盖前的备份目录（计划阶段只计算，不创建）。
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup_dir = target / BACKUP_ROOT / stamp
+    need_backup = bool(force and (overwrite or manifest_exists))
+    if need_backup:
+        suffix = 2
+        base_dir = backup_dir
+        while _lexists(backup_dir):
+            backup_dir = base_dir.parent / f"{stamp}-{suffix}"
+            suffix += 1
+    planned_backups = (
+        [str(backup_dir / rel) for rel in overwrite]
+        + ([str(backup_dir / MANIFEST)] if manifest_exists else [])
+        if need_backup
+        else []
+    )
+
+    plan: dict[str, object] = {
+        "action": "install",
+        "dry_run": dry_run,
+        "force": force,
         "source": str(SKILL_DIR),
         "target": str(target),
-        "files": [
-            {"path": str(rel).replace("\\", "/"), "sha256": sha256(target / rel)}
-            for rel in files
-        ],
+        "files": [_posix(rel) for rel in files],
+        "install": [_posix(rel) for rel in to_install],
+        "replace": [_posix(rel) for rel in overwrite + identical + replace_links],
+        "overwrite": [_posix(rel) for rel in overwrite],
+        "identical": [_posix(rel) for rel in identical],
+        "replace_symlinks": [_posix(rel) for rel in replace_links],
+        "unsafe": [_posix(rel) for rel in unsafe],
+        "conflicts": [_posix(rel) for rel in conflicts],
+        "keep": [],
+        "delete": [],
+        "missing": [],
+        "invalid": [],
+        "backups": planned_backups,
+        "backup_dir": str(backup_dir) if need_backup else None,
     }
-    (target / MANIFEST).write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(json.dumps({"action": "installed", "target": str(target), "count": len(files)}, ensure_ascii=False, indent=2))
+
+    if unsafe:
+        _print_json(plan)
+        print("存在无法安全写入的目标路径，拒绝安装：", file=sys.stderr)
+        for rel in unsafe:
+            print(f"  - {_posix(rel)}", file=sys.stderr)
+        return 2
+    if conflicts and not force:
+        _print_json(plan)
+        print(
+            "目标已存在以下文件，拒绝覆盖（确认要覆盖请使用 --force，旧文件会先备份）：",
+            file=sys.stderr,
+        )
+        for rel in conflicts:
+            print(f"  - {_posix(rel)}", file=sys.stderr)
+        return 2
+    if dry_run:
+        _print_json(plan)
+        return 0
+
+    created: list[Path] = []
+    backups_made: dict[Path, Path] = {}
+    links_replaced: dict[Path, tuple[str, bool]] = {}
+    overwrite_set = set(overwrite)
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        for rel in files:
+            dst = target / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            existed = _lexists(dst)
+            if dst.is_symlink():
+                # 只替换链接本身，绝不跟随链接写入其指向的目标。
+                links_replaced[rel] = (os.readlink(dst), dst.is_dir())
+                dst.unlink()
+            elif existed and rel in overwrite_set:
+                backup_path = backup_dir / rel
+                backup_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dst, backup_path)
+                backups_made[rel] = backup_path
+            shutil.copy2(SKILL_DIR / rel, dst)
+            if not existed:
+                created.append(dst)
+            if dst.is_symlink() or sha256(dst) != source_hashes[rel]:
+                raise OSError(f"安装后哈希校验失败: {_posix(rel)}")
+
+        if manifest_exists:
+            if manifest_path.is_symlink():
+                links_replaced[Path(MANIFEST)] = (
+                    os.readlink(manifest_path),
+                    manifest_path.is_dir(),
+                )
+                manifest_path.unlink()
+            elif manifest_path.is_file():
+                backup_path = backup_dir / MANIFEST
+                backup_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(manifest_path, backup_path)
+                backups_made[Path(MANIFEST)] = backup_path
+            else:
+                raise OSError("目标安装清单不是普通文件，拒绝覆盖")
+
+        manifest = {
+            "version": MANIFEST_VERSION,
+            "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "source": str(SKILL_DIR),
+            "target": str(target),
+            "files": [
+                {"path": _posix(rel), "sha256": source_hashes[rel]} for rel in files
+            ],
+        }
+        _atomic_write_json(manifest_path, manifest)
+    except OSError as exc:
+        # 回滚本次运行的改动：删新建文件、恢复被覆盖文件、恢复被替换的符号链接。
+        for path in reversed(created):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        for rel, backup_path in backups_made.items():
+            try:
+                shutil.copy2(backup_path, target / rel)
+            except OSError:
+                pass
+        for rel, (link_target, was_dir) in links_replaced.items():
+            dst = target / rel
+            try:
+                if _lexists(dst):
+                    dst.unlink()
+                dst.symlink_to(link_target, target_is_directory=was_dir)
+            except OSError:
+                pass
+        _print_json(
+            {
+                "action": "install_failed",
+                "target": str(target),
+                "error": str(exc),
+                "rolled_back": True,
+                "backups": [str(p) for p in backups_made.values()],
+            }
+        )
+        print(f"安装失败，已回滚本次操作: {exc}", file=sys.stderr)
+        return 1
+
+    result = {
+        "action": "installed",
+        "target": str(target),
+        "count": len(files),
+        "install": plan["install"],
+        "replace": plan["replace"],
+        "overwrite": plan["overwrite"],
+        "identical": plan["identical"],
+        "replace_symlinks": plan["replace_symlinks"],
+        "keep": [],
+        "delete": [],
+        "backups": [str(p) for p in backups_made.values()],
+        "backup_dir": str(backup_dir) if backups_made else None,
+    }
+    _print_json(result)
     return 0
 
 
-def uninstall(target: Path, dry_run: bool) -> int:
+def uninstall(target: Path, dry_run: bool = False) -> int:
     target = target.expanduser().resolve()
     manifest_path = target / MANIFEST
-    if not manifest_path.is_file():
-        print(f"未找到安装清单: {manifest_path}", file=sys.stderr)
+
+    base_plan = _empty_plan_lists()
+    if not _lexists(manifest_path):
+        # 幂等：从未安装或已经卸载过，都视为“无事可做”，不报错、不动任何文件。
+        _print_json(
+            {
+                "action": "uninstall",
+                "dry_run": dry_run,
+                "target": str(target),
+                "already_uninstalled": True,
+                "removed": 0,
+                **base_plan,
+            }
+        )
+        return 0
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        print(f"安装清单不是普通文件，拒绝卸载: {manifest_path}", file=sys.stderr)
         return 1
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw_text = manifest_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"安装清单读取失败: {exc}", file=sys.stderr)
+        return 1
+    try:
+        manifest = json.loads(raw_text)
     except json.JSONDecodeError as exc:
         print(f"安装清单解析失败: {exc}", file=sys.stderr)
         return 1
-    files = [item["path"] for item in manifest.get("files", []) if item.get("path")]
-    plan = {"action": "uninstall", "dry_run": dry_run, "target": str(target), "files": files}
-    if dry_run:
-        print(json.dumps(plan, ensure_ascii=False, indent=2))
-        return 0
-    removed = 0
-    for rel in files:
-        path = (target / rel).resolve()
-        try:
-            path.relative_to(target)
-        except ValueError:
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+        print("安装清单结构损坏（缺少 files 列表），拒绝卸载", file=sys.stderr)
+        return 1
+
+    parsed: list[tuple[Path, str]] = []
+    invalid: list[dict[str, object]] = []
+    warnings: list[str] = []
+    seen: set[Path] = set()
+    for item in manifest["files"]:
+        if not isinstance(item, dict):
+            print("安装清单结构损坏（条目不是对象），拒绝卸载", file=sys.stderr)
+            return 1
+        raw_path = item.get("path")
+        raw_sha = item.get("sha256")
+        if (
+            not isinstance(raw_path, str)
+            or not isinstance(raw_sha, str)
+            or not _SHA256_RE.fullmatch(raw_sha)
+        ):
+            print("安装清单结构损坏（条目缺少合法 path/sha256），拒绝卸载", file=sys.stderr)
+            return 1
+        rel = _safe_rel(raw_path)
+        if rel is None:
+            invalid.append({"path": raw_path, "reason": "unsafe_path"})
             continue
-        if path.is_file():
-            path.unlink()
-            removed += 1
-    manifest_path.unlink()
-    for directory in sorted({(target / f).parent for f in files}, reverse=True):
+        if rel == Path(MANIFEST):
+            invalid.append({"path": raw_path, "reason": "manifest_self_reference"})
+            continue
+        if rel in seen:
+            warnings.append(f"清单中路径重复，已跳过后续条目: {_posix(rel)}")
+            continue
+        seen.add(rel)
+        parsed.append((rel, raw_sha.lower()))
+
+    to_delete: list[Path] = []
+    keep: list[dict[str, object]] = []
+    missing: list[str] = []
+    for rel, expected_sha in parsed:
+        dst = target / rel
+        entry: dict[str, object] = {
+            "path": _posix(rel),
+            "expected_sha256": expected_sha,
+        }
+        if not _resolved_within(target, dst):
+            invalid.append({**entry, "reason": "path_escapes_target"})
+            continue
+        if dst.is_symlink():
+            keep.append({**entry, "reason": "symlink", "actual_sha256": None})
+            continue
+        if not _lexists(dst):
+            missing.append(_posix(rel))
+            continue
+        if not dst.is_file():
+            keep.append({**entry, "reason": "not_a_file", "actual_sha256": None})
+            continue
+        actual_sha = sha256(dst)
+        entry["actual_sha256"] = actual_sha
+        if actual_sha == expected_sha:
+            to_delete.append(rel)
+        else:
+            keep.append({**entry, "reason": "modified"})
+
+    plan: dict[str, object] = {
+        "action": "uninstall",
+        "dry_run": dry_run,
+        "target": str(target),
+        "files": [_posix(rel) for rel, _ in parsed]
+        + [str(item.get("path")) for item in invalid],
+        "install": [],
+        "replace": [],
+        "keep": keep,
+        "delete": [_posix(rel) for rel in to_delete],
+        "missing": missing,
+        "invalid": invalid,
+        "backups": [],
+        "conflicts": [],
+        "warnings": warnings,
+    }
+    if dry_run:
+        _print_json(plan)
+        return 0
+
+    removed = 0
+    for rel in to_delete:
+        dst = target / rel
+        # 删除前再确认一次不是符号链接，避免预检后被替换为链接而误删外部文件；
+        # 到清单外的最后检查仍存在时间窗口，残余风险见模块说明，本函数只是尽量收敛。
+        if dst.is_symlink() or not dst.is_file():
+            continue
+        dst.unlink()
+        removed += 1
+
+    retained_entries: list[dict[str, object]] = [
+        {"path": entry["path"], "sha256": entry["expected_sha256"]} for entry in keep
+    ] + [
+        item
+        for item in invalid
+        if isinstance(item.get("path"), str) and isinstance(item.get("sha256"), str)
+    ]
+    manifest_retained = False
+    if retained_entries:
+        retained_manifest = {
+            **manifest,
+            "version": MANIFEST_VERSION,
+            "target": str(target),
+            "files": retained_entries,
+        }
+        try:
+            _atomic_write_json(manifest_path, retained_manifest)
+            manifest_retained = True
+        except OSError as exc:
+            print(f"保留清单改写失败（文件本身未被误删）: {exc}", file=sys.stderr)
+            manifest_retained = True
+    else:
+        manifest_path.unlink()
+
+    # 只清理因删除而变空的内部目录，绝不删目标目录本身，也不跟随符号链接。
+    candidate_dirs = {(target / rel).parent for rel in to_delete}
+    for directory in sorted(candidate_dirs, key=lambda p: len(p.parts), reverse=True):
+        if directory == target or directory.is_symlink():
+            continue
+        if not _resolved_within(target, directory):
+            continue
         try:
             directory.rmdir()
         except OSError:
             pass
-    print(json.dumps({"action": "uninstalled", "target": str(target), "removed": removed}, ensure_ascii=False, indent=2))
+
+    _print_json(
+        {
+            "action": "uninstalled",
+            "target": str(target),
+            "removed": removed,
+            "manifest_retained": manifest_retained,
+            **plan,
+        }
+    )
     return 0
 
 
@@ -118,7 +541,11 @@ def main() -> int:
         p.add_argument("--target", required=True, help="目标目录")
         p.add_argument("--dry-run", action="store_true", help="只打印计划")
         if name == "install":
-            p.add_argument("--force", action="store_true", help="允许覆盖已有文件")
+            p.add_argument(
+                "--force",
+                action="store_true",
+                help="允许覆盖已有文件（覆盖前先备份旧文件）",
+            )
     args = parser.parse_args()
     if args.command == "install":
         return install(Path(args.target), args.dry_run, args.force)
