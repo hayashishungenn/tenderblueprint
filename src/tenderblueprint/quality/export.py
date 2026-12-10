@@ -11,6 +11,7 @@ import re
 import shutil
 from pathlib import Path
 
+from .anonymity import AnonymityError, scan_anonymity, write_anonymity_report
 from .pdf import inspect_pdf
 from ..workflow.state import (
     ProjectLock,
@@ -64,6 +65,7 @@ def export_project(
     include_visual: bool = False,
     draft: bool = False,
     require_visual_review: bool = False,
+    require_anonymity: bool = False,
 ) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="export"):
@@ -132,6 +134,22 @@ def export_project(
             except json.JSONDecodeError:
                 anonymous = False
 
+        anonymity_report = None
+        if require_anonymity:
+            pdfs = [document_pdf] + ([visual_pdf] if include_visual else [])
+            try:
+                anonymity_report = scan_anonymity(root, pdf_paths=pdfs)
+            except AnonymityError as exc:
+                raise ExportError(exc.code, str(exc), exc.details) from exc
+            write_anonymity_report(root, anonymity_report)
+            summary = anonymity_report["summary"]
+            if summary["P0"] or summary["P1"]:
+                raise ExportError(
+                    "anonymity_hits",
+                    "公开 PDF 命中姓名/证书号等身份信息，不能正式导出",
+                    {"summary": summary, "report": "review/anonymity-report.json"},
+                )
+
         public_dir = root / "deliverables" / "public"
         internal_dir = root / "deliverables" / "internal"
         public_dir.mkdir(parents=True, exist_ok=True)
@@ -188,6 +206,15 @@ def export_project(
             "response_matrix_sha256": (
                 _sha256(root / "analysis" / "response-matrix.json")
                 if (root / "analysis" / "response-matrix.json").is_file()
+                else None
+            ),
+            "anonymity": (
+                {
+                    "report": "review/anonymity-report.json",
+                    "summary": anonymity_report["summary"],
+                    "sha256": _sha256(root / "review" / "anonymity-report.json"),
+                }
+                if anonymity_report is not None
                 else None
             ),
         }

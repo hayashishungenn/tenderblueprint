@@ -21,7 +21,7 @@ def write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def make_pdf(path: Path, text: bool = True) -> None:
+def make_pdf(path: Path, text: bool = True, content: str = "合成测试 PDF") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not text:
         from pypdf import PdfWriter
@@ -33,7 +33,8 @@ def make_pdf(path: Path, text: bool = True) -> None:
         return
     typ = path.with_suffix(".typ")
     typ.write_text(
-        '#set page(paper: "a4")\n#set text(font: ("SimSun",), lang: "zh")\n合成测试 PDF\n',
+        '#set page(paper: "a4")\n#set text(font: ("SimSun",), lang: "zh")\n'
+        f"{content}\n",
         encoding="utf-8",
     )
     subprocess.run(
@@ -131,3 +132,38 @@ def test_require_visual_review_blocks_pending(tmp_path) -> None:
     with pytest.raises(ExportError) as exc:
         export_project(project, require_visual_review=True)
     assert exc.value.code == "visual_review_incomplete"
+
+
+def test_export_blocks_anonymity_hits(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "data" / "persons.json",
+        [{"person_id": "p1", "name": "张三", "role": "项目经理"}],
+    )
+    make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：张三")
+    with pytest.raises(ExportError) as exc:
+        export_project(project, require_anonymity=True)
+    assert exc.value.code == "anonymity_hits"
+    assert exc.value.details["summary"]["P0"] == 1
+    report = json.loads(
+        (project / "review" / "anonymity-report.json").read_text(encoding="utf-8")
+    )
+    assert report["summary"]["hits"] >= 1
+
+    make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：已脱敏")
+    manifest = export_project(project, require_anonymity=True)
+    assert manifest["anonymity"]["summary"]["hits"] == 0
+    assert (project / "deliverables" / "public" / "manifest.json").is_file()
+
+
+def test_anonymity_cli_strict(tmp_path, capsys) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "data" / "persons.json",
+        [{"person_id": "p1", "name": "张三", "role": "项目经理"}],
+    )
+    make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：张三")
+    pdf = str(project / "build" / "document" / "main.pdf")
+    assert main(["anonymity", "--project", str(project), "--pdf", pdf, "--json"]) == 0
+    capsys.readouterr()
+    assert main(["anonymity", "--project", str(project), "--pdf", pdf, "--strict", "--json"]) == 1

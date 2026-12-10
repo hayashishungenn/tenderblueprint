@@ -20,6 +20,11 @@ from .ingest.ocr import available_languages, tesseract_version
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
 from .evaluation.review import ReviewError, build_review_plan, update_issue_status
+from .quality.anonymity import (
+    AnonymityError,
+    scan_anonymity,
+    write_anonymity_report,
+)
 from .quality.export import ExportError, export_project
 from .quality.visual_review import VisualReviewError, summary as visual_summary, update_page_status
 from .planning.plan import PlanError, build_plan
@@ -544,12 +549,43 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_anonymity(args: argparse.Namespace) -> int:
+    pdfs = [Path(value) for value in args.pdf] if args.pdf else None
+    report = scan_anonymity(
+        Path(args.project),
+        pdf_paths=pdfs,
+        terms_path=Path(args.terms) if args.terms else None,
+    )
+    path = write_anonymity_report(Path(args.project), report)
+    if args.json:
+        _print_json(report)
+    else:
+        summary = report["summary"]
+        print(
+            f"排查 {summary['files']} 个 PDF、{summary['terms']} 个术语："
+            f"命中 {summary['hits']}（P0 {summary['P0']}，P1 {summary['P1']}）"
+        )
+        for item in report["files"]:
+            for hit in item["hits"]:
+                page = f" 第 {hit['page']} 页" if hit["page"] else ""
+                print(
+                    f"  - [{hit['severity']}] {Path(item['file']).name}{page} "
+                    f"{hit['location']}: {hit['term']} … {hit['context']}"
+                )
+        print(f"报告: {path}")
+        print("机器检查不覆盖 Logo、照片、扫描图内文字与水印，仍需逐页视觉审核")
+    if args.strict and (report["summary"]["P0"] or report["summary"]["P1"]):
+        return 1
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     manifest = export_project(
         Path(args.project),
         include_visual=args.include_visual,
         draft=args.draft,
         require_visual_review=args.require_visual_review,
+        require_anonymity=args.require_anonymity,
     )
     if args.json:
         _print_json(manifest)
@@ -674,11 +710,32 @@ def build_parser() -> argparse.ArgumentParser:
     req_import.add_argument("--json", action="store_true", help="输出 JSON")
     req_import.set_defaults(func=cmd_req_import)
 
+    anonymity = sub.add_parser("anonymity", help="排查公开 PDF 中的身份信息")
+    anonymity.add_argument("--project", required=True, help="项目目录")
+    anonymity.add_argument(
+        "--pdf",
+        action="append",
+        help="待排查 PDF；可重复，默认扫描 deliverables/public/*.pdf",
+    )
+    anonymity.add_argument("--terms", help="附加身份术语 JSON")
+    anonymity.add_argument(
+        "--strict",
+        action="store_true",
+        help="存在 P0/P1 命中时返回非零",
+    )
+    anonymity.add_argument("--json", action="store_true", help="输出 JSON")
+    anonymity.set_defaults(func=cmd_anonymity)
+
     export = sub.add_parser("export", help="校验评审闸门并导出正式 PDF")
     export.add_argument("--project", required=True, help="项目目录")
     export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
     export.add_argument("--draft", action="store_true", help="未过闸门时导出带 DRAFT 标识的草稿")
     export.add_argument("--require-visual-review", action="store_true", help="要求所有页面视觉审核完成且无 rejected")
+    export.add_argument(
+        "--require-anonymity",
+        action="store_true",
+        help="导出前排查公开 PDF 的姓名/证书号等身份信息，P0/P1 命中则阻断",
+    )
     export.add_argument("--json", action="store_true", help="输出 JSON")
     export.set_defaults(func=cmd_export)
 
@@ -780,7 +837,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError) as exc:
+    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

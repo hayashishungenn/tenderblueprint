@@ -1,0 +1,356 @@
+"""交付 PDF 身份信息排查（暗标合规的机器检查部分）。
+
+检查范围：
+- 页面文本、文档元数据、XMP、注释、书签、附件名称、公开文件名
+- 默认从 data/persons.json 提取姓名与证书编号；可选 data/anonymity_terms.json
+- 可选外部术语文件（CLI --terms）
+
+明确限制：不识别 Logo、照片、扫描图内文字、图片水印、二维码内容与复杂矢量图形；
+这些仍需逐页视觉审核。机器检查未命中不能证明暗标合规。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from ..workflow.state import atomic_write_json, utc_now
+
+SEVERITIES = ("P0", "P1", "P2", "info")
+
+
+class AnonymityError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def _load_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as exc:
+        raise AnonymityError(
+            "anonymity_terms_invalid", f"术语文件解析失败: {path}: {exc}"
+        ) from exc
+
+
+def _add_term(
+    terms: dict[str, dict], value: object, category: str, severity: str, source: str
+) -> None:
+    if not isinstance(value, str):
+        return
+    term = value.strip()
+    if len(term) < 2:
+        return
+    existing = terms.get(term)
+    if existing is None or SEVERITIES.index(severity) < SEVERITIES.index(
+        existing["severity"]
+    ):
+        terms[term] = {
+            "term": term,
+            "category": category,
+            "severity": severity,
+            "source": source,
+        }
+
+
+def _terms_from_persons(root: Path) -> dict[str, dict]:
+    terms: dict[str, dict] = {}
+    data = _load_json(root / "data" / "persons.json")
+    if not isinstance(data, list):
+        return terms
+    for person in data:
+        if not isinstance(person, dict):
+            continue
+        _add_term(terms, person.get("name"), "person_name", "P0", "persons.json")
+        for certificate in person.get("certificates") or []:
+            if isinstance(certificate, dict):
+                _add_term(
+                    terms,
+                    certificate.get("number"),
+                    "certificate_number",
+                    "P0",
+                    "persons.json",
+                )
+        for item in person.get("performance") or []:
+            if isinstance(item, dict):
+                _add_term(
+                    terms,
+                    item.get("name"),
+                    "past_project",
+                    "P1",
+                    "persons.json",
+                )
+    return terms
+
+
+def _terms_from_file(terms: dict[str, dict], path: Path) -> None:
+    data = _load_json(path)
+    if isinstance(data, dict):
+        data = data.get("terms")
+    if not isinstance(data, list):
+        raise AnonymityError(
+            "anonymity_terms_invalid",
+            f"术语文件必须是数组或包含 terms 数组的对象: {path}",
+        )
+    for item in data:
+        if isinstance(item, str):
+            _add_term(terms, item, "custom", "P1", str(path))
+        elif isinstance(item, dict):
+            severity = str(item.get("severity") or "P1")
+            if severity not in SEVERITIES:
+                raise AnonymityError(
+                    "anonymity_terms_invalid", f"严重度无效: {severity}"
+                )
+            _add_term(
+                terms,
+                item.get("term"),
+                str(item.get("category") or "custom"),
+                severity,
+                str(path),
+            )
+
+
+def load_terms(root: Path, extra_path: Path | None = None) -> dict[str, dict]:
+    terms = _terms_from_persons(root)
+    project_terms = root / "data" / "anonymity_terms.json"
+    if project_terms.is_file():
+        _terms_from_file(terms, project_terms)
+    if extra_path is not None:
+        _terms_from_file(terms, extra_path.expanduser().resolve())
+    return terms
+
+
+def _context(text: str, position: int, length: int, radius: int = 24) -> str:
+    start = max(0, position - radius)
+    end = min(len(text), position + length + radius)
+    return re.sub(r"\s+", " ", text[start:end]).strip()
+
+
+def _find_term(text: str, term: str) -> list[int]:
+    folded = text.casefold()
+    needle = term.casefold()
+    positions = []
+    start = 0
+    while True:
+        position = folded.find(needle, start)
+        if position < 0:
+            break
+        positions.append(position)
+        start = position + max(len(needle), 1)
+    return positions
+
+
+def _scan_text(
+    text: str, terms: dict[str, dict], location: str, page: int | None
+) -> list[dict]:
+    hits = []
+    compact = re.sub(r"\s+", "", text)
+    for term, meta in terms.items():
+        positions = _find_term(text, term)
+        haystack = text
+        if not positions and compact and compact != text:
+            compact_term = re.sub(r"\s+", "", term)
+            positions = _find_term(compact, compact_term)
+            haystack = compact
+            term_length = len(compact_term)
+        else:
+            term_length = len(term)
+        for position in positions:
+            hits.append(
+                {
+                    "location": location,
+                    "page": page,
+                    "term": term,
+                    "category": meta["category"],
+                    "severity": meta["severity"],
+                    "context": _context(haystack, position, term_length),
+                }
+            )
+    return hits
+
+
+def _annotation_text(annotation) -> str:
+    try:
+        obj = annotation.get_object()
+    except Exception:
+        return ""
+    values = []
+    for key in ("/Contents", "/T", "/Subj", "/NM", "/RC"):
+        value = obj.get(key)
+        if value:
+            values.append(str(value))
+    return "\n".join(values)
+
+
+def _outline_titles(items) -> list[str]:
+    titles: list[str] = []
+    stack = list(items) if isinstance(items, list) else []
+    while stack:
+        item = stack.pop(0)
+        if isinstance(item, list):
+            stack = item + stack
+            continue
+        title = getattr(item, "title", None)
+        if title:
+            titles.append(str(title))
+        if hasattr(item, "children") and item.children:
+            stack = list(item.children) + stack
+    return titles
+
+
+def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:  # pragma: no cover
+        raise AnonymityError(
+            "anonymity_dependency_missing", "未安装 pypdf，无法排查 PDF"
+        ) from exc
+    try:
+        reader = PdfReader(str(path))
+    except Exception as exc:
+        raise AnonymityError("anonymity_pdf_unreadable", f"PDF 无法读取: {path}: {exc}") from exc
+
+    hits: list[dict] = []
+    for index, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception:
+            text = ""
+        hits.extend(_scan_text(text, terms, "页面文本", index))
+        try:
+            annotations = page.get("/Annots") or []
+            for annotation in annotations:
+                content = _annotation_text(annotation)
+                if content:
+                    hits.extend(_scan_text(content, terms, "注释", index))
+        except Exception:
+            pass
+
+    metadata_texts = []
+    try:
+        metadata = reader.metadata or {}
+        for key, value in metadata.items():
+            if value:
+                metadata_texts.append(f"{key}: {value}")
+    except Exception:
+        pass
+    try:
+        xmp = getattr(reader, "xmp_metadata", None)
+        if xmp is not None:
+            metadata_texts.append(str(xmp))
+    except Exception:
+        pass
+    hits.extend(_scan_text("\n".join(metadata_texts), terms, "元数据", None))
+
+    outline = []
+    try:
+        outline = _outline_titles(reader.outline)
+    except Exception:
+        pass
+    hits.extend(_scan_text("\n".join(outline), terms, "书签", None))
+
+    attachment_names = []
+    try:
+        attachment_names = list((reader.attachments or {}).keys())
+    except Exception:
+        pass
+    hits.extend(_scan_text("\n".join(attachment_names), terms, "附件名称", None))
+
+    deduped = []
+    seen = set()
+    for hit in hits:
+        key = (hit["location"], hit["page"], hit["term"])
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(hit)
+
+    return {
+        "file": str(path).replace("\\", "/"),
+        "sha256": _sha256(path),
+        "pages": len(reader.pages),
+        "hits": deduped,
+        "hit_count": len(deduped),
+    }
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def scan_anonymity(
+    project_dir: Path,
+    pdf_paths: list[Path] | None = None,
+    terms_path: Path | None = None,
+) -> dict:
+    root = project_dir.expanduser().resolve()
+    terms = load_terms(root, terms_path)
+    if not terms:
+        raise AnonymityError(
+            "anonymity_terms_missing",
+            "没有可排查的身份术语；请登记 data/persons.json 或 data/anonymity_terms.json",
+        )
+    if pdf_paths is None:
+        pdf_paths = sorted((root / "deliverables" / "public").glob("*.pdf"))
+    resolved = [path.expanduser().resolve() for path in pdf_paths]
+    if not resolved:
+        raise AnonymityError(
+            "anonymity_pdf_missing", "没有待排查的公开 PDF"
+        )
+    files = [inspect_pdf_anonymity(path, terms) for path in resolved]
+    for item in files:
+        path = Path(item["file"])
+        filename_hits = _scan_text(path.name, terms, "文件名", None)
+        if filename_hits:
+            item["hits"].extend(filename_hits)
+            item["hit_count"] = len(item["hits"])
+    summary = {
+        "files": len(files),
+        "terms": len(terms),
+        "hits": sum(item["hit_count"] for item in files),
+        "P0": sum(
+            1
+            for item in files
+            for hit in item["hits"]
+            if hit["severity"] == "P0"
+        ),
+        "P1": sum(
+            1
+            for item in files
+            for hit in item["hits"]
+            if hit["severity"] == "P1"
+        ),
+    }
+    project_id = None
+    state_data = _load_json(root / "project-state.json")
+    if isinstance(state_data, dict):
+        project_id = state_data.get("project_id")
+    return {
+        "generated_at": utc_now(),
+        "project_id": project_id,
+        "summary": summary,
+        "terms": sorted(terms.values(), key=lambda item: item["term"]),
+        "files": files,
+        "limitations": [
+            "不识别 Logo、照片、扫描图内文字、图片水印与二维码内容",
+            "元数据/注释/书签/附件仅检查可读取的文本字段",
+            "机器未命中不能证明暗标合规，必须结合逐页视觉审核",
+        ],
+    }
+
+
+def write_anonymity_report(project_dir: Path, report: dict) -> Path:
+    path = project_dir.expanduser().resolve() / "review" / "anonymity-report.json"
+    atomic_write_json(path, report)
+    return path
