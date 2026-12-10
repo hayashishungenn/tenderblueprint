@@ -85,6 +85,46 @@ def test_safe_project_path(tmp_path) -> None:
         assert exc.value.code == "unsafe_path"
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        r"C:\Windows\win.ini",
+        "C:/Windows/win.ini",
+        r"c:\windows\win.ini",
+        "C:foo",
+        r"C:..\outside.json",
+        r"\\server\share\x",
+        "//server/share/x",
+        r"\Windows\win.ini",
+        "/etc/passwd",
+        "../outside.json",
+        r"..\outside.json",
+        "data/../../outside.json",
+        r"data\..\..\outside.json",
+        "data/../..\\outside.json",
+        "a/b/../../../outside.json",
+    ],
+)
+def test_safe_project_path_rejects_windows_absolute_on_any_host(tmp_path, bad) -> None:
+    with pytest.raises(ProjectError) as exc:
+        safe_project_path(tmp_path, bad)
+    assert exc.value.code == "unsafe_path"
+
+
+def test_safe_project_path_accepts_portable_relative_paths(tmp_path) -> None:
+    cases = [
+        ("data/sources.json", ("data", "sources.json")),
+        (r"data\sources.json", ("data", "sources.json")),
+        ("data/./sources.json", ("data", "sources.json")),
+        ("./data/sources.json", ("data", "sources.json")),
+        ("data/sub/../sources.json", ("data", "sources.json")),
+        (r"a/b\c.json", ("a", "b", "c.json")),
+    ]
+    for relative, parts in cases:
+        expected = tmp_path.joinpath(*parts).resolve()
+        assert safe_project_path(tmp_path, relative) == expected
+
+
 def test_invalid_state_detected(tmp_path) -> None:
     init_project(tmp_path)
     path = tmp_path / STATE_FILENAME

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .. import __version__
 from .. import resources
@@ -176,9 +177,33 @@ init_project_samples = copy_project_samples
 
 
 def safe_project_path(root: Path, relative: str) -> Path:
-    """将相对路径限制在项目根目录内，拒绝绝对路径与 .. 越界。"""
+    """将相对路径限制在项目根目录内，拒绝绝对路径与 .. 越界。
+
+    词法判断用 PureWindowsPath/PurePosixPath，与当前宿主无关：
+    在 POSIX 宿主上 ``C:\\Windows\\win.ini`` 若只用宿主 Path 判断会
+    被当作普通相对文件名而放行，因此先拒绝 Windows 盘符（含盘符
+    相对 ``C:foo``）、UNC（``\\\\server\\share\\x``、``//server/share``）
+    与根目录路径，并把 ``\\`` 与 ``/`` 均按分隔符做 ``..`` 深度
+    检查（拦截 ``..\\outside``、混合分隔符穿越）。合法相对路径
+    （含反斜杠分隔的 ``data\\sources.json``）统一归一化为 ``/``
+    分隔后在宿主上解析，仍受解析后 containment 检查约束。
+    """
     root = root.expanduser().resolve()
-    candidate = Path(relative)
+    windows = PureWindowsPath(relative)
+    posix = PurePosixPath(relative)
+    if windows.drive or windows.root or windows.is_absolute() or posix.is_absolute():
+        raise ProjectError("unsafe_path", f"不允许绝对路径: {relative}")
+    depth = 0
+    for part in re.split(r"[\\/]+", relative):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            depth -= 1
+            if depth < 0:
+                raise ProjectError("unsafe_path", f"路径越出项目目录: {relative}")
+        else:
+            depth += 1
+    candidate = Path(relative.replace("\\", "/"))
     if candidate.is_absolute() or candidate.drive:
         raise ProjectError("unsafe_path", f"不允许绝对路径: {relative}")
     resolved = (root / candidate).resolve()

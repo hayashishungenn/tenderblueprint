@@ -9,7 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from scripts.install import BACKUP_ROOT, MANIFEST, SKILL_DIR, install, uninstall
+from scripts.install import (
+    BACKUP_ROOT,
+    MANIFEST,
+    SKILL_DIR,
+    _safe_rel,
+    install,
+    uninstall,
+)
 
 
 def _json_stdout(capsys) -> dict:
@@ -354,3 +361,141 @@ def test_uninstall_keeps_unrelated_nested_file_and_dirs(tmp_path) -> None:
     assert keep.read_text(encoding="utf-8") == "keep"
     # references 目录因仍含用户文件而保留。
     assert (target / "references").is_dir()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        r"C:\Windows\win.ini",
+        "C:/Windows/win.ini",
+        "C:foo",
+        r"\\server\share\x",
+        "//server/share/x",
+        r"\Windows\win.ini",
+        "/etc/passwd",
+        "../outside.txt",
+        r"..\outside.txt",
+        r"data\sources.json",
+        "a/b\\c.txt",
+        "data/../sources.json",
+        "",
+    ],
+)
+def test_safe_rel_rejects_windows_drive_unc_and_mixed_separators(raw) -> None:
+    assert _safe_rel(raw) is None
+
+
+@pytest.mark.parametrize(
+    "raw", ["SKILL.md", "references/workflow.md", "references/sub/page.md"]
+)
+def test_safe_rel_accepts_portable_relative_paths(raw) -> None:
+    assert _safe_rel(raw) == Path(raw)
+
+
+def test_uninstall_manifest_windows_drive_and_unc_paths_never_delete_outside(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not delete", encoding="utf-8")
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+
+    raw_paths = [
+        r"C:\victim.txt",
+        "C:/victim.txt",
+        "C:victim.txt",
+        r"\\server\share\victim.txt",
+        "//server/share/victim.txt",
+        r"data\..\victim.txt",
+    ]
+    manifest = _load_manifest(target)
+    victim_sha = _sha256_text("do not delete")
+    manifest["files"].extend(
+        {"path": raw_path, "sha256": victim_sha} for raw_path in raw_paths
+    )
+    _save_manifest(target, manifest)
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert victim.read_text(encoding="utf-8") == "do not delete"
+    assert not (target / "SKILL.md").exists()
+    invalid_paths = {entry["path"] for entry in report["invalid"]}
+    assert set(raw_paths) <= invalid_paths
+
+
+def test_install_dangling_symlink_destination_replaced_only_with_force(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    target.mkdir()
+    missing_outside = tmp_path / "missing-outside.txt"
+    link = target / "SKILL.md"
+    _symlink(missing_outside, link)
+
+    assert install(target, dry_run=False, force=False) == 2
+    assert link.is_symlink()
+    assert not missing_outside.exists()
+    capsys.readouterr()
+
+    assert install(target, dry_run=False, force=True) == 0
+    report = _json_stdout(capsys)
+    assert "SKILL.md" in report["replace_symlinks"]
+    assert not link.is_symlink()
+    assert link.read_bytes() == (SKILL_DIR / "SKILL.md").read_bytes()
+    assert not missing_outside.exists()
+
+
+def test_uninstall_dangling_symlink_entry_kept_and_outside_untouched(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    missing_outside = tmp_path / "missing-outside.txt"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    link = target / "SKILL.md"
+    link.unlink()
+    _symlink(missing_outside, link)
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    kept = {entry["path"]: entry for entry in report["keep"]}
+    assert kept["SKILL.md"]["reason"] == "symlink"
+    assert kept["SKILL.md"]["actual_sha256"] is None
+    assert link.is_symlink()
+    assert not missing_outside.exists()
+    assert not (target / "references" / "workflow.md").exists()
+    retained = _load_manifest(target)
+    assert [entry["path"] for entry in retained["files"]] == ["SKILL.md"]
+
+
+def test_install_dangling_parent_symlink_escape_is_refused(tmp_path) -> None:
+    target = tmp_path / "skills"
+    target.mkdir()
+    missing_outside_dir = tmp_path / "missing-outside"
+    _symlink(missing_outside_dir, target / "references", is_dir=True)
+
+    assert install(target, dry_run=False, force=True) == 2
+    assert not missing_outside_dir.exists()
+    assert not (target / "SKILL.md").exists()
+    assert (target / "references").is_symlink()
+
+
+def test_uninstall_parent_symlink_escape_never_deletes_outside(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    workflow_bytes = (target / "references" / "workflow.md").read_bytes()
+    outside_container = tmp_path / "outside-refs"
+    (target / "references").rename(outside_container)
+    _symlink(outside_container, target / "references", is_dir=True)
+    outside_workflow = outside_container / "workflow.md"
+    assert outside_workflow.read_bytes() == workflow_bytes
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert outside_workflow.read_bytes() == workflow_bytes
+    assert (target / "references").is_symlink()
+    assert not (target / "SKILL.md").exists()
+    invalid = {entry["path"]: entry for entry in report["invalid"]}
+    assert invalid["references/workflow.md"]["reason"] == "path_escapes_target"
