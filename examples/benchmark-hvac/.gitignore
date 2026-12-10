@@ -1,0 +1,15 @@
+project-state.json
+.tenderblueprint.lock
+build/
+plans/
+analysis/
+typesetting/
+deliverables/
+# prepare 脚本从 examples/phase5-demo 复制的共享数据与资产，不重复入库
+data/units.json
+data/requirements.json
+data/criteria.json
+data/resource_assignments.json
+data/resource_limits.json
+data/layout_features.json
+assets/

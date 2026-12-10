@@ -1,0 +1,13 @@
+[
+  {
+    "block_id": "block-1",
+    "chapter": "工程概况与改造范围",
+    "requirement_ids": [
+      "req-1"
+    ],
+    "criterion_ids": [
+      "crit-1"
+    ],
+    "status": "reviewed"
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "title": "某医院综合楼暖通空调改造工程技术图册",
+  "subtitle": "暖通改造施工组织（合成基准）",
+  "theme": "engineering",
+  "bid_mode": "bright",
+  "width_cm": 33.867,
+  "height_cm": 19.05,
+  "margin_cm": 1.2,
+  "font_family": "Source Han Sans",
+  "font_size_pt": 10,
+  "page_numbering": true,
+  "max_pages": 15,
+  "pages": [
+    {"id": "cover", "title": "项目概况", "path": "pages/01.typ"},
+    {"id": "kpi", "title": "关键指标", "path": "pages/02.typ"},
+    {"id": "scope", "title": "改造范围与专业界面", "path": "pages/03.typ"},
+    {"id": "demolition", "title": "现场调查与拆除保护", "path": "pages/04.typ"},
+    {"id": "timeline", "title": "施工阶段", "path": "pages/05.typ"},
+    {"id": "quadrant", "title": "重难点对策", "path": "pages/06.typ"},
+    {"id": "wbs", "title": "施工管理WBS", "path": "pages/07.typ"},
+    {"id": "gantt", "title": "进度计划", "path": "pages/08.typ"},
+    {"id": "network", "title": "网络计划", "path": "pages/09.typ"},
+    {"id": "quality", "title": "质量控制", "path": "pages/10.typ"},
+    {"id": "safety", "title": "风险与对策", "path": "pages/11.typ"},
+    {"id": "handover", "title": "调试验收", "path": "pages/12.typ"}
+  ]
+}
