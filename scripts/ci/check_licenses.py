@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # normalized name -> 已核实许可证标识（字符串照录核实来源）
 KNOWN_LICENSES: dict[str, str] = {
+    "absl-py": "Apache-2.0",  # 已安装元数据 License-Expression（ortools 依赖）
     "attrs": "MIT",
     "cffi": "MIT-0",  # 已安装元数据 License-Expression: MIT-0（cryptography 传递依赖）
     "charset-normalizer": "MIT",  # 已安装元数据 License-Expression: MIT（pdfminer.six 依赖）
@@ -30,17 +31,21 @@ KNOWN_LICENSES: dict[str, str] = {
     "et-xmlfile": "MIT",
     "ezdxf": "MIT",  # classifier: License :: OSI Approved :: MIT License
     "fonttools": "MIT",
+    "immutabledict": "MIT",  # 已安装元数据 License-Expression（ortools 依赖）
     "iniconfig": "MIT",
     "jsonschema": "MIT",
     "jsonschema-specifications": "MIT",
     "lxml": "BSD-3-Clause",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
     "openpyxl": "MIT",
+    "ortools": "Apache-2.0",  # 已安装元数据 License-Expression（extra: solver）
     "packaging": "Apache-2.0 OR BSD-2-Clause",
+    "pandas": "BSD-3-Clause",  # 已安装元数据 License-Expression（ortools 依赖）
     "pdfminer-six": "MIT",  # 已安装元数据 License-Expression: MIT（pdfplumber 依赖）
     "pdfplumber": "MIT",  # classifier: License :: OSI Approved :: MIT License（extra: tables）
     "pillow": "MIT-CMU",
     "pluggy": "MIT",
+    "protobuf": "BSD-3-Clause",  # 已安装元数据 License: 3-Clause BSD License（ortools 依赖）
     "pycparser": "BSD-3-Clause",  # 已安装元数据 License-Expression: BSD-3-Clause（cffi 依赖）
     "pygments": "BSD-2-Clause",
     "pyparsing": "MIT",
@@ -49,6 +54,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "pypdfium2": "BSD-3-Clause, Apache-2.0, dependency licenses",
     "pytest": "MIT",
     "pytest-cov": "MIT",
+    "python-dateutil": "BSD-3-Clause",  # 已安装元数据 License-Expression（ortools 依赖）
     "python-docx": "MIT",
     "python-pptx": "MIT",
     "referencing": "MIT",
@@ -56,6 +62,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "shapely": "BSD-3-Clause",
     "tenderblueprint": "MIT",  # 本项目自身，pyproject license = MIT
     "typing-extensions": "PSF-2.0",
+    "tzdata": "Apache-2.0",  # 已安装元数据 License-Expression（pandas 依赖）
     "xlsxwriter": "BSD-2-Clause",
 }
 

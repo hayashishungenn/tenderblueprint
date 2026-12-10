@@ -12,6 +12,14 @@
 - T16 DXF 图纸几何索引：新增 `ingest --drawings` 与 `ingest/drawings.py`；图层、`$INSUNITS`/`$MEASUREMENT`、extents、块/xref 登记、15 类实体几何与稳定 ID，`measurement_allowed=false`；DWG、标定、精确计量未实现（ADR-0030）。
 - T17 XLSX 工作表结构抽取：新增 `ingest/sheets.py`（Python API，无新增 CLI）；公式与缓存值分离、合并区域锚点/covered_by、表头候选、日期 ISO、错误值标记，单表 200000 单元格上限显式截断；语义列映射与 BoQ 入库未实现（ADR-0031）。
 - T18 init 登记样例：`init` 生成 `data/samples/` 合成样例（来源/证据/要求/评分项/BoQ/活动/日历 + README），模板位于 `templates/project-samples/`，样例经 schema 校验且不计入真实登记；缺模板报 `samples_missing`（ADR-0032）。
+- T19 补遗来源候选：新增 `requirements/addendum_extract.py`（Python API，无新增 CLI）；文件名/首段关键词识别，报告 `analysis/addendum-sources.json`，仅候选不抽取语义（ADR-0033）。
+- T20 多行表头与评分列映射：`ingest --table-header-rows` 支持自动两行/显式 1–3 行表头；新增 `requirements/scoring_table.py` 映射序号/评分项/分值/评分标准列，Decimal 分值，不生成 criteria（ADR-0034）。
+- T21 多日历排程：新增 `planning/multi_calendar.py`；活动级日历、FS/SS/FF/SF+正负 lag、节假日/调休、后推时差与关键路径；单日历路径回归（ADR-0035）。
+- T22 OR-Tools RCPSP：新增 optional extra `solver`（ortools）与 `planning/rcpsp.py`；CP-SAT 资源约束、依赖+lag、makespan 最小化、OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN、时间上限与 seed；无 CLI（ADR-0036）。
+- T23 赶工分析：新增 `planning/crashing.py`；关键路径成本斜率贪婪压缩、逐步记录、目标/成本上限/不可达状态，明确非最优（ADR-0037）。
+- T24 XER 最小交换：新增 `interchange/xer.py`（Python API，无新增 CLI）；六表导出与自导入往返、FS/SS/FF/SF、1 工作日=8 小时；未以 Primavera P6 验证（ADR-0038）。
+- T25 双代号正时距：`graphics/aoa.py` 支持 FS 正 lag 的等待虚工作并计入事件时间；负 lag/SS/FF/SF 仍显式拒绝（ADR-0039）。
+- T26 PDF 视觉缺陷预筛：新增 `quality/defects.py`（Python API，无新增 CLI）；空白页、边缘墨迹、文本越界、极小字号、重复页；固定机器预筛范围，不替代人工逐页审核（ADR-0040）。
 
 ## [0.1.0] - Alpha（未正式发布）
 

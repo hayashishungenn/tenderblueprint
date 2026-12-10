@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 375 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 500 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
 
 ## CLI 命令（共 18 个）
 
@@ -35,11 +35,19 @@
 | 版式与长文本回归（T07） | `tests/test_visual_regressions.py` | 文字型 20 组件、图片型 30 版式、5 套主题结构性渲染检查（页数/尺寸/文本/bbox/空白页/边缘墨迹）；长 token 溢出已修复；未人工视觉签认 |
 | 合成机电暖通基准（T08） | `examples/benchmark-hvac/`、`scripts/e2e/run_benchmark_hvac.py` | 同一套合成事实生成 A4 14 页与 16:9 12 页，校验关键文本与页码索引一致；合成数据，未获真实项目授权，真实案例未完成 |
 | 补遗校验与追溯（T09） | `requirements/addendum.py`（Python API，无新增 CLI） | 结构化补遗条目 `replace`/`add`/`delete` 校验（来源/页码/摘录字面存在/目标要求），报告 `analysis/addendum-report.json`；PDF 自动补遗抽取与 OCR 补遗仍 `not_implemented`；表格结构抽取由 T14 承担 |
-| PDF 表格结构抽取（T14） | `ingest --tables [--table-strategy lines|text]`（ADR-0028） | 可选 pdfplumber 0.11.11 后端（MIT）；跨页续表合并、合并单元格 row_span/col_span/covered_by、评分表结构候选 `analysis/tables/`；OCR 表格、多行表头、评分语义未实现，真实招标样本未验证 |
+| PDF 表格结构抽取（T14） | `ingest --tables [--table-strategy lines|text]`（ADR-0028） | 可选 pdfplumber 0.11.11 后端（MIT）；跨页续表合并、合并单元格 row_span/col_span/covered_by、评分表结构候选 `analysis/tables/`；多行表头见 T20；OCR 表格、评分语义未实现，真实招标样本未验证 |
 | BoQ 跨单位换算对账（T15） | `engineering/boq_reconcile.py`（Python API，无新增 CLI，ADR-0029） | Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定；报告 `analysis/boq-reconciliation.json`；清单表结构解析与图纸对账未实现 |
 | DXF 图纸几何索引（T16） | `ingest --drawings`（ADR-0030） | ezdxf 解析图层、`$INSUNITS`/`$MEASUREMENT`、extents、块定义与 xref 登记、15 类实体几何、稳定 ID、unsupported 计数；`measurement_allowed=false`；DWG、标定、精确计量、嵌套块展开未实现 |
 | XLSX 工作表结构抽取（T17） | `ingest/sheets.py`（Python API，无新增 CLI，ADR-0031） | 公式与缓存值分离、合并区域锚点/covered_by、表头候选、日期 ISO、错误值标记；单表 200000 单元格上限显式截断；语义列映射、单位推断、BoQ 入库未实现 |
 | init 登记样例（T18） | `templates/project-samples/`、`init`（ADR-0032） | 来源/证据/要求/评分项/BoQ/活动/日历 7 个合成样例与 README，复制到 `data/samples/` 且不计入真实登记；缺模板报 `samples_missing`；不含真实企业/人员资料 |
+| 补遗来源候选（T19） | `requirements/addendum_extract.py`（Python API，无新增 CLI，ADR-0033） | 文件名/首段关键词识别补遗候选，输出 `analysis/addendum-sources.json`；仅候选，语义条目仍由 Agent + T09；扫描件标记 `text_unavailable`/`needs_ocr` |
+| 多行表头与评分列映射（T20） | `ingest --table-header-rows`、`requirements/scoring_table.py`（ADR-0034） | 自动两行/显式 1–3 行表头；序号/评分项/分值/评分标准列角色映射与 Decimal 分值；不生成 criteria，语义规则仍由 Agent + `req-import` |
+| 多日历排程（T21） | `planning/multi_calendar.py`（ADR-0035） | 活动级日历、FS/SS/FF/SF+正负 lag、节假日/调休、后推时差；单日历回归；班次/时区/小时级日历未实现 |
+| RCPSP（T22） | `planning/rcpsp.py`（extra `solver`，ADR-0036） | OR-Tools CP-SAT：资源 cumulative、依赖+lag、makespan 最小化、OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN、时间上限与 seed；不写 plans/、无 CLI；多日历/资源日历未实现 |
+| 赶工分析（T23） | `planning/crashing.py`（ADR-0037） | 关键路径成本斜率贪婪压缩、逐步记录、目标/成本上限/不可达状态；非最优启发式；资源联合优化/多日历未实现 |
+| XER 最小交换（T24） | `interchange/xer.py`（Python API，无新增 CLI，ADR-0038） | 六表导出与自导入往返、FS/SS/FF/SF、1 工作日=8 小时；未以 Primavera P6 验证，完整 XER/MPP 未实现 |
+| AOA FS 正时距（T25） | `graphics/aoa.py`（ADR-0039） | 正 lag 以等待虚工作表示并计入事件时间；负 lag/SS/FF/SF 显式拒绝；多日历 AOA 未实现 |
+| PDF 视觉缺陷预筛（T26） | `quality/defects.py`（Python API，无新增 CLI，ADR-0040） | 空白页、边缘墨迹、文本越界、极小字号、重复页；`scope=machine_prescreen_only`，不写 visual-review；重叠/叠印/字体替换/图片文字/PDF-A 未实现 |
 | MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
 | CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）配置已建立，含 pip-audit、依赖许可检查、gitleaks；GitHub Actions 未实跑 |
 
@@ -47,11 +55,11 @@
 
 | 能力 | 现状与缺口 |
 |---|---|
-| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验与追溯、T14 表格结构与跨页续表/合并单元格抽取、T15 BoQ 跨单位对账、T16 DXF 几何索引、T17 XLSX 工作表结构已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、多行表头、图纸标定/精确计量、真实招标样本验证未完成 |
+| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
 | OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
-| 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI 最小切片可用；多日历、班次、OR-Tools RCPSP、赶工与双代号支持域扩展、MPP/XER/日历/实际日期未实现 |
+| 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI、T21 多日历、T22 RCPSP、T23 赶工、T24 XER 自往返、T25 AOA 正时距可用；班次/时区、RCPSP 与多日历联合、MPP、真实 MS Project/P6 复验、资源日历未实现 |
 | 排版深度 | 20 组件与 30 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
-| 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 仅结构性检查；自动视觉缺陷识别、图片内文字与 Logo 排查、PDF/A 未实现 |
+| 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 结构性检查、T26 机器预筛（空白页/边缘墨迹/文本越界/极小字/重复页）；重叠/叠印/字体替换、图片内文字与 Logo 排查、PDF/A 未实现 |
 | 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、窄版与 16:9 的 AntV 长文本验证未完成，不宣称生产适配器 |
 | 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；T08 合成机电暖通基准 A4 14 页、16:9 12 页（合成数据，未获真实授权）；真实授权工程章节与真实项目签认未完成 |
 | 平台兼容 | Windows 11 + Python 3.14.3 已验证；T10 三平台 CI workflow 已建立但 GitHub Actions 未实跑；Python 3.11–3.13、macOS、Linux 与多 Harness 原生路径未实测 |
@@ -60,8 +68,8 @@
 
 | 能力 | 状态 |
 |---|---|
-| DOCX/PPTX/XLSX/DXF/XER 可编辑输出 | 未实现（Phase 11 可选）；MSPDI 仅最小切片已实现（T13），MPP/XER/日历/实际日期未实现 |
-| PDF 自动补遗抽取、OCR 补遗抽取 | 未实现，标记 `not_implemented`（T09 边界）；补遗条目须由 Agent 提供结构化 JSON 后校验；表格结构抽取已由 T14 实现，但不含语义评分抽取 |
+| DOCX/PPTX/XLSX/DXF/XER 可编辑输出 | 未实现（Phase 11 可选）；MSPDI（T13）与 XER（T24）仅最小交换切片，未以目标软件验证；MPP/DWG 未实现 |
+| OCR 补遗抽取、OCR 表格 | 未实现，标记 `not_implemented`；补遗来源候选由 T19 识别，语义条目须由 Agent 提供结构化 JSON 后经 T09 校验；表格结构抽取由 T14/T20 实现，不含语义评分抽取 |
 | MPP/DWG 原生读写、商业 CAD | 未实现，需商业授权与目标软件（Phase 12） |
 | IFC/STEP/BIM、点云、碰撞与净高、4D/5D、模型渲染 | 未实现（Phase 13–15 可选） |
 | 真实工程专家签认、独立评审意见与整改复评定案 | 未完成（Phase 7/8 后续） |
@@ -93,6 +101,14 @@
 | T16 DXF 图纸几何索引 | 已实现（切片） | `ingest --drawings`（ADR-0030）：图层、单位头、块/xref 登记、15 类实体几何、稳定 ID；`measurement_allowed=false`，DWG/标定/精确计量未实现 |
 | T17 XLSX 工作表结构抽取 | 已实现（切片） | `ingest/sheets.py`（ADR-0031）：公式/缓存值分离、合并区域、表头候选；语义列映射与 BoQ 入库未实现 |
 | T18 init 登记样例 | 完成 | `templates/project-samples/` + `data/samples/` 合成样例（ADR-0032）；schema 校验通过，不计入真实登记 |
+| T19 补遗来源候选 | 已实现（切片） | `requirements/addendum_extract.py`（ADR-0033）：文件名/首段关键词候选；不抽取语义、不生成 requirements |
+| T20 多行表头与评分列映射 | 已实现（切片） | `ingest --table-header-rows`、`requirements/scoring_table.py`（ADR-0034）：结构映射，不生成 criteria |
+| T21 多日历排程 | 已实现（切片） | `planning/multi_calendar.py`（ADR-0035）：活动级日历与日期口径；班次/时区未实现 |
+| T22 RCPSP | 已实现（切片） | `planning/rcpsp.py`（ADR-0036，extra `solver`）：CP-SAT 状态与时间上限；多日历/资源日历未实现 |
+| T23 赶工分析 | 已实现（切片） | `planning/crashing.py`（ADR-0037）：贪婪成本斜率，非最优 |
+| T24 XER 最小交换 | 已实现（切片） | `interchange/xer.py`（ADR-0038）：六表自往返；未以 P6 验证 |
+| T25 AOA 正时距 | 已实现（切片） | `graphics/aoa.py`（ADR-0039）：FS 正 lag 等待虚工作；负 lag/SS/FF/SF 拒绝 |
+| T26 视觉缺陷预筛 | 已实现（切片） | `quality/defects.py`（ADR-0040）：机器预筛，不替代人工逐页审核 |
 
 ## 阶段状态摘要
 

@@ -75,10 +75,11 @@
 | CPM（整数工作日） | 已验证 | FS/SS/FF/SF、时距、循环检测、关键路径、总/自由时差 |
 | 资源日投入与峰值 | 已验证 | 按种类/工种统计，支持管理/作业/设备/材料 |
 | 资源限额 | 已验证 | `data/resource_limits.json`；`plan --strict` 超限返回 1 |
-| 日历日期/多日历 | 已验证（单日历） | `--start-date/--calendar`；周末、节假日、调休补班；多日历未实现 |
-| 资源平衡/赶工 | 已验证（基础） | `--level-resources` 在总时差内局部搜索；不保证最优；赶工未实现 |
-| Gantt/网络图 | 已验证（基础） | `draw` 输出 SVG 横道图与单代号网络图；FS/零时距输出双代号图；SS/FF/SF、非零时距不转换 |
+| 日历日期/多日历 | 已验证（多日历基础） | `--start-date/--calendar`；周末、节假日、调休补班；T21 活动级多日历日期排程；班次/时区/小时级日历未实现 |
+| 资源平衡/赶工 | 已验证（基础） | `--level-resources` 总时差内局部搜索；T22 OR-Tools CP-SAT RCPSP（extra `solver`）；T23 贪婪赶工；均不保证全局最优 |
+| Gantt/网络图 | 已验证（基础） | `draw` 输出 SVG 横道图与单代号网络图；双代号支持 FS 零时距与正时距等待虚工作（T25）；SS/FF/SF、负时距仍不转换 |
 | 施工平面 SVG | 已验证（基础） | `draw` 读取 layout_features.json；默认概念图，标定需坐标系/单位；支持 mm→m；越界/交叠/道路碰撞；拒绝洞/多边界 |
+| OR-Tools（RCPSP） | 已验证（合成） | extra `solver`，9.15.6755，Apache-2.0；多日历/资源日历未实现 |
 
 ## 人员与手续
 
@@ -122,7 +123,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 | TXT / Markdown / CSV | 已验证（文本） | UTF-8/GB18030 回退；CSV 未结构化对账 |
 | 图片 | OCR 可选 | `ingest --ocr` 使用 Tesseract chi_sim+eng；无版面/视觉理解 |
 | DWG | 不支持 | 明确要求提供 PDF/DXF |
-| MSPDI XML / XER | 未实现 | Phase 11 可选 |
+| MSPDI XML / XER | 部分验证 | T13 MSPDI 与 T24 XER 最小切片：整数工作日/8 小时、FS/SS/FF/SF、自往返；未以 MS Project/P6 打开验证，MPP 未实现 |
 | MPP / 商业 CAD | 未验证 | 需商业授权与目标软件，Phase 12 |
 | IFC / STEP / 点云 / 三维格式 | 未实现 | Phase 13–15 可选 |
 
@@ -132,12 +133,12 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 
 - OCR 依赖本机 Tesseract/Poppler，未随项目分发；复杂表格结构还原与图纸几何提取未实现。
 - 招标要求语义抽取不在 Python 核心内：`req-import` 只接收 Agent/Harness 结构化候选并做字面证据校验；跨页评分表、补遗自动比对未实现。
-- 单日历日期映射、总时差内局部资源平衡与 FS/零时距双代号图已实现；多日历、班次、时区、OR-Tools RCPSP、工期压缩与双代号支持域扩展未实现（Phase 3 后续）。
+- 单日历/多日历日期映射、局部资源平衡、RCPSP、赶工、FS 正时距双代号图已实现；班次、时区、资源日历与 MPP 未实现（Phase 3 后续）。
 - 30 种图片型版式与 5 套主题已实现；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6）。
 - 历史 DOCX 基础样式可提取并映射为 Typst profile；复杂样式继承、编号、跨节与逐页视觉对照未实现（Phase 5）。
 - 视觉审核 v2 支持人工逐页回填 reviewed/rejected（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝），正式导出默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、真实工程专家签认、PDF/A 验证未实现（Phase 7/8）。
 - Markdown 仅支持域内结构，域外内容显式拒绝；构建后有结构对账与 Typst 注入转义。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
-- 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
+- 未实现 DOCX/PPTX/XLSX/DXF 可编辑输出与 MPP（Phase 11）；MSPDI/XER 仅最小交换切片，未经目标软件验证。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
 - AntV 12 类语义样例已完成，但长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证未完成。
