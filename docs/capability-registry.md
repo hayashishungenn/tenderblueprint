@@ -1,0 +1,98 @@
+# 能力台账
+
+以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
+
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。
+
+## CLI 命令（共 18 个）
+
+`doctor`、`init`、`ingest`、`req-import`、`style-import`、`analyze`、`plan`、`draw`、`personnel`、`resume`、`procedures`、`build`、`score`、`review`、`anonymity`、`export`、`status`、`validate`。
+
+数量与清单由 `scripts/docs/check_capabilities.py` 校验（parser 对照 README、AGENTS、主 SKILL）。完整用法以 `uv run tenderblueprint --help` 为准。
+
+## 已实现
+
+| 能力 | 入口 | 说明与限制 |
+|---|---|---|
+| 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
+| 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入 |
+| Schema 与引用校验 | `validate` | 33 个 JSON Schema，引用完整性、输入哈希校验 |
+| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`） |
+| 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
+| 响应矩阵与覆盖诊断 | `analyze` | 强制与评分覆盖、冲突、待澄清、缺资料、清单单位与编码检查；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免） |
+| 进度计划 | `plan` | 整数工作日 CPM、关键路径、资源峰值与限额；`--start-date/--calendar` 单日历日期映射；`--level-resources` 总时差内局部资源平衡 |
+| 图形生成 | `draw` | 横道图、单代号网络图、FS/零时距双代号网络图、施工平面 SVG，含几何检查 |
+| 人员与手续 | `personnel`、`procedures` | 资格矩阵、证书有效期、脱敏矩阵、组织架构 SVG；手续适用性、官方来源、依赖与逾期、时间轴与流程图 |
+| 人员简历 | `resume` | JSON/Typst/PDF 简历；公开版（`deliverables/public/personnel`）与内部版分离 |
+| 样式导入 | `style-import` | 历史 DOCX/PPTX 基础样式与页面、字体样本映射为 Typst profile |
+| 文字型构建 | `build --mode document` | 配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 支持域显式拒绝、结构对账与注入转义；T04 排版校准（宋体五号、1.25 倍行距、首行缩进 2 字符，PDF 几何检查 `typography_checks`） |
+| 图片型构建 | `build --mode visual` | 16:9 页面组装与校验、30 类版式组件、5 套主题 |
+| 模拟评分 | `score` | 规则汇总（封顶、互斥、取最高、未知区间），严格解析与哈希绑定 |
+| 独立评审 | `review` | 分角色任务、P0/P1 闸门；视觉审核 v2（`--reviewer` 必填、`--synthetic` 正式导出拒绝、`--mode document|visual`） |
+| 暗标排查 | `anonymity` | 文本、元数据、注释、附件、书签与文件名身份信息排查 |
+| 正式导出 | `export` | 默认 fail-closed（强制逐页视觉审核通过），`--draft` 隔离，事务发布，public/internal manifest 分离，哈希记录 |
+| 安装完整性 | `scripts/install.py` | manifest sha256 校验、修改文件保留、路径与符号链接防护、`--force` 备份；wheel 打包 schemas/templates/skills，仓外 venv 双模式构建已验证 |
+
+## 部分实现
+
+| 能力 | 现状与缺口 |
+|---|---|
+| 文档解析深度 | PDF 文本层、Office 基础读取可用；跨页评分表结构化抽取、补遗自动比对、复杂表格结构还原、图纸几何提取未完成（T09） |
+| OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证 |
+| 进度优化 | 单日历与局部资源平衡可用；多日历、班次、OR-Tools RCPSP 最优求解、赶工与工期压缩、双代号支持域扩展未完成（T13） |
+| 排版深度 | 20 组件与 30 版式、5 主题可构建；逐版式视觉金标准未建立（T07），图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
+| 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；自动视觉缺陷识别、图片内文字与 Logo 排查、PDF/A 未实现 |
+| 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、长文本、窄版与 16:9 验证未完成，不宣称生产适配器 |
+| 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；真实授权工程章节与真实项目签认未完成（T08） |
+| 平台兼容 | Windows 11 + Python 3.14.3 已验证；Python 3.11–3.13、macOS、Linux 与多 Harness 原生路径未实测（T10） |
+
+## 未实现
+
+| 能力 | 状态 |
+|---|---|
+| DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | 未实现（Phase 11 可选） |
+| MPP/DWG 原生读写、商业 CAD | 未实现，需商业授权与目标软件（Phase 12） |
+| IFC/STEP/BIM、点云、碰撞与净高、4D/5D、模型渲染 | 未实现（Phase 13–15 可选） |
+| 真实工程专家签认、独立评审意见与整改复评定案 | 未完成（Phase 7/8 后续） |
+| 自动视觉缺陷识别、PDF/A 验证 | 未实现 |
+| 正式发布（Release、tag、签名与支持版本划分） | 未发布，0.1.0 Alpha（见 `CHANGELOG.md` 与 `docs/release-checklist.md`） |
+| GitHub Issue/PR 模板与分支保护 | 仓库设置未在本任务内操作，未伪造已启用状态 |
+
+## 审计任务状态（T01–T13）
+
+来源：`docs/audit/2026-12-10-rectification-and-next-phase-plan.md`。本台账按该计划登记，代码现状进一步核对后与 `docs/development-status.md` 一致。
+
+| 编号 | 状态 | 说明 |
+|---|---|---|
+| T01 正式导出 fail-closed 与哈希绑定 | 完成 | 默认强制视觉审核 v2，严格解析与哈希绑定，draft 隔离 |
+| T02 双模式逐页审核 | 完成 | document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝 |
+| T03 暗标强制与事务发布 | 完成 | `bid_mode` 强制，`unknowns` 仅 `image_unscanned` 豁免；事务发布，public/internal manifest 分离 |
+| T04 文字型排版校准 | 完成 | 宋体五号 10.5 pt、Word 等效 1.25 倍行距、首行缩进 2 字符；`leading` 0.9383 em 实测基线距 17.03 pt、缩进 21.0 pt，PDF 几何检查 `typography_checks` |
+| T05 Markdown 保真 | 完成 | 支持域显式拒绝、构建后结构对账、Typst 注入转义 |
+| T06 clean wheel | 完成 | force-include schemas/templates/skills，`resource_root` 包内优先，仓外 venv 双模式验证 |
+| T07 逐版式视觉金标准与真实正文夹具 | 未开始 | 20 组件 / 30 版式 / 5 主题逐项视觉基准与长文、暗标夹具尚缺 |
+| T08 授权真实工程章节基准 | 未开始 | 两类工程与严格暗标真实案例验证未完成；仅合成样例 |
+| T09 来源表格与补遗可追溯性强化 | 部分实现，未完成 | `req-import` 与证据模型可用；跨页评分表、补遗差异、清单单位与区域重复编码验证未完成 |
+| T10 跨平台 CI 与漏洞 / 许可门禁 | 未开始 | 无 CI workflow；覆盖率、漏洞与许可扫描门禁未建立 |
+| T11 安装保留修改与 Harness 验收 | 完成（基础） | manifest 哈希、修改保留、路径防护、`--force` 备份已有；多 Harness 原生实测仍待补 |
+| T12 发布清单与能力台账 | 进行中（本分支建立） | 本文件与 `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`、`docs/release-checklist.md` 及校验脚本随本分支建立，合并后状态由维护者确认 |
+| T13 规划扩展与可选适配器 | 未开始（P2） | 多日历、资源优化、MSPDI/XER/DXF 与三维扩展须独立 ADR 与 PoC |
+
+## 阶段状态摘要
+
+| Phase | 状态 |
+|---|---|
+| 0 上游调研与 PoC | 完成（受控范围） |
+| 1 Skill、CLI、状态与 Schema | 完成核心 |
+| 2 资料解析与招标要求 | 进行中 |
+| 3 施工组织、平面、进度与资源 | 进行中 |
+| 4 人员、手续、工程绘图 | 进行中 |
+| 5 文字型 Typst | 进行中 |
+| 6 图片型 Typst | 进行中 |
+| 7 评分与专家评审 | 进行中 |
+| 8 PDF 审核与交付 | 进行中 |
+| 9 双模式端到端案例 | 进行中（合成案例通过） |
+| 10 跨平台核心发布 | 未开始（wheel 与安装哈希已实现） |
+| 11–15 可选扩展 | 未开始，不得宣称支持 |
+
+详细进度见 `docs/development-status.md`（由维护者统一维护）；版本变更见 `CHANGELOG.md`；发布前核查见 `docs/release-checklist.md`。

@@ -1,0 +1,49 @@
+# 变更记录
+
+本文件记录 TenderBlueprint 的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本号遵循 [语义化版本](https://semver.org/)。
+
+发布日期、签名与校验和须由维护者在正式发布时填入；本文件不预填未发布的日期、签名或哈希。
+
+## [Unreleased]
+
+- T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
+
+## [0.1.0] - Alpha（未正式发布）
+
+状态说明：`pyproject.toml` 版本为 `0.1.0`，分类为 `Development Status :: 3 - Alpha`。本节记录当前代码已具备的能力与已知限制，未正式发布，无签名、无正式发布日期。
+
+### 已实现能力
+
+- 项目初始化、状态与任务锁、原子写入：`init`、`status`，33 个 JSON Schema 与引用完整性校验（`validate`），环境检查（`doctor`）。
+- 资料索引与文本层提取：`ingest` 索引 `input/` 并登记 SHA-256；PDF 文本层逐页提取，DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`，需本机 Tesseract 与 pdftoppm，结果需人工复核）。
+- 招标要求管理：`req-import` 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选并校验来源、页码、原文摘录、分值与冲突；`analyze` 生成响应矩阵与覆盖诊断。页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制校验（`unknowns` 仅 `image_unscanned` 豁免）。
+- 进度与资源：`plan` 实现整数工作日 CPM、关键路径、资源峰值与限额；`--start-date/--calendar` 单日历日期映射（周末、节假日、调休）；`--level-resources` 在总时差内做局部资源平衡（不保证最优）。
+- 图形输出：`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）。
+- 人员与手续：`personnel` 资格矩阵、证书有效期与组织架构 SVG；`procedures` 手续适用性、时限、时间轴与流程图；`resume` 输出 JSON/Typst/PDF 简历，公开版与内部版分离。
+- 样式导入：`style-import` 将历史 DOCX/PPTX 基础样式映射为 Typst profile。
+- Typst 双模式构建：`build --mode document` 配置化 A4 模板、5 套 profile、20 个正文组件；`build --mode visual` 16:9 页面组装、30 类版式组件、5 套主题。Markdown 仅支持域内结构，域外内容显式拒绝；构建后结构对账与 Typst 注入转义。
+- 排版校准（T04）：`traditional` 默认 A4 纵向、宋体五号 10.5 pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383 em 对应实测基线距 17.03 pt、缩进 21.0 pt（容差 ±0.5 pt，字号 ±0.1 pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
+- 评分与评审：`score` 汇总评分（封顶、互斥、取最高、未知区间，严格解析与哈希绑定）；`review` 分角色任务、P0/P1 闸门与视觉审核 v2（`--reviewer` 必填、`--synthetic` 被正式导出拒绝、`--mode document|visual`）。
+- 正式导出（fail-closed）：`export` 默认强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT；事务发布、public/internal manifest 分离；`anonymity` 与 `export --require-anonymity` 排查文本、元数据、注释、附件、书签与文件名中的身份信息。
+- wheel 打包：force-include schemas/templates/skills，`resources.resource_root` 包内优先、源码回退；仓外 venv 双模式构建已验证。
+- 安装完整性（T11）：安装 manifest 记录 sha256，卸载校验并保留已修改文件，路径与符号链接防护，已存在文件需 `--force` 且先备份。
+- 审计整改已完成：T01–T03（正式导出 fail-closed、严格解析与哈希绑定、视觉审核 v2、事务发布与 manifest 分离）、T04（排版校准）、T05（Markdown 支持域与显式拒绝、结构对账、注入转义）、T06（wheel 资源打包）、T11（安装完整性）。
+
+### 已知限制
+
+- Alpha 阶段，未经真实工程项目验证，不宣称生产可用；真实工程专家签认、独立评审与整改复评未完成，模拟分不等于评委得分。
+- 招标语义抽取由 Agent 承担，`req-import` 只做结构化校验：跨页评分表结构化抽取、补遗自动比对、复杂表格结构还原、图纸几何提取未实现。
+- 进度资源：多日历、班次、时区、OR-Tools RCPSP 最优求解、赶工与工期压缩、双代号支持域扩展未实现。
+- 排版：复杂样式继承、图表资产、跨页续表、目录页码映射未完成；图片型多尺寸与旧 PPTX 母版、主题色深复刻未实现。
+- 视觉审核与暗标：自动视觉缺陷识别、Logo/照片/扫描图内文字排查、PDF/A 验证未实现；`anonymity` 未命中不证明暗标合规。
+- 格式与平台：DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出、MPP/DWG 原生读写、IFC/BIM/STEP/点云与 4D/5D 未实现（Phase 11–15 可选扩展）；跨平台与多 Harness 矩阵未实测（Windows 11 + Python 3.14.3 为主要验证环境，Python 3.11–3.13、macOS、Linux 未验证）。
+- 性能数据为合成正文实测（100/300/500 页约 4.17/7.24/11.26 秒，见 `docs/research/performance.md`），非本轮复跑结果，不作为 SLA。
+
+### 测试基线
+
+- 文档记录基线：273 passed, 3 skipped（3 项 skip 为 `tests/test_install.py` 符号链接用例，当前环境无法创建符号链接，Windows 需开发者模式或提权）。发布前须按 `docs/release-checklist.md` 复跑确认。
+
+## 版本说明
+
+- 后续版本变更按版本分节记录，含新增、变更、弃用、移除、修复与安全修复。
+- 正式发布时由维护者补充发布日期、校验和与签名信息，并按 `docs/release-checklist.md` 完成人工签认。
