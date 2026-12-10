@@ -361,7 +361,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
 
 
 def cmd_draw(args: argparse.Namespace) -> int:
-    result = draw_all(Path(args.project))
+    result = draw_all(Path(args.project), require_aoa=args.aoa)
     if args.json:
         _print_json(result)
     else:
@@ -369,6 +369,14 @@ def cmd_draw(args: argparse.Namespace) -> int:
             print(f"已生成 {result['activities']} 项活动的进度图")
             print(f"横道图: {result['gantt']} ({result['gantt_bytes']} B)")
             print(f"网络图: {result['network']} ({result['network_bytes']} B)")
+            aoa = result.get("aoa") or {}
+            if aoa.get("status") == "generated":
+                print(
+                    f"双代号图: {aoa['svg']}（{aoa['events']} 个事件，"
+                    f"{aoa['dummies']} 条虚箭线）"
+                )
+            elif aoa.get("status") == "unsupported":
+                print(f"双代号图未生成: {aoa['message']}")
         if "svg" in result:
             print(
                 f"施工平面: {result['features']} 个设施，{result['routes']} 条道路，"
@@ -721,6 +729,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     draw = sub.add_parser("draw", help="由进度数据生成横道图与网络图")
     draw.add_argument("--project", required=True, help="项目目录")
+    draw.add_argument(
+        "--aoa",
+        action="store_true",
+        help="要求生成双代号图；含 SS/FF/SF 或非零时距时返回错误",
+    )
     draw.add_argument("--json", action="store_true", help="输出 JSON")
     draw.set_defaults(func=cmd_draw)
 

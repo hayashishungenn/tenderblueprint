@@ -66,7 +66,8 @@ def test_draw_svg_embeds_in_typst(tmp_path) -> None:
     typ.parent.mkdir(parents=True, exist_ok=True)
     typ.write_text(
         '#set page(paper: "a4")\n#set text(font: ("SimSun", "Source Han Sans"), size: 10pt, lang: "zh")\n'
-        '#image("plans/gantt.svg", width: 95%)\n#pagebreak()\n#image("plans/network.svg", width: 95%)\n',
+        '#image("plans/gantt.svg", width: 95%)\n#pagebreak()\n#image("plans/network.svg", width: 95%)\n'
+        '#pagebreak()\n#image("plans/network-aoa.svg", width: 95%)\n',
         encoding="utf-8",
     )
     pdf = project / "build" / "draw.pdf"
@@ -82,6 +83,7 @@ def test_draw_svg_embeds_in_typst(tmp_path) -> None:
     assert "施工准备" in text
     assert "单代号网络计划" in text
     assert "调试验收" in text
+    assert "双代号网络计划" in text
 
 
 def test_missing_schedule_rejected(tmp_path) -> None:
@@ -268,3 +270,49 @@ def test_mm_coordinates_converted_to_metres(tmp_path) -> None:
     assert result["calibrated"] is True
     checks = json.loads((tmp_path / "plans" / "site-checks.json").read_text(encoding="utf-8"))
     assert checks["boundary_area_m2"] == 10800
+
+
+def test_aoa_generated_for_fs_network(tmp_path) -> None:
+    project = make_project(tmp_path)
+    result = draw_schedule(project)
+    aoa = result["aoa"]
+    assert aoa["status"] == "generated"
+    assert aoa["events"] == 8
+    assert aoa["dummies"] == 4
+    assert Path(aoa["svg"]).is_file() and Path(aoa["json"]).is_file()
+    svg = (project / "plans" / "network-aoa.svg").read_text(encoding="utf-8")
+    assert "双代号网络计划" in svg and "施工准备" in svg and "虚" in svg
+    model = json.loads((project / "plans" / "network-aoa.json").read_text("utf-8"))
+    assert model["event_count"] == 8
+    numbers = sorted(event["number"] for event in model["events"])
+    assert numbers == list(range(1, 9))
+    assert model["project_duration"] == 6
+    assert all(
+        edge["from"] in numbers and edge["to"] in numbers
+        for edge in model["edges"]
+    )
+    assert sum(1 for edge in model["edges"] if edge["critical"]) == 3
+
+
+def test_aoa_rejects_non_fs_dependency(tmp_path) -> None:
+    init_project(tmp_path, name="双代号限制测试")
+    write_json(
+        tmp_path / "data" / "activities.json",
+        [
+            {"id": "A", "duration_days": 3},
+            {
+                "id": "B",
+                "duration_days": 2,
+                "predecessors": [{"id": "A", "type": "SS"}],
+            },
+        ],
+    )
+    build_plan(tmp_path)
+    result = draw_schedule(tmp_path)
+    assert result["aoa"]["status"] == "unsupported"
+    assert result["aoa"]["code"] == "aoa_unsupported_dependency"
+    assert not (tmp_path / "plans" / "network-aoa.svg").exists()
+    with pytest.raises(GraphicsError) as exc:
+        draw_schedule(tmp_path, require_aoa=True)
+    assert exc.value.code == "aoa_unsupported_dependency"
+    assert main(["draw", "--project", str(tmp_path), "--aoa", "--json"]) == 1
