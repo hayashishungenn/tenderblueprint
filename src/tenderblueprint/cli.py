@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
+from .ingest.tables import TableExtractionError, extract_tables
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
 from .evaluation.review import ReviewError, build_review_plan, update_issue_status
@@ -60,6 +61,7 @@ OPTIONAL_MODULES = {
     "pptx": "PPTX 读取（extra: ingest）",
     "openpyxl": "XLSX 读取（extra: ingest）",
     "ezdxf": "DXF 读取（extra: ingest）",
+    "pdfplumber": "PDF 表格结构抽取（extra: tables）",
 }
 
 
@@ -251,6 +253,13 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_ingest(args: argparse.Namespace) -> int:
     summary = index_inputs(Path(args.project), ocr=args.ocr)
+    tables_summary = None
+    if getattr(args, "tables", False):
+        tables_report = extract_tables(
+            Path(args.project), strategy=getattr(args, "table_strategy", "lines")
+        )
+        tables_summary = tables_report["summary"]
+        summary["tables"] = tables_summary
     if args.json:
         _print_json(summary)
     else:
@@ -266,6 +275,13 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             for item in summary["unparseable"]:
                 print(f"  - {item['path']} [{item['status']}] {'; '.join(item['notes'])}")
         print("索引已写入 analysis/index.json")
+        if tables_summary is not None:
+            print(
+                f"表格 {tables_summary['tables']} 个，逻辑表 {tables_summary['logical_tables']} 个，"
+                f"跨页合并 {tables_summary['merged']} 个，评分候选 {tables_summary['scoring_candidates']} 个"
+            )
+            print("表格报告: analysis/tables/index.json")
+            print("评分候选: analysis/tables/scoring-candidates.json")
     return 0
 
 
@@ -849,6 +865,17 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
     ingest.add_argument("--ocr", action="store_true", help="对扫描页/图片启用 Tesseract OCR")
+    ingest.add_argument(
+        "--tables",
+        action="store_true",
+        help="在索引后抽取 PDF 表格结构（需 extra: tables 的 pdfplumber）",
+    )
+    ingest.add_argument(
+        "--table-strategy",
+        choices=["lines", "text"],
+        default="lines",
+        help="表格抽取策略：lines 框线策略（默认），text 文本策略",
+    )
     ingest.set_defaults(func=cmd_ingest)
 
     return parser
@@ -864,7 +891,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
+    except (ProjectError, IngestError, TableExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
