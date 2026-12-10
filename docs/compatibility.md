@@ -131,7 +131,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - 单日历日期映射、总时差内局部资源平衡与 FS/零时距双代号图已实现；多日历、班次、时区、OR-Tools RCPSP、工期压缩与双代号支持域扩展未实现（Phase 3 后续）。
 - 30 种图片型版式与 5 套主题已实现；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6）。
 - 历史 DOCX 基础样式可提取并映射为 Typst profile；复杂样式继承、编号、跨节与逐页视觉对照未实现（Phase 5）。
-- 视觉审核支持人工逐页回填 reviewed/rejected；自动视觉缺陷识别、暗标身份排查、PDF/A 验证未实现（Phase 7/8）。
+- 视觉审核支持人工逐页回填 reviewed/rejected；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、PDF/A 验证未实现（Phase 7/8）。
 - 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
