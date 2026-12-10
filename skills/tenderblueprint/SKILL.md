@@ -5,7 +5,7 @@ license: MIT
 metadata:
   version: "0.1.0"
   typst_version: "0.15.1"
-  updated: "2026-12-09"
+  updated: "2026-12-10"
 ---
 
 # TenderBlueprint（标书蓝图）
@@ -22,6 +22,7 @@ metadata:
 | CPM（整数工作日，FS/SS/FF/SF + 时距） | 已实现并有测试；无日历/资源平衡 |
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
+| 要求候选导入 | 已实现：`tenderblueprint req-import`；接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源/页码/原文摘录/分值，生成证据与同条款冲突；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
 | 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验 |
 | 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、30 类版式组件、5 套主题、尺寸/页数校验 |
@@ -34,7 +35,7 @@ metadata:
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额；`draw` 输出横道图/单代号网络图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
 | 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；`style-import` 映射 Typst profile；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
-| PDF 全页视觉审核、暗标身份排查 | **未实现**（Phase 7/8） |
+| PDF 全页视觉审核、暗标身份排查 | **部分实现**：逐页 PNG 渲染与人工 reviewed/rejected 回填、导出闸门；自动缺陷识别与暗标身份排查未实现（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |
 | AntV 声明式信息图 | **条件可用（PoC）**：5 模板中 4 个通过后处理；未完成 12 类与暗标验证，不得宣称已集成 |
@@ -69,6 +70,8 @@ metadata:
 uv run tenderblueprint doctor
 uv run tenderblueprint init --project <目录> [--name <名称>]
 uv run tenderblueprint ingest --project <目录> [--ocr]
+uv run tenderblueprint req-import --project <目录> --file <候选.json> [--commit] [--allow-needs-check]
+uv run tenderblueprint style-import --project <目录> --source <source_id> --mode document|visual [--name <名称>]
 uv run tenderblueprint analyze --project <目录> [--strict]
 uv run tenderblueprint plan --project <目录> [--strict]
 uv run tenderblueprint draw --project <目录>
@@ -83,7 +86,7 @@ uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 只支持整数工作日 CPM，无日历日期、资源平衡与工期压缩；`draw` 只生成横道图与单代号网络图；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`export` 已实现闸门与哈希归档，不得在文档或回答中宣称可用。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 只支持整数工作日 CPM，无日历日期、资源平衡与工期压缩；`draw` 只生成横道图与单代号网络图；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`export` 已实现闸门与哈希归档，不得在文档或回答中宣称可用。
 
 ## 项目目录约定
 

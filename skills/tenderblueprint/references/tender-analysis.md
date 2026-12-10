@@ -62,3 +62,45 @@
 - 工程参数表、缺失资料表、澄清问题表、冲突表
 - 评分项—章节映射与覆盖率
 - 输入文件索引与哈希
+
+## 7. 要求候选导入（req-import）
+
+语义抽取由 Agent 阅读文件后完成，产出一个批次 JSON；程序负责证据与结构校验：
+
+```json
+{
+  "batch": "2026-12-10-01",
+  "source_id": "src-abc123",
+  "candidates": [
+    {
+      "category": "REQ",
+      "text": "施工组织设计应包含进度计划、资源配置和总平面布置",
+      "mandatory": true,
+      "applicability": "applicable",
+      "locator": {"page": 12, "clause": "3.2.1"},
+      "excerpt": "原文中的连续文字……允许省略号分段",
+      "target_section": "施工部署"
+    },
+    {
+      "category": "SCORE",
+      "text": "施工方案完整、针对性强得 10 分",
+      "mandatory": false,
+      "applicability": "applicable",
+      "locator": {"page": 35, "clause": "评分办法 2.1"},
+      "excerpt": "施工方案完整、针对性强得 10 分",
+      "max_score": 10,
+      "scoring_method": "档位评分"
+    }
+  ]
+}
+```
+
+规则：
+
+- `source_id` 必须已在 `data/sources.json` 登记；`locator` 至少有 `page` 或 `clause`。
+- `excerpt` 必须能在对应页文本层中找到；允许用 `…` 或 `...` 连接多段摘录，按顺序匹配。扫描件无法字面校验时标记 `needs_check`，默认不入库。
+- `MAND`、`DISQ` 必须 `mandatory: true`；`SCORE` 必须有大于 0 的 `max_score`。
+- `not_applicable` 必须给 `applicability_basis`；`unknown` 会保留为待澄清阻塞。
+- 同一来源同一 `clause` 出现不同文本时登记开放冲突，不自动判定哪版优先。
+- 默认只生成 `analysis/requirement-import.json`；加 `--commit` 才写 `data/requirements.json`、`evidence.json`、`conflicts.json` 与候选审计登记。
+- 不要用正则批量生成候选后直接提交；逐条保留原文与位置，语义判断由 Agent/专业人员负责。

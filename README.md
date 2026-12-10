@@ -5,16 +5,17 @@
 ## 状态
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、32 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；192 项测试通过。
-- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式提取；可选 Tesseract OCR（`ingest --ocr`）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构与招标要求自动抽取尚未实现。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、32 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；198 项测试通过。
+- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式提取；可选 Tesseract OCR（`ingest --ocr`）；`req-import` 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选并校验来源、页码与原文摘录；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构、跨页评分表与补遗自动比对尚未实现。
 - **Phase 3 进行中**：`plan` 实现整数工作日 CPM、关键路径、资源峰值/限额；`draw` 生成横道图、单代号网络图与施工平面 SVG；日历、资源平衡、双代号网络图尚未实现。
 - **Phase 4 进行中**：`personnel` 人员资格矩阵/证书有效期；`procedures` 手续适用性/时限检查；`personnel` 输出组织架构 SVG；`resume` 生成 JSON/Typst/PDF 简历；手续时间轴/流程图；AntV 12 类样例与 CeTZ 施工平面/系统原理图已完成；暗标/长文本验证未完成。
-- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；192 项测试通过。
-- **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；30 版式/5 主题未实现。
-- **Phase 6 进行中**：`build --mode visual` 已实现 16:9 页面组装与校验；新增 30 类版式组件与 5 套主题（工程橙/绿色/黑白匿名）；30 版式已具备、5 套主题；历史 PPTX 未实现。
+- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；198 项测试通过。
+- **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；`style-import` 可将历史 DOCX 样式映射为项目 profile；复杂样式继承未实现。
+- **Phase 6 进行中**：`build --mode visual` 已实现 16:9 页面组装与校验；新增 30 类版式组件与 5 套主题（工程橙/绿色/黑白匿名）；30 版式与 5 套主题已具备；`style-import` 可映射历史 PPTX 页面尺寸与字体样本，母版/主题色深复刻未实现。
 - **Phase 7 进行中**：`score` 接入评分规则与报告；`review` 生成 8 类评审任务、P0/P1 闸门、逐页渲染/视觉审核回填、整改问题状态回填；`export --require-visual-review` 可强制逐页审核完成。
-- **Phase 8 进行中**：`export` 正式交付闸门、PDF 机器检查（文本/字体/尺寸/元数据/注释）、哈希 manifest 与内部记录；全页视觉审核/PDF/A 未实现。
-- Phase 9–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
+- **Phase 8 进行中**：`export` 正式交付闸门、PDF 机器检查（文本/字体/尺寸/元数据/注释）、哈希 manifest 与内部记录；人工逐页视觉审核回填；自动视觉缺陷识别/PDF/A 未实现。
+- **Phase 9 合成案例**：12 页 A4 + 10 页 16:9 全链路通过；真实项目、专家签认与整改差异未完成。
+- Phase 10–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
 
 详细进度与限制见 [`docs/development-status.md`](docs/development-status.md)。
 
@@ -35,6 +36,7 @@ uv run tenderblueprint doctor
 uv run tenderblueprint init --project ./my-project --name "某项目技术标"
 uv run tenderblueprint ingest --project ./my-project
 # 扫描件可加 --ocr（需要 Tesseract 与 pdftoppm）
+uv run tenderblueprint req-import --project ./my-project --file candidates.json --commit
 uv run tenderblueprint analyze --project ./my-project
 uv run tenderblueprint plan --project ./my-project
 uv run tenderblueprint draw --project ./my-project
@@ -46,7 +48,7 @@ uv run tenderblueprint status --project ./my-project
 uv run tenderblueprint validate --project ./my-project
 ```
 
-已实现命令为以上十六个。
+当前已实现 17 个命令；以上为常用流程，完整列表见 `uv run tenderblueprint --help`。
 
 ## 技能安装/卸载
 
