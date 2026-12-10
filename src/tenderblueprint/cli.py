@@ -253,11 +253,21 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
+    if getattr(args, "table_header_rows", None) is not None and not getattr(
+        args, "tables", False
+    ):
+        raise TableExtractionError(
+            "header_rows_without_tables",
+            "--table-header-rows 必须与 --tables 一起使用；未抽取表格时该参数不生效",
+            {"table_header_rows": args.table_header_rows},
+        )
     summary = index_inputs(Path(args.project), ocr=args.ocr)
     tables_summary = None
     if getattr(args, "tables", False):
         tables_report = extract_tables(
-            Path(args.project), strategy=getattr(args, "table_strategy", "lines")
+            Path(args.project),
+            strategy=getattr(args, "table_strategy", "lines"),
+            header_rows=getattr(args, "table_header_rows", None),
         )
         tables_summary = tables_report["summary"]
         summary["tables"] = tables_summary
@@ -889,6 +899,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["lines", "text"],
         default="lines",
         help="表格抽取策略：lines 框线策略（默认），text 文本策略",
+    )
+    ingest.add_argument(
+        "--table-header-rows",
+        type=int,
+        default=None,
+        help="显式表头行数 1-3，必须与 --tables 一起使用；省略时默认首行并受限自动识别两行表头",
     )
     ingest.add_argument(
         "--drawings",
