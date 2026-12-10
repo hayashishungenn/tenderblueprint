@@ -1,0 +1,102 @@
+# 工具使用：实际入口、依赖、失败状态与产物
+
+工具权威来源是已安装运行时的 `--help`、`doctor --json` 与 `derive --list --json`。本文件与运行时不一致时以运行时输出为准，并按维护流程修正本文件。
+
+## 1. 入口定位（安装后）
+
+按顺序定位，定位成功后全程使用同一种入口：
+
+1. PATH 上的控制台命令 `tenderblueprint`（wheel 安装 `tenderblueprint` 包时生成）。
+2. Skill 目录内的薄调用器 `scripts/run_tenderblueprint.py`：依次尝试环境变量 `TENDERBLUEPRINT_BIN` 指向的可执行文件、PATH 上的 `tenderblueprint`、当前 Python 可导入的 `tenderblueprint.cli:main`；都定位不到时退出码 2 并打印安装办法。
+3. 源码仓库内开发：用仓库的虚拟环境入口（`uv run tenderblueprint …`），仅当当前工作树确为本仓库时使用。
+
+运行要求：Python ≥ 3.11；核心依赖 `jsonschema`、`pypdf` 随 wheel 自动安装。Typst 可执行文件（兼容记录版本见仓库 `docs/compatibility.md`，当前 0.15.1）与中文字体是 PDF 构建的外部依赖，由 `doctor` 检查，不随包分发。
+
+资源定位契约（`tenderblueprint.resources`）：
+
+- `resource_root("schemas")`、`resource_root("templates")`、`resource_root("skills")`、`resource_root("scripts")` 返回资源根目录，包内优先、源码回退，与当前工作目录无关。
+- `skill_root()` 返回 Skill 目录（含 `SKILL.md` 与 `references/`）：wheel 内为包内 `skills/tenderblueprint`，源码内为仓库 `skills/tenderblueprint`，两者内容一致。
+- wheel 内置 `scripts/install.py`（包内 `tenderblueprint/scripts/install.py`），可直接把 Skill 安装到任意 Harness 目录；源码运行同一脚本经 `--skill-dir` 或环境变量 `TENDERBLUEPRINT_SKILL_DIR` 指定源 Skill 目录，缺省按脚本位置自动定位。
+
+仓外验证（新工程目录、与源码仓库无关的工作区适用）：
+
+```bash
+tenderblueprint doctor --json
+tenderblueprint derive --list --json
+python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
+```
+
+三条都能输出即证明运行时与 Skill 均已正确定位；任一失败按第 4 节状态处理。
+
+## 2. 依赖（按需，禁止装入用户项目开发依赖）
+
+| 能力 | 依赖 | 来源 |
+|---|---|---|
+| 核心校验、PDF 文本读取 | `jsonschema`、`pypdf`（wheel 默认依赖） | wheel 安装时自动 |
+| PDF 表格结构抽取（`ingest --tables`） | `pdfplumber` | extra `tables` |
+| 几何校验（平面净距等） | `shapely` | extra `geometry` |
+| PDF 页面渲染检查 | `pypdfium2` | extra `render` |
+| DOCX/PPTX/XLSX/DXF 读取 | `python-docx`、`python-pptx`、`openpyxl`、`ezdxf` | extra `ingest` |
+| RCPSP 资源受限排程（derive `rcpsp`） | `ortools` | extra `solver` |
+| Typst 编译 PDF | 系统 `typst` 可执行文件 + 中文字体 | 系统安装，doctor 检查 |
+| OCR（`ingest --ocr`） | 系统 `tesseract`（含 `chi_sim` 语言包） | 系统安装，doctor 检查 |
+
+开发依赖（pytest 等，extra `dev`）只供仓库贡献者使用，不在用户项目中安装。依赖首次安装属于外部安装，须先取得用户授权并说明来源（见 workflow 停机条件）。
+
+## 3. 命令清单与产物
+
+参数细节以各子命令 `--help` 为准；所有命令支持 `--json` 输出结构化结果。
+
+| 命令 | 用途 | 主要产物（项目内相对路径） |
+|---|---|---|
+| `doctor` | 环境、依赖与 derive 能力检查 | stdout 报告；退出码见第 4 节 |
+| `init --project` | 初始化项目目录与状态 | 项目目录骨架、`project-state.json`、`data/samples/` 合成样例 |
+| `status --project` | 查看项目状态与阶段 | stdout 摘要 |
+| `validate --project` | 校验登记、引用完整性、输入哈希 | stdout 结果；不通过退出码 1 |
+| `ingest --project` | 索引 `input/` 并提取文本层 | `analysis/index.json`；`--tables` 另写 `analysis/tables/`，`--drawings` 另写 `analysis/drawings/` |
+| `req-import --project --file` | 校验 Agent 产出的要求候选并可入库 | `analysis/requirement-import.json`；`--commit` 后写 `data/requirements.json` 等登记 |
+| `style-import --project --source --mode` | 历史 DOCX/PPTX 样式映射为 Typst profile | `data/style_profiles/` 或 `data/visual_profiles/` |
+| `analyze --project` | 响应矩阵与覆盖诊断 | `analysis/response-matrix.json` / `.csv`、`analysis/coverage.json` |
+| `plan --project` | CPM、关键路径、资源峰值 | `plans/schedule.json` / `.csv`、`plans/resource-plan.json`、`plans/resource-histogram.csv` |
+| `derive --list / --module` | Python 接口切片统一入口（boq/sheets/rcpsp/crashing） | `analysis/derive/<module>.json`（仅 ok/infeasible/unknown 写文件） |
+| `draw --project` | 进度图与施工平面图 | 以 JSON 输出中的路径字段为准；平面附几何检查报告 |
+| `personnel --project --base-date` | 人员资格矩阵与证书有效期 | `plans/personnel-matrix.json` / `.csv` |
+| `resume --project --base-date` | 人员简历 JSON/Typst/PDF | `plans/resumes/`（`--no-pdf` 只出 JSON/Typst） |
+| `procedures --project` | 政府手续适用性与时限 | `plans/procedure-plan.json` / `.csv` |
+| `build --project --mode document\|visual` | Typst 编译技术标 PDF | `typesetting/<mode>/main.typ`、`build/<mode>/main.pdf` 与构建报告；`--no-pdf` 只生成源文件 |
+| `score --project` | 按登记的评分规则汇总模拟分 | `review/scoring-report.json` |
+| `review --project` | 评审任务、视觉审核回填、整改状态 | `review/review-plan.json`；回填经 `--mark-page` / `--issue-id` 子模式 |
+| `anonymity --project` | 排查 PDF 身份信息 | 报告，路径见 JSON 输出 |
+| `export --project` | 交付闸门与发布清单 | `deliverables/public/manifest.json`；`--draft` 时为草稿隔离目录清单 |
+
+`ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：`document` 为文字型 A4，`visual` 为图文 16:9。
+
+## 4. 失败状态与退出码
+
+- 统一错误信封：带 `--json` 的命令失败时 stdout 输出 `{"ok": false, "code": …, "message": …, "details": …}` 并以退出码 1 结束；无 `--json` 时错误打到 stderr。先按 `code` 归类再处理。
+- `doctor`：必需检查（Python、jsonschema、Typst、中文字体）任一 `fail` 时总体 `fail`、退出码 1；只有可选依赖 `warn` 时退出码 0。生成 PDF 前 Typst 与字体必须通过。
+- `derive`：状态 `blocked`（缺输入或组合不支持）、`failed`（结构或计算错误）、`not_available`（缺 openpyxl/ortools）不写结果文件且退出码 1，旧结果清理；`--strict` 时 `ok` 但含数据错误也退出码 1。
+- 带 `--strict` 的命令（analyze/plan/personnel/resume/score/review/build）：存在 blockers 时退出码 1，报告仍输出供定位。
+- `project_locked`：项目被其他任务占用，先确认锁归属（见 workflow 第 7 节），禁止强行覆盖。
+- `backend_missing` 一类错误：对应可选后端未安装，按第 2 节 extra 安装或降级为空操作并显式报告，禁止把空结果当成功。
+- 子命令参数以其 `--help` 为准；本文件未列出的参数视为未实现入口，运行时会拒绝。
+
+## 5. Skill 安装、升级、卸载
+
+安装脚本为 `scripts/install.py`（源码根目录或 wheel 包内），用法：
+
+```bash
+python scripts/install.py install --target <Harness的Skill目录> [--force] [--dry-run]
+python scripts/install.py uninstall --target <Harness的Skill目录> [--dry-run]
+```
+
+- 安装清单 `.tenderblueprint-install.json` 记录每个文件的 sha256；源与分发内容一致性与清单一起校验（仓外测试覆盖）。
+- 升级经 `--force` 覆盖，覆盖前把被改文件与旧清单备份到目标下 `.tenderblueprint-backups/<时间戳>/`，输出明确报告；内容未变的文件不产生内容备份。
+- 卸载逐文件复验哈希：未改动的删除；用户修改过的、符号链接、非普通文件一律保留并在报告中列明原因，清单改写为仅剩保留条目；目标内的无关文件与目录不删。
+- 路径安全：清单与目标路径中的绝对路径、盘符/UNC、`..` 穿越、链接逃逸整体拒绝，预检失败不产生部分写入；清单损坏时卸载退出码 1 且不删除任何文件。
+- 重复卸载幂等：从未安装或已卸载时退出码 0、不动任何文件。本地参考根配置与项目文件不在安装清单内，升级卸载互不影响。
+
+## 6. 一致性约束
+
+- `templates/` 是版式唯一维护源，Skill 内不复制模板；wheel 构建期把 `schemas/`、`templates/`、`skills/` 与 `scripts/install.py` 打包进运行时，源码与分发内容由哈希对比测试守护。
+- Skill 安装只复制 `skills/tenderblueprint/` 目录内容（SKILL.md、references、scripts、assets），templates 与 schemas 由运行时包提供，Skill 目录独立可读、运行时独立可运行。

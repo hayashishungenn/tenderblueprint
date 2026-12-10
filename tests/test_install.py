@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -499,3 +500,72 @@ def test_uninstall_parent_symlink_escape_never_deletes_outside(tmp_path, capsys)
     assert not (target / "SKILL.md").exists()
     invalid = {entry["path"]: entry for entry in report["invalid"]}
     assert invalid["references/workflow.md"]["reason"] == "path_escapes_target"
+
+
+# --- S03：源定位与安装后运行器 -------------------------------------------
+
+
+def _make_minimal_skill(parent: Path) -> Path:
+    skill = parent / "src-skill"
+    (skill / "references").mkdir(parents=True)
+    (skill / "SKILL.md").write_text("minimal skill\n", encoding="utf-8")
+    (skill / "references" / "note.md").write_text("note\n", encoding="utf-8")
+    return skill
+
+
+def test_install_explicit_skill_dir(tmp_path) -> None:
+    source = _make_minimal_skill(tmp_path)
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False, skill_dir=source) == 0
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "minimal skill\n"
+    assert (target / "references" / "note.md").is_file()
+    manifest = _load_manifest(target)
+    assert manifest["source"] == str(source.resolve())
+
+
+def test_install_explicit_skill_dir_without_skill_md_refused(tmp_path) -> None:
+    empty = tmp_path / "empty-skill"
+    empty.mkdir()
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False, skill_dir=empty) == 1
+    assert not (target / "SKILL.md").exists()
+
+
+def test_install_env_skill_dir_override(tmp_path, monkeypatch) -> None:
+    source = _make_minimal_skill(tmp_path)
+    monkeypatch.setenv("TENDERBLUEPRINT_SKILL_DIR", str(source))
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "minimal skill\n"
+
+
+def test_installed_files_byte_identical_to_source(tmp_path) -> None:
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    for entry in _load_manifest(target)["files"]:
+        rel = Path(entry["path"])
+        assert (target / rel).read_bytes() == (SKILL_DIR / rel).read_bytes(), rel
+    wrapper_rel = Path("scripts") / "run_tenderblueprint.py"
+    assert (target / wrapper_rel).is_file()
+
+
+def _load_wrapper_from(path: Path):
+    spec = importlib.util.spec_from_file_location("tb_installed_wrapper", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_installed_wrapper_locates_runtime_and_runs_derive(tmp_path, capfd) -> None:
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    wrapper_path = target / "scripts" / "run_tenderblueprint.py"
+    # 分发内容与源一致。
+    assert wrapper_path.read_bytes() == (
+        SKILL_DIR / "scripts" / "run_tenderblueprint.py"
+    ).read_bytes()
+    wrapper = _load_wrapper_from(wrapper_path)
+    assert wrapper.locate_runtime() is not None
+    assert wrapper.main(["derive", "--list", "--json"]) == 0
+    assert '"boq"' in capfd.readouterr().out
