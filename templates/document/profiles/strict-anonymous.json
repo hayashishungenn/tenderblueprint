@@ -5,9 +5,11 @@
   "font_body": "FangSong",
   "font_heading": "SimHei",
   "font_size_pt": 12,
-  "line_spacing": 1.45,
+  "line_spacing_mode": "typst_leading",
+  "typst_leading_em": 1.45,
   "first_line_indent_em": 2,
   "margin_x_cm": 2.6,
   "margin_y_cm": 2.5,
-  "header_text": ""
+  "header_text": "",
+  "notes": "保留历史 leading 视觉（1.45em），未静默换算为 Word 倍数；FangSong 自然行高已校准，PDF 行距仍可核验"
 }

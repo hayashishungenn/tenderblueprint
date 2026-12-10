@@ -40,12 +40,44 @@ def extract_docx_style(path: Path) -> dict:
         except KeyError:
             continue
         font = style.font
+        para_fmt = style.paragraph_format
+        rule = getattr(para_fmt, "line_spacing_rule", None)
+        rule_name = getattr(rule, "name", None) if rule is not None else None
+        raw_spacing = para_fmt.line_spacing
+        spacing_multiple = None
+        spacing_exact_pt = None
+        if raw_spacing is not None:
+            # python-docx：MULTIPLE/SINGLE 时为 float 倍数；EXACTLY/AT_LEAST 时为 Length
+            if isinstance(raw_spacing, (int, float)):
+                spacing_multiple = float(raw_spacing)
+            else:
+                try:
+                    from docx.shared import Pt as _Pt  # noqa: F401
+
+                    spacing_exact_pt = round(float(raw_spacing.pt), 2)
+                except Exception:
+                    spacing_exact_pt = None
         styles[name] = {
             "font_name": font.name,
             "size_pt": font.size.pt if font.size else None,
             "bold": font.bold,
             "italic": font.italic,
             "color": str(font.color.rgb) if font.color and font.color.rgb else None,
+            "line_spacing_rule": rule_name,
+            "line_spacing_multiple": spacing_multiple,
+            "line_spacing_exact_pt": spacing_exact_pt,
+            "first_line_indent_pt": (
+                round(float(para_fmt.first_line_indent.pt), 2)
+                if para_fmt.first_line_indent else None
+            ),
+            "space_before_pt": (
+                round(float(para_fmt.space_before.pt), 2)
+                if para_fmt.space_before else None
+            ),
+            "space_after_pt": (
+                round(float(para_fmt.space_after.pt), 2)
+                if para_fmt.space_after else None
+            ),
         }
 
     return {

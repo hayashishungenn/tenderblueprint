@@ -135,7 +135,10 @@ def test_missing_chapter_rejected(tmp_path) -> None:
 def test_missing_font_blocks(tmp_path) -> None:
     project = make_doc_project(tmp_path)
     config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
-    config["font_body"] = "NoSuchFontXYZ"
+    # 正文用已校准字体（行距解析先行），标题字体缺失仍走 font_missing 阻断路径；
+    # 未校准正文字体在行距解析阶段显式报错，见 tests/test_typography.py。
+    config["font_body"] = "FangSong"
+    config["font_heading"] = "NoSuchFontXYZ"
     write_json(project / "data" / "document_config.json", config)
     report = build_document(project)
     assert report["blockers"] is True

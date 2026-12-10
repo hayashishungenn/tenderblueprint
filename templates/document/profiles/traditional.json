@@ -5,8 +5,10 @@
   "font_body": "SimSun",
   "font_heading": "SimHei",
   "font_size_pt": 10.5,
-  "line_spacing": 1.55,
+  "line_spacing_mode": "word_multiple",
+  "line_spacing_multiple": 1.25,
   "first_line_indent_em": 2,
   "margin_x_cm": 2.5,
-  "margin_y_cm": 2.5
+  "margin_y_cm": 2.5,
+  "notes": "用户默认文字型：A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；行距经 Word 校准页与最终 PDF 基线实测对应（见 build report typography_checks）"
 }
