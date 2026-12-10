@@ -13,12 +13,39 @@ from tenderblueprint.typesetting.visual import build_visual
 from tenderblueprint.workflow.state import init_project
 
 
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+# 图片型默认字体 Source Han Sans：断言 blockers=False 的用例缺该字体会
+# 触发 font_missing 阻断，故显式 skip（Ubuntu CI 仅装 Noto Sans CJK SC）。
+NEEDS_SOURCE_HAN_SANS = pytest.mark.skipif(
+    not _typst_has_font("Source Han Sans"),
+    reason="需要 Source Han Sans 字体（该用例断言无字体阻断）",
+)
+
+
 def write_json(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SOURCE_HAN_SANS
 def test_visual_layouts_compile(tmp_path) -> None:
     init_project(tmp_path, name="版式测试")
     pages = [
@@ -83,6 +110,7 @@ def test_visual_layouts_compile(tmp_path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SOURCE_HAN_SANS
 def test_additional_themes_compile(tmp_path) -> None:
     init_project(tmp_path, name="主题测试")
     (tmp_path / "pages").mkdir(exist_ok=True)

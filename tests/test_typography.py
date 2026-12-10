@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -55,6 +56,31 @@ def require_simsun() -> None:
         missing = ["SimSun"]
     if missing:
         pytest.skip(f"缺少授权字体 {', '.join(missing)}，宋体几何断言待授权环境")
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+# 宋体校准度量用例：缺真实 SimSun 时显式 skip，不用开源替代字体度量冒充通过。
+NEEDS_SIMSUN = pytest.mark.skipif(
+    not _typst_has_font("SimSun"),
+    reason="需要真实 SimSun 字体做宋体校准复核（CI 开源替代字体不冒充宋体度量）",
+)
 
 
 def write_json(path: Path, data: object) -> None:
@@ -156,6 +182,32 @@ def test_resolve_exact_and_legacy() -> None:
     assert legacy["mode"] == "typst_leading"
     assert legacy["legacy_line_spacing_used"] is True
     assert legacy["leading_em"] == 1.55
+
+
+def test_noto_typst_leading_calibration() -> None:
+    # Noto Serif CJK SC 仅 typst_leading 校准（自然行高 0.7290em，2026-12-10
+    # Typst 0.15.1 实测）；Word 单倍未测，word_multiple 显式拒绝，不外推宋体。
+    resolved = _resolve_typography(
+        {
+            "font_body": "Noto Serif CJK SC",
+            "font_size_pt": 10.5,
+            "line_spacing_mode": "typst_leading",
+            "typst_leading_em": 0.9383,
+        },
+        legacy_present=False,
+    )
+    assert resolved["target_pitch_pt"] == pytest.approx(17.51, abs=0.01)
+    with pytest.raises(DocumentBuildError) as exc:
+        _resolve_typography(
+            {
+                "font_body": "Noto Serif CJK SC",
+                "font_size_pt": 10.5,
+                "line_spacing_mode": "word_multiple",
+                "line_spacing_multiple": 1.25,
+            },
+            legacy_present=False,
+        )
+    assert exc.value.code == "typography_not_calibrated"
 
 
 def test_strict_legacy_and_ambiguous_rejected() -> None:
@@ -265,6 +317,7 @@ def test_allow_bold_false_rejects_bold(tmp_path) -> None:
 
 
 @NEEDS_TYPST_PDFTEXT
+@NEEDS_SIMSUN
 def test_pdf_traditional_typography_passes(tmp_path) -> None:
     require_simsun()
     project = make_typo_project(
@@ -334,6 +387,7 @@ def test_table_caption_list_no_body_indent(tmp_path) -> None:
 
 
 @NEEDS_TYPST_PDFTEXT
+@NEEDS_SIMSUN
 def test_exact_mode_pdf_pitch(tmp_path) -> None:
     require_simsun()
     project = make_typo_project(
