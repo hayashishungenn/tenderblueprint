@@ -18,6 +18,7 @@ from html import unescape as _html_unescape
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
+from ..resources import resource_root
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectError,
@@ -58,10 +59,6 @@ class DocumentBuildError(RuntimeError):
         self.details = details or {}
 
 
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
-
-
 def _load_config(root: Path, defaults: dict) -> dict:
     path = root / "data" / "document_config.json"
     if not path.is_file():
@@ -78,7 +75,7 @@ def _load_config(root: Path, defaults: dict) -> dict:
     profile_name = str(data.get("style_profile") or "").strip()
     if profile_name:
         profile_path = (
-            _repo_root() / "templates" / "document" / "profiles" / f"{profile_name}.json"
+            resource_root("templates") / "document" / "profiles" / f"{profile_name}.json"
         )
         if not profile_path.is_file():
             profile_path = root / "data" / "style_profiles" / f"{profile_name}.json"
@@ -235,17 +232,25 @@ def _md_inline(text: str, filename: str, lineno: int) -> str:
                 f"{filename}:{lineno}: 删除线 ~~ 不支持，请改用 .typ 章节",
                 {"file": filename, "line": lineno},
             )
-        # 斜体 *x* / _x_
+        # 斜体 *x* / _x_：仅在前边界成立时识别，避免 AHU_01、2*3 被误判
         if ch in ("*", "_"):
-            end = text.find(ch, i + 1)
-            if end < 0 or end == i + 1:
-                raise DocumentBuildError(
-                    "markdown_unclosed_italic",
-                    f"{filename}:{lineno}: 斜体标记未闭合",
-                    {"file": filename, "line": lineno},
+            boundary = i == 0 or text[i - 1].isspace() or text[i - 1] in "([（"
+            next_ok = i + 1 < n and not text[i + 1].isspace()
+            if boundary and next_ok:
+                end = text.find(ch, i + 1)
+                if end < 0 or end == i + 1:
+                    raise DocumentBuildError(
+                        "markdown_unclosed_italic",
+                        f"{filename}:{lineno}: 斜体标记未闭合",
+                        {"file": filename, "line": lineno},
+                    )
+                out.append(
+                    "_" + _md_inline_plain(text[i + 1 : end], filename, lineno) + "_"
                 )
-            out.append("_" + _md_inline_plain(text[i + 1 : end], filename, lineno) + "_")
-            i = end + 1
+                i = end + 1
+                continue
+            out.append(_md_escape_char(ch))
+            i += 1
             continue
         # HTML 内联标签：不支持
         if ch == "<":
@@ -452,7 +457,7 @@ def _md_image_block(
     # Typst 按包含文件所在目录解析相对路径：从生成章节目录relpath到原图
     import os as _os
 
-    typ_path = Path(_os.path.relpath(resolved, chapters_out_dir)).as_posix()
+    typ_path = Path(_os.path.relpath(resolved, out_dir)).as_posix()
     typ_path = typ_path.replace('"', '\\"')
     if caption:
         return f'#figure(image("{typ_path}"), caption: [{caption}])'
@@ -771,11 +776,11 @@ def build_document(
             shutil.rmtree(out_dir / "chapters")
         includes, warnings, md_totals = _prepare_chapters(root, config, out_dir)
 
-        template = _repo_root() / "templates" / "document" / "base.typ"
+        template = resource_root("templates") / "document" / "base.typ"
         if not template.is_file():
             raise DocumentBuildError("template_missing", "缺少文字型模板 base.typ")
         shutil.copyfile(template, out_dir / "base.typ")
-        components = _repo_root() / "templates" / "document" / "components.typ"
+        components = resource_root("templates") / "document" / "components.typ"
         if components.is_file():
             shutil.copyfile(components, out_dir / "components.typ")
         atomic_write_json(out_dir / "document.json", config)

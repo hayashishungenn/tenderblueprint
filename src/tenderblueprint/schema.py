@@ -16,7 +16,9 @@ from pathlib import Path
 
 import jsonschema
 
-SCHEMA_ROOT = Path(__file__).resolve().parents[2] / "schemas"
+from .resources import resource_root
+
+SCHEMA_ROOT = resource_root("schemas")
 
 # 逻辑名 -> 文件名
 SCHEMAS = {

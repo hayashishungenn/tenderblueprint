@@ -14,6 +14,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from ..resources import resource_root
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -44,10 +45,6 @@ class VisualBuildError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.details = details or {}
-
-
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
 
 
 def _load_config(root: Path) -> dict:
@@ -124,7 +121,7 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                 stale.unlink()
         theme_name = str(config.get("theme") or "engineering")
         theme_path = (
-            _repo_root() / "templates" / "visual" / "themes" / f"{theme_name}.typ"
+            resource_root("templates") / "visual" / "themes" / f"{theme_name}.typ"
         )
         if not theme_path.is_file():
             raise VisualBuildError("theme_missing", f"主题不存在: {theme_name}")
@@ -140,11 +137,11 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                     shutil.rmtree(target_dir)
                 shutil.copytree(source_dir, target_dir)
 
-        template = _repo_root() / "templates" / "visual" / "base.typ"
+        template = resource_root("templates") / "visual" / "base.typ"
         if not template.is_file():
             raise VisualBuildError("template_missing", "缺少图片型模板 base.typ")
         shutil.copyfile(template, out_dir / "base.typ")
-        layouts = _repo_root() / "templates" / "visual" / "layouts.typ"
+        layouts = resource_root("templates") / "visual" / "layouts.typ"
         if layouts.is_file():
             shutil.copyfile(layouts, out_dir / "layouts.typ")
         atomic_write_json(out_dir / "visual.json", config)

@@ -148,3 +148,110 @@ def test_build_cli_strict(tmp_path, capsys) -> None:
     assert main(["build", "--project", str(project), "--mode", "document", "--json"]) == 0
     capsys.readouterr()
     assert main(["build", "--project", str(project), "--mode", "document", "--strict"]) == 1
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_markdown_rich_structures(tmp_path) -> None:
+    from PIL import Image
+
+    project = make_doc_project(tmp_path)
+    config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
+    config["chapters"][0]["path"] = "chapters/01.md"
+    config["max_heading_level"] = 4
+    write_json(project / "data" / "document_config.json", config)
+    (project / "assets").mkdir(exist_ok=True)
+    Image.new("RGB", (4, 4), "white").save(project / "assets" / "pixel.png")
+    (project / "chapters" / "01.md").write_text(
+        "# 工程概况\n\n"
+        "本工程**重点**为 `AHU-01` 设备安装。\n\n"
+        "- 施工准备\n"
+        "  - 临设布置\n"
+        "  - 材料进场\n"
+        "- 主干管安装\n\n"
+        "| 参数 | 数值 |\n"
+        "|---|---|\n"
+        "| 面积 | 28,600 m² |\n"
+        "| 工期 | 420 天 |\n\n"
+        "![系统原理图](../assets/pixel.png)\n\n"
+        "### 质量控制\n\n建立三检制。\n",
+        encoding="utf-8",
+    )
+    report = build_document(project)
+    assert report["blockers"] is False, report["issues"]
+    typ = (project / "typesetting" / "document" / "chapters" / "01-ch1.typ").read_text(
+        encoding="utf-8"
+    )
+    assert "#table(" in typ and "#figure(image(" in typ
+    assert "- 施工准备" in typ and "  - 临设布置" in typ
+    from pypdf import PdfReader
+
+    text = "\n".join(
+        (page.extract_text() or "")
+        for page in PdfReader(str(project / "build" / "document" / "main.pdf")).pages
+    )
+    for needle in ("重点", "AHU-01", "临设布置", "28,600", "质量控制"):
+        assert needle in text
+
+
+@pytest.mark.parametrize(
+    "body,code",
+    [
+        ("# 标题\n\n<div>HTML</div>\n", "markdown_html_unsupported"),
+        ("# 标题\n\n![图](https://example.com/a.png)\n", "markdown_image_remote_unsupported"),
+        ("# 标题\n\n### 超限标题\n", "markdown_heading_level_exceeded"),
+        ("# 标题\n\n**未闭合\n", "markdown_unclosed_bold"),
+        ("# 标题\n\n---\n", "markdown_block_unsupported"),
+    ],
+)
+def test_markdown_unsupported_blocks(tmp_path, body, code) -> None:
+    project = make_doc_project(tmp_path)
+    config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
+    config["chapters"][0]["path"] = "chapters/01.md"
+    config["max_heading_level"] = 2
+    write_json(project / "data" / "document_config.json", config)
+    (project / "chapters" / "01.md").write_text(body, encoding="utf-8")
+    with pytest.raises(DocumentBuildError) as exc:
+        build_document(project)
+    assert exc.value.code == code
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_markdown_typst_injection_is_escaped(tmp_path) -> None:
+    project = make_doc_project(tmp_path)
+    config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
+    config["chapters"][0]["path"] = "chapters/01.md"
+    write_json(project / "data" / "document_config.json", config)
+    (project / "chapters" / "01.md").write_text(
+        "# 安全测试\n\n#set page(width: 1pt)\n\n价格 $100 与 @ref。\n",
+        encoding="utf-8",
+    )
+    report = build_document(project)
+    assert report["blockers"] is False
+    assert report["page_size_pt"] == [595.28, 841.89]
+    from pypdf import PdfReader
+
+    text = "\n".join(
+        (page.extract_text() or "")
+        for page in PdfReader(str(project / "build" / "document" / "main.pdf")).pages
+    )
+    assert "#set page" in text and "$100" in text
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_markdown_identifiers_with_underscore_and_star(tmp_path) -> None:
+    project = make_doc_project(tmp_path)
+    config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
+    config["chapters"][0]["path"] = "chapters/01.md"
+    write_json(project / "data" / "document_config.json", config)
+    (project / "chapters" / "01.md").write_text(
+        "# 型号说明\n\n设备 AHU_01 与 2*3 计算，保持原样。\n", encoding="utf-8"
+    )
+    report = build_document(project)
+    assert report["blockers"] is False
+    from pypdf import PdfReader
+
+    text = "\n".join(
+        (page.extract_text() or "")
+        for page in PdfReader(str(project / "build" / "document" / "main.pdf")).pages
+    )
+    assert "AHU_01" in text and "2*3" in text
