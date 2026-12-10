@@ -186,39 +186,47 @@ def test_cross_page_long_table_merges(tmp_path) -> None:
 
     assert report["status"] == "ok"
     summary = report["summary"]
-    assert summary["tables"] == 2
+    assert summary["tables"] >= 2
     assert summary["logical_tables"] == 1
-    assert summary["merged"] == 1
+    assert summary["merged"] >= 1
 
     assert len(report["logical_tables"]) == 1
     logical = report["logical_tables"][0]
     assert logical["merged"] is True
-    assert logical["segment_count"] == 2
+    # 字体无关结构断言（S01）：每页可容纳行数随字体度量变化（SimSun 45 行/页、
+    # Noto 44 行/页等），不钉死分页边界；只断言分段连续覆盖与内容完整有序。
+    assert logical["segment_count"] >= 2
+    assert logical["segment_count"] == len(logical["segments"])
+    assert summary["tables"] == logical["segment_count"]
     pages = [seg["page"] for seg in logical["segments"]]
-    assert pages == [1, 2]
-    # 第一页 45 行物理表（含表头），第二页续接行从逻辑下标 45 开始
+    assert pages[0] == 1
+    assert pages == sorted(pages) and len(set(pages)) == len(pages)
     assert logical["segments"][0]["row_start"] == 0
-    assert logical["segments"][0]["row_end"] == 44
-    assert logical["segments"][1]["row_start"] == 45
-    assert logical["segments"][1]["row_end"] == 55
+    for prev, cur in zip(logical["segments"], logical["segments"][1:]):
+        assert cur["row_start"] == prev["row_end"] + 1
     # 逻辑表总行数 = 表头 1 + 数据 55，重复表头被剔除
     assert logical["row_count"] == 56
+    assert logical["segments"][-1]["row_end"] == logical["row_count"] - 1
     first_col = [row[0]["text"] for row in logical["rows"]]
     assert first_col[0] == "编号"
     assert first_col.count("编号") == 1
     assert first_col[1:] == [f"R{i:02d}" for i in range(55)]
 
     repeated = logical["repeated_header_rows"]
-    assert len(repeated) == 1
-    assert repeated[0]["page"] == 2
-    assert repeated[0]["rows"] == [0]
-    assert repeated[0]["physical_rows"] == [0]
+    assert len(repeated) == logical["segment_count"] - 1
+    for idx, entry in enumerate(repeated, 1):
+        assert entry["page"] == logical["segments"][idx]["page"]
+        assert entry["rows"] == [0]
+        assert entry["physical_rows"] == [0]
 
     physical = sorted(report["tables"], key=lambda t: t["page"])
-    assert physical[0]["logical_table_id"] == logical["logical_table_id"]
-    assert physical[1]["logical_table_id"] == logical["logical_table_id"]
-    assert physical[1]["is_continuation"] is True
-    assert physical[1]["continuation_of"] == physical[0]["table_id"]
+    assert all(
+        t["logical_table_id"] == logical["logical_table_id"] for t in physical
+    )
+    assert physical[0]["is_continuation"] is False
+    for prev, cur in zip(physical, physical[1:]):
+        assert cur["is_continuation"] is True
+        assert cur["continuation_of"] == prev["table_id"]
 
 
 @needs_typst
@@ -685,13 +693,21 @@ def test_cross_page_two_row_header_merges(tmp_path) -> None:
     assert len(logical_tables) == 1
     logical = logical_tables[0]
     assert logical["merged"] is True
-    assert logical["segment_count"] == 2
-    assert [seg["page"] for seg in logical["segments"]] == [1, 2]
+    # 同上：字体无关结构断言，不钉死分页边界（S01）。
+    assert logical["segment_count"] >= 2
+    assert logical["segment_count"] == len(logical["segments"])
+    seg_pages = [seg["page"] for seg in logical["segments"]]
+    assert seg_pages[0] == 1
+    assert seg_pages == sorted(seg_pages) and len(set(seg_pages)) == len(seg_pages)
+    assert logical["segments"][0]["row_start"] == 0
+    for prev, cur in zip(logical["segments"], logical["segments"][1:]):
+        assert cur["row_start"] == prev["row_end"] + 1
     assert logical["header_detection"] == "auto_two_row"
     assert logical["header_rows"] == [0, 1]
     assert logical["header_text"] == ["编号", "基本信息/名称", "单位"]
     # 逻辑表 = 两行表头 + 55 数据行，续页重复表头被剔除
     assert logical["row_count"] == 57
+    assert logical["segments"][-1]["row_end"] == logical["row_count"] - 1
     assert logical["rows"][2][0]["text"] == "R00"
     first_col = [row[0]["text"] for row in logical["rows"][:2]]
     assert first_col == ["编号", ""]
@@ -700,10 +716,11 @@ def test_cross_page_two_row_header_merges(tmp_path) -> None:
     assert second_col_header == ["基本信息", "名称"]
 
     repeated = logical["repeated_header_rows"]
-    assert len(repeated) == 1
-    assert repeated[0]["page"] == 2
-    assert repeated[0]["rows"] == [0, 1]
-    assert repeated[0]["physical_rows"] == [0, 1]
+    assert len(repeated) == logical["segment_count"] - 1
+    for idx, entry in enumerate(repeated, 1):
+        assert entry["page"] == logical["segments"][idx]["page"]
+        assert entry["rows"] == [0, 1]
+        assert entry["physical_rows"] == [0, 1]
 
 
 def test_cli_table_header_rows_without_tables_rejected(tmp_path, capsys) -> None:

@@ -82,6 +82,10 @@ FONT_TYPOGRAPHY_CALIBRATION: dict[str, dict[str, float | None]] = {
     "fangsong": {"typst_natural_em": 0.6680, "word_single_em": 1.2974},
     "source han serif sc": {"typst_natural_em": 0.7419, "word_single_em": None},
     "noto serif cjk sc": {"typst_natural_em": 0.7290, "word_single_em": None},
+    # Noto Serif SC（notofonts/noto-cjk Serif2.003，Windows CI 下载包）：
+    # 自然行高与 Noto Serif CJK SC 同值 0.7290em，仅供 typst_leading 模式
+    # 推导目标基线距；Word 单倍未测，word_multiple 显式报错，不冒充宋体校准。
+    "noto serif sc": {"typst_natural_em": 0.7290, "word_single_em": None},
 }
 
 TYPOGRAPHY_TOLERANCES_PT = {"font_size": 0.1, "pitch": 0.5, "indent": 0.5}
@@ -1751,13 +1755,14 @@ def _typography_verdict(expected: dict, measured_block: dict) -> tuple[str, list
             measured_block.get("problems") or ["排版几何未验证"]
         )
     if measured_block.get("font_found") is False:
-        unverified = True
+        # 配置字体未出现在 PDF 中（静默回退到其他字体）：实测块数值属于回退
+        # 字体，与期望字体的校准目标不可比，直接 unverified，不得进入逐块
+        # failed 判定（S01：CI 开源替代字体环境下 strict 用例须 unverified）。
         carried = [
             p for p in (measured_block.get("problems") or []) if "字体" in str(p)
         ]
-        problems.extend(
-            carried
-            or ["配置正文字体未在 PDF 文字对象中发现，排版几何未验证"]
+        return "unverified", list(
+            carried or ["配置正文字体未在 PDF 文字对象中发现，排版几何未验证"]
         )
     blocks = measured_block.get("blocks")
     if blocks is not None:

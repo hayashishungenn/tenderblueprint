@@ -24,6 +24,7 @@ import json
 import re
 import shutil
 import struct
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -35,6 +36,32 @@ from tenderblueprint.typesetting.visual import build_visual
 from tenderblueprint.workflow.state import init_project
 
 pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+# 长文用例使用 traditional 配置（SimSun 校准字体）：缺真实 SimSun 时回退字体的
+# 字形框度量不同，长 token 溢出/重叠判定不可靠，显式 skip（S01），不冒充通过。
+NEEDS_SIMSUN = pytest.mark.skipif(
+    not _typst_has_font("SimSun"),
+    reason="需要真实 SimSun 字体（长文用例断言基于宋体度量，替代字体不冒充）",
+)
 
 RENDER_DPI = 150
 RENDER_SCALE = RENDER_DPI / 72.0
@@ -301,6 +328,7 @@ def test_component_and_layout_inventory() -> None:
     }
 
 
+@NEEDS_SIMSUN
 def test_document_long_text_and_continuous_chapters(tmp_path) -> None:
     """20 组件一遍：普通/超长中文/连字符型号/不可断token/空值极值/真实图片/连续三章。"""
     _write_png(tmp_path / "assets" / "plan.png")

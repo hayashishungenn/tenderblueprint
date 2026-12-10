@@ -1,4 +1,6 @@
-# R3-02 CI：三平台六组矩阵 + 真实 PDF 编译门禁 + 仓外 wheel + 安全扫描。
+# R3-02/R3-02b CI：三平台六组矩阵 + Windows 真实 PDF 编译门禁 + 仓外 wheel + 安全扫描。
+# 真实编译证据只以 Windows 为准（用户 2026-12-11 明确要求）；Ubuntu/macOS
+# 仅结构/单元测试，不做核心编译结论。
 #
 # Action 版本与 SHA（固定 commit，注释版本）：
 #   actions/checkout        v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -11,12 +13,12 @@
 # 依赖同步纪律：所有 job 用 `uv sync --locked --all-extras --python ...` 安装，
 # 测试用 `uv run --no-sync --python ...`，避免普通 uv run 隐式重同步丢弃 extras。
 #
-# 字体纪律：SimSun/SimHei/Source Han Sans 为本地/商业或未预装字体，CI 仅在
-# Ubuntu 安装开源 Noto CJK（fonts-noto-cjk）。依赖宋体校准度量的用例在缺真实
-# SimSun 时按测试内 skipif 显式 skip（见 docs/ci-skip-matrix.md），不把 Noto
-# 度量冒充宋体校准通过。Windows/macOS 缺 poppler/tesseract/SimSun 时同样显式
-# skip，不伪装通过；核心 PDF 编译由独立 compile job 在 Ubuntu 真实运行，
-# 缺 Typst/pdftotext/Noto 时该 job 失败。
+# 字体纪律：SimSun/SimHei/Source Han Sans 为本地/商业或未预装字体。真实编译
+# 门禁（compile/wheel）在 windows-latest 上下载开源 Noto Serif SC / Noto Sans SC
+# 与 Poppler for Windows（固定版本，job 内下载，不入仓）；依赖宋体校准度量的
+# 用例在缺真实 SimSun 时按测试内 skipif 显式 skip（见 docs/ci-skip-matrix.md），
+# 不把 Noto 度量冒充宋体校准通过。六组矩阵三平台保留，仅结构/单元测试证据；
+# ubuntu/macos 不做核心编译结论，缺 Typst/pdftotext/Noto 时 compile/wheel 失败。
 name: CI
 
 on:
@@ -66,6 +68,50 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fonts-noto-cjk poppler-utils tesseract-ocr tesseract-ocr-chi-sim
 
+      # 六组矩阵的 Windows/macOS 同 Ubuntu 一样备开源 Noto CJK 回退字体
+      # （结构/文本断言所需完整字形覆盖）；不装 Poppler、不冒充宋体校准，
+      # 宋体度量用例在缺 SimSun 时按测试内 skipif 显式 skip。
+      - name: Install Windows Noto SC fonts (matrix)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $fontsDir = Join-Path $env:RUNNER_TEMP "noto-fonts"
+          New-Item -ItemType Directory -Force -Path $fontsDir | Out-Null
+          $serifZip = Join-Path $env:RUNNER_TEMP "14_NotoSerifSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/14_NotoSerifSC.zip" -OutFile $serifZip
+          $sansZip = Join-Path $env:RUNNER_TEMP "18_NotoSansSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/18_NotoSansSC.zip" -OutFile $sansZip
+          $serifDir = Join-Path $env:RUNNER_TEMP "noto-serif-sc"
+          $sansDir = Join-Path $env:RUNNER_TEMP "noto-sans-sc"
+          Expand-Archive -Path $serifZip -DestinationPath $serifDir -Force
+          Expand-Archive -Path $sansZip -DestinationPath $sansDir -Force
+          Get-ChildItem -Path $serifDir, $sansDir -Recurse -Filter "*Regular*.otf" | Copy-Item -Destination $fontsDir -Force
+          "TYPST_FONT_PATHS=$fontsDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $env:TYPST_FONT_PATHS = $fontsDir
+          $fonts = typst fonts | Out-String
+          if ($fonts -notmatch "Noto Serif SC") { throw "Noto Serif SC not found in typst fonts" }
+          if ($fonts -notmatch "Noto Sans SC") { throw "Noto Sans SC not found in typst fonts" }
+          Write-Host "Noto SC fonts ready (TYPST_FONT_PATHS=$fontsDir)"
+
+      - name: Install macOS Noto SC fonts (matrix)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fonts_dir="$RUNNER_TEMP/noto-fonts"
+          mkdir -p "$fonts_dir"
+          curl -fsSL -o "$RUNNER_TEMP/14_NotoSerifSC.zip" "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/14_NotoSerifSC.zip"
+          curl -fsSL -o "$RUNNER_TEMP/18_NotoSansSC.zip" "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/18_NotoSansSC.zip"
+          mkdir -p "$RUNNER_TEMP/noto-serif-sc" "$RUNNER_TEMP/noto-sans-sc"
+          unzip -q -o "$RUNNER_TEMP/14_NotoSerifSC.zip" -d "$RUNNER_TEMP/noto-serif-sc"
+          unzip -q -o "$RUNNER_TEMP/18_NotoSansSC.zip" -d "$RUNNER_TEMP/noto-sans-sc"
+          find "$RUNNER_TEMP/noto-serif-sc" "$RUNNER_TEMP/noto-sans-sc" -name "*Regular*.otf" -exec cp {} "$fonts_dir/" \;
+          echo "TYPST_FONT_PATHS=$fonts_dir" >> "$GITHUB_ENV"
+          export TYPST_FONT_PATHS="$fonts_dir"
+          typst fonts | grep -F "Noto Serif SC"
+          typst fonts | grep -F "Noto Sans SC"
+
       - name: Install dependencies (locked, all extras)
         run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
 
@@ -79,7 +125,7 @@ jobs:
             echo "pdftotext: $(command -v pdftotext || echo 'not found (poppler-dependent tests skip explicitly)')"
             echo "tesseract: $(command -v tesseract || echo 'not found (OCR tests skip explicitly)')"
             echo "fonts (CJK-relevant):"
-            typst fonts | grep -i -E "simsun|simhei|fangsong|noto.*cjk|source han" || echo "(none of the listed CJK families; see docs/ci-skip-matrix.md)"
+            typst fonts | grep -i -E "simsun|simhei|fangsong|noto.*cjk|noto serif sc|noto sans sc|source han" || echo "(none of the listed CJK families; see docs/ci-skip-matrix.md)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run tests
@@ -105,8 +151,8 @@ jobs:
           exit $status
 
   compile:
-    name: compile (ubuntu, Typst 0.15.1 + Noto CJK + poppler)
-    runs-on: ubuntu-latest
+    name: compile (windows, Typst 0.15.1 + Noto Serif/Sans SC + poppler)
+    runs-on: windows-latest
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -125,64 +171,95 @@ jobs:
       - name: Install Python 3.14
         run: uv python install 3.14
 
-      - name: Install Ubuntu CJK fonts and Poppler
+      # Windows 开源字体 + Poppler（固定版本，job 内下载，不提交大二进制入仓）：
+      # - Noto Serif SC：notofonts/noto-cjk Serif2.003 的 14_NotoSerifSC.zip
+      # - Noto Sans SC：notofonts/noto-cjk Sans2.004 的 18_NotoSansSC.zip
+      #   解压后取 Regular OTF 平铺到 $RUNNER_TEMP\noto-fonts，TYPST_FONT_PATHS 指向该目录。
+      # - Poppler for Windows：oschwartz10612/poppler-windows v26.09.0-0 的
+      #   Release-26.09.0-0.zip，解压后把 poppler-26.09.0\Library\bin 加入 PATH。
+      - name: Install Windows Noto SC fonts and Poppler
+        shell: pwsh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk poppler-utils
+          $ErrorActionPreference = "Stop"
+          $fontsDir = Join-Path $env:RUNNER_TEMP "noto-fonts"
+          New-Item -ItemType Directory -Force -Path $fontsDir | Out-Null
+          $serifZip = Join-Path $env:RUNNER_TEMP "14_NotoSerifSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/14_NotoSerifSC.zip" -OutFile $serifZip
+          $sansZip = Join-Path $env:RUNNER_TEMP "18_NotoSansSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/18_NotoSansSC.zip" -OutFile $sansZip
+          $serifDir = Join-Path $env:RUNNER_TEMP "noto-serif-sc"
+          $sansDir = Join-Path $env:RUNNER_TEMP "noto-sans-sc"
+          Expand-Archive -Path $serifZip -DestinationPath $serifDir -Force
+          Expand-Archive -Path $sansZip -DestinationPath $sansDir -Force
+          Get-ChildItem -Path $serifDir, $sansDir -Recurse -Filter "*Regular*.otf" | Copy-Item -Destination $fontsDir -Force
+          "TYPST_FONT_PATHS=$fontsDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $env:TYPST_FONT_PATHS = $fontsDir
+          $popplerZip = Join-Path $env:RUNNER_TEMP "Release-26.09.0-0.zip"
+          Invoke-WebRequest -Uri "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -OutFile $popplerZip
+          $popplerDir = Join-Path $env:RUNNER_TEMP "poppler"
+          Expand-Archive -Path $popplerZip -DestinationPath $popplerDir -Force
+          $pdftotextExe = Get-ChildItem -Path $popplerDir -Recurse -Filter "pdftotext.exe" | Select-Object -First 1
+          if (-not $pdftotextExe) { throw "pdftotext.exe not found in Poppler archive" }
+          $popplerBin = $pdftotextExe.DirectoryName
+          $popplerBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$popplerBin;$env:PATH"
+          & pdftotext -v 2>&1 | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "pdftotext -v failed" }
+          $fonts = typst fonts | Out-String
+          if ($fonts -notmatch "Noto Serif SC") { throw "Noto Serif SC not found in typst fonts" }
+          if ($fonts -notmatch "Noto Sans SC") { throw "Noto Sans SC not found in typst fonts" }
+          Write-Host "Noto SC fonts (TYPST_FONT_PATHS=$fontsDir) and Poppler ($popplerBin) ready"
 
       - name: Install dependencies (locked, all extras)
         run: uv sync --locked --all-extras --python 3.14
 
-      # 核心编译门禁前置断言：缺 Typst 固定版本、pdftotext 或 Noto CJK 时
+      # 核心编译门禁前置断言：缺 Typst 固定版本、pdftotext 或 Noto SC 时
       # 本 job 必须失败，不得以 skip 代替真实编译相关测试。
-      - name: Assert Typst 0.15.1, pdftotext and Noto CJK
-        shell: bash
+      - name: Assert Typst 0.15.1, pdftotext and Noto SC
+        shell: pwsh
         run: |
-          typst --version | tee typst-version.txt
-          grep -F "0.15.1" typst-version.txt
-          pdftotext -v
-          typst fonts | grep -F "Noto Serif CJK SC"
-          typst fonts | grep -F "Noto Sans CJK SC"
-          uv run --no-sync --python 3.14 python -c "import pypdfium2; print('pypdfium2', pypdfium2.__version__)"
+          $ErrorActionPreference = "Stop"
+          typst --version | Tee-Object -FilePath typst-version.txt
+          if (-not (Select-String -Path typst-version.txt -Pattern "0.15.1" -Quiet)) { throw "Typst 0.15.1 not found" }
+          & pdftotext -v 2>&1 | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "pdftotext -v failed" }
+          $fonts = typst fonts | Out-String
+          if ($fonts -notmatch "Noto Serif SC") { throw "Noto Serif SC not found in typst fonts" }
+          if ($fonts -notmatch "Noto Sans SC") { throw "Noto Sans SC not found in typst fonts" }
+          uv run --no-sync --python 3.14 python -c "import importlib.metadata, pypdfium2; print('pypdfium2', importlib.metadata.version('pypdfium2'))"
+          if ($LASTEXITCODE -ne 0) { throw "pypdfium2 import failed" }
 
       - name: Run PDF compilation tests
-        shell: bash
+        shell: pwsh
         run: |
-          set +e
-          set -o pipefail
-          uv run --no-sync --python 3.14 pytest -ra \
-            tests/test_document_build.py \
-            tests/test_typography.py \
-            tests/test_export.py \
-            tests/test_review.py \
-            tests/test_visual_build.py \
-            tests/test_visual_layouts.py \
-            tests/test_visual_regressions.py \
-            tests/test_tables.py \
-            tests/test_draw.py \
-            tests/test_benchmark_hvac.py 2>&1 | tee compile-pytest-output.txt
-          status=$?
-          {
-            echo ""
-            echo "## compile job SKIPPED lines (pytest -ra)"
-            grep -E "^SKIPPED" compile-pytest-output.txt || echo "(no SKIPPED lines)"
-            grep -E "[0-9]+ (passed|failed|skipped|error)" compile-pytest-output.txt | tail -n 3 || true
-          } >> "$GITHUB_STEP_SUMMARY"
+          & uv run --no-sync --python 3.14 pytest -ra tests/test_document_build.py tests/test_typography.py tests/test_export.py tests/test_review.py tests/test_visual_build.py tests/test_visual_layouts.py tests/test_visual_regressions.py tests/test_tables.py tests/test_draw.py tests/test_benchmark_hvac.py 2>&1 | Tee-Object -FilePath compile-pytest-output.txt
+          $status = $LASTEXITCODE
+          "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          "## compile job SKIPPED lines (pytest -ra)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          $skipped = Select-String -Path compile-pytest-output.txt -Pattern "^SKIPPED" | ForEach-Object { $_.Line }
+          if ($skipped) { $skipped | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append } else { "(no SKIPPED lines)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append }
+          Select-String -Path compile-pytest-output.txt -Pattern "[0-9]+ (passed|failed|skipped|error)" | Select-Object -Last 3 | ForEach-Object { $_.Line } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           exit $status
 
       - name: Check capability ledger
         run: uv run --no-sync --python 3.14 python scripts/docs/check_capabilities.py
 
-      # 示例工程原配置使用 SimSun/SimHei/Source Han Sans（本地字体），Ubuntu CI
-      # 无这些字体。脚本门禁在 git archive 的临时副本中仅适配字体配置为开源
-      # Noto CJK（document 改 typst_leading 且 leading 值 0.9383em 不变），
-      # 原仓库示例配置不变；该适配不产生宋体校准结论（见 docs/ci-skip-matrix.md）。
+      # 示例工程原配置使用 SimSun/SimHei/Source Han Sans（本地字体），CI 无这些字体。
+      # 脚本门禁在 git archive 的临时副本中仅适配字体配置为开源 Noto Serif SC /
+      # Noto Sans SC（document 改 typst_leading 且 leading 值 0.9383em 不变，目标基线距
+      # 17.51pt 与实测一致），原仓库示例配置不变；该适配不产生宋体校准结论
+      # （见 docs/ci-skip-matrix.md）。
       - name: Run benchmark and Phase 9 E2E scripts (CI font-adapted copy)
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p "$RUNNER_TEMP/tb-ci-copy"
-          git archive HEAD | tar -x -C "$RUNNER_TEMP/tb-ci-copy"
-          "$GITHUB_WORKSPACE/.venv/bin/python" - "$RUNNER_TEMP/tb-ci-copy" <<'PY'
+          $ErrorActionPreference = "Stop"
+          $copyDir = Join-Path $env:RUNNER_TEMP "tb-ci-copy"
+          $archiveZip = Join-Path $env:RUNNER_TEMP "tb-ci-copy.zip"
+          git archive --format=zip --output=$archiveZip HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
+          Expand-Archive -Path $archiveZip -DestinationPath $copyDir -Force
+          $py = Join-Path $env:GITHUB_WORKSPACE ".venv\Scripts\python.exe"
+          @'
           import json
           import sys
           from pathlib import Path
@@ -192,8 +269,8 @@ jobs:
               base = root / "examples" / name / "data"
               doc_path = base / "document_config.json"
               doc = json.loads(doc_path.read_text(encoding="utf-8"))
-              doc["font_body"] = "Noto Serif CJK SC"
-              doc["font_heading"] = "Noto Sans CJK SC"
+              doc["font_body"] = "Noto Serif SC"
+              doc["font_heading"] = "Noto Sans SC"
               doc.pop("line_spacing_multiple", None)
               doc["line_spacing_mode"] = "typst_leading"
               doc["typst_leading_em"] = 0.9383
@@ -202,21 +279,25 @@ jobs:
               )
               vis_path = base / "visual_config.json"
               vis = json.loads(vis_path.read_text(encoding="utf-8"))
-              vis["font_family"] = "Noto Sans CJK SC"
+              vis["font_family"] = "Noto Sans SC"
               vis_path.write_text(
                   json.dumps(vis, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
               )
-          print("CI copy fonts adapted to Noto CJK (repository examples unchanged)")
-          PY
-          cd "$RUNNER_TEMP/tb-ci-copy"
-          "$GITHUB_WORKSPACE/.venv/bin/python" scripts/e2e/run_benchmark_hvac.py
-          "$GITHUB_WORKSPACE/.venv/bin/python" scripts/e2e/run_phase9_demo.py
-          "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest tests/test_benchmark_hvac.py -ra
+          print("CI copy fonts adapted to Noto Serif SC / Noto Sans SC (repository examples unchanged)")
+          '@ | & $py - $copyDir
+          if ($LASTEXITCODE -ne 0) { throw "font adaptation failed" }
+          Set-Location $copyDir
+          & $py scripts/e2e/run_benchmark_hvac.py
+          if ($LASTEXITCODE -ne 0) { throw "run_benchmark_hvac.py failed" }
+          & $py scripts/e2e/run_phase9_demo.py
+          if ($LASTEXITCODE -ne 0) { throw "run_phase9_demo.py failed" }
+          & $py -m pytest tests/test_benchmark_hvac.py -ra
+          if ($LASTEXITCODE -ne 0) { throw "test_benchmark_hvac.py failed" }
 
   wheel:
-    name: wheel (ubuntu, out-of-tree venv smoke)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: wheel (windows, out-of-tree venv smoke)
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,32 +315,73 @@ jobs:
       - name: Install Python 3.14
         run: uv python install 3.14
 
-      - name: Install Ubuntu CJK fonts and Poppler
+      # 与 compile job 相同的 Windows 开源字体 + Poppler（固定版本，job 内下载）。
+      - name: Install Windows Noto SC fonts and Poppler
+        shell: pwsh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk poppler-utils
+          $ErrorActionPreference = "Stop"
+          $fontsDir = Join-Path $env:RUNNER_TEMP "noto-fonts"
+          New-Item -ItemType Directory -Force -Path $fontsDir | Out-Null
+          $serifZip = Join-Path $env:RUNNER_TEMP "14_NotoSerifSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/14_NotoSerifSC.zip" -OutFile $serifZip
+          $sansZip = Join-Path $env:RUNNER_TEMP "18_NotoSansSC.zip"
+          Invoke-WebRequest -Uri "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/18_NotoSansSC.zip" -OutFile $sansZip
+          $serifDir = Join-Path $env:RUNNER_TEMP "noto-serif-sc"
+          $sansDir = Join-Path $env:RUNNER_TEMP "noto-sans-sc"
+          Expand-Archive -Path $serifZip -DestinationPath $serifDir -Force
+          Expand-Archive -Path $sansZip -DestinationPath $sansDir -Force
+          Get-ChildItem -Path $serifDir, $sansDir -Recurse -Filter "*Regular*.otf" | Copy-Item -Destination $fontsDir -Force
+          "TYPST_FONT_PATHS=$fontsDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $env:TYPST_FONT_PATHS = $fontsDir
+          $popplerZip = Join-Path $env:RUNNER_TEMP "Release-26.09.0-0.zip"
+          Invoke-WebRequest -Uri "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -OutFile $popplerZip
+          $popplerDir = Join-Path $env:RUNNER_TEMP "poppler"
+          Expand-Archive -Path $popplerZip -DestinationPath $popplerDir -Force
+          $pdftotextExe = Get-ChildItem -Path $popplerDir -Recurse -Filter "pdftotext.exe" | Select-Object -First 1
+          if (-not $pdftotextExe) { throw "pdftotext.exe not found in Poppler archive" }
+          $popplerBin = $pdftotextExe.DirectoryName
+          $popplerBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$popplerBin;$env:PATH"
+          & pdftotext -v 2>&1 | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "pdftotext -v failed" }
+          $fonts = typst fonts | Out-String
+          if ($fonts -notmatch "Noto Serif SC") { throw "Noto Serif SC not found in typst fonts" }
+          if ($fonts -notmatch "Noto Sans SC") { throw "Noto Sans SC not found in typst fonts" }
+          Write-Host "Noto SC fonts (TYPST_FONT_PATHS=$fontsDir) and Poppler ($popplerBin) ready"
 
       - name: Build wheel
+        shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           uv build --wheel --python 3.14 --out-dir dist
-          ls -l dist
-          sha256sum dist/*.whl | tee wheel-sha256.txt
-          {
-            echo "## wheel sha256"
-            cat wheel-sha256.txt
-          } >> "$GITHUB_STEP_SUMMARY"
+          if ($LASTEXITCODE -ne 0) { throw "uv build failed" }
+          Get-ChildItem dist | Format-Table Name, Length | Out-String | Write-Host
+          $whl = Get-ChildItem dist/*.whl | Select-Object -First 1
+          if (-not $whl) { throw "wheel not found in dist" }
+          $hash = (Get-FileHash $whl.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($whl.Name)" | Tee-Object -FilePath wheel-sha256.txt
+          "## wheel sha256" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Get-Content wheel-sha256.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
       # 仓外 venv 安装 wheel 后，从仓外 cwd 运行 doctor 并校验包内资源；
       # 不把仓库 src 加入 sys.path（脚本断言模块路径位于 venv 内）。
       - name: Install wheel in out-of-tree venv and verify resources
-        shell: bash
+        shell: pwsh
         run: |
-          typst --version | grep -F "0.15.1"
-          uv venv "$RUNNER_TEMP/wheel-venv" --python 3.14
-          uv pip install --python "$RUNNER_TEMP/wheel-venv/bin/python" dist/*.whl
-          mkdir -p "$RUNNER_TEMP/wheel-smoke"
-          cd "$RUNNER_TEMP/wheel-smoke"
-          "$RUNNER_TEMP/wheel-venv/bin/python" - <<'PY'
+          $ErrorActionPreference = "Stop"
+          typst --version | Tee-Object -FilePath typst-version.txt
+          if (-not (Select-String -Path typst-version.txt -Pattern "0.15.1" -Quiet)) { throw "Typst 0.15.1 not found" }
+          $venvDir = Join-Path $env:RUNNER_TEMP "wheel-venv"
+          uv venv $venvDir --python 3.14
+          if ($LASTEXITCODE -ne 0) { throw "uv venv failed" }
+          $venvPy = Join-Path $venvDir "Scripts\python.exe"
+          $whl = (Get-ChildItem dist/*.whl | Select-Object -First 1).FullName
+          uv pip install --python $venvPy $whl
+          if ($LASTEXITCODE -ne 0) { throw "uv pip install wheel failed" }
+          $smokeDir = Join-Path $env:RUNNER_TEMP "wheel-smoke"
+          New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
+          Set-Location $smokeDir
+          @'
           import tenderblueprint
           from pathlib import Path
 
@@ -278,15 +400,25 @@ jobs:
           print(f"schemas: {schemas} ({len(list(schemas.glob('*.json')))} files)")
           print(f"templates: {templates}")
           print(f"skills: {skills}")
-          PY
-          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" doctor --json | tee doctor.json
+          '@ | & $venvPy -
+          if ($LASTEXITCODE -ne 0) { throw "wheel resource verification failed" }
+          $tbExe = Join-Path $venvDir "Scripts\tenderblueprint.exe"
+          & $tbExe doctor --json 2>&1 | Tee-Object -FilePath doctor.json
+          if ($LASTEXITCODE -ne 0) { throw "doctor from wheel venv failed" }
 
       - name: Minimal document build smoke from wheel
-        shell: bash
+        shell: pwsh
         run: |
-          cd "$RUNNER_TEMP/wheel-smoke"
-          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" init --project "$RUNNER_TEMP/wheel-smoke/project" --name "wheel smoke"
-          "$RUNNER_TEMP/wheel-venv/bin/python" - "$RUNNER_TEMP/wheel-smoke/project" <<'PY'
+          $ErrorActionPreference = "Stop"
+          $venvDir = Join-Path $env:RUNNER_TEMP "wheel-venv"
+          $venvPy = Join-Path $venvDir "Scripts\python.exe"
+          $tbExe = Join-Path $venvDir "Scripts\tenderblueprint.exe"
+          $smokeDir = Join-Path $env:RUNNER_TEMP "wheel-smoke"
+          Set-Location $smokeDir
+          $projectDir = Join-Path $smokeDir "project"
+          & $tbExe init --project $projectDir --name "wheel smoke"
+          if ($LASTEXITCODE -ne 0) { throw "wheel smoke init failed" }
+          @'
           import json
           import sys
           from pathlib import Path
@@ -298,8 +430,8 @@ jobs:
               "tenderer": "合成测试单位",
               "date": "2026年12月",
               "bid_mode": "bright",
-              "font_body": "Noto Serif CJK SC",
-              "font_heading": "Noto Sans CJK SC",
+              "font_body": "Noto Serif SC",
+              "font_heading": "Noto Sans SC",
               "line_spacing_mode": "typst_leading",
               "typst_leading_em": 0.9383,
               "chapters": [{"id": "ch1", "title": "工程概况", "path": "chapters/01.typ"}],
@@ -318,9 +450,11 @@ jobs:
               encoding="utf-8",
           )
           print("smoke project written")
-          PY
-          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" build --project "$RUNNER_TEMP/wheel-smoke/project" --mode document
-          "$RUNNER_TEMP/wheel-venv/bin/python" - "$RUNNER_TEMP/wheel-smoke/project" <<'PY'
+          '@ | & $venvPy - $projectDir
+          if ($LASTEXITCODE -ne 0) { throw "wheel smoke project write failed" }
+          & $tbExe build --project $projectDir --mode document
+          if ($LASTEXITCODE -ne 0) { throw "wheel smoke build failed" }
+          @'
           import json
           import sys
           from pathlib import Path
@@ -332,7 +466,8 @@ jobs:
           assert report["text_chars"] > 0, report
           assert report["blockers"] is False, report["issues"]
           print(f"smoke ok: pages={report['pages']} text_chars={report['text_chars']} blockers={report['blockers']}")
-          PY
+          '@ | & $venvPy - $projectDir
+          if ($LASTEXITCODE -ne 0) { throw "wheel smoke assertions failed" }
 
   security:
     name: pip-audit + licenses + secrets scan
