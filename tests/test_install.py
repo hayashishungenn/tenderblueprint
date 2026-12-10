@@ -1,19 +1,49 @@
-"""Skill 安装/卸载脚本测试。"""
+"""Skill 安装/卸载脚本测试：哈希复验、路径安全、dry-run、force、幂等。"""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
 
-from scripts.install import MANIFEST, install, uninstall
+from scripts.install import BACKUP_ROOT, MANIFEST, SKILL_DIR, install, uninstall
 
 
-def test_dry_run_does_not_write(tmp_path) -> None:
+def _json_stdout(capsys) -> dict:
+    return json.loads(capsys.readouterr().out)
+
+
+def _load_manifest(target: Path) -> dict:
+    return json.loads((target / MANIFEST).read_text(encoding="utf-8"))
+
+
+def _save_manifest(target: Path, manifest: dict) -> None:
+    (target / MANIFEST).write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _symlink(src: Path, dst: Path, *, is_dir: bool = False) -> None:
+    try:
+        os.symlink(src, dst, target_is_directory=is_dir)
+    except (OSError, NotImplementedError):
+        pytest.skip("当前环境无法创建符号链接（Windows 需开发者模式/提权）")
+
+
+def test_dry_run_does_not_write(tmp_path, capsys) -> None:
     target = tmp_path / "skills"
     assert install(target, dry_run=True, force=False) == 0
     assert not target.exists()
+    plan = _json_stdout(capsys)
+    assert "SKILL.md" in plan["install"]
+    assert "references/workflow.md" in plan["install"]
 
 
 def test_install_and_uninstall(tmp_path) -> None:
@@ -21,14 +51,20 @@ def test_install_and_uninstall(tmp_path) -> None:
     assert install(target, dry_run=False, force=False) == 0
     assert (target / "SKILL.md").is_file()
     assert (target / "references" / "workflow.md").is_file()
-    manifest = json.loads((target / MANIFEST).read_text(encoding="utf-8"))
+    manifest = _load_manifest(target)
     assert manifest["files"]
+    # manifest 每个条目的 sha256 必须与安装后的实际文件一致。
+    for entry in manifest["files"]:
+        actual = hashlib.sha256((target / entry["path"]).read_bytes()).hexdigest()
+        assert entry["sha256"] == actual
     unrelated = target / "keep.txt"
     unrelated.write_text("keep", encoding="utf-8")
     assert uninstall(target, dry_run=False) == 0
     assert not (target / "SKILL.md").exists()
     assert unrelated.is_file()
     assert not (target / MANIFEST).exists()
+    # 目标目录本身（含保留文件）不得被删。
+    assert target.is_dir()
 
 
 def test_install_refuses_overwrite(tmp_path) -> None:
@@ -37,7 +73,284 @@ def test_install_refuses_overwrite(tmp_path) -> None:
     (target / "SKILL.md").write_text("existing", encoding="utf-8")
     assert install(target, dry_run=False, force=False) == 2
     assert (target / "SKILL.md").read_text(encoding="utf-8") == "existing"
+    assert not (target / MANIFEST).exists()
 
 
-def test_uninstall_without_manifest(tmp_path) -> None:
-    assert uninstall(tmp_path, dry_run=False) == 1
+def test_install_dry_run_refuses_overwrite_and_writes_nothing(tmp_path) -> None:
+    target = tmp_path / "skills"
+    target.mkdir()
+    (target / "SKILL.md").write_text("existing", encoding="utf-8")
+    assert install(target, dry_run=True, force=False) == 2
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "existing"
+    assert not (target / MANIFEST).exists()
+
+
+def test_uninstall_without_manifest_is_idempotent(tmp_path, capsys) -> None:
+    # 新语义：从未安装/已卸载时重复 uninstall 返回 0 且不删除任何文件。
+    keep = tmp_path / "keep.txt"
+    keep.write_text("mine", encoding="utf-8")
+    assert uninstall(tmp_path, dry_run=False) == 0
+    plan = _json_stdout(capsys)
+    assert plan["already_uninstalled"] is True
+    assert plan["removed"] == 0
+    assert keep.read_text(encoding="utf-8") == "mine"
+
+
+def test_repeated_uninstall_is_idempotent(tmp_path) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    unrelated = target / "keep.txt"
+    unrelated.write_text("keep", encoding="utf-8")
+    assert uninstall(target, dry_run=False) == 0
+    assert uninstall(target, dry_run=False) == 0
+    assert unrelated.read_text(encoding="utf-8") == "keep"
+    assert not (target / "SKILL.md").exists()
+
+
+def test_uninstall_keeps_modified_file_and_reports(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    (target / "SKILL.md").write_text("user edited", encoding="utf-8")
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    # 被用户改过的文件保留并报告 modified，未改的删除。
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "user edited"
+    assert not (target / "references" / "workflow.md").exists()
+    kept = {entry["path"]: entry for entry in report["keep"]}
+    assert kept["SKILL.md"]["reason"] == "modified"
+    assert kept["SKILL.md"]["expected_sha256"] != kept["SKILL.md"]["actual_sha256"]
+    assert "references/workflow.md" in report["delete"]
+    # 保留了修改文件，清单改写为仅剩保留条目；恢复原内容后可再次卸载干净。
+    retained = _load_manifest(target)
+    assert [entry["path"] for entry in retained["files"]] == ["SKILL.md"]
+    (target / "SKILL.md").write_bytes((SKILL_DIR / "SKILL.md").read_bytes())
+    assert uninstall(target, dry_run=False) == 0
+    assert not (target / "SKILL.md").exists()
+    assert not (target / MANIFEST).exists()
+
+
+def test_uninstall_reports_missing_file(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    (target / "references" / "workflow.md").unlink()
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert "references/workflow.md" in report["missing"]
+    assert not (target / "SKILL.md").exists()
+    assert not (target / MANIFEST).exists()
+
+
+def test_uninstall_dry_run_reports_delete_and_keep_without_writing(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    edited = target / "references" / "workflow.md"
+    edited.write_text("user edited workflow", encoding="utf-8")
+    manifest_before = (target / MANIFEST).read_bytes()
+
+    assert uninstall(target, dry_run=True) == 0
+    plan = _json_stdout(capsys)
+    assert "SKILL.md" in plan["delete"]
+    kept = {entry["path"]: entry for entry in plan["keep"]}
+    assert kept["references/workflow.md"]["reason"] == "modified"
+    # dry-run 不写任何东西。
+    assert edited.read_text(encoding="utf-8") == "user edited workflow"
+    assert (target / MANIFEST).read_bytes() == manifest_before
+    assert (target / "SKILL.md").is_file()
+
+
+def test_force_overwrite_backs_up_previous_content(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    (target / "SKILL.md").write_text("user edit v1", encoding="utf-8")
+
+    assert install(target, dry_run=False, force=True) == 0
+    report = _json_stdout(capsys)
+    # 覆盖后内容回到源版本，旧内容已备份。
+    assert (target / "SKILL.md").read_bytes() == (SKILL_DIR / "SKILL.md").read_bytes()
+    backups = [Path(p) for p in report["backups"]]
+    assert backups
+    skill_backup = next(p for p in backups if p.name == "SKILL.md")
+    assert skill_backup.read_text(encoding="utf-8") == "user edit v1"
+    assert BACKUP_ROOT in skill_backup.as_posix()
+    # 新 manifest 与覆盖后的文件哈希一致。
+    for entry in _load_manifest(target)["files"]:
+        actual = hashlib.sha256((target / entry["path"]).read_bytes()).hexdigest()
+        assert entry["sha256"] == actual
+
+
+def test_force_reinstall_identical_files_backs_up_only_manifest(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+
+    assert install(target, dry_run=False, force=True) == 0
+    report = _json_stdout(capsys)
+    assert "SKILL.md" in report["identical"]
+    # 内容没变的文件不产生内容备份；只有旧 manifest 被备份。
+    assert report["backups"]
+    assert all(Path(p).name == MANIFEST for p in report["backups"])
+    assert not list((target / BACKUP_ROOT).rglob("SKILL.md"))
+
+
+def test_install_dry_run_with_force_reports_plan_without_writing(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    skill_before = (target / "SKILL.md").read_bytes()
+    manifest_before = (target / MANIFEST).read_bytes()
+
+    assert install(target, dry_run=True, force=True) == 0
+    plan = _json_stdout(capsys)
+    assert "SKILL.md" in plan["identical"]
+    assert plan["install"] == []
+    assert (target / "SKILL.md").read_bytes() == skill_before
+    assert (target / MANIFEST).read_bytes() == manifest_before
+    assert not (target / BACKUP_ROOT).exists()
+
+
+def test_manifest_corrupt_json_refuses_uninstall(tmp_path) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    (target / MANIFEST).write_text("{ not json", encoding="utf-8")
+
+    assert uninstall(target, dry_run=False) == 1
+    assert (target / "SKILL.md").is_file()
+    assert (target / MANIFEST).read_text(encoding="utf-8") == "{ not json"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"files": "not-a-list"},
+        {"files": [{"path": "SKILL.md"}]},
+        {"files": [{"path": "SKILL.md", "sha256": "xyz"}]},
+        {"files": ["SKILL.md"]},
+        ["top-level-list"],
+    ],
+)
+def test_manifest_bad_structure_refuses_uninstall(tmp_path, payload) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    _save_manifest(target, payload)
+
+    assert uninstall(target, dry_run=False) == 1
+    assert (target / "SKILL.md").is_file()
+    assert json.loads((target / MANIFEST).read_text(encoding="utf-8")) == payload
+
+
+def test_manifest_path_traversal_never_deletes_outside(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    victim = tmp_path / "victim.txt"
+    victim.write_text("do not delete", encoding="utf-8")
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+
+    manifest = _load_manifest(target)
+    victim_sha = _sha256_text("do not delete")
+    manifest["files"].extend(
+        [
+            {"path": "../victim.txt", "sha256": victim_sha},
+            {"path": victim.absolute().as_posix(), "sha256": victim_sha},
+            {"path": "..\\victim.txt", "sha256": victim_sha},
+            {"path": MANIFEST, "sha256": victim_sha},
+        ]
+    )
+    _save_manifest(target, manifest)
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    # 目标外的文件和目标内的合法安装文件都按预期处理：外面的不动，合法的删除。
+    assert victim.read_text(encoding="utf-8") == "do not delete"
+    assert not (target / "SKILL.md").exists()
+    invalid_paths = {entry["path"] for entry in report["invalid"]}
+    assert "../victim.txt" in invalid_paths
+    assert victim.absolute().as_posix() in invalid_paths
+    assert "..\\victim.txt" in invalid_paths
+    assert MANIFEST in invalid_paths
+
+
+def test_uninstall_symlink_entry_kept_and_outside_untouched(tmp_path, capsys) -> None:
+    target = tmp_path / "skills"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside content", encoding="utf-8")
+    assert install(target, dry_run=False, force=False) == 0
+    capsys.readouterr()
+    link = target / "SKILL.md"
+    link.unlink()
+    _symlink(outside, link)
+
+    assert uninstall(target, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    kept = {entry["path"]: entry for entry in report["keep"]}
+    assert kept["SKILL.md"]["reason"] == "symlink"
+    assert link.is_symlink()
+    assert outside.read_text(encoding="utf-8") == "outside content"
+
+
+def test_install_symlink_destination_replaced_only_with_force(
+    tmp_path, capsys
+) -> None:
+    target = tmp_path / "skills"
+    target.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("sentinel", encoding="utf-8")
+    link = target / "SKILL.md"
+    _symlink(outside, link)
+
+    # 默认（无 --force）：拒绝，链接和外部文件都不动。
+    assert install(target, dry_run=False, force=False) == 2
+    assert link.is_symlink()
+    assert outside.read_text(encoding="utf-8") == "sentinel"
+    capsys.readouterr()
+
+    # --force：替换链接本身为普通文件，外部文件不受影响，并明确报告。
+    assert install(target, dry_run=False, force=True) == 0
+    report = _json_stdout(capsys)
+    assert "SKILL.md" in report["replace_symlinks"]
+    assert not link.is_symlink()
+    assert link.read_bytes() == (SKILL_DIR / "SKILL.md").read_bytes()
+    assert outside.read_text(encoding="utf-8") == "sentinel"
+
+
+def test_install_refuses_symlink_parent_escape(tmp_path) -> None:
+    target = tmp_path / "skills"
+    target.mkdir()
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+    _symlink(outside_dir, target / "references", is_dir=True)
+
+    # references/ 是逃逸到目标外的符号链接：整体预检拒绝，不产生部分写入。
+    assert install(target, dry_run=False, force=True) == 2
+    assert list(outside_dir.iterdir()) == []
+    assert not (target / "SKILL.md").exists()
+
+
+def test_install_target_must_not_be_source_dir(tmp_path) -> None:
+    before = (SKILL_DIR / "SKILL.md").read_bytes()
+    assert install(SKILL_DIR, dry_run=False, force=True) == 2
+    assert (SKILL_DIR / "SKILL.md").read_bytes() == before
+
+
+def test_uninstall_keeps_unrelated_nested_file_and_dirs(tmp_path) -> None:
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    keep = target / "references" / "keep.txt"
+    keep.write_text("keep", encoding="utf-8")
+
+    assert uninstall(target, dry_run=False) == 0
+    assert not (target / "references" / "workflow.md").exists()
+    assert keep.read_text(encoding="utf-8") == "keep"
+    # references 目录因仍含用户文件而保留。
+    assert (target / "references").is_dir()
