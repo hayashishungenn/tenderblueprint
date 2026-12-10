@@ -7,6 +7,9 @@
 - 逐页视觉审核必须覆盖当前 PDF 哈希的全部页面，合成回填不作为正式审核
 - 审核结论必须绑定当前 PDF、评分报告、响应矩阵、页码索引与配置哈希
 - 暗标策略从配置读取；缺失/冲突/损坏直接阻断，不默认明标
+- 机器预筛报告（review/machine-prescreen.json）须与当前 PDF 哈希绑定且无 error；
+  unavailable/failed/过期/结构错误阻断，warning/unknown 不阻断但不解除逐页审核
+- build 报告逐块排版 failed 或 unverified(error) 阻断（报告缺失的历史项目跳过）
 - 公开目录只含交付 PDF 与最小 manifest；内部记录单独保存
 
 草稿导出（--draft）跳过正式闸门，输出到 deliverables/draft/。
@@ -24,6 +27,7 @@ import uuid
 from pathlib import Path
 
 from .anonymity import AnonymityError, scan_anonymity, write_anonymity_report
+from .defects import VisualDefectError, validate_machine_prescreen
 from .pdf import PdfQualityError, inspect_pdf
 from .visual_review import image_review_evidence, validate_visual_review
 from ..workflow.state import (
@@ -128,6 +132,18 @@ def _validate_review_plan(
                     "artifact": name,
                     "expected": expected[:12],
                     "actual": (actual or "")[:12],
+                }
+            )
+    # document_report 为可选绑定：review 时报告存在才绑定；绑定后删改/过期一律阻断，
+    # 未绑定（历史/合成项目无 build 报告）不因此阻断，由排版门禁按报告存在性判定。
+    bound_report = bound.get("document_report")
+    if isinstance(bound_report, str):
+        if bound_report != current.get("document_report"):
+            mismatches.append(
+                {
+                    "artifact": "document_report",
+                    "expected": bound_report[:12],
+                    "actual": (current.get("document_report") or "")[:12],
                 }
             )
     if mismatches:
@@ -354,6 +370,92 @@ def _validate_page_index(data: object, pages: int, visual: bool = False) -> list
     return data
 
 
+def _validate_machine_prescreen_gate(
+    prescreen: object, expected_modes: dict[str, dict], review_plan: object
+) -> dict:
+    """正式导出机器预筛门禁（ADR-0042）。
+
+    报告文件存在性由 _load_json_strict 负责（machine_prescreen_missing）；
+    本函数校验 scope/结构/状态/哈希/分类，并与 review-plan 中的
+    machine_prescreen 摘要交叉核对。error 与 unavailable/failed 阻断，
+    warning/unknown/not_implemented 不阻断（逐页审核仍须独立通过）。
+    返回每模式计数摘要写入内部 manifest。
+    """
+    plan_section = (
+        review_plan.get("machine_prescreen") if isinstance(review_plan, dict) else None
+    )
+    if not isinstance(plan_section, dict):
+        raise ExportError(
+            "machine_prescreen_invalid",
+            "review-plan 缺少 machine_prescreen 摘要，请重新运行 review",
+            {"reason": "review_plan_machine_prescreen_missing"},
+        )
+    expected_sha = {
+        mode: str(data.get("sha256") or "") for mode, data in expected_modes.items()
+    }
+    try:
+        return validate_machine_prescreen(prescreen, expected_sha, plan_section)
+    except VisualDefectError as exc:
+        raise ExportError(exc.code, str(exc), dict(exc.details)) from exc
+
+
+def _validate_typography_gate(root: Path) -> dict | None:
+    """逐块排版门禁（R3-04）：build 报告存在时校验 typography_checks。
+
+    failed → typography_failed；unverified 且 typography_unverified 为
+    error 级（strict_format）→ typography_unverified；unverified warning
+    与 passed/skipped 放行。报告缺失（未走 build 的历史/合成项目）跳过，
+    但 review-plan 已绑定 document_report 哈希时由哈希核对兜底防删改。
+    """
+    path = root / "build" / "document" / "report.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ExportError(
+            "typography_report_invalid", f"build/document/report.json 解析失败: {exc}"
+        ) from exc
+    if not isinstance(data, dict) or not isinstance(data.get("typography_checks"), dict):
+        raise ExportError(
+            "typography_checks_invalid", "build 报告缺少 typography_checks 对象"
+        )
+    checks = data["typography_checks"]
+    status = checks.get("status")
+    problems = checks.get("problems") if isinstance(checks.get("problems"), list) else []
+    if status == "failed":
+        raise ExportError(
+            "typography_failed",
+            "PDF 逐块排版几何与配置不一致（failed），不能正式导出",
+            {"problems": problems, "report": "build/document/report.json"},
+        )
+    if status == "unverified":
+        issues = data.get("issues") if isinstance(data.get("issues"), list) else []
+        if any(
+            isinstance(item, dict)
+            and item.get("code") == "typography_unverified"
+            and item.get("severity") == "error"
+            for item in issues
+        ):
+            raise ExportError(
+                "typography_unverified",
+                "PDF 排版几何未验证且 strict_format 要求严格格式（unverified），不能正式导出",
+                {"problems": problems, "report": "build/document/report.json"},
+            )
+    elif status not in ("passed", "skipped"):
+        raise ExportError(
+            "typography_checks_invalid",
+            f"typography_checks.status 无效: {status!r}",
+            {"status": status, "report": "build/document/report.json"},
+        )
+    return {
+        "status": status,
+        "problems": problems,
+        "report": "build/document/report.json",
+        "report_sha256": _sha256(path),
+    }
+
+
 def _validate_input_bindings(
     root: Path, report: dict, label: str, names: tuple[str, ...]
 ) -> None:
@@ -512,9 +614,13 @@ def export_project(
         visual_page_index_path = root / "build" / "visual" / "page-index.json"
         document_config_path = root / "data" / "document_config.json"
         visual_config_path = root / "data" / "visual_config.json"
+        prescreen_path = root / "review" / "machine-prescreen.json"
+        document_report_path = root / "build" / "document" / "report.json"
 
         review_plan = None
         visual_review = None
+        prescreen_summary: dict | None = None
+        typography_summary: dict | None = None
         scoring_report = None
         matrix_report = None
         document_config = None
@@ -597,6 +703,8 @@ def export_project(
                 current_hashes["visual_page_index"] = _sha256(
                     visual_page_index_path
                 )
+            if document_report_path.is_file():
+                current_hashes["document_report"] = _sha256(document_report_path)
             _validate_review_plan(review_plan, current_hashes, required_artifacts)
             _validate_scoring(scoring_report)
             _validate_matrix(matrix_report)
@@ -632,6 +740,16 @@ def export_project(
                     "视觉审核未覆盖当前 PDF 或存在无效页",
                     {"issues": issues},
                 )
+            # 机器预筛门禁（ADR-0042）：置于视觉审核之后，保证既有错误码次序不变；
+            # 报告缺失 → machine_prescreen_missing，scope/结构/过期/不可用/error 各有专码。
+            prescreen_report = _load_json_strict(
+                prescreen_path, "machine_prescreen", "机器预筛报告"
+            )
+            prescreen_summary = _validate_machine_prescreen_gate(
+                prescreen_report, expected_modes, review_plan
+            )
+            current_hashes["machine_prescreen"] = _sha256(prescreen_path)
+            typography_summary = _validate_typography_gate(root)
 
         anonymity_report = None
         anonymous = any(mode == "anonymous" for mode in bid_modes.values())
@@ -805,6 +923,16 @@ def export_project(
                     if anonymity_report is not None
                     else None
                 ),
+                "machine_prescreen": (
+                    {
+                        "scope": "machine_prescreen_only",
+                        "manual_review_required": True,
+                        "modes": prescreen_summary,
+                        "report_sha256": current_hashes.get("machine_prescreen"),
+                    }
+                    if prescreen_summary is not None
+                    else None
+                ),
             }
             internal_manifest = {
                 "generated_at": utc_now(),
@@ -814,6 +942,8 @@ def export_project(
                 "files": internal_files,
                 "hashes": current_hashes,
                 "bid_modes": bid_modes,
+                "machine_prescreen_summary": prescreen_summary,
+                "typography_checks": typography_summary,
                 "public_manifest": public_manifest,
             }
             atomic_write_json(staging / "manifest.json", public_manifest)
