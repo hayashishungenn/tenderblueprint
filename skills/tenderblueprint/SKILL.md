@@ -33,7 +33,7 @@ metadata:
 | 人员简历 | 已实现基础：`tenderblueprint resume`；JSON/Typst/PDF；缺数据写“未提供” |
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额；`draw` 输出横道图/单代号网络图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
-| 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
+| 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；`style-import` 映射 Typst profile；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
 | PDF 全页视觉审核、暗标身份排查 | **未实现**（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |

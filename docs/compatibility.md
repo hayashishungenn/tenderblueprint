@@ -112,7 +112,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 | PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；可选 Tesseract OCR |
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
 | JSON / JSON Schema | 已验证 | 32 个 Schema 与引用校验 |
-| DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；DOCX 页面尺寸/边距/Normal/Heading 字体字号；PPTX 页面尺寸/版式/字体样本；复杂继承未实现 |
+| DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；DOCX/PPTX 样式参数可映射为项目 Typst profile；复杂继承与自动视觉对照未实现 |
 | XLSX | 已验证（基础读取） | 工作表/行/单元格统计；公式、合并、图表未对账 |
 | DXF | 已验证（基础读取） | 实体数量、图层、单位/版本摘要；无几何计量 |
 | TXT / Markdown / CSV | 已验证（文本） | UTF-8/GB18030 回退；CSV 未结构化对账 |
