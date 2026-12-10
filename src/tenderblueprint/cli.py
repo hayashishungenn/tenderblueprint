@@ -39,6 +39,13 @@ from .requirements.personnel import PersonnelError, build_personnel_plan
 from .requirements.procedures import ProcedureError, build_procedure_plan
 from .requirements.resume import ResumeError, build_resumes
 from .schema import validate_project
+from .workflow.derive import (
+    DeriveError,
+    derive_capabilities,
+    derive_catalog,
+    derive_exit_code,
+    run_derive,
+)
 from .workflow.state import (
     STATE_FILENAME,
     ProjectError,
@@ -63,6 +70,7 @@ OPTIONAL_MODULES = {
     "openpyxl": "XLSX 读取（extra: ingest）",
     "ezdxf": "DXF 读取（extra: ingest）",
     "pdfplumber": "PDF 表格结构抽取（extra: tables）",
+    "ortools": "RCPSP 求解（extra: solver）",
 }
 
 
@@ -194,6 +202,7 @@ def run_doctor() -> dict:
         "status": overall,
         "tenderblueprint_version": __version__,
         "checks": checks,
+        "capabilities": derive_capabilities(),
     }
 
 
@@ -205,6 +214,9 @@ def _print_human_doctor(report: dict) -> None:
     print(f"TenderBlueprint {report['tenderblueprint_version']} 环境检查")
     for item in report["checks"]:
         print(f"[{item['status']:>4}] {item['name']}: {item['detail']}")
+    for entry in (report.get("capabilities") or {}).get("derive") or []:
+        state = "可用" if entry["available"] else f"缺失 {entry['missing_dependency']}"
+        print(f"[derive] {entry['module']} ({entry['interface']}): {state}")
     print(f"总体状态: {report['status']}")
 
 
@@ -403,6 +415,80 @@ def cmd_plan(args: argparse.Namespace) -> int:
     if args.strict and report["blockers"]:
         return 1
     return 0
+
+
+def cmd_derive(args: argparse.Namespace) -> int:
+    if getattr(args, "list", False):
+        catalog = derive_catalog()
+        if args.json:
+            _print_json({"modules": catalog})
+        else:
+            for entry in catalog:
+                state = (
+                    "可用"
+                    if entry["available"]
+                    else f"缺失依赖 {entry['missing_dependency']}"
+                )
+                print(f"{entry['module']} ({entry['interface']}): {state}")
+                print("  输入: " + "、".join(entry["inputs"]))
+                print(
+                    "  依赖: "
+                    + ("、".join(entry["dependencies"]) or "无（核心依赖）")
+                )
+                for item in entry["support_domain"]:
+                    print(f"  支持域: {item}")
+                for item in entry["limitations"]:
+                    print(f"  限制: {item}")
+        return 0
+    if not getattr(args, "project", None):
+        raise DeriveError("project_required", "derive 必须提供 --project（--list 除外）")
+    if not getattr(args, "module", None):
+        raise DeriveError(
+            "module_required",
+            "derive 必须提供 --module（或用 --list 查看模块目录）",
+        )
+    envelope = run_derive(Path(args.project), args.module)
+    if args.json:
+        _print_json(envelope)
+    else:
+        module = envelope["module"]
+        status = envelope["status"]
+        print(f"derive[{module}] {status}")
+        result = envelope.get("result") or {}
+        if module == "boq" and result:
+            summary = result.get("summary") or {}
+            print(
+                f"清单 {summary.get('items')} 项，编码组 {summary.get('groups')} 个，"
+                f"已换算 {summary.get('converted_groups')} 个，错误 {summary.get('errors')} 项"
+            )
+        elif module == "sheets" and result:
+            summary = result.get("summary") or {}
+            print(
+                f"源 {summary.get('sources')} 个，工作表 {summary.get('sheets')} 张，"
+                f"单元格 {summary.get('cells')} 个，公式 {summary.get('formulas')} 个"
+            )
+        elif module == "rcpsp" and result:
+            print(
+                f"求解状态 {result.get('status')}，makespan {result.get('makespan')}"
+            )
+            if result.get("conflict_hint"):
+                print(f"  - {result['conflict_hint']}")
+        elif module == "crashing" and result:
+            print(
+                f"赶工状态 {result.get('status')}，工期 "
+                f"{result.get('original_duration')} → {result.get('achieved_duration')} 天，"
+                f"成本 {result.get('total_cost')}"
+            )
+        error = envelope.get("error")
+        if error:
+            print(f"  - [{error['code']}] {error['message']}")
+        for item in envelope.get("limitations") or []:
+            print(f"  限制: {item}")
+        if status in ("ok", "infeasible", "unknown"):
+            print(f"输出: analysis/derive/{module}.json")
+        else:
+            print("未写入统一结果文件（输入/依赖未满足，旧结果已清理）")
+    return derive_exit_code(envelope, strict=bool(getattr(args, "strict", False)))
 
 
 def cmd_draw(args: argparse.Namespace) -> int:
@@ -851,6 +937,29 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     plan.set_defaults(func=cmd_plan)
 
+    derive = sub.add_parser(
+        "derive",
+        help="运行已登记输入的统一派生模块（boq/sheets/rcpsp/crashing）",
+    )
+    derive.add_argument("--project", help="项目目录（--list 时可省略）")
+    derive.add_argument(
+        "--module",
+        choices=["boq", "sheets", "rcpsp", "crashing"],
+        help="派生模块（--list 时可省略）",
+    )
+    derive.add_argument(
+        "--list",
+        action="store_true",
+        help="列出模块、所需输入、依赖、支持域与可用性",
+    )
+    derive.add_argument("--json", action="store_true", help="输出 JSON")
+    derive.add_argument(
+        "--strict",
+        action="store_true",
+        help="ok 但含数据错误或赶工目标未达成时返回非零",
+    )
+    derive.set_defaults(func=cmd_derive)
+
     draw = sub.add_parser("draw", help="由进度数据生成横道图与网络图")
     draw.add_argument("--project", required=True, help="项目目录")
     draw.add_argument(
@@ -926,7 +1035,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
+    except (ProjectError, DeriveError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

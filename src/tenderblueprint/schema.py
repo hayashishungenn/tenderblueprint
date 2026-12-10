@@ -56,6 +56,7 @@ SCHEMAS = {
     "scoring_rules": "scoring-rules.schema.json",
     "calendar": "calendar.schema.json",
     "review_plan": "review-plan.schema.json",
+    "derive_result": "derive-result.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
