@@ -135,7 +135,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - 30 种图片型版式与 5 套主题已实现；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6）。
 - 历史 DOCX 基础样式可提取并映射为 Typst profile；复杂样式继承、编号、跨节与逐页视觉对照未实现（Phase 5）。
 - 视觉审核 v2 支持人工逐页回填 reviewed/rejected（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝），正式导出默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、真实工程专家签认、PDF/A 验证未实现（Phase 7/8）。
-- Markdown 仅支持域内结构，域外内容显式拒绝；构建后有结构对账与 Typst 注入转义；T04 宋体五号/1.25 倍行距/首行缩进校准未完成。
+- Markdown 仅支持域内结构，域外内容显式拒绝；构建后有结构对账与 Typst 注入转义。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
 - 未实现 DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出（Phase 11）。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。

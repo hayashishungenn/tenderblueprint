@@ -24,7 +24,7 @@ metadata:
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 要求候选导入 | 已实现：`tenderblueprint req-import`；接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源/页码/原文摘录/分值，生成证据与同条款冲突；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
-| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 仅支持域内结构，域外内容显式拒绝，构建后有结构对账与 Typst 注入转义；T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准未完成 |
+| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 仅支持域内结构，域外内容显式拒绝，构建后有结构对账与 Typst 注入转义；T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错 |
 | 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、30 类版式组件、5 套主题、尺寸/页数校验 |
 | 模拟评分 | 已实现基础：`tenderblueprint score`；规则汇总、封顶/互斥/未知区间 |
 | 独立评审协议 | 已实现基础：`tenderblueprint review`；评审任务、P0/P1 闸门、逐页渲染、视觉/整改回填与状态历史；视觉审核 v2（`--mode document|visual`、`--reviewer` 必填、`--synthetic` 合成回填正式导出不认） |
@@ -87,7 +87,7 @@ uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`review` 视觉审核为 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；正式 `export` 默认 fail-closed，强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT，事务发布与 public/internal manifest 分离；Markdown 仅支持域内结构，域外内容显式拒绝，并做构建后结构对账与 Typst 注入转义；wheel 通过 force-include 打包 schemas/templates/skills，`resources.resource_root` 包内优先、源码回退，安装清单记录 sha256 并在卸载时校验、保留已修改文件。T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准仍未完成。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`review` 视觉审核为 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；正式 `export` 默认 fail-closed，强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT，事务发布与 public/internal manifest 分离；Markdown 仅支持域内结构，域外内容显式拒绝，并做构建后结构对账与 Typst 注入转义；wheel 通过 force-include 打包 schemas/templates/skills，`resources.resource_root` 包内优先、源码回退，安装清单记录 sha256 并在卸载时校验、保留已修改文件。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
 
 ## 项目目录约定
 
