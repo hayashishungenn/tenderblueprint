@@ -8,14 +8,15 @@
 |---|---|---|
 | 0 上游调研与 PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具候选与 103 种格式能力矩阵；9 份 ADR；选型矩阵；许可证；典型 PoC |
 | 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十八命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
-| 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；`req-import` 校验 Agent 产出的要求候选（来源/页码/摘录/分值/冲突）；当前总计 207 项测试；可选 Tesseract OCR；响应矩阵/覆盖诊断已实现；跨页评分表、补遗自动比对、复杂表格结构未完成 |
-| 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`--start-date/--calendar` 单日历日期映射（节假日/调休）；`--level-resources` 总时差内局部资源平衡；`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）；多日历、RCPSP、双代号扩展未完成 |
+| 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；`req-import` 校验 Agent 产出的要求候选（来源/页码/摘录/分值/冲突）；页码索引、配置与响应矩阵严格解析及哈希绑定已实现（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；当前 259 passed, 3 skipped；可选 Tesseract OCR；响应矩阵/覆盖诊断已实现；跨页评分表、补遗自动比对、复杂表格结构未完成 |
+| 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`--start-date/--calendar` 单日历日期映射（节假日/调休）；`--level-resources` 总时差内局部资源平衡（不保证最优）；`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）；多日历、RCPSP 最优求解、双代号支持域扩展未完成 |
 | 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；`resume` 简历 PDF；`procedures` 时间轴/流程图；CeTZ 工程图与 AntV 12 类样例；暗标/长文本未完成 |
 | R0 缺陷修复 | 完成 | P0-01 矩阵错误/覆盖语义；P0-02 简历暗标公开投影；P0-03 平面标定/单位/洞；P0-04 评分封顶/互斥上限；P0-05 旧产物清理 |
-| 5 文字型 Typst | 进行中 | `build --mode document` 配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；`style-import` 映射历史 DOCX 基础样式；复杂样式继承、图表资产、跨页续表、性能未完成 |
-| 6 图片型 Typst | 进行中 | `build --mode visual` 16:9 页面组装与校验；30 类版式组件、5 套主题；`style-import` 映射历史 PPTX 页面与字体样本；旧 PPTX 母版/主题色深复刻、多尺寸、图片资产未完成 |
-| 7 评分与专家评审 | 进行中 | `score` 汇总评分；`review` 分角色任务与 P0/P1 闸门；专家意见/整改复评未完成 |
-| 8 PDF 审核与交付 | 进行中 | `export` 闸门/哈希/内部记录；人工逐页视觉审核回填；`anonymity` 与导出前暗标文本排查；自动视觉缺陷识别、PDF/A 未完成 |
+| 审计整改 T01–T03/T05/T06/T11 | 完成 | T01–T03 正式导出默认 fail-closed、`review-plan`/视觉审核/评分/响应矩阵/页码索引/配置严格解析与哈希绑定、视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、synthetic 拒绝）、`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免）、事务发布与 public/internal manifest 分离、`draft` 隔离；T05 Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义；T06 wheel force-include schemas/templates/skills、`resources.resource_root` 包内优先/源码回退、仓外 venv 双模式构建验证；T11 安装 manifest sha256、修改文件保留、路径/符号链接防护、`--force` 备份；T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准未完成（待办） |
+| 5 文字型 Typst | 进行中 | `build --mode document` 配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义已实现；`style-import` 映射历史 DOCX 基础样式；复杂样式继承、图表资产、跨页续表、性能未完成；T04 实测校准待办 |
+| 6 图片型 Typst | 进行中 | `build --mode visual` 16:9 页面组装与校验；30 类版式组件、5 套主题；Markdown 支持域/结构对账/注入转义与 wheel 双模式构建已验证；`style-import` 映射历史 PPTX 页面与字体样本；旧 PPTX 母版/主题色深复刻、多尺寸、图片资产未完成 |
+| 7 评分与专家评审 | 进行中 | `score` 汇总评分（严格解析与哈希绑定）；`review` 分角色任务与 P0/P1 闸门，视觉审核 v2（`--reviewer/--synthetic/--mode`）；真实工程专家签认、专家意见/整改复评未完成 |
+| 8 PDF 审核与交付 | 进行中 | `export` 默认 fail-closed 闸门、事务发布、public/internal manifest 分离、`draft` 隔离、哈希/内部记录；视觉审核 v2 人工逐页回填；`anonymity` 与导出前暗标排查（`bid_mode` 强制）；自动视觉缺陷识别、PDF/A、真实工程签认未完成 |
 | 9–10 | 未开始 | 按任务书顺序推进 |
 | 11–15 | 可选/条件性 | 多格式原生编辑、商业格式、三维与模型协同、AntV 信息图；未完成验证前不得宣称支持 |
 

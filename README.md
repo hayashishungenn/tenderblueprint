@@ -5,15 +5,16 @@
 ## 状态
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、33 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；207 项测试通过。
-- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式提取；可选 Tesseract OCR（`ingest --ocr`）；`req-import` 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选并校验来源、页码与原文摘录；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构、跨页评分表与补遗自动比对尚未实现。
-- **Phase 3 进行中**：`plan` 实现整数工作日 CPM、关键路径、资源峰值/限额，`--start-date/--calendar` 支持单日历日期，`--level-resources` 在总时差内做可解释资源平衡；`draw` 生成横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG；多日历、RCPSP 最优求解尚未实现。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、33 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；259 passed, 3 skipped。
+- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式提取；可选 Tesseract OCR（`ingest --ocr`）；`req-import` 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选并校验来源、页码与原文摘录；页码索引、配置与响应矩阵严格解析及哈希绑定已实现，`bid_mode` 强制校验（`unknowns` 仅 `image_unscanned` 豁免）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构、跨页评分表与补遗自动比对尚未实现。
+- **Phase 3 进行中**：`plan` 实现整数工作日 CPM、关键路径、资源峰值/限额，`--start-date/--calendar` 支持单日历日期，`--level-resources` 在总时差内做可解释的局部资源平衡（不保证最优）；`draw` 生成横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG；多日历、RCPSP 最优求解尚未实现。
 - **Phase 4 进行中**：`personnel` 人员资格矩阵/证书有效期；`procedures` 手续适用性/时限检查；`personnel` 输出组织架构 SVG；`resume` 生成 JSON/Typst/PDF 简历；手续时间轴/流程图；AntV 12 类样例与 CeTZ 施工平面/系统原理图已完成；暗标/长文本验证未完成。
-- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；207 项测试通过。
-- **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；`style-import` 可将历史 DOCX 样式映射为项目 profile；复杂样式继承未实现。
+- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；259 passed, 3 skipped。
+- **审计整改完成（T01–T03/T05/T06/T11）**：正式 `export` 默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、synthetic 拒绝）；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义；wheel 包含 schemas/templates/skills 并经仓外 venv 双模式构建验证；安装 manifest sha256 校验、修改文件保留、路径/符号链接防护及 `--force` 备份。T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准仍未完成。
+- **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 支持域内已实现显式拒绝、构建后结构对账与 Typst 注入转义，域外内容报错；`style-import` 可将历史 DOCX 样式映射为项目 profile；复杂样式继承未实现；T04 宋体五号/1.25 倍行距/首行缩进实测校准待办。
 - **Phase 6 进行中**：`build --mode visual` 已实现 16:9 页面组装与校验；新增 30 类版式组件与 5 套主题（工程橙/绿色/黑白匿名）；30 版式与 5 套主题已具备；`style-import` 可映射历史 PPTX 页面尺寸与字体样本，母版/主题色深复刻未实现。
-- **Phase 7 进行中**：`score` 接入评分规则与报告；`review` 生成 8 类评审任务、P0/P1 闸门、逐页渲染/视觉审核回填、整改问题状态回填；`export --require-visual-review` 可强制逐页审核完成。
-- **Phase 8 进行中**：`export` 正式交付闸门、PDF 机器检查（文本/字体/尺寸/元数据/注释）、哈希 manifest 与内部记录；人工逐页视觉审核回填；`anonymity` 与 `export --require-anonymity` 排查文本/元数据/注释/附件/书签/文件名中的身份信息；自动视觉缺陷识别/PDF/A 未实现。
+- **Phase 7 进行中**：`score` 接入评分规则与报告（严格解析及哈希绑定）；`review` 生成评审任务、P0/P1 闸门、逐页渲染/视觉审核回填（v2 支持 `--reviewer`、`--synthetic` 拒绝与 `--mode document|visual`）、整改问题状态回填；正式 `export` 默认强制逐页审核完成（fail-closed）。
+- **Phase 8 进行中**：`export` 正式交付默认 fail-closed 闸门、事务发布与 public/internal manifest 分离、`draft` 隔离、PDF 机器检查（文本/字体/尺寸/元数据/注释）、哈希 manifest 与内部记录；视觉审核 v2 人工逐页回填（PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；`anonymity` 与 `export --require-anonymity` 排查文本/元数据/注释/附件/书签/文件名中的身份信息，`bid_mode` 强制校验；自动视觉缺陷识别/PDF/A、真实工程专家签认未实现。
 - **Phase 9 合成案例**：12 页 A4 + 10 页 16:9 全链路通过；真实项目、专家签认与整改差异未完成。
 - Phase 10–15 未开始或为可选扩展。未实现的能力不会出现在使用说明中。
 
@@ -59,7 +60,7 @@ python scripts/install.py uninstall --target <Harness 技能目录> --dry-run
 python scripts/install.py uninstall --target <Harness 技能目录>
 ```
 
-默认 dry-run 只预览；已存在文件拒绝覆盖，需显式 `--force`；卸载只删除安装清单内文件。技能目录需按各 Harness 实际规范确认，未实测路径不得标记支持。
+默认 dry-run 只预览；安装清单记录文件 sha256，卸载时校验并保留已修改文件（修改文件保留），路径/符号链接有防护；已存在文件拒绝覆盖，需显式 `--force`（先备份）；卸载只删除安装清单内未修改文件。技能目录需按各 Harness 实际规范确认，未实测路径不得标记支持。wheel 安装包含 schemas/templates/skills 资源，`resources.resource_root` 包内优先、源码回退。
 
 ## PoC
 
@@ -129,9 +130,9 @@ PyMuPDF 未列入默认依赖（AGPL/PolyForm 许可限制）；`examples/poc/ve
 
 An engineering tender authoring and review toolkit. It covers tender-document parsing, engineering calculations, drawing generation, Typst document/visual layout, simulated scoring and page-by-page PDF review for construction, MEP, HVAC, plumbing, electrical, fire protection, fit-out, municipal, industrial and EPC projects.
 
-- Phases 0-9: repository survey, core skill + CLI, ingestion (PDF/DOCX/PPTX/XLSX/DXF/TXT, optional OCR), requirement import, response matrix, CPM scheduling, personnel/procedure checks, document and 16:9 visual builds, scoring and review gates, export checks.
+- Phases 0-9: repository survey, core skill + CLI, ingestion (PDF/DOCX/PPTX/XLSX/DXF/TXT, optional OCR), requirement import, strict page-index/config parsing with hash binding, response matrix, CPM scheduling, personnel/procedure checks, document and 16:9 visual builds (Markdown supported domain with explicit rejection, post-build structure reconciliation, Typst injection escaping), scoring and review gates (visual review v2 for document+visual with PDF SHA, per-page PNG, reviewer; synthetic rejected), fail-closed formal export with draft isolation and transactional publish (public/internal manifests split).
 - CLI: `doctor`, `init`, `ingest`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export` and more (18 commands).
-- Environment: Python 3.11+, Typst 0.15.1, uv; `uv sync --extra dev` then `uv run pytest` (207 tests passing).
+- Environment: Python 3.11+, Typst 0.15.1, uv; `uv sync --extra dev` then `uv run pytest` (259 passed, 3 skipped). Wheel builds force-include schemas/templates/skills. T04 SimSun 5pt/1.25 line-spacing/first-line-indent PDF calibration remains pending; automatic visual defect detection, PDF/A and real-project expert sign-off are not implemented.
 - Install as a harness skill: `python scripts/install.py install --target <skills-dir>`.
 
 Current limits are documented in `docs/development-status.md`.

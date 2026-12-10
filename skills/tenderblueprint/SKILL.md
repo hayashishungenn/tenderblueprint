@@ -24,18 +24,18 @@ metadata:
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 要求候选导入 | 已实现：`tenderblueprint req-import`；接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源/页码/原文摘录/分值，生成证据与同条款冲突；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | 已实现：`tenderblueprint analyze`；强制/评分覆盖、冲突、待澄清、缺资料、BoQ 数量/编码/单位字典检查 |
-| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验 |
+| 文字型 Typst | 已实现基础：`tenderblueprint build --mode document`；配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 仅支持域内结构，域外内容显式拒绝，构建后有结构对账与 Typst 注入转义；T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准未完成 |
 | 图片型 Typst | 已实现基础：`tenderblueprint build --mode visual`；16:9 页面组装、30 类版式组件、5 套主题、尺寸/页数校验 |
 | 模拟评分 | 已实现基础：`tenderblueprint score`；规则汇总、封顶/互斥/未知区间 |
-| 独立评审协议 | 已实现基础：`tenderblueprint review`；8 类任务、P0/P1 闸门、逐页渲染、视觉/整改回填与状态历史 |
-| 正式交付 | 已实现基础：`tenderblueprint export`；评审闸门、PDF 校验、哈希 manifest、DRAFT |
+| 独立评审协议 | 已实现基础：`tenderblueprint review`；评审任务、P0/P1 闸门、逐页渲染、视觉/整改回填与状态历史；视觉审核 v2（`--mode document|visual`、`--reviewer` 必填、`--synthetic` 合成回填正式导出不认） |
+| 正式交付 | 已实现基础：`tenderblueprint export`；正式导出默认 fail-closed，强制逐页视觉审核 v2 通过；`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT；事务发布、public/internal manifest 分离、PDF 校验与哈希 |
 | 人员资格矩阵 | 已实现基础：`tenderblueprint personnel`；岗位人数、证书有效期、证据、脱敏矩阵、组织架构 SVG |
 | 政府手续检查 | 已实现基础：`tenderblueprint procedures`；适用性/官方来源/依赖/逾期、时间轴/流程图 |
 | 人员简历 | 已实现基础：`tenderblueprint resume`；JSON/Typst/PDF；缺数据写“未提供” |
 | 进度与资源计划 | 已实现基础：`tenderblueprint plan`；整数工作日 CPM、关键路径、资源峰值/限额、单日历日期、局部资源平衡；`draw` 输出横道图/单代号网络图、FS/零时距双代号图与施工平面 SVG（几何检查） |
 | Typst 文字型 / 图片型排版 | PoC 已通过；模板尚未产品化 |
 | 招标文件解析、OCR、Office 读取 | **部分实现**：PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX/PPTX 页面与样式参数提取；`style-import` 映射 Typst profile；可选 Tesseract OCR；复杂表格结构与图纸几何未实现 |
-| PDF 全页视觉审核、暗标身份排查 | **部分实现**：逐页 PNG 渲染与人工 reviewed/rejected 回填、导出闸门；`anonymity` 排查文本/元数据/注释/附件/书签/文件名；自动缺陷识别、图片内文字与 Logo 排查未实现（Phase 7/8） |
+| PDF 全页视觉审核、暗标身份排查 | **部分实现**：视觉审核 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）与人工 reviewed/rejected 回填，正式导出默认强制逐页审核通过；`anonymity` 排查文本/元数据/注释/附件/书签/文件名，`bid_mode` 强制校验；自动缺陷识别、图片内文字与 Logo 排查、PDF/A、真实工程专家签认未实现（Phase 7/8） |
 | DOCX/PPTX/XLSX/DXF/MSPDI/XER 可编辑输出 | **未实现**（Phase 11，可选） |
 | 三维建模、IFC/BIM、碰撞/净高、4D/5D、渲染 | **未实现**（Phase 13–15，可选扩展） |
 | AntV 声明式信息图 | **条件可用（PoC）**：5 模板中 4 个通过后处理；未完成 12 类与暗标验证，不得宣称已集成 |
@@ -80,14 +80,14 @@ uv run tenderblueprint resume --project <目录> --base-date YYYY-MM-DD
 uv run tenderblueprint procedures --project <目录> [--base-date YYYY-MM-DD]
 uv run tenderblueprint build --project <目录> --mode document
 uv run tenderblueprint score --project <目录> [--strict]
-uv run tenderblueprint review --project <目录> [--strict] [--mark-page N --page-status reviewed|rejected] [--issue-id ID --issue-status verified]
+uv run tenderblueprint review --project <目录> [--strict] [--mode document|visual] [--mark-page N --page-status reviewed|rejected --reviewer <标识>] [--synthetic] [--issue-id ID --issue-status verified]
 uv run tenderblueprint anonymity --project <目录> [--pdf <文件>] [--terms <术语.json>] [--strict]
 uv run tenderblueprint export --project <目录> [--include-visual] [--draft] [--require-visual-review] [--require-anonymity]
 uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`export` 已实现闸门与哈希归档，不得在文档或回答中宣称可用。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 生成横道图、单代号网络图；双代号图仅在 FS/零时距时生成；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`anonymity` 只排查已知术语与可读取字段，不识别图片内文字/Logo，未命中不证明暗标合规；`review` 视觉审核为 v2（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；正式 `export` 默认 fail-closed，强制逐页视觉审核通过后才发布，`--draft` 隔离到 `deliverables/draft/` 并标记 DRAFT，事务发布与 public/internal manifest 分离；Markdown 仅支持域内结构，域外内容显式拒绝，并做构建后结构对账与 Typst 注入转义；wheel 通过 force-include 打包 schemas/templates/skills，`resources.resource_root` 包内优先、源码回退，安装清单记录 sha256 并在卸载时校验、保留已修改文件。T04 宋体五号/1.25 倍行距/首行缩进 PDF 实测校准仍未完成。
 
 ## 项目目录约定
 
