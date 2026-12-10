@@ -1,0 +1,42 @@
+{
+  "durations": {
+    "DEM-Z1": 1,
+    "DEM-Z2": 1,
+    "SUP-Z1": 2,
+    "SUP-Z2": 2,
+    "PIP-Z1": 2,
+    "PIP-Z2": 2,
+    "TRN-Z1": 2,
+    "TRN-Z2": 1,
+    "EQP-Z1": 1,
+    "EQP-Z2": 1,
+    "PRS-Z1": 1,
+    "PRS-Z2": 1,
+    "INS-Z1": 1,
+    "INS-Z2": 1,
+    "COM-Z1": 1,
+    "COM-Z2": 1,
+    "MILE-COMPLETE": 0
+  },
+  "man_days_nominal_total": 59,
+  "scheduled_person_days_total": 74,
+  "labor_peak": 13,
+  "project_finish_date": "2026-12-31",
+  "project_duration_workdays": 12,
+  "flow_type": "multiple_beat",
+  "critical_include": [
+    "SUP-Z1",
+    "SUP-Z2",
+    "PIP-Z2",
+    "EQP-Z2",
+    "PRS-Z2",
+    "INS-Z2",
+    "COM-Z2",
+    "MILE-COMPLETE"
+  ],
+  "critical_exclude": [
+    "DEM-Z2",
+    "TRN-Z2"
+  ],
+  "critical_exact": null
+}

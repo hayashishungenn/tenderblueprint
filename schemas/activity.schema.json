@@ -12,6 +12,8 @@
     "calendar_id": { "type": "string" },
     "milestone": { "type": "boolean" },
     "work_package_id": { "type": "string" },
+    "segment_id": { "type": "string" },
+    "location": { "type": "string" },
     "predecessors": {
       "type": "array",
       "items": {

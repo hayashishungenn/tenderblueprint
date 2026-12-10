@@ -10,6 +10,7 @@
     "activity_id": { "type": "string", "minLength": 1 },
     "resource_kind": { "enum": ["labor", "equipment", "material", "management"] },
     "trade": { "type": "string" },
+    "work_package_id": { "type": "string" },
     "quantity": { "type": "number", "minimum": 0 },
     "unit": { "type": "string" },
     "start_day": { "type": "integer", "minimum": 0 },

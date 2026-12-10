@@ -1,0 +1,1188 @@
+{
+  "case_id": "flow-building-renovation",
+  "title": "房建装修改造合成案例：三楼层多施工段流水（在用建筑限制，合成数据）",
+  "contract": {
+    "start_date": "2026-12-14",
+    "deadline_date": "2026-12-31"
+  },
+  "default_calendar_id": "office",
+  "calendars": [
+    {
+      "calendar_id": "office",
+      "name": "在用办公楼改造日历（合成）：周一至周五，12-25 停工，12-19 周六补班",
+      "workweek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "holidays": [
+        {
+          "date": "2026-12-25",
+          "name": "合成停工日"
+        }
+      ],
+      "extra_workdays": [
+        "2026-12-19"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "unit_id": "u-m",
+      "symbol": "m",
+      "dimension": "length",
+      "base_unit": "m",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-m2",
+      "symbol": "㎡",
+      "dimension": "area",
+      "base_unit": "㎡",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-set",
+      "symbol": "套",
+      "dimension": "count",
+      "base_unit": "套",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-unit",
+      "symbol": "台",
+      "dimension": "count",
+      "base_unit": "台",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-sys",
+      "symbol": "系统",
+      "dimension": "count",
+      "base_unit": "系统",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-pt",
+      "symbol": "点位",
+      "dimension": "count",
+      "base_unit": "点位",
+      "factor_to_base": 1
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "F1",
+      "name": "1 层",
+      "location": "一层办公区"
+    },
+    {
+      "segment_id": "F2",
+      "name": "2 层",
+      "location": "二层办公区"
+    },
+    {
+      "segment_id": "F3",
+      "name": "3 层",
+      "location": "三层办公区"
+    }
+  ],
+  "flow_processes": [
+    {
+      "process_id": "demolition",
+      "name": "拆除"
+    },
+    {
+      "process_id": "partition",
+      "name": "隔墙"
+    },
+    {
+      "process_id": "ceiling",
+      "name": "吊顶与隐蔽"
+    },
+    {
+      "process_id": "finish",
+      "name": "地面墙面面层"
+    },
+    {
+      "process_id": "terminal",
+      "name": "机电末端"
+    }
+  ],
+  "boq_items": [
+    {
+      "item_id": "BOQ-DEM-F1",
+      "code": "SYN-DEM-F1",
+      "description": "一层办公区拆除",
+      "quantity": 120,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-DEM-F2",
+      "code": "SYN-DEM-F2",
+      "description": "二层办公区拆除",
+      "quantity": 100,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-DEM-F3",
+      "code": "SYN-DEM-F3",
+      "description": "三层办公区拆除",
+      "quantity": 80,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F3",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PAR-F1",
+      "code": "SYN-PAR-F1",
+      "description": "一层办公区隔墙",
+      "quantity": 90,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PAR-F2",
+      "code": "SYN-PAR-F2",
+      "description": "二层办公区隔墙",
+      "quantity": 75,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PAR-F3",
+      "code": "SYN-PAR-F3",
+      "description": "三层办公区隔墙",
+      "quantity": 60,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F3",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-CEI-F1",
+      "code": "SYN-CEI-F1",
+      "description": "一层办公区吊顶与隐蔽",
+      "quantity": 110,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-CEI-F2",
+      "code": "SYN-CEI-F2",
+      "description": "二层办公区吊顶与隐蔽",
+      "quantity": 95,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-CEI-F3",
+      "code": "SYN-CEI-F3",
+      "description": "三层办公区吊顶与隐蔽",
+      "quantity": 80,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F3",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIN-F1",
+      "code": "SYN-FIN-F1",
+      "description": "一层办公区地面墙面面层",
+      "quantity": 110,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIN-F2",
+      "code": "SYN-FIN-F2",
+      "description": "二层办公区地面墙面面层",
+      "quantity": 95,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIN-F3",
+      "code": "SYN-FIN-F3",
+      "description": "三层办公区地面墙面面层",
+      "quantity": 80,
+      "unit": "㎡",
+      "discipline": "RENOVATION",
+      "area": "F3",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-TER-F1",
+      "code": "SYN-TER-F1",
+      "description": "一层办公区机电末端",
+      "quantity": 40,
+      "unit": "点位",
+      "discipline": "RENOVATION",
+      "area": "F1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-TER-F2",
+      "code": "SYN-TER-F2",
+      "description": "二层办公区机电末端",
+      "quantity": 36,
+      "unit": "点位",
+      "discipline": "RENOVATION",
+      "area": "F2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-TER-F3",
+      "code": "SYN-TER-F3",
+      "description": "三层办公区机电末端",
+      "quantity": 30,
+      "unit": "点位",
+      "discipline": "RENOVATION",
+      "area": "F3",
+      "notes": "合成案例清单项，非真实招标清单"
+    }
+  ],
+  "work_packages": [
+    {
+      "work_package_id": "DEM-F1",
+      "name": "一层办公区·拆除",
+      "segment_id": "F1",
+      "process_id": "demolition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-DEM-F1",
+      "crew": {
+        "crew_id": "reno-demo",
+        "members": [
+          {
+            "trade": "拆除工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：拆除工效，区间见 optimistic/conservative",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 40,
+        "conservative_value": 24
+      },
+      "predecessors": [],
+      "deliverable": "一层办公区拆除完成面与记录",
+      "completion_condition": "拆除后暴露面检查",
+      "check_point": "拆除后暴露面检查",
+      "machinery": [
+        {
+          "name": "破拆工具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 120,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "DEM-F2",
+      "name": "二层办公区·拆除",
+      "segment_id": "F2",
+      "process_id": "demolition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-DEM-F2",
+      "crew": {
+        "crew_id": "reno-demo",
+        "members": [
+          {
+            "trade": "拆除工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：拆除工效，区间见 optimistic/conservative",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 40,
+        "conservative_value": 24
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-F1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二层办公区拆除完成面与记录",
+      "completion_condition": "拆除后暴露面检查",
+      "check_point": "拆除后暴露面检查",
+      "machinery": [
+        {
+          "name": "破拆工具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 100,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "DEM-F3",
+      "name": "三层办公区·拆除",
+      "segment_id": "F3",
+      "process_id": "demolition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-DEM-F3",
+      "crew": {
+        "crew_id": "reno-demo",
+        "members": [
+          {
+            "trade": "拆除工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：拆除工效，区间见 optimistic/conservative",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 40,
+        "conservative_value": 24
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-F2",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "三层办公区拆除完成面与记录",
+      "completion_condition": "拆除后暴露面检查",
+      "check_point": "拆除后暴露面检查",
+      "machinery": [
+        {
+          "name": "破拆工具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 80,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PAR-F1",
+      "name": "一层办公区·隔墙",
+      "segment_id": "F1",
+      "process_id": "partition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-PAR-F1",
+      "crew": {
+        "crew_id": "reno-partition",
+        "members": [
+          {
+            "trade": "木工（轻钢龙骨）",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 18,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：隔墙工效",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 22,
+        "conservative_value": 15
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-F1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "墙内预埋配合与隐蔽条件确认"
+        }
+      ],
+      "deliverable": "一层办公区隔墙完成面与记录",
+      "completion_condition": "墙内预埋配合与隐蔽条件确认",
+      "check_point": "墙内预埋配合与隐蔽条件确认",
+      "materials": [
+        {
+          "name": "轻钢龙骨隔墙板",
+          "quantity": 90,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "切割机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 45,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PAR-F2",
+      "name": "二层办公区·隔墙",
+      "segment_id": "F2",
+      "process_id": "partition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-PAR-F2",
+      "crew": {
+        "crew_id": "reno-partition",
+        "members": [
+          {
+            "trade": "木工（轻钢龙骨）",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 18,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：隔墙工效",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 22,
+        "conservative_value": 15
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PAR-F1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "DEM-F2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "墙内预埋配合与隐蔽条件确认"
+        }
+      ],
+      "deliverable": "二层办公区隔墙完成面与记录",
+      "completion_condition": "墙内预埋配合与隐蔽条件确认",
+      "check_point": "墙内预埋配合与隐蔽条件确认",
+      "materials": [
+        {
+          "name": "轻钢龙骨隔墙板",
+          "quantity": 75,
+          "unit": "㎡",
+          "arrival_date": "2026-12-16",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "切割机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 45,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PAR-F3",
+      "name": "三层办公区·隔墙",
+      "segment_id": "F3",
+      "process_id": "partition",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-PAR-F3",
+      "crew": {
+        "crew_id": "reno-partition",
+        "members": [
+          {
+            "trade": "木工（轻钢龙骨）",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 18,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：隔墙工效",
+        "assumption_id": "A-REN-P01",
+        "optimistic_value": 22,
+        "conservative_value": 15
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PAR-F2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "DEM-F3",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "墙内预埋配合与隐蔽条件确认"
+        }
+      ],
+      "deliverable": "三层办公区隔墙完成面与记录",
+      "completion_condition": "墙内预埋配合与隐蔽条件确认",
+      "check_point": "墙内预埋配合与隐蔽条件确认",
+      "materials": [
+        {
+          "name": "轻钢龙骨隔墙板",
+          "quantity": 60,
+          "unit": "㎡",
+          "arrival_date": "2026-12-18",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "切割机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 45,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "CEI-F1",
+      "name": "一层办公区·吊顶与隐蔽",
+      "segment_id": "F1",
+      "process_id": "ceiling",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-CEI-F1",
+      "crew": {
+        "crew_id": "reno-ceiling",
+        "members": [
+          {
+            "trade": "吊顶工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 22,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PAR-F1",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "隔墙隐蔽验收与吊顶进场间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "隔墙完成面与墙内预埋状态移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "一层办公区吊顶与隐蔽完成面与记录",
+      "completion_condition": "吊顶内隐蔽验收后封闭",
+      "check_point": "吊顶内隐蔽验收后封闭",
+      "materials": [
+        {
+          "name": "吊顶龙骨面板",
+          "quantity": 110,
+          "unit": "㎡",
+          "arrival_date": "2026-12-17",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "CEI-F2",
+      "name": "二层办公区·吊顶与隐蔽",
+      "segment_id": "F2",
+      "process_id": "ceiling",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-CEI-F2",
+      "crew": {
+        "crew_id": "reno-ceiling",
+        "members": [
+          {
+            "trade": "吊顶工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 22,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "CEI-F1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "PAR-F2",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "隔墙隐蔽验收与吊顶进场间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "隔墙完成面与墙内预埋状态移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "二层办公区吊顶与隐蔽完成面与记录",
+      "completion_condition": "吊顶内隐蔽验收后封闭",
+      "check_point": "吊顶内隐蔽验收后封闭",
+      "materials": [
+        {
+          "name": "吊顶龙骨面板",
+          "quantity": 95,
+          "unit": "㎡",
+          "arrival_date": "2026-12-19",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "CEI-F3",
+      "name": "三层办公区·吊顶与隐蔽",
+      "segment_id": "F3",
+      "process_id": "ceiling",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-CEI-F3",
+      "crew": {
+        "crew_id": "reno-ceiling",
+        "members": [
+          {
+            "trade": "吊顶工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 22,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "CEI-F2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "PAR-F3",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "隔墙隐蔽验收与吊顶进场间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "隔墙完成面与墙内预埋状态移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "三层办公区吊顶与隐蔽完成面与记录",
+      "completion_condition": "吊顶内隐蔽验收后封闭",
+      "check_point": "吊顶内隐蔽验收后封闭",
+      "materials": [
+        {
+          "name": "吊顶龙骨面板",
+          "quantity": 80,
+          "unit": "㎡",
+          "arrival_date": "2026-12-22",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIN-F1",
+      "name": "一层办公区·地面墙面面层",
+      "segment_id": "F1",
+      "process_id": "finish",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-FIN-F1",
+      "crew": {
+        "crew_id": "reno-finish",
+        "members": [
+          {
+            "trade": "瓦工/涂饰工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 28,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "CEI-F1",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "吊顶内隐蔽验收后封闭间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "吊顶隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "一层办公区地面墙面面层完成面与记录",
+      "completion_condition": "面层样板与基层条件确认",
+      "check_point": "面层样板与基层条件确认",
+      "materials": [
+        {
+          "name": "地面墙面面材",
+          "quantity": 110,
+          "unit": "㎡",
+          "arrival_date": "2026-12-21",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 110,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIN-F2",
+      "name": "二层办公区·地面墙面面层",
+      "segment_id": "F2",
+      "process_id": "finish",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-FIN-F2",
+      "crew": {
+        "crew_id": "reno-finish",
+        "members": [
+          {
+            "trade": "瓦工/涂饰工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 28,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIN-F1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "CEI-F2",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "吊顶内隐蔽验收后封闭间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "吊顶隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "二层办公区地面墙面面层完成面与记录",
+      "completion_condition": "面层样板与基层条件确认",
+      "check_point": "面层样板与基层条件确认",
+      "materials": [
+        {
+          "name": "地面墙面面材",
+          "quantity": 95,
+          "unit": "㎡",
+          "arrival_date": "2026-12-23",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 95,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIN-F3",
+      "name": "三层办公区·地面墙面面层",
+      "segment_id": "F3",
+      "process_id": "finish",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-FIN-F3",
+      "crew": {
+        "crew_id": "reno-finish",
+        "members": [
+          {
+            "trade": "瓦工/涂饰工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 28,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIN-F2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "CEI-F3",
+          "type": "FS",
+          "lag_days": 1,
+          "technical_gap_days": 1,
+          "gap_reason": "吊顶内隐蔽验收后封闭间歇（合成假设 A-REN-GAP01，等待口径待核实）",
+          "handover_condition": "吊顶隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "三层办公区地面墙面面层完成面与记录",
+      "completion_condition": "面层样板与基层条件确认",
+      "check_point": "面层样板与基层条件确认",
+      "materials": [
+        {
+          "name": "地面墙面面材",
+          "quantity": 80,
+          "unit": "㎡",
+          "arrival_date": "2026-12-28",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 80,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "TER-F1",
+      "name": "一层办公区·机电末端",
+      "segment_id": "F1",
+      "process_id": "terminal",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-TER-F1",
+      "crew": {
+        "crew_id": "reno-terminal",
+        "members": [
+          {
+            "trade": "电工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家末端接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIN-F1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "末端定位综合复核"
+        }
+      ],
+      "deliverable": "一层办公区机电末端完成面与记录",
+      "completion_condition": "末端定位综合复核",
+      "check_point": "末端定位综合复核",
+      "materials": [
+        {
+          "name": "末端面板灯具",
+          "quantity": 40,
+          "unit": "点位",
+          "arrival_date": "2026-12-23",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "TER-F2",
+      "name": "二层办公区·机电末端",
+      "segment_id": "F2",
+      "process_id": "terminal",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-TER-F2",
+      "crew": {
+        "crew_id": "reno-terminal",
+        "members": [
+          {
+            "trade": "电工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家末端接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "TER-F1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "FIN-F2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "末端定位综合复核"
+        }
+      ],
+      "deliverable": "二层办公区机电末端完成面与记录",
+      "completion_condition": "末端定位综合复核",
+      "check_point": "末端定位综合复核",
+      "materials": [
+        {
+          "name": "末端面板灯具",
+          "quantity": 36,
+          "unit": "点位",
+          "arrival_date": "2026-12-28",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "TER-F3",
+      "name": "三层办公区·机电末端",
+      "segment_id": "F3",
+      "process_id": "terminal",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "boq_item_id": "BOQ-TER-F3",
+      "crew": {
+        "crew_id": "reno-terminal",
+        "members": [
+          {
+            "trade": "电工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家末端接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "TER-F2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "FIN-F3",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "末端定位综合复核"
+        }
+      ],
+      "deliverable": "三层办公区机电末端完成面与记录",
+      "completion_condition": "末端定位综合复核",
+      "check_point": "末端定位综合复核",
+      "materials": [
+        {
+          "name": "末端面板灯具",
+          "quantity": 30,
+          "unit": "点位",
+          "arrival_date": "2026-12-30",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "ACC-F1",
+      "name": "一层办公区恢复运营验收（合成里程碑）",
+      "segment_id": "F1",
+      "process_id": "",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "TER-F1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段恢复运营验收条件齐备"
+        }
+      ],
+      "deliverable": "一层办公区分段恢复运营验收记录",
+      "completion_condition": "与运营方共同确认的恢复条件齐备（窗口口径待核实）"
+    },
+    {
+      "work_package_id": "ACC-F2",
+      "name": "二层办公区恢复运营验收（合成里程碑）",
+      "segment_id": "F2",
+      "process_id": "",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "TER-F2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段恢复运营验收条件齐备"
+        }
+      ],
+      "deliverable": "二层办公区分段恢复运营验收记录",
+      "completion_condition": "与运营方共同确认的恢复条件齐备（窗口口径待核实）"
+    },
+    {
+      "work_package_id": "ACC-F3",
+      "name": "三层办公区恢复运营验收（合成里程碑）",
+      "segment_id": "F3",
+      "process_id": "",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "TER-F3",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段恢复运营验收条件齐备"
+        }
+      ],
+      "deliverable": "三层办公区分段恢复运营验收记录",
+      "completion_condition": "与运营方共同确认的恢复条件齐备（窗口口径待核实）"
+    },
+    {
+      "work_package_id": "M-FINAL",
+      "name": "改造完成里程碑（合成）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "RENOVATION",
+      "calendar_id": "office",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "ACC-F1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "ACC-F2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "ACC-F3",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deadline_date": "2026-12-31",
+      "deliverable": "全场竣工验收接口记录",
+      "completion_condition": "三分段恢复运营验收齐备"
+    }
+  ],
+  "resource_limits": [
+    {
+      "limit_id": "LAB-ALL",
+      "resource_kind": "labor",
+      "max_quantity": 8,
+      "unit": "人"
+    },
+    {
+      "limit_id": "EQ-ALL",
+      "resource_kind": "equipment",
+      "max_quantity": 2,
+      "unit": "台"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-REN-P01",
+      "text": "拆除/隔墙生产率为合成假设（D 类），真实编制须以定额/企业实绩回填并给区间"
+    },
+    {
+      "assumption_id": "A-REN-GAP01",
+      "text": "CEI/FIN 前置技术间歇各 1 工作日为合成假设（原因：隐蔽验收后封闭），等待口径以项目验收安排核实为准"
+    },
+    {
+      "assumption_id": "A-REN-CAL01",
+      "text": "12-19 周六补班、12-25 停工为合成日历登记，真实窗口以运营方书面确认为准"
+    }
+  ],
+  "unknowns": [
+    {
+      "unknown_id": "U-REN-01",
+      "text": "在用建筑日常可用时段、夜间许可与禁区待运营方书面确认（案例按 office 日历合成）"
+    },
+    {
+      "unknown_id": "U-REN-02",
+      "text": "既有管线探测与结构可拆范围待核实，未知部位在真实编制中按不可拆保守处理"
+    }
+  ]
+}
