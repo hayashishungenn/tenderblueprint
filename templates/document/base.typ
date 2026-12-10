@@ -50,11 +50,15 @@
     },
   )
   set text(font: font-body, size: font-size * 1pt, lang: "zh", region: "cn")
+  // 原生全段首行缩进（Typst 0.15.1 实测，R3-04）：amount 形式不应用于文档首段与标题后首段；
+  // all: true 后文档首段、标题后首段、普通段、跨页段首行均为 2em（21pt@10.5pt），
+  // 跨页续行不重复缩进；与旧逐行 #h 修补叠加会双倍缩进（42pt），故只用原生形式，下方
+  // show 规则仍把表格/列表/题注重置为 0em，标题本身不缩进。
   set par(
     justify: true,
     leading: effective-leading * 1em,
     spacing: 0.6em,
-    first-line-indent: first-indent * 1em,
+    first-line-indent: (amount: first-indent * 1em, all: true),
   )
   // 标题、表格、题注、列表不套正文首行缩进（正文段落规则仅作用于普通段落）。
   show table: set par(first-line-indent: 0em)

@@ -11,9 +11,11 @@ v4.3 最小纵向闭环：
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
+import unicodedata
 from html import unescape as _html_unescape
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
@@ -896,78 +898,17 @@ def _markdown_to_typst(
 
 
 # ---------------------------------------------------------------------------
-# 标题后首段 / 文档首段首行缩进补正（Typst 0.15.1 实测行为）
+# 首行缩进已改用 Typst 原生全段形式（R3-04，Typst 0.15.1 实测 2026-12-10）
 #
-# 实测：par(first-line-indent) 不应用于文档第一段，也不应用于紧跟标题的
-# 第一段（原生标题、block 间距、v() 间距三种写法结论一致）；后续段落正常。
-# 补正办法：对这两类段落首行行首插入 #h(<indent>em)（行内水平空白），
-# 只影响该段第一行，与原生缩进不叠加（原生此时不缩进）。
-# 标题/列表/表格/题注等非正文段落不补，计数与对账不受行首标记影响。
+# 旧逐行 #h 修补已移除。实测对比（同一文档三种写法，量 x0-页边距，目标 21pt）：
+# - amount 形式（first-line-indent: 2em）：文档首段 0pt、标题后首段 0pt、二级标题后
+#   首段 0pt，普通段/跨页段首行 21pt；跨页续行 0pt。
+# - (amount: 2em, all: true)：文档首段/标题后首段/二级标题后首段/普通段/跨页段
+#   首行全部 21pt；跨页续行 0pt；标题本身 0pt；表格单元格仍为页边距+6pt(inset)、
+#   列表首行仍为页边距+12.6pt(列表缩进)、题注仍为 0pt（base.typ 的 show 重置生效）。
+# - all:true 与 #h 叠加：首段/标题后首段 42pt（双倍缩进），故不得再插入 #h。
+# 模板见 templates/document/base.typ 的 set par(first-line-indent: (amount: ..., all: true))。
 # ---------------------------------------------------------------------------
-
-_MD_INVISIBLE_CALL_RE = re.compile(
-    r"^#(metadata|tb-block|let\b|set\b|show\b|import\b|include\b)"
-)
-
-
-def _is_block_start_line(line: str) -> bool:
-    if not line:
-        return True
-    if line[0] in "#-+=>|</":
-        return True
-    if line.startswith("//"):
-        return True
-    if re.match(r"^\d+[.)]\s", line):
-        return True
-    return False
-
-
-def _apply_heading_indent_fix(
-    text: str, indent_em: float, *, pending_start: bool
-) -> tuple[str, bool]:
-    """返回补正后文本与文件末尾仍pending（标题后无段落）的状态，供跨章节续接。"""
-    if not indent_em:
-        return text, False
-    marker = f"#h({float(indent_em):g}em)"
-    out: list[str] = []
-    pending = pending_start
-    in_fence = False
-    fence_char = ""
-    for line in text.split("\n"):
-        fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-        if fence:
-            ch = fence.group(1)[0]
-            if not in_fence:
-                in_fence = True
-                fence_char = ch
-                pending = False
-            elif ch == fence_char:
-                in_fence = False
-            out.append(line)
-            continue
-        if in_fence:
-            out.append(line)
-            continue
-        if not line.strip():
-            out.append(line)
-            continue
-        if re.match(r"^={1,6}\s", line):
-            pending = True
-            out.append(line)
-            continue
-        if _MD_INVISIBLE_CALL_RE.match(line):
-            # 元数据/import/let/set 等不可见行不消费补正机会
-            out.append(line)
-            continue
-        if pending:
-            if line[:1] not in (" ", "\t") and not _is_block_start_line(line):
-                out.append(marker + line)
-            else:
-                out.append(line)
-            pending = False
-            continue
-        out.append(line)
-    return "\n".join(out), pending
 
 
 _BOLD_MARKUP_RES = (
@@ -994,11 +935,8 @@ def _prepare_chapters(
     warnings: list[str] = []
     totals = {"headings": 0, "list_items": 0, "tables": 0, "images": 0}
     max_heading_level = int(config.get("max_heading_level") or 6)
-    indent_em = float(config.get("first_line_indent_em") or 0)
     allow_bold = bool(config.get("allow_bold", True))
-    # 文档首段同样不应用原生首行缩进（实测），以 pending 初始 True 补正；
-    # 不可见行（metadata/import 等）不消费该机会。
-    pending_indent = True
+    # 首行缩进由模板原生 (amount, all: true) 覆盖全部正文段，无逐行修补（见上）。
     for index, chapter in enumerate(config["chapters"], 1):
         rel = str(chapter.get("path") or "")
         source = safe_project_path(root, rel)
@@ -1011,10 +949,7 @@ def _prepare_chapters(
         safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-") or f"{index:02d}"
         target = chapters_dir / f"{index:02d}-{safe_name}.typ"
         if suffix == ".typ":
-            raw_text = source.read_text(encoding="utf-8")
-            fixed_text, pending_indent = _apply_heading_indent_fix(
-                raw_text, indent_em, pending_start=pending_indent
-            )
+            fixed_text = source.read_text(encoding="utf-8")
             if not allow_bold:
                 hit = _find_bold_markup(fixed_text)
                 if hit is not None:
@@ -1040,9 +975,7 @@ def _prepare_chapters(
                 )
             except DocumentBuildError:
                 raise
-            fixed_text, pending_indent = _apply_heading_indent_fix(
-                converted, indent_em, pending_start=pending_indent
-            )
+            fixed_text = converted
             if not allow_bold:
                 hit = _find_bold_markup(fixed_text)
                 if hit is not None:
@@ -1062,15 +995,15 @@ def _prepare_chapters(
 
 
 # ---------------------------------------------------------------------------
-# PDF 几何检查（pdftotext -bbox，Poppler 离线）：正文字号/基线距/首行缩进
-#
-# 方法：按页取词框，yMin 聚类成行；正文行 = 含汉字且行高在
-# [字号*0.7, 字号*1.45] 内的行（标题大字号、页码单字自动成为离群值，
-# 中位数对其稳健）。基线距 = 同段连续正文行 yMin 差中位数；
-# 首行缩进 = 段首行与同段次行 xMin 差（次行须贴左页边距、两行须接近
-# 右页边距的满行，排除表格/列表/目录行混入）。
+# PDF 几何检查（R3-04 逐语义块）：pypdf 文字对象实际字号/字体/矩阵基线
+# + pdftotext -bbox 词框行尾/词序。行段按基线与同行间隙聚合，再按字体、
+# 满行、行距连续与跨页续行规则组块；标题/表格/列表/题注/页眉页脚单列，
+# 正文块逐块量字号、块内全部行距对与首行缩进，输出偏差与 problems。
+# 不再按「目标值 ±1.5pt」过滤样本后取全篇中位数：局部错误段整段进入
+# 逐块核验，任一块超容差即 failed。
 # 容差仅为测量误差：字号 ±0.1pt、行距 ±0.5pt、缩进 ±0.5pt，不放宽招标要求。
-# 无 pdftotext 或样本不足时记 unverified（严格模式下为 blocker），不假称通过。
+# 工具缺失、配置字体未出现在文字对象中或样本不足记 unverified
+# （严格模式下为 blocker），不假称通过。
 # ---------------------------------------------------------------------------
 
 _WORD_BBOX_RE = re.compile(
@@ -1126,6 +1059,7 @@ def _bbox_pages(pdf_path: Path) -> tuple[list[list[dict]], list[tuple[float, flo
                     "xMax": float(x1),
                     "yMax": float(y1),
                     "text": text,
+                    "order": len(words),
                 }
             )
         pages.append(words)
@@ -1148,6 +1082,7 @@ def _group_bbox_lines(
             current["x0"] = min(current["x0"], word["xMin"])
             current["x1"] = max(current["x1"], word["xMax"])
             current["text"] += word["text"]
+            current["word_orders"].append(word.get("order"))
         else:
             lines.append(
                 {
@@ -1156,12 +1091,15 @@ def _group_bbox_lines(
                     "x0": word["xMin"],
                     "x1": word["xMax"],
                     "text": word["text"],
+                    "word_orders": [word.get("order")],
                 }
             )
     lines.sort(key=lambda ln: ln["y0"])
     for line in lines:
         line["h"] = round(line["y1"] - line["y0"], 2)
         line["cjk"] = _is_cjk_line(line["text"])
+        orders = [o for o in line.get("word_orders") or [] if o is not None]
+        line["order"] = min(orders) if orders else None
     return lines
 
 
@@ -1175,6 +1113,294 @@ def _median_or_none(values: list[float]) -> float | None:
     return round((ordered[middle - 1] + ordered[middle]) / 2, 2)
 
 
+def _norm_font_name(name: object) -> str:
+    raw = str(name or "").strip().lstrip("/")
+    if "+" in raw:
+        raw = raw.split("+", 1)[1]
+    return re.sub(r"[^a-z0-9]", "", raw.lower())
+
+
+def _est_text_width(text: str, font_size_pt: float) -> float:
+    """估算文字对象宽度（仅用于同行分段判间隙；行尾宽以 pdftotext 词框为准）。"""
+    width = 0.0
+    for ch in text:
+        if ch == "\t":
+            width += 2.0 * font_size_pt
+        elif unicodedata.east_asian_width(ch) in ("W", "F"):
+            width += font_size_pt
+        elif ch == " ":
+            width += 0.35 * font_size_pt
+        else:
+            width += 0.5 * font_size_pt
+    return width
+
+
+def _pypdf_spans(
+    pdf_path: Path, page_heights: list[float]
+) -> list[list[dict]]:
+    """从 pypdf visitor_text 取实际字号、字体名与矩阵基线位置（按页返回文字对象）。"""
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(pdf_path))
+    pages_spans: list[list[dict]] = []
+    for page_index, page in enumerate(reader.pages):
+        height = float(page.mediabox.height) if page.mediabox else 0.0
+        if page_index < len(page_heights) and page_heights[page_index]:
+            height = page_heights[page_index]
+        spans: list[dict] = []
+
+        def _visitor(
+            text, cm, tm, font_dict, font_size, _spans=spans, _height=height
+        ) -> None:
+            if not text or not text.strip():
+                return
+            tx = float(tm[4])
+            ty = float(tm[5])
+            x = float(cm[0]) * tx + float(cm[2]) * ty + float(cm[4])
+            y_bottom = float(cm[1]) * tx + float(cm[3]) * ty + float(cm[5])
+            vx = float(cm[0]) * float(tm[0]) + float(cm[2]) * float(tm[1])
+            vy = float(cm[1]) * float(tm[0]) + float(cm[3]) * float(tm[1])
+            scale = math.hypot(vx, vy)
+            eff_size = float(font_size) * scale if scale else float(font_size)
+            font_name = ""
+            if font_dict:
+                font_name = str(
+                    font_dict.get("/BaseFont") or font_dict.get("/Name") or ""
+                )
+            _spans.append(
+                {
+                    "text": text,
+                    "font_size_pt": round(eff_size, 3),
+                    "font_name": font_name,
+                    "font_norm": _norm_font_name(font_name),
+                    "x": round(x, 2),
+                    "baseline_top": round(_height - y_bottom, 2)
+                    if _height
+                    else round(y_bottom, 2),
+                }
+            )
+
+        try:
+            page.extract_text(visitor_text=_visitor)
+        except Exception:
+            pass
+        pages_spans.append(spans)
+    return pages_spans
+
+
+def _weighted_median_or_none(pairs: list[tuple[float, float]]) -> float | None:
+    if not pairs:
+        return None
+    ordered = sorted(pairs)
+    total = sum(weight for _value, weight in ordered)
+    if total <= 0:
+        return None
+    cumulative = 0.0
+    for value, weight in ordered:
+        cumulative += weight
+        if cumulative >= total / 2:
+            return round(float(value), 2)
+    return round(float(ordered[-1][0]), 2)
+
+
+def _dominant_by_weight(pairs: list[tuple[object, float]]) -> object | None:
+    totals: dict[object, float] = {}
+    for value, weight in pairs:
+        if value is None:
+            continue
+        totals[value] = totals.get(value, 0.0) + weight
+    if not totals:
+        return None
+    return max(totals.items(), key=lambda item: item[1])[0]
+
+
+def _span_segments(
+    spans: list[dict], words: list[dict], page_height: float
+) -> list[dict]:
+    """把 pypdf 文字对象聚成行段：同基线、同行大间隙（表格分列）处分段。"""
+    if not spans:
+        return []
+    ordered = sorted(spans, key=lambda s: (s["baseline_top"], s["x"]))
+    groups: list[tuple[float, list[dict]]] = []
+    for span in ordered:
+        if groups and abs(span["baseline_top"] - groups[-1][0]) <= 2.5:
+            groups[-1][1].append(span)
+        else:
+            groups.append((float(span["baseline_top"]), [span]))
+    segments: list[dict] = []
+    for baseline, group_spans in groups:
+        group_spans.sort(key=lambda s: s["x"])
+        raw_segments: list[list[dict]] = [[group_spans[0]]]
+        for prev_span, cur_span in zip(group_spans, group_spans[1:]):
+            prev_end = float(prev_span["x"]) + _est_text_width(
+                prev_span["text"], float(prev_span["font_size_pt"])
+            )
+            gap = float(cur_span["x"]) - prev_end
+            threshold = max(
+                14.0,
+                1.4
+                * max(
+                    float(prev_span["font_size_pt"]),
+                    float(cur_span["font_size_pt"]),
+                ),
+            )
+            if gap > threshold:
+                raw_segments.append([cur_span])
+            else:
+                raw_segments[-1].append(cur_span)
+        for seg_index, seg_spans in enumerate(raw_segments):
+            x0 = min(float(s["x"]) for s in seg_spans)
+            dom_size = _dominant_by_weight(
+                [
+                    (float(s["font_size_pt"]), max(1, len(s["text"].strip())))
+                    for s in seg_spans
+                ]
+            )
+            dom_font = _dominant_by_weight(
+                [
+                    (s["font_norm"], max(1, len(s["text"].strip())))
+                    for s in seg_spans
+                    if s.get("font_norm")
+                ]
+            )
+            next_x = (
+                float(raw_segments[seg_index + 1][0]["x"])
+                if seg_index + 1 < len(raw_segments)
+                else None
+            )
+            x_max: float | None = None
+            for word in words:
+                if (
+                    float(word["yMin"]) - 2.0 <= baseline <= float(word["yMax"]) + 2.0
+                    and float(word["xMin"]) >= x0 - 3.0
+                    and (next_x is None or float(word["xMin"]) < next_x - 2.0)
+                ):
+                    x_max = (
+                        float(word["xMax"])
+                        if x_max is None
+                        else max(x_max, float(word["xMax"]))
+                    )
+            if x_max is None:
+                x_max = x0 + sum(
+                    _est_text_width(s["text"], float(s["font_size_pt"]))
+                    for s in seg_spans
+                )
+            text = "".join(s["text"] for s in seg_spans)
+            segments.append(
+                {
+                    "baseline_top": round(float(baseline), 2),
+                    "x0": round(float(x0), 2),
+                    "x1": round(float(x_max), 2),
+                    "text": text,
+                    "font_size_pt": float(dom_size or 0.0),
+                    "font_norm": str(dom_font or ""),
+                    "same_baseline_sibling": len(raw_segments) > 1,
+                    "cjk": _is_cjk_line(text),
+                    "page_height": float(page_height),
+                }
+            )
+    segments.sort(key=lambda s: (s["baseline_top"], s["x0"]))
+    return segments
+
+
+def _classify_block(
+    segs: list[dict],
+    *,
+    margin_pt: float,
+    expected_fs: float,
+    expected_indent_pt: float,
+    body_norm: str,
+    heading_norm: str,
+) -> str:
+    """按字体/位置/文本模式把行段块分为 heading/table/list/caption/body/other。
+
+    分类只用字体名与版面模式（表格同基线分列、列表缩进、题注居中/编号），
+    不用「接近目标字号」过滤：字号偏离的整段正文仍归 body 并在逐块核验中失败。
+    """
+    first = segs[0]
+    dom_size = _dominant_by_weight(
+        [
+            (float(s["font_size_pt"]), max(1, len(s["text"].strip())))
+            for s in segs
+        ]
+    )
+    dom_font = _dominant_by_weight(
+        [
+            (s["font_norm"], max(1, len(s["text"].strip())))
+            for s in segs
+            if s.get("font_norm")
+        ]
+    )
+    dom_size_f = float(dom_size or 0.0)
+    dom_font_s = str(dom_font or "")
+    has_cjk = any(s["cjk"] for s in segs)
+    first_offset = float(first["x0"]) - margin_pt
+    right_edge = float(first["page_width"]) - margin_pt
+    first_right_gap = right_edge - float(first["x1"])
+    if len(segs) > 1:
+        cont_offset = _median_or_none(
+            [float(s["x0"]) - margin_pt for s in segs[1:]]
+        )
+    else:
+        cont_offset = None
+    first_text = str(first["text"]).lstrip()
+    stripped_all = "".join(s["text"] for s in segs).strip()
+    # 页眉/页脚/页码：页面极值区单短段。
+    if len(segs) == 1 and len(stripped_all) <= 6:
+        if float(first["baseline_top"]) < 55.0 or (
+            first["page_height"]
+            and float(first["baseline_top"]) > float(first["page_height"]) - 55.0
+        ):
+            return "other"
+        if not has_cjk:
+            return "other"
+    # 标题：标题字体独立时以字体名为准；同字体配置时大字号短块为准。
+    if heading_norm and heading_norm != body_norm and dom_font_s == heading_norm:
+        return "heading"
+    if (
+        (not heading_norm or heading_norm == body_norm)
+        and dom_size_f >= expected_fs + 1.8
+        and len(segs) <= 2
+    ):
+        return "heading"
+    # 表格：同基线分列、单元格续行贴左 inset（6pt）起排。
+    if any(s.get("same_baseline_sibling") for s in segs):
+        return "table"
+    if cont_offset is not None and abs(cont_offset - 6.0) <= 3.0:
+        return "table"
+    if len(segs) == 1 and abs(first_offset - 6.0) <= 3.0:
+        return "table"
+    # 列表：项目符号/编号起头，或续行整体缩进（正文续行贴左页边距，列表续行不贴）。
+    if first_text[:1] in ("•", "·", "●", "▪", "◦", "‣") or re.match(
+        r"^\d{1,3}[.)、]\s", first_text
+    ):
+        return "list"
+    if (
+        cont_offset is not None
+        and 8.0 <= cont_offset <= 40.0
+        and abs(cont_offset - expected_indent_pt) > 4.0
+    ):
+        return "list"
+    # 题注：图/表编号起头，或短块居中。
+    if re.match(r"^(图|表)\s*\d", first_text) or re.match(
+        r"^(Figure|Fig\.|Table)\b", first_text, re.I
+    ):
+        return "caption"
+    if (
+        len(segs) <= 3
+        and first_offset > 25.0
+        and first_right_gap > 25.0
+        and abs(first_offset - first_right_gap) < 35.0
+    ):
+        return "caption"
+    # 单段起排远离左缘且未触右缘：表格右列单元格续行等非正文段。
+    if len(segs) == 1 and first_offset > 40.0 and first_right_gap > 30.0:
+        return "table"
+    if has_cjk:
+        return "body"
+    return "other"
+
+
 def _measure_typography(
     pdf_path: Path,
     *,
@@ -1183,138 +1409,466 @@ def _measure_typography(
     body_start_page: int,
     margin_x_cm: float,
     target_pitch_pt: float | None,
+    font_body: str | None = None,
+    font_heading: str | None = None,
+    margin_y_cm: float | None = None,
 ) -> dict:
+    """逐语义块测量最终 PDF 排版（R3-04）：pypdf 文字对象字号/基线 + pdftotext 词框行尾。
+
+    行段按「同基线同行」聚合，再按字体一致、上一行满行、行距连续性与跨页
+    续行规则组成语义块（段落），逐块输出 measured/偏差/samples/problems。
+    不按目标值过滤样本：块内全部行距对进入块内中位数，任一块偏差由
+    _typography_verdict 判 failed。工具缺失或无样本返回 unverified。
+    """
     pages, sizes, version = _bbox_pages(pdf_path)
-    tool = f"pdftotext -bbox ({version})" if version else "pdftotext -bbox"
+    tool = (
+        f"pypdf visitor_text + pdftotext -bbox ({version})"
+        if version
+        else "pypdf visitor_text + pdftotext -bbox"
+    )
     if not pages:
+        missing = (
+            "pdftotext 工具缺失"
+            if shutil.which("pdftotext") is None
+            else "PDF 无文本框"
+        )
         return {
             "status": "unverified",
             "tool": tool if shutil.which("pdftotext") else None,
             "measured": {},
             "samples": {},
-            "problems": ["无法用 pdftotext -bbox 读取 PDF 词框（工具缺失或 PDF 无文本框），排版几何未验证"],
+            "blocks": [],
+            "font_found": None,
+            "problems": [
+                f"无法用 pdftotext -bbox 读取 PDF 词框（{missing}），排版几何未验证"
+            ],
+        }
+    try:
+        spans_pages = _pypdf_spans(
+            pdf_path, [float(h) for _w, h in sizes]
+        )
+    except Exception as exc:
+        return {
+            "status": "unverified",
+            "tool": tool,
+            "measured": {},
+            "samples": {},
+            "blocks": [],
+            "font_found": None,
+            "problems": [f"pypdf 文字对象读取失败（{exc}），排版几何未验证"],
         }
     fs = float(font_size_pt)
-    tol = min(4.0, max(2.0, 0.3 * fs))
-    left_margin_pt = float(margin_x_cm) * 72.0 / 2.54
-    body_lines = 0
-    size_heights: list[float] = []
-    pitch_diffs: list[float] = []
-    indent_samples: list[float] = []
+    expected_indent_pt = round(float(indent_em) * fs, 2)
+    margin_pt = float(margin_x_cm) * 72.0 / 2.54
+    margin_y_pt = (
+        float(margin_y_cm) * 72.0 / 2.54
+        if margin_y_cm is not None
+        else margin_pt
+    )
+    body_norm = _norm_font_name(font_body) if font_body else ""
+    heading_norm = _norm_font_name(font_heading) if font_heading else ""
+    segments: list[dict] = []
     pages_checked: list[int] = []
     for page_index0, words in enumerate(pages):
         page_number = page_index0 + 1
         if page_number < body_start_page:
             continue
-        pages_checked.append(page_number)
         page_width = sizes[page_index0][0] if page_index0 < len(sizes) else 595.28
-        right_edge = page_width - left_margin_pt
-        lines = _group_bbox_lines(words, tol)
-
-        def is_body(line: dict) -> bool:
-            return bool(line["cjk"] and fs * 0.7 <= line["h"] <= fs * 1.45)
-
-        body_line_objs = [ln for ln in lines if is_body(ln)]
-        body_lines += len(body_line_objs)
-        size_heights.extend(float(ln["h"]) for ln in body_line_objs)
-        if target_pitch_pt is not None:
-            # 紧窗：仅统计与目标基线距相差 1.5pt 内的同段行对。
-            # 跨段距（自然行高+段距）与目标相差通常 >1.5pt，宽窗会把跨段/列表/
-            # 表行行距混入中位数造成误判；差 >1.5pt 的真实行距问题记 unverified
-            # （严格模式仍为 blocker），±0.5pt 判定由 verdict 对窗内中位数执行。
-            lo, hi = target_pitch_pt - 1.5, target_pitch_pt + 1.5
+        page_height = sizes[page_index0][1] if page_index0 < len(sizes) else 841.89
+        page_spans = (
+            spans_pages[page_index0] if page_index0 < len(spans_pages) else []
+        )
+        page_segments = _span_segments(page_spans, words, page_height)
+        if page_segments:
+            pages_checked.append(page_number)
+        for seg in page_segments:
+            baseline_top = float(seg["baseline_top"])
+            # 页眉/页脚/页码位于上下页边距区，不进语义块（避免截断跨页正文块）。
+            if baseline_top < margin_y_pt - 2.0 or (
+                page_height and baseline_top > page_height - margin_y_pt + 2.0
+            ):
+                continue
+            seg = dict(seg)
+            seg["page"] = page_number
+            seg["page_width"] = float(page_width)
+            seg["right_edge"] = float(page_width) - margin_pt
+            segments.append(seg)
+    if not segments:
+        return {
+            "status": "unverified",
+            "tool": tool,
+            "measured": {},
+            "samples": {"pages_checked": pages_checked},
+            "blocks": [],
+            "font_found": False if body_norm else None,
+            "problems": ["正文页无 pypdf 文字对象样本，排版几何未验证"],
+        }
+    # 配置正文字体是否实际出现在文字对象中（缺字体/静默回退不得假称通过）。
+    font_found: bool | None = None
+    if body_norm:
+        font_found = any(
+            s.get("font_norm") == body_norm and s.get("cjk") for s in segments
+        )
+    # 组块：字体一致 + 上一行满行 + 行距与已建块距连续；跨页续行在页首贴左缘。
+    raw_blocks: list[list[dict]] = []
+    for seg in segments:
+        if not raw_blocks:
+            raw_blocks.append([seg])
+            continue
+        current = raw_blocks[-1]
+        prev = current[-1]
+        cur_size = _median_or_none(
+            [float(s["font_size_pt"]) for s in current]
+        ) or float(seg["font_size_pt"])
+        cur_font = str(current[0].get("font_norm") or "")
+        same_font = (
+            not cur_font
+            or not seg.get("font_norm")
+            or str(seg.get("font_norm")) == cur_font
+        )
+        prev_full = float(prev["x1"]) >= float(prev["right_edge"]) - 25.0
+        append = False
+        if (
+            seg["page"] == prev["page"]
+            and float(seg["baseline_top"]) - float(prev["baseline_top"]) > 2.5
+        ):
+            dy = float(seg["baseline_top"]) - float(prev["baseline_top"])
+            pitches = [
+                float(b["baseline_top"]) - float(a["baseline_top"])
+                for a, b in zip(current, current[1:])
+                if a["page"] == b["page"]
+            ]
+            established = _median_or_none(pitches)
+            if (
+                prev_full
+                and abs(float(seg["font_size_pt"]) - cur_size) <= 0.3
+                and same_font
+            ):
+                if established is None:
+                    prev_text = str(prev.get("text") or "").lstrip()
+                    cont_x_ok = (
+                        abs(float(seg["x0"]) - margin_pt) <= 2.5
+                        or abs(float(seg["x0"]) - float(prev["x0"])) <= 2.5
+                        or prev_text[:1] in ("•", "·", "●", "▪", "◦", "‣")
+                    )
+                    if (
+                        0.6 * float(seg["font_size_pt"])
+                        <= dy
+                        <= 3.2 * float(seg["font_size_pt"])
+                        and cont_x_ok
+                    ):
+                        append = True
+                elif abs(dy - established) <= 1.5:
+                    append = True
+        elif seg["page"] != prev["page"]:
+            if (
+                prev_full
+                and abs(float(seg["font_size_pt"]) - cur_size) <= 0.3
+                and same_font
+                and abs(float(seg["x0"]) - margin_pt) <= 2.5
+                and not seg.get("same_baseline_sibling")
+            ):
+                append = True
+        if append:
+            current.append(seg)
         else:
-            lo, hi = fs * 0.9, fs * 2.4
-        for prev, cur in zip(lines, lines[1:]):
-            if not (is_body(prev) and is_body(cur)):
-                continue
-            dy = float(cur["y0"] - prev["y0"])
-            if lo <= dy <= hi:
-                pitch_diffs.append(dy)
-        pitch_est = _median_or_none(pitch_diffs)
-        if pitch_est is None and target_pitch_pt is not None:
-            pitch_est = float(target_pitch_pt)
-        for idx, line in enumerate(lines):
-            if idx == 0 or not is_body(line):
-                continue
-            prev = lines[idx - 1]
-            # 段首判定：前行非正文（标题后首段等），或行距偏离同段基线距。
-            # Typst 跨段距为自然行高+段距（小于同段基线距），不能按“大于基线距”判段首。
-            dy_prev = float(line["y0"] - prev["y0"])
-            is_start = (not is_body(prev)) or (
-                pitch_est is not None and abs(dy_prev - pitch_est) > 1.5
+            raw_blocks.append([seg])
+    # 逐块测量与偏差。
+    tol = TYPOGRAPHY_TOLERANCES_PT
+    blocks: list[dict] = []
+    for index, segs in enumerate(raw_blocks, 1):
+        kind = _classify_block(
+            segs,
+            margin_pt=margin_pt,
+            expected_fs=fs,
+            expected_indent_pt=expected_indent_pt,
+            body_norm=body_norm,
+            heading_norm=heading_norm,
+        )
+        size = _weighted_median_or_none(
+            [
+                (
+                    float(s["font_size_pt"]),
+                    float(max(1, len(s["text"].strip()))),
+                )
+                for s in segs
+            ]
+        )
+        pitches = [
+            round(float(b["baseline_top"]) - float(a["baseline_top"]), 2)
+            for a, b in zip(segs, segs[1:])
+            if a["page"] == b["page"]
+        ]
+        pitch = _median_or_none(pitches)
+        if len(segs) >= 2:
+            cont_x0 = _median_or_none([float(s["x0"]) for s in segs[1:]])
+            indent = (
+                round(float(segs[0]["x0"]) - float(cont_x0), 2)
+                if cont_x0 is not None
+                else None
             )
-            if not is_start or idx + 1 >= len(lines):
-                continue
-            nxt = lines[idx + 1]
-            if not is_body(nxt):
-                continue
-            if pitch_est is None or abs(float(nxt["y0"] - line["y0"]) - pitch_est) > 1.0:
-                continue
-            if abs(float(nxt["x0"]) - left_margin_pt) > 2.0:
-                continue
-            if float(line["x1"]) < right_edge - 20.0 or float(nxt["x1"]) < right_edge - 20.0:
-                continue
-            indent_samples.append(float(line["x0"] - nxt["x0"]))
+        else:
+            indent = round(float(segs[0]["x0"]) - margin_pt, 2)
+        deviations = {
+            "font_size_pt": round(float(size) - fs, 2) if size is not None else None,
+            "pitch_pt": round(float(pitch) - float(target_pitch_pt), 2)
+            if (pitch is not None and target_pitch_pt is not None)
+            else None,
+            "indent_pt": round(float(indent) - expected_indent_pt, 2)
+            if indent is not None
+            else None,
+        }
+        problems: list[str] = []
+        if kind == "body":
+            if size is not None and abs(deviations["font_size_pt"] or 0.0) > tol["font_size"]:
+                problems.append(
+                    f"字号实测 {size}pt 与期望 {fs}pt 差超过测量容差 ±{tol['font_size']}pt"
+                )
+            if (
+                pitch is not None
+                and target_pitch_pt is not None
+                and abs(deviations["pitch_pt"] or 0.0) > tol["pitch"]
+            ):
+                problems.append(
+                    f"行基线距实测 {pitch}pt 与期望 {target_pitch_pt}pt 差超过测量容差 ±{tol['pitch']}pt"
+                )
+            if indent is not None and abs(deviations["indent_pt"] or 0.0) > tol["indent"]:
+                problems.append(
+                    f"首行缩进实测 {indent}pt 与期望 {expected_indent_pt}pt 差超过测量容差 ±{tol['indent']}pt"
+                )
+        pages_in_block = sorted({int(s["page"]) for s in segs})
+        blocks.append(
+            {
+                "index": index,
+                "kind": kind,
+                "page": pages_in_block[0] if pages_in_block else None,
+                "pages": pages_in_block,
+                "text": str(segs[0]["text"]).strip()[:40],
+                "lines": len(segs),
+                "measured": {
+                    "font_size_pt": size,
+                    "pitch_pt": pitch,
+                    "indent_pt": indent,
+                },
+                "deviations": deviations,
+                "samples": {
+                    "lines": len(segs),
+                    "pitch_pairs": len(pitches),
+                    "indent_pairs": 1 if len(segs) >= 2 else 0,
+                },
+                "problems": problems,
+                "status": "failed" if problems else "measured",
+            }
+        )
+    body_blocks = [b for b in blocks if b["kind"] == "body"]
+    # 聚合 measured 仅供报告兼容（判定不用聚合值，见 _typography_verdict 逐块规则）。
+    all_pitches = [
+        p
+        for b in body_blocks
+        for p in [
+            round(float(bb["baseline_top"]) - float(aa["baseline_top"]), 2)
+            for aa, bb in zip(
+                raw_blocks[int(b["index"]) - 1],
+                raw_blocks[int(b["index"]) - 1][1:],
+            )
+            if aa["page"] == bb["page"]
+        ]
+    ]
+    problems_top: list[str] = []
+    if body_norm and font_found is False:
+        problems_top.append(
+            f"正文字体「{font_body}」未在 PDF 文字对象中发现（字体缺失或静默回退），排版几何未验证"
+        )
     measured = {
-        "font_size_pt": _median_or_none(size_heights),
-        "pitch_pt": _median_or_none(pitch_diffs),
-        "indent_pt": _median_or_none(indent_samples),
+        "font_size_pt": _weighted_median_or_none(
+            [
+                (
+                    float(b["measured"]["font_size_pt"]),
+                    float(max(1, b["lines"])),
+                )
+                for b in body_blocks
+                if b["measured"].get("font_size_pt") is not None
+            ]
+        ),
+        "pitch_pt": _median_or_none(all_pitches),
+        "indent_pt": _median_or_none(
+            [
+                float(b["measured"]["indent_pt"])
+                for b in body_blocks
+                if b["lines"] >= 2 and b["measured"].get("indent_pt") is not None
+            ]
+        )
+        or _median_or_none(
+            [
+                float(b["measured"]["indent_pt"])
+                for b in body_blocks
+                if b["measured"].get("indent_pt") is not None
+            ]
+        ),
     }
     return {
         "status": "measured",
         "tool": tool,
         "measured": measured,
         "samples": {
-            "body_lines": body_lines,
-            "pitch_pairs": len(pitch_diffs),
-            "indent_pairs": len(indent_samples),
+            "body_lines": sum(int(b["lines"]) for b in body_blocks),
+            "pitch_pairs": len(all_pitches),
+            "indent_pairs": sum(
+                1 for b in body_blocks if int(b["lines"]) >= 2
+            ),
             "pages_checked": pages_checked,
+            "body_blocks": len(body_blocks),
+            "blocks": len(blocks),
         },
-        "problems": [],
+        "blocks": blocks,
+        "font_found": font_found,
+        "problems": problems_top,
         "_indent_em": float(indent_em),
     }
 
 
 def _typography_verdict(expected: dict, measured_block: dict) -> tuple[str, list[str]]:
-    """纯判定：返回 (passed/failed/unverified, problems)。便于无 PDF 单测。"""
-    measured = measured_block.get("measured") or {}
-    samples = measured_block.get("samples") or {}
+    """逐块判定（R3-04）：返回 (passed/failed/unverified, problems)。
+
+    - 任一正文块字号（±0.1pt）/行距（±0.5pt）/缩进（±0.5pt）超容差即 failed，
+      不用全篇聚合中位数掩盖局部错误；
+    - 配置正文字体未出现在 PDF 文字对象中、无正文块或工具不可用为 unverified；
+    - 无 blocks 键的旧聚合形状保持旧阈值规则（兼容既有纯判定单测）。
+    """
     problems: list[str] = []
     failed = False
     unverified = False
     tol = TYPOGRAPHY_TOLERANCES_PT
-    got_size = measured.get("font_size_pt")
-    if got_size is None or int(samples.get("body_lines") or 0) < 1:
-        unverified = True
-        problems.append("正文字号无可用样本（正文页无含汉字的正文行），未验证")
-    elif abs(float(got_size) - float(expected["font_size_pt"])) > tol["font_size"]:
-        failed = True
-        problems.append(
-            f"正文字号实测 {got_size}pt 与期望 {expected['font_size_pt']}pt 差超过测量容差 ±{tol['font_size']}pt"
+    if measured_block.get("status") == "unverified" and not measured_block.get(
+        "blocks"
+    ):
+        return "unverified", list(
+            measured_block.get("problems") or ["排版几何未验证"]
         )
-    expected_pitch = expected.get("pitch_pt")
-    got_pitch = measured.get("pitch_pt")
-    if expected_pitch is None:
+    if measured_block.get("font_found") is False:
         unverified = True
-        problems.append("行距模式无校准目标基线距，行距未验证（仅报告实测值）")
-    elif got_pitch is None or int(samples.get("pitch_pairs") or 0) < 3:
-        unverified = True
-        problems.append("行距样本不足（同段连续正文行对少于 3），基线距未验证")
-    elif abs(float(got_pitch) - float(expected_pitch)) > tol["pitch"]:
-        failed = True
-        problems.append(
-            f"行基线距实测 {got_pitch}pt 与期望 {expected_pitch}pt 差超过测量容差 ±{tol['pitch']}pt"
+        carried = [
+            p for p in (measured_block.get("problems") or []) if "字体" in str(p)
+        ]
+        problems.extend(
+            carried
+            or ["配置正文字体未在 PDF 文字对象中发现，排版几何未验证"]
         )
-    got_indent = measured.get("indent_pt")
-    if got_indent is None or int(samples.get("indent_pairs") or 0) < 2:
-        unverified = True
-        problems.append("首行缩进样本不足（段首-次行满行对少于 2），缩进未验证")
-    elif abs(float(got_indent) - float(expected["indent_pt"])) > tol["indent"]:
-        failed = True
-        problems.append(
-            f"首行缩进实测 {got_indent}pt 与期望 {expected['indent_pt']}pt 差超过测量容差 ±{tol['indent']}pt"
-        )
+    blocks = measured_block.get("blocks")
+    if blocks is not None:
+        body_blocks = [b for b in blocks if b.get("kind") == "body"]
+        if not body_blocks:
+            unverified = True
+            problems.append("无正文块样本（正文页未识别到正文段），排版几何未验证")
+        else:
+            expected_pitch = expected.get("pitch_pt")
+            expected_indent = expected.get("indent_pt")
+            if expected_pitch is None:
+                unverified = True
+                problems.append("行距模式无校准目标基线距，行距未验证（仅报告实测值）")
+            if expected_indent is None:
+                unverified = True
+                problems.append("无期望缩进值，首行缩进未验证")
+            any_pitch = False
+            any_indent = False
+            for idx, block in enumerate(body_blocks, 1):
+                measured = block.get("measured") or {}
+                label = f"正文块#{idx}"
+                if block.get("page") is not None:
+                    label += f"(p.{block.get('page')})"
+                sample_text = str(block.get("text") or "").strip()
+                if sample_text:
+                    label += f"「{sample_text[:16]}」"
+                block_failed = False
+                got_size = measured.get("font_size_pt")
+                if got_size is None:
+                    unverified = True
+                    problems.append(f"{label}无字号样本，未验证")
+                elif abs(float(got_size) - float(expected["font_size_pt"])) > tol[
+                    "font_size"
+                ]:
+                    block_failed = True
+                    failed = True
+                    problems.append(
+                        f"{label}字号实测 {got_size}pt 与期望 "
+                        f"{expected['font_size_pt']}pt 差超过测量容差 ±{tol['font_size']}pt"
+                    )
+                got_pitch = measured.get("pitch_pt")
+                if expected_pitch is not None and got_pitch is not None:
+                    any_pitch = True
+                    if abs(float(got_pitch) - float(expected_pitch)) > tol["pitch"]:
+                        block_failed = True
+                        failed = True
+                        problems.append(
+                            f"{label}行基线距实测 {got_pitch}pt 与期望 "
+                            f"{expected_pitch}pt 差超过测量容差 ±{tol['pitch']}pt"
+                        )
+                got_indent = measured.get("indent_pt")
+                if expected_indent is not None and got_indent is not None:
+                    any_indent = True
+                    if abs(float(got_indent) - float(expected_indent)) > tol[
+                        "indent"
+                    ]:
+                        block_failed = True
+                        failed = True
+                        problems.append(
+                            f"{label}首行缩进实测 {got_indent}pt 与期望 "
+                            f"{expected_indent}pt 差超过测量容差 ±{tol['indent']}pt"
+                        )
+                # 测量层逐块 problems（如块内行距分布异常）兜底：重算未覆盖时并入。
+                if (
+                    not block_failed
+                    and block.get("status") == "failed"
+                    and block.get("problems")
+                ):
+                    failed = True
+                    problems.extend(
+                        f"{label}{item}" for item in block.get("problems") or []
+                    )
+            if expected_pitch is not None and not any_pitch:
+                unverified = True
+                problems.append(
+                    "行距样本不足（所有正文块均无同段连续行对），基线距未验证"
+                )
+            if expected_indent is not None and not any_indent:
+                unverified = True
+                problems.append(
+                    "首行缩进样本不足（所有正文块均无段首样本），缩进未验证"
+                )
+    else:
+        measured = measured_block.get("measured") or {}
+        samples = measured_block.get("samples") or {}
+        got_size = measured.get("font_size_pt")
+        if got_size is None or int(samples.get("body_lines") or 0) < 1:
+            unverified = True
+            problems.append("正文字号无可用样本（正文页无含汉字的正文行），未验证")
+        elif abs(float(got_size) - float(expected["font_size_pt"])) > tol["font_size"]:
+            failed = True
+            problems.append(
+                f"正文字号实测 {got_size}pt 与期望 {expected['font_size_pt']}pt 差超过测量容差 ±{tol['font_size']}pt"
+            )
+        expected_pitch = expected.get("pitch_pt")
+        got_pitch = measured.get("pitch_pt")
+        if expected_pitch is None:
+            unverified = True
+            problems.append("行距模式无校准目标基线距，行距未验证（仅报告实测值）")
+        elif got_pitch is None or int(samples.get("pitch_pairs") or 0) < 3:
+            unverified = True
+            problems.append("行距样本不足（同段连续正文行对少于 3），基线距未验证")
+        elif abs(float(got_pitch) - float(expected_pitch)) > tol["pitch"]:
+            failed = True
+            problems.append(
+                f"行基线距实测 {got_pitch}pt 与期望 {expected_pitch}pt 差超过测量容差 ±{tol['pitch']}pt"
+            )
+        got_indent = measured.get("indent_pt")
+        if got_indent is None or int(samples.get("indent_pairs") or 0) < 2:
+            unverified = True
+            problems.append("首行缩进样本不足（段首-次行满行对少于 2），缩进未验证")
+        elif abs(float(got_indent) - float(expected["indent_pt"])) > tol["indent"]:
+            failed = True
+            problems.append(
+                f"首行缩进实测 {got_indent}pt 与期望 {expected['indent_pt']}pt 差超过测量容差 ±{tol['indent']}pt"
+            )
     if failed:
         return "failed", problems
     if unverified:
@@ -1550,6 +2104,9 @@ def build_document(
                 body_start_page=body_start_page,
                 margin_x_cm=float(config.get("margin_x_cm") or 2.5),
                 target_pitch_pt=typography.get("target_pitch_pt"),
+                font_body=str(config.get("font_body") or "SimSun"),
+                font_heading=str(config.get("font_heading") or ""),
+                margin_y_cm=float(config.get("margin_y_cm") or 2.5),
             )
             measured_block.pop("_indent_em", None)
             if measured_block.get("status") == "measured":
@@ -1573,6 +2130,8 @@ def build_document(
                 "measured": measured_block.get("measured") or {},
                 "tolerances_pt": dict(TYPOGRAPHY_TOLERANCES_PT),
                 "samples": measured_block.get("samples") or {},
+                "blocks": measured_block.get("blocks") or [],
+                "font_found": measured_block.get("font_found"),
                 "problems": problems,
             }
             if verdict == "failed":
@@ -1583,6 +2142,11 @@ def build_document(
                         "problems": problems,
                         "expected": expected_typo,
                         "measured": measured_block.get("measured") or {},
+                        "blocks": [
+                            b
+                            for b in (measured_block.get("blocks") or [])
+                            if b.get("problems")
+                        ],
                         "message": "PDF 排版几何与配置不一致: " + "; ".join(problems),
                     }
                 )
@@ -1611,6 +2175,8 @@ def build_document(
                 "measured": {},
                 "tolerances_pt": dict(TYPOGRAPHY_TOLERANCES_PT),
                 "samples": {},
+                "blocks": [],
+                "font_found": None,
                 "problems": ["未编译 PDF，跳过排版几何检查"],
             }
         if typography.get("legacy_line_spacing_used"):
