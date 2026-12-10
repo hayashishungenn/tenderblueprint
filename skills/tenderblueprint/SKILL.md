@@ -19,7 +19,7 @@ metadata:
 | 项目初始化、状态、任务锁 | 已实现：`tenderblueprint init/status` |
 | Schema 与引用完整性校验 | 已实现：`tenderblueprint validate` |
 | 环境检查 | 已实现：`tenderblueprint doctor` |
-| CPM（整数工作日，FS/SS/FF/SF + 时距） | 已实现并有测试；`plan --start-date/--calendar` 支持单日历日期映射；多日历/资源平衡未实现 |
+| CPM（整数工作日，FS/SS/FF/SF + 时距） | 已实现并有测试；`plan --start-date/--calendar` 支持单日历日期映射；`--level-resources` 提供总时差内局部资源平衡；多日历/RCPSP 未实现 |
 | 平面几何校验（边界、交叠、道路、净距） | 已实现并有测试；二维静态 |
 | 评分汇总（封顶、互斥、未知、总分核对） | 已实现并有测试；不自动抽取评分规则 |
 | 要求候选导入 | 已实现：`tenderblueprint req-import`；接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源/页码/原文摘录/分值，生成证据与同条款冲突；不内置语义抽取 |
@@ -73,7 +73,7 @@ uv run tenderblueprint ingest --project <目录> [--ocr]
 uv run tenderblueprint req-import --project <目录> --file <候选.json> [--commit] [--allow-needs-check]
 uv run tenderblueprint style-import --project <目录> --source <source_id> --mode document|visual [--name <名称>]
 uv run tenderblueprint analyze --project <目录> [--strict]
-uv run tenderblueprint plan --project <目录> [--start-date YYYY-MM-DD] [--calendar ID] [--strict]
+uv run tenderblueprint plan --project <目录> [--start-date YYYY-MM-DD] [--calendar ID] [--level-resources] [--strict]
 uv run tenderblueprint draw --project <目录>
 uv run tenderblueprint personnel --project <目录> --base-date YYYY-MM-DD
 uv run tenderblueprint resume --project <目录> --base-date YYYY-MM-DD
@@ -86,7 +86,7 @@ uv run tenderblueprint status --project <目录>
 uv run tenderblueprint validate --project <目录>
 ```
 
-`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM 与单日历日期映射（--start-date/--calendar），多日历、资源平衡与工期压缩未实现；`draw` 只生成横道图与单代号网络图；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`export` 已实现闸门与哈希归档，不得在文档或回答中宣称可用。
+`ingest` 做输入索引与文本层提取；默认不 OCR，扫描件标记 `scanned_or_no_text`；`--ocr` 使用本机 Tesseract，结果标记需人工复核。`req-import` 只校验结构化候选与原文摘录，语义抽取由 Agent 完成；默认 dry-run，`--commit` 才写登记。`analyze` 只做确定性覆盖诊断，语义响应质量需人工/Agent 复核。`plan` 支持整数工作日 CPM、单日历日期映射（--start-date/--calendar）与总时差内局部资源平衡（--level-resources）；多日历、RCPSP 最优解与工期压缩未实现；`draw` 只生成横道图与单代号网络图；`build` 当前支持 document/visual 两种模式；`score` 已实现基础汇总；`review` 已实现基础评审任务；`export` 已实现闸门与哈希归档，不得在文档或回答中宣称可用。
 
 ## 项目目录约定
 
