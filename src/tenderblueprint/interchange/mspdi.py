@@ -12,8 +12,12 @@
 - 不支持日历、实际日期、基线、约束、Start/Finish 日期、成本与工时细分字段
 - 不支持 .mpp（二进制商业格式）、P6 XER、DWG 等任何其他格式
 
-Type 数值码与 LinkLag 分钟口径按 MSPDI 字段约定写入；
-未以真实 MS Project 打开复验，验证边界见 docs/adr/0027-mspdi-interchange.md。
+LinkLag 单位为十分之一分钟（Microsoft Learn LinkLag 元素页原文：
+"The amount of lag in tenths of a minute."），1 工作日 = 480 分钟 = 4800
+（十分之一分钟）；LagFormat=7 表示“天”（LagFormat 元素页只说明它是
+LinkLag 的格式、未给枚举表，交叉验证见常量注释）。Type 数值码按 MSPDI
+字段约定写入；未以真实 MS Project 打开复验，验证边界见
+docs/adr/0027-mspdi-interchange.md。
 """
 
 from __future__ import annotations
@@ -28,6 +32,22 @@ from ..schema import validate_document
 MSPDI_NAMESPACE = "http://schemas.microsoft.com/project"
 
 WORK_MINUTES_PER_DAY = 480
+
+# MSPDI LinkLag 的单位是十分之一分钟：Microsoft Learn LinkLag 元素页原文
+# "The amount of lag in tenths of a minute."
+# （https://learn.microsoft.com/en-us/office-project/xml-data-interchange/linklag-element?view=project-client-2016，
+# 官方源码仓：https://github.com/MicrosoftDocs/office-developer-msproject-xml-docs/blob/main/project-xml-data-interchange/linklag-element.md）。
+# 故 1 工作日 = 480 分钟 = 4800（十分之一分钟）。交叉验证：MPXJ 的
+# MSPDIWriter 以 10.0 * 分钟数写入 LinkLag
+# （https://github.com/joniles/mpxj 源码 MSPDIWriter 第 1948 行一带）。
+LINKLAG_TENTHS_PER_DAY = WORK_MINUTES_PER_DAY * 10  # 4800
+
+# LagFormat 表示 LinkLag 的时间格式：Microsoft LagFormat 元素页只说明
+# "The format for the amount of lag specified in LinkLag."，未给出数值枚举表。
+# 交叉验证 MPXJ DatatypeConverter（第 1384-1388 行一带）将 TimeUnit.DAYS
+# 映射为 7，故导出 LagFormat=7 表示“天”、LinkLag 按十分之一分钟写入，
+# 两者自洽；现有 7 的含义正确，无需修正。
+LAG_FORMAT_DAYS = 7
 
 SUPPORTED_DEPENDENCY_TYPES = ("FS", "SS", "FF", "SF")
 
@@ -346,11 +366,12 @@ def activities_to_mspdi(
             ET.SubElement(link, _q("Type")).text = str(
                 DEPENDENCY_TYPE_CODES[dep.get("type") or "FS"]
             )
-            # LinkLag 以分钟计（MSPDI 约定）；1 工作日 = 480 分钟。
+            # LinkLag 以十分之一分钟计（MSPDI 约定，见常量注释）；
+            # 1 工作日 = 480 分钟 = 4800（十分之一分钟）。LagFormat=7 表示“天”。
             ET.SubElement(link, _q("LinkLag")).text = str(
-                int(dep.get("lag_days", 0)) * WORK_MINUTES_PER_DAY
+                int(dep.get("lag_days", 0)) * LINKLAG_TENTHS_PER_DAY
             )
-            ET.SubElement(link, _q("LagFormat")).text = "7"
+            ET.SubElement(link, _q("LagFormat")).text = str(LAG_FORMAT_DAYS)
 
     resource_keys = _resource_keys(assignments)
     resource_uid: dict[tuple[str, str, str], int] = {
@@ -616,22 +637,26 @@ def mspdi_to_internal(source: str | bytes) -> dict:
                     f"活动 {activity_id} LagFormat 不受支持: {lag_format!r}",
                     {"lag_format": lag_format},
                 )
-            lag_minutes = _parse_int(
+            # LinkLag 以十分之一分钟计（Microsoft Learn LinkLag 元素页）：
+            # lag_days = LinkLag / 4800（1 工作日 = 480 分钟 = 4800 十分之一分钟）。
+            # LagFormat 仅为显示格式（7=“天”，见常量注释），不改变该单位；
+            # 非 4800 倍数的时距不是整数工作日，继续显式拒绝。
+            lag_tenths = _parse_int(
                 _child_text(link, "LinkLag"),
                 code="invalid_lag",
                 label=f"活动 {activity_id} 的 LinkLag",
             )
-            if lag_minutes % WORK_MINUTES_PER_DAY != 0:
+            if lag_tenths % LINKLAG_TENTHS_PER_DAY != 0:
                 raise MspdiError(
                     "non_integer_workday_lag",
-                    f"活动 {activity_id} 时距不是整数工作日: {lag_minutes} 分钟",
-                    {"lag_minutes": lag_minutes},
+                    f"活动 {activity_id} 时距不是整数工作日: {lag_tenths}（十分之一分钟）",
+                    {"lag_tenths": lag_tenths},
                 )
             predecessors.append(
                 {
                     "id": id_by_uid[pred_uid],
                     "type": dep_type,
-                    "lag_days": lag_minutes // WORK_MINUTES_PER_DAY,
+                    "lag_days": lag_tenths // LINKLAG_TENTHS_PER_DAY,
                 }
             )
         activity: dict = {
