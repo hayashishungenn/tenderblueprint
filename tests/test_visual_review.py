@@ -11,6 +11,7 @@ import pytest
 
 from tenderblueprint.quality.visual_review import (
     VisualReviewError,
+    image_review_evidence,
     summary,
     update_page_status,
     validate_visual_review,
@@ -101,6 +102,7 @@ def _valid_visual_review(tmp_path: Path):
         "page": 1,
         "status": "reviewed",
         "reviewer": "测试审核人",
+        "reviewed_at": "2026-01-01T00:00:00Z",
         "synthetic": False,
         "pdf_sha256": pdf_sha,
         "png": "renders/page-001.png",
@@ -205,3 +207,58 @@ def test_validate_visual_review_page_pdf_sha_mismatch(tmp_path) -> None:
     assert _codes(validate_visual_review(tmp_path, data, expected)) == {
         "visual_review_pdf_sha_mismatch"
     }
+
+
+def test_image_review_evidence_same_version_ok(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    evidence = image_review_evidence(data, pdf_sha, [1], "document")
+    assert evidence is not None
+    assert evidence["pages"] == [1]
+    assert evidence["pdf_sha256"] == pdf_sha
+    assert evidence["synthetic"] is False
+    assert evidence["reviewers"] == ["测试审核人"]
+
+
+def test_image_review_evidence_sha_mismatch_none(tmp_path) -> None:
+    data, _, _ = _valid_visual_review(tmp_path)
+    assert image_review_evidence(data, "0" * 64, [1], "document") is None
+
+
+def test_image_review_evidence_synthetic_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    data = copy.deepcopy(data)
+    data["documents"]["document"]["pages"][0]["synthetic"] = True
+    assert image_review_evidence(data, pdf_sha, [1], "document") is None
+
+
+def test_image_review_evidence_reviewer_missing_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    data = copy.deepcopy(data)
+    data["documents"]["document"]["pages"][0]["reviewer"] = ""
+    assert image_review_evidence(data, pdf_sha, [1], "document") is None
+
+
+def test_image_review_evidence_reviewed_at_missing_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    data = copy.deepcopy(data)
+    data["documents"]["document"]["pages"][0]["reviewed_at"] = None
+    assert image_review_evidence(data, pdf_sha, [1], "document") is None
+
+
+def test_image_review_evidence_page_pdf_sha_mismatch_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    data = copy.deepcopy(data)
+    data["documents"]["document"]["pages"][0]["pdf_sha256"] = "0" * 64
+    assert image_review_evidence(data, pdf_sha, [1], "document") is None
+
+
+def test_image_review_evidence_pending_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    data = copy.deepcopy(data)
+    data["documents"]["document"]["pages"][0]["status"] = "pending"
+    assert image_review_evidence(data, pdf_sha, [1], "document") is None
+
+
+def test_image_review_evidence_missing_page_none(tmp_path) -> None:
+    data, _, pdf_sha = _valid_visual_review(tmp_path)
+    assert image_review_evidence(data, pdf_sha, [1, 2], "document") is None

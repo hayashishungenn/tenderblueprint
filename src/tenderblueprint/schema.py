@@ -55,6 +55,7 @@ SCHEMAS = {
     "visual_config": "visual-config.schema.json",
     "scoring_rules": "scoring-rules.schema.json",
     "calendar": "calendar.schema.json",
+    "review_plan": "review-plan.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名

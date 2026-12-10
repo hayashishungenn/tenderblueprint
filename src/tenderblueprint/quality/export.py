@@ -2,6 +2,8 @@
 
 正式导出（draft=False）默认 fail-closed：
 - review-plan / 视觉审核 / 评分报告 / 响应矩阵 / 页码索引 / 配置必须可解析且字段合法
+- review-plan 每个角色任务必须 approved 且绑定当前 PDF 哈希，pending/rejected/synthetic 不得正式导出
+- 严格暗标下 image_unscanned 必须有同版 PDF 逐页图像审查证据，否则阻断
 - 逐页视觉审核必须覆盖当前 PDF 哈希的全部页面，合成回填不作为正式审核
 - 审核结论必须绑定当前 PDF、评分报告、响应矩阵、页码索引与配置哈希
 - 暗标策略从配置读取；缺失/冲突/损坏直接阻断，不默认明标
@@ -23,7 +25,7 @@ from pathlib import Path
 
 from .anonymity import AnonymityError, scan_anonymity, write_anonymity_report
 from .pdf import PdfQualityError, inspect_pdf
-from .visual_review import validate_visual_review
+from .visual_review import image_review_evidence, validate_visual_review
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -134,7 +136,152 @@ def _validate_review_plan(
             "评审后产物已变更，旧评审结论失效",
             {"mismatches": mismatches},
         )
+    _validate_review_tasks(plan, current)
     return plan
+
+
+_TASK_STATUSES = ("pending", "approved", "rejected")
+
+
+def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
+    """严格校验角色签审任务：缺字段/类型错误/pending/rejected/synthetic/哈希不符一律阻断。
+
+    独立于 plan 的 blockers 布尔值（手工把 blockers 改成 false 不能绕过）；
+    synthetic 只允许 draft，正式导出不认作签认。
+    visual_pdf_sha256 仅在本次导出包含图册（current 有 visual_pdf）时校验。
+    """
+    tasks = plan.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        raise ExportError(
+            "review_tasks_missing",
+            "review-plan 缺少非空 tasks 数组，请重新运行 review 并完成角色签审",
+            {"tasks": tasks if isinstance(tasks, list) else None},
+        )
+    document_sha = current.get("document_pdf")
+    check_visual = "visual_pdf" in current
+    visual_sha = current.get("visual_pdf") if check_visual else None
+    for index, task in enumerate(tasks):
+        role = task.get("role") if isinstance(task, dict) else None
+        where = {"index": index, "role": role}
+        if not isinstance(task, dict):
+            raise ExportError(
+                "review_task_invalid", f"review-plan 第 {index + 1} 项任务不是对象", where
+            )
+        if not isinstance(role, str) or not role.strip():
+            raise ExportError(
+                "review_task_invalid", f"review-plan 第 {index + 1} 项任务缺少角色", where
+            )
+        status = task.get("status")
+        if status not in _TASK_STATUSES:
+            raise ExportError(
+                "review_task_status_invalid",
+                f"{role} 任务 status 无效: {status!r}",
+                {**where, "status": status},
+            )
+        if status == "pending":
+            raise ExportError(
+                "review_task_pending", f"{role} 任务尚未签审（pending）", where
+            )
+        if status == "rejected":
+            raise ExportError(
+                "review_task_rejected", f"{role} 任务被驳回（rejected）", where
+            )
+        synthetic = task.get("synthetic")
+        if not isinstance(synthetic, bool):
+            raise ExportError(
+                "review_task_synthetic_invalid",
+                f"{role} 任务 synthetic 必须是布尔值",
+                where,
+            )
+        if synthetic:
+            raise ExportError(
+                "review_task_synthetic",
+                f"{role} 任务是合成回填（synthetic），只能用于 draft，不能正式导出",
+                where,
+            )
+        reviewer = task.get("reviewer")
+        if not isinstance(reviewer, str) or not reviewer.strip():
+            raise ExportError(
+                "review_task_reviewer_missing", f"{role} 任务缺少 reviewer", where
+            )
+        reviewed_at = task.get("reviewed_at")
+        if not isinstance(reviewed_at, str) or not reviewed_at.strip():
+            raise ExportError(
+                "review_task_reviewed_at_missing", f"{role} 任务缺少 reviewed_at", where
+            )
+        for field, expected in (
+            ("document_pdf_sha256", document_sha),
+            ("visual_pdf_sha256", visual_sha if check_visual else None),
+        ):
+            if field == "visual_pdf_sha256" and not check_visual:
+                continue
+            bound = task.get(field)
+            if not isinstance(bound, str) or not bound:
+                raise ExportError(
+                    "review_task_hash_missing",
+                    f"{role} 任务缺少 {field}，签审未绑定当前产物",
+                    {**where, "field": field},
+                )
+            if bound != expected:
+                raise ExportError(
+                    "review_task_hash_mismatch",
+                    f"{role} 任务 {field} 与当前产物不一致，签审已失效",
+                    {
+                        **where,
+                        "field": field,
+                        "expected": (expected or "")[:12],
+                        "actual": bound[:12],
+                    },
+                )
+
+
+def _image_unknowns_without_evidence(
+    anonymity_report: dict, visual_review: object
+) -> list[dict]:
+    """严格暗标下，逐文件核对 image_unscanned 是否有同版 PDF 图像审查证据。"""
+    lacking: list[dict] = []
+    files = anonymity_report.get("files")
+    if not isinstance(files, list):
+        return [{"kind": "image_unscanned", "message": "暗标报告缺少 files 数组"}]
+    for item in files:
+        if not isinstance(item, dict):
+            lacking.append({"kind": "image_unscanned", "message": "暗标报告文件条目无效"})
+            continue
+        unknowns = item.get("unknowns")
+        if not isinstance(unknowns, list):
+            continue
+        image_unknowns = [
+            u for u in unknowns if isinstance(u, dict) and u.get("kind") == "image_unscanned"
+        ]
+        if not image_unknowns:
+            continue
+        pages = sorted(
+            {u.get("page") for u in image_unknowns if type(u.get("page")) is int}
+        )
+        if not pages:
+            raw_pages = item.get("image_pages")
+            if isinstance(raw_pages, list):
+                pages = sorted({p for p in raw_pages if type(p) is int})
+        file_text = str(item.get("file") or "")
+        mode_hint = None
+        if "visual" in file_text.replace("\\", "/"):
+            mode_hint = "visual"
+        elif "document" in file_text.replace("\\", "/"):
+            mode_hint = "document"
+        evidence = image_review_evidence(
+            visual_review, item.get("sha256"), pages or None, mode_hint
+        )
+        if evidence is None:
+            for unknown in image_unknowns:
+                lacking.append(
+                    {
+                        **unknown,
+                        "file": item.get("file"),
+                        "sha256": item.get("sha256"),
+                        "reason": "缺少绑定同一 PDF SHA-256 的逐页图像审查证据",
+                    }
+                )
+    return lacking
 
 
 def _validate_scoring(report: object) -> dict:
@@ -507,14 +654,22 @@ def export_project(
                 unknown
                 for item in anonymity_report["files"]
                 for unknown in item.get("unknowns") or []
-                if unknown.get("kind") != "image_unscanned"
+                if not isinstance(unknown, dict)
+                or unknown.get("kind") != "image_unscanned"
             ]
-            if blocking_unknowns:
+            # 严格暗标（anonymous 或 require_anonymity 时才走到这里）：
+            # image_unscanned 必须有绑定同一 PDF SHA 的逐页图像审查证据；
+            # 报告先行写盘记录未知项，有证据才放行，无证据阻断。
+            image_without_evidence = _image_unknowns_without_evidence(
+                anonymity_report, visual_review
+            )
+            if blocking_unknowns or image_without_evidence:
                 raise ExportError(
                     "anonymity_unknown",
                     "身份排查存在未完成的检查项，不能正式导出",
                     {
-                        "unknowns": blocking_unknowns,
+                        "unknowns": blocking_unknowns + image_without_evidence,
+                        "image_unknowns_without_evidence": image_without_evidence,
                         "report": "review/anonymity-report.json",
                     },
                 )

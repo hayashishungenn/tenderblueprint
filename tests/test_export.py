@@ -13,7 +13,11 @@ import pytest
 pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 
 from tenderblueprint.cli import main
-from tenderblueprint.evaluation.review import build_review_plan
+from tenderblueprint.evaluation.review import (
+    ROLE_TASKS,
+    build_review_plan,
+    update_role_signoff,
+)
 from tenderblueprint.quality.export import ExportError, export_project
 from tenderblueprint.quality.visual_review import update_page_status
 from tenderblueprint.workflow.state import init_project, load_state
@@ -55,6 +59,30 @@ def make_pdf(path: Path, text: bool = True, content: str = "合成测试 PDF") -
     )
 
 
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def approve_all_roles(project: Path, reviewer: str = "测试审核人") -> dict:
+    plan = None
+    for item in ROLE_TASKS:
+        plan = update_role_signoff(
+            project, item["role"], "approved", reviewer=reviewer
+        )
+    assert plan is not None
+    return plan
+
+
+def load_review_plan(project: Path) -> dict:
+    return json.loads(
+        (project / "review" / "review-plan.json").read_text(encoding="utf-8")
+    )
+
+
+def write_review_plan(project: Path, plan: dict) -> None:
+    write_json(project / "review" / "review-plan.json", plan)
+
+
 def refresh_review(project: Path, reviewer: str = "测试审核人") -> None:
     build_review_plan(project)
     data = json.loads(
@@ -70,6 +98,7 @@ def refresh_review(project: Path, reviewer: str = "测试审核人") -> None:
                 mode=mode,
                 reviewer=reviewer,
             )
+    approve_all_roles(project, reviewer=reviewer)
 
 
 def make_project(tmp_path: Path, formal: bool = True) -> Path:
@@ -207,6 +236,7 @@ def test_formal_export_requires_visual_review(tmp_path) -> None:
     project = make_project(tmp_path)
     (project / "review" / "visual-review.json").unlink()
     build_review_plan(project)
+    approve_all_roles(project)
     with pytest.raises(ExportError) as exc:
         export_project(project)
     assert exc.value.code == "visual_review_incomplete"
@@ -441,7 +471,7 @@ def test_publish_rollback_restores_previous_export(tmp_path, monkeypatch) -> Non
     assert after == before
 
 
-def _fake_anonymity_report(kind: str) -> dict:
+def _fake_anonymity_report(kind: str, sha256: str = "a" * 64) -> dict:
     is_image = kind == "image_unscanned"
     return {
         "generated_at": "2026-01-01T00:00:00Z",
@@ -467,11 +497,17 @@ def _fake_anonymity_report(kind: str) -> dict:
         "files": [
             {
                 "file": "build/document/main.pdf",
-                "sha256": "a" * 64,
+                "sha256": sha256,
                 "pages": 1,
                 "hits": [],
                 "hit_count": 0,
-                "unknowns": [{"kind": kind, "message": "x"}],
+                "unknowns": [
+                    {
+                        "kind": kind,
+                        "message": "x",
+                        **({"page": 1} if is_image else {}),
+                    }
+                ],
                 "complete": False,
                 "image_pages": [1] if is_image else [],
             }
@@ -497,7 +533,8 @@ def test_anonymity_non_image_unknown_blocks(tmp_path, monkeypatch) -> None:
 
 def test_anonymity_image_unknown_allows(tmp_path, monkeypatch) -> None:
     project = make_project(tmp_path)
-    report = _fake_anonymity_report("image_unscanned")
+    document_sha = file_sha256(project / "build" / "document" / "main.pdf")
+    report = _fake_anonymity_report("image_unscanned", sha256=document_sha)
 
     def fake_scan(root, pdf_paths=None, terms_path=None):
         return report
@@ -510,3 +547,220 @@ def test_anonymity_image_unknown_allows(tmp_path, monkeypatch) -> None:
     assert manifest["public_manifest"]["anonymity"]["summary"]["hits"] == 0
     assert manifest["public_manifest"]["anonymity"]["summary"]["P0"] == 0
     assert manifest["public_manifest"]["anonymity"]["summary"]["P1"] == 0
+
+
+def test_r303_all_roles_approved_formal_export_succeeds(tmp_path) -> None:
+    project = make_project(tmp_path)
+    plan = load_review_plan(project)
+    document_sha = file_sha256(project / "build" / "document" / "main.pdf")
+    assert plan["blockers"] is False
+    assert [task["role"] for task in plan["tasks"]] == [
+        item["role"] for item in ROLE_TASKS
+    ]
+    for task in plan["tasks"]:
+        assert task["status"] == "approved"
+        assert task["reviewer"]
+        assert task["reviewed_at"]
+        assert task["document_pdf_sha256"] == document_sha
+        assert task["synthetic"] is False
+    manifest = export_project(project)
+    assert manifest["draft"] is False
+
+
+def test_r303_task_tampering_blocks_formal_export(tmp_path) -> None:
+    project = make_project(tmp_path)
+    original = load_review_plan(project)
+    cases = [
+        ("pending", lambda task: task.update(status="pending"), "review_task_pending"),
+        (
+            "rejected",
+            lambda task: task.update(status="rejected"),
+            "review_task_rejected",
+        ),
+        (
+            "missing_reviewer",
+            lambda task: task.update(reviewer=None),
+            "review_task_reviewer_missing",
+        ),
+        (
+            "blank_reviewer",
+            lambda task: task.update(reviewer="  "),
+            "review_task_reviewer_missing",
+        ),
+        (
+            "missing_reviewed_at",
+            lambda task: task.update(reviewed_at=None),
+            "review_task_reviewed_at_missing",
+        ),
+        (
+            "missing_document_hash",
+            lambda task: task.pop("document_pdf_sha256", None),
+            "review_task_hash_missing",
+        ),
+        (
+            "null_document_hash",
+            lambda task: task.update(document_pdf_sha256=None),
+            "review_task_hash_missing",
+        ),
+        (
+            "document_hash_mismatch",
+            lambda task: task.update(document_pdf_sha256="0" * 64),
+            "review_task_hash_mismatch",
+        ),
+        (
+            "synthetic_true",
+            lambda task: task.update(synthetic=True),
+            "review_task_synthetic",
+        ),
+        (
+            "synthetic_not_bool",
+            lambda task: task.update(synthetic="false"),
+            "review_task_synthetic_invalid",
+        ),
+        (
+            "invalid_status",
+            lambda task: task.update(status="pass"),
+            "review_task_status_invalid",
+        ),
+    ]
+    for label, mutate, expected_code in cases:
+        plan = json.loads(json.dumps(original))
+        # 模拟手工篡改：只改任务字段并保持 blockers=false，任务校验必须独立阻断
+        plan["blockers"] = False
+        mutate(plan["tasks"][0])
+        write_review_plan(project, plan)
+        with pytest.raises(ExportError) as exc:
+            export_project(project)
+        assert exc.value.code == expected_code, label
+    write_review_plan(project, original)
+
+
+def test_r303_visual_task_hash_tampering_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    add_visual(project)
+    refresh_review(project)
+    plan = load_review_plan(project)
+    plan["blockers"] = False
+    plan["tasks"][0]["visual_pdf_sha256"] = "0" * 64
+    write_review_plan(project, plan)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, include_visual=True)
+    assert exc.value.code == "review_task_hash_mismatch"
+    assert exc.value.details["field"] == "visual_pdf_sha256"
+
+
+def test_r303_pending_signoff_via_api_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    role = ROLE_TASKS[0]["role"]
+    plan = update_role_signoff(project, role, "pending")
+    task = next(item for item in plan["tasks"] if item["role"] == role)
+    assert task["status"] == "pending"
+    assert task["reviewer"] is None
+    assert plan["blockers"] is True
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "review_blockers"
+
+
+def test_r303_rejected_signoff_via_api_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    role = ROLE_TASKS[0]["role"]
+    plan = update_role_signoff(project, role, "rejected", reviewer="测试审核人")
+    task = next(item for item in plan["tasks"] if item["role"] == role)
+    assert task["status"] == "rejected"
+    assert plan["blockers"] is True
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "review_blockers"
+
+
+def test_r303_synthetic_signoff_via_api_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    role = ROLE_TASKS[0]["role"]
+    plan = update_role_signoff(
+        project, role, "approved", reviewer="测试审核人", synthetic=True
+    )
+    task = next(item for item in plan["tasks"] if item["role"] == role)
+    assert task["synthetic"] is True
+    assert plan["blockers"] is True
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "review_blockers"
+
+
+def test_r303_strict_image_unscanned_without_evidence_blocks(
+    tmp_path, monkeypatch
+) -> None:
+    project = make_project(tmp_path)
+    report = _fake_anonymity_report("image_unscanned", sha256="b" * 64)
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        return report
+
+    monkeypatch.setattr(
+        "tenderblueprint.quality.export.scan_anonymity", fake_scan
+    )
+    with pytest.raises(ExportError) as exc:
+        export_project(project, require_anonymity=True)
+    assert exc.value.code == "anonymity_unknown"
+    assert exc.value.details["image_unknowns_without_evidence"]
+    written = json.loads(
+        (project / "review" / "anonymity-report.json").read_text(encoding="utf-8")
+    )
+    assert written["files"][0]["unknowns"][0]["kind"] == "image_unscanned"
+
+
+def test_r303_strict_image_unscanned_with_evidence_allows(
+    tmp_path, monkeypatch
+) -> None:
+    project = make_project(tmp_path)
+    document_sha = file_sha256(project / "build" / "document" / "main.pdf")
+    report = _fake_anonymity_report("image_unscanned", sha256=document_sha)
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        return report
+
+    monkeypatch.setattr(
+        "tenderblueprint.quality.export.scan_anonymity", fake_scan
+    )
+    manifest = export_project(project, require_anonymity=True)
+    assert manifest["draft"] is False
+    assert manifest["public_manifest"]["anonymity"]["summary"]["hits"] == 0
+
+
+def test_r303_non_strict_image_unscanned_record_does_not_block(
+    tmp_path, monkeypatch
+) -> None:
+    project = make_project(tmp_path)
+    report = _fake_anonymity_report("image_unscanned", sha256="b" * 64)
+    write_json(project / "review" / "anonymity-report.json", report)
+    calls = []
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        calls.append(True)
+        return report
+
+    monkeypatch.setattr(
+        "tenderblueprint.quality.export.scan_anonymity", fake_scan
+    )
+    manifest = export_project(project)
+    assert manifest["draft"] is False
+    assert calls == []
+    assert manifest["public_manifest"]["anonymity"] is None
+    written = json.loads(
+        (project / "review" / "anonymity-report.json").read_text(encoding="utf-8")
+    )
+    assert written["files"][0]["unknowns"][0]["kind"] == "image_unscanned"
+
+
+def test_r303_stale_signoff_after_pdf_change_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    make_pdf(project / "build" / "document" / "main.pdf", content="评审后改动")
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "artifact_hash_mismatch"
+    mismatches = exc.value.details.get("mismatches") or []
+    assert any(item.get("artifact") == "document_pdf" for item in mismatches)
+    plan = build_review_plan(project)
+    assert plan["blockers"] is True
+    assert all(task["status"] == "pending" for task in plan["tasks"])
