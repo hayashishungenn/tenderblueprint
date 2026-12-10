@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from ..quality.defects import run_machine_prescreen
 from ..quality.render import RenderError, render_pdf_pages
 from ..quality.visual_review import (
     VisualReviewError,
@@ -184,6 +185,152 @@ def _items(root: Path, filename: str) -> list[dict]:
     raise ReviewError("invalid_structure", f"{filename} 必须是数组或 items 数组")
 
 
+def _typography_summary(root: Path) -> dict:
+    """读取 build/document/report.json 的逐块排版结论（R3-04）。
+
+    failed → blocking；unverified 仅当 build 报告中
+    typography_unverified 为 error 级（strict_format）时 blocking，
+    否则只列 problems 待核；报告缺失（历史/合成项目未走 build）不阻断，
+    报告存在但结构无效按阻断处理。
+    """
+    rel = "build/document/report.json"
+    path = root / rel
+    if not path.is_file():
+        return {"status": "missing", "problems": [], "blocking": False, "report": rel}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {
+            "status": "invalid",
+            "problems": [f"{rel} 解析失败: {exc}"],
+            "blocking": True,
+            "report": rel,
+        }
+    if not isinstance(data, dict) or not isinstance(data.get("typography_checks"), dict):
+        return {
+            "status": "invalid",
+            "problems": [f"{rel} 缺少 typography_checks 对象"],
+            "blocking": True,
+            "report": rel,
+        }
+    checks = data["typography_checks"]
+    status = checks.get("status")
+    problems = [str(item) for item in checks.get("problems") or []]
+    if status not in ("passed", "failed", "unverified", "skipped"):
+        return {
+            "status": "invalid",
+            "problems": problems + [f"typography_checks.status 无效: {status!r}"],
+            "blocking": True,
+            "report": rel,
+        }
+    blocking = status == "failed"
+    if status == "unverified":
+        issues = data.get("issues") if isinstance(data.get("issues"), list) else []
+        blocking = any(
+            isinstance(item, dict)
+            and item.get("code") == "typography_unverified"
+            and item.get("severity") == "error"
+            for item in issues
+        )
+    return {
+        "status": status,
+        "problems": problems,
+        "blocking": blocking,
+        "report": rel,
+        "tool": checks.get("tool"),
+        "mode": checks.get("mode"),
+    }
+
+
+def _plan_typography_blocking(plan: object) -> bool:
+    if not isinstance(plan, dict):
+        return False
+    section = plan.get("typography_checks")
+    if not isinstance(section, dict):
+        return False
+    return section.get("blocking") is True or section.get("status") in (
+        "failed",
+        "invalid",
+    )
+
+
+def _prescreen_plan_section(report: dict, report_sha256: str | None) -> dict:
+    """评审计划中的机器预筛摘要与待核清单（error→P1 阻断，warning 非阻断）。"""
+    todo_blocking: list[dict] = []
+    todo_warning: list[dict] = []
+    todo_unknown: list[dict] = []
+
+    def _item(mode: str, issue: dict, priority, blocking: bool, action: str) -> dict:
+        return {
+            "mode": mode,
+            "code": issue.get("code"),
+            "severity": issue.get("severity"),
+            "page": issue.get("page"),
+            "message": issue.get("message"),
+            "priority": priority,
+            "blocking": blocking,
+            "action": action,
+        }
+
+    documents = report.get("documents") if isinstance(report.get("documents"), dict) else {}
+    for mode, entry in documents.items():
+        if not isinstance(entry, dict):
+            continue
+        for issue in entry.get("error") or []:
+            if isinstance(issue, dict):
+                todo_blocking.append(
+                    _item(
+                        mode,
+                        issue,
+                        "P1",
+                        True,
+                        "整改源文件后重新运行 review 并复核；正式导出阻断",
+                    )
+                )
+        for issue in entry.get("warning") or []:
+            if isinstance(issue, dict):
+                todo_warning.append(
+                    _item(mode, issue, None, False, "人工核查后决定是否整改，不阻断导出")
+                )
+        for issue in entry.get("unknown") or []:
+            if isinstance(issue, dict):
+                todo_unknown.append(
+                    _item(mode, issue, None, False, "该项机器未检查，须在逐页审核中补查")
+                )
+    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+    return {
+        "report": "review/machine-prescreen.json",
+        "report_sha256": report_sha256,
+        "scope": report.get("scope"),
+        "manual_review_required": True,
+        "status": summary.get("status"),
+        "pdf_sha256": report.get("pdf_sha256"),
+        "summary": summary,
+        "documents": summary.get("documents") or {},
+        "todo": {
+            "blocking": todo_blocking,
+            "warning": todo_warning,
+            "unknown": todo_unknown,
+            "not_implemented": list(summary.get("not_implemented") or []),
+        },
+    }
+
+
+def _plan_prescreen_blocking(plan: object) -> bool:
+    if not isinstance(plan, dict):
+        return False
+    section = plan.get("machine_prescreen")
+    if not isinstance(section, dict):
+        return False
+    summary = section.get("summary") if isinstance(section.get("summary"), dict) else {}
+    if summary.get("blocking") is True:
+        return True
+    todo = section.get("todo") if isinstance(section.get("todo"), dict) else {}
+    if todo.get("blocking"):
+        return True
+    return section.get("status") in ("unavailable", "failed")
+
+
 def build_review_plan(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="review"):
@@ -213,8 +360,28 @@ def build_review_plan(project_dir: Path) -> dict:
             "visual_page_index": root / "build" / "visual" / "page-index.json",
             "document_config": root / "data" / "document_config.json",
             "visual_config": root / "data" / "visual_config.json",
+            "machine_prescreen": root / "review" / "machine-prescreen.json",
+            "document_report": root / "build" / "document" / "report.json",
         }
         present = {name: path.is_file() for name, path in artifacts.items()}
+
+        # 机器预筛每次 review 对当前 PDF 重算并覆盖旧报告（ADR-0042）；
+        # 预筛不写 visual-review、不把任何页面标为已审核。
+        prescreen_pdfs = {
+            mode: artifacts[key]
+            for mode, key in (("document", "document_pdf"), ("visual", "visual_pdf"))
+            if present[key]
+        }
+        prescreen_report = run_machine_prescreen(
+            root, prescreen_pdfs, generated_at=utc_now()
+        )
+        prescreen_path = artifacts["machine_prescreen"]
+        atomic_write_json(prescreen_path, prescreen_report)
+        present["machine_prescreen"] = prescreen_path.is_file()
+        machine_prescreen = _prescreen_plan_section(
+            prescreen_report, _sha256_file(prescreen_path)
+        )
+        typography = _typography_summary(root)
         missing = [name for name, exists in present.items() if not exists]
 
         artifact_sha256 = {
@@ -294,6 +461,8 @@ def build_review_plan(project_dir: Path) -> dict:
             or not required_present
             or render_errors
             or _tasks_blocking(tasks)
+            or bool((prescreen_report.get("summary") or {}).get("blocking"))
+            or typography["blocking"]
         )
         report = {
             "generated_at": utc_now(),
@@ -316,6 +485,8 @@ def build_review_plan(project_dir: Path) -> dict:
                 "error": visual_review.get("error"),
                 "render_errors": visual_review.get("render_errors"),
             },
+            "machine_prescreen": machine_prescreen,
+            "typography_checks": typography,
             "tasks": tasks,
             "blockers": blockers,
             "notes": [
@@ -323,6 +494,8 @@ def build_review_plan(project_dir: Path) -> dict:
                 "P0/P1 未解决不得标记正式可交付",
                 "正式 PDF 必须与评分报告、响应矩阵、页码索引对应同一哈希",
                 "角色任务未全部 approved（含 pending/rejected/synthetic）不得标记正式可交付",
+                "机器预筛通过不表示页面已审核；error 为 P1 阻断待核，warning 非阻断，unknown/not_implemented 须逐页审核补查",
+                "机器预筛报告绑定当前 PDF 哈希，PDF 变化后重新运行 review；逐块排版 failed 或 unverified(error) 阻断正式可交付",
             ],
         }
         schema_errors = validate_document(report, "review_plan")
@@ -343,11 +516,19 @@ def build_review_plan(project_dir: Path) -> dict:
         stage["status"] = "needs_review" if blockers else "in_progress"
         stage["started_at"] = stage.get("started_at") or utc_now()
         existing = [
-            a for a in stage.get("artifacts", []) if a.get("path") != "review/review-plan.json"
+            a
+            for a in stage.get("artifacts", [])
+            if a.get("path")
+            not in (
+                "review/review-plan.json",
+                "review/visual-review.json",
+                "review/machine-prescreen.json",
+            )
         ]
         stage["artifacts"] = existing + [
             {"artifact_id": "review-plan", "path": "review/review-plan.json"},
             {"artifact_id": "visual-review", "path": "review/visual-review.json"},
+            {"artifact_id": "machine-prescreen", "path": "review/machine-prescreen.json"},
         ]
         save_state(root, state)
         return report
@@ -497,6 +678,8 @@ def update_role_signoff(
             or not required_present
             or visual.get("render_errors")
             or _tasks_blocking(plan["tasks"])
+            or _plan_prescreen_blocking(plan)
+            or _plan_typography_blocking(plan)
         )
         atomic_write_json(plan_path, plan)
         return plan
