@@ -1,0 +1,151 @@
+{
+  "schema": "content-brief/1",
+  "case_id": "flow-hvac",
+  "synthetic": true,
+  "draft": true,
+  "formal_delivery": false,
+  "title": "暖通拆改合成案例技术标",
+  "subtitle": "数据驱动双模式正文切片（合成草稿）",
+  "date_label": "合成草稿",
+  "discipline_ref": "skills/tenderblueprint/references/disciplines/hvac-mechanical.md",
+  "method_refs": [
+    "HV-01 冷热源设备安装",
+    "HV-02 水系统管道安装",
+    "HV-04 管道与风管支吊架",
+    "HV-06 绝热与保温",
+    "HV-08 设备运输就位",
+    "HV-09 试压冲洗",
+    "HV-10 系统调试"
+  ],
+  "method_ref_note": "上述 HV 编号为专业分册（hvac-mechanical.md）内编号，非官方标准编号；设备规格、管径、间距、压力与判定数值均为待核实项，正文只引用方法与交接口径，不填规范号与经验数值。",
+  "process_method_map": {
+    "demolition": "拆除清理与管口封堵（参照 HV-02 前置条件与交接口径）",
+    "support": "HV-04 支吊架定位与验收点移交",
+    "pipe": "HV-02 水系统管道安装",
+    "equipment": "HV-01 冷热源设备安装",
+    "transport": "HV-08 设备运输就位",
+    "pressure": "HV-09 试压冲洗与阀门状态确认",
+    "insulation": "HV-06 绝热与保温",
+    "commissioning": "HV-10 系统调试"
+  },
+  "scoring_items": [
+    {
+      "id": "SC-01",
+      "name": "施工组织与流水部署",
+      "weight": 30,
+      "responds_in": "文字型第2章、第3章；图册第2、3、4页",
+      "evidence": "施工段划分、流水类型与步距、工作包工程量与班组均由编译结果生成"
+    },
+    {
+      "id": "SC-02",
+      "name": "进度计划与资源保障",
+      "weight": 25,
+      "responds_in": "文字型第5章、第6章；图册第6、7、8页",
+      "evidence": "多日历排程日期、关键路径、逐日劳动力与峰值由同一编译结果导出"
+    },
+    {
+      "id": "SC-03",
+      "name": "质量控制与安全文明",
+      "weight": 25,
+      "responds_in": "文字型第4章、第7章；图册第5、9、10页",
+      "evidence": "交接检查点、停检口径与安全待核事项逐项登记，未核实数值明确标注待核实"
+    },
+    {
+      "id": "SC-04",
+      "name": "验收移交与响应完整性",
+      "weight": 20,
+      "responds_in": "文字型第1章、第8章；图册第1、11、12页",
+      "evidence": "分段移交与里程碑日期、假设与未知事项台账完整列示"
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch1",
+      "kind": "overview",
+      "title": "工程概况与编制依据",
+      "scoring_ids": ["SC-01", "SC-04"],
+      "lead": "我方按先一区、后二区的顺序组织暖通拆改施工，先把施工段划分、可用日历窗口与合同节点交代清楚，再逐项展开各工作包。文中工程量、日期与人数全部由本次计划编译结果生成；规范条文定位与判定数值尚未核实处均显式标注待核实，不以经验值填充。"
+    },
+    {
+      "id": "ch2",
+      "kind": "flow",
+      "title": "施工部署与流水组织",
+      "scoring_ids": ["SC-01"],
+      "lead": "流水组织服从工作面释放顺序：同一班组跨段转场由显式前置关系保证，不允许双重占用；设备运输就位涉及唯一通道与吊装窗口，脱离流水矩阵单排，不套用统一节拍。施工段之间的步距按首段排程开始时间差记录，作为后续工序进场的控制依据。"
+    },
+    {
+      "id": "ch3",
+      "kind": "quantities",
+      "title": "分段工程量与工作包计划",
+      "scoring_ids": ["SC-01", "SC-02"],
+      "lead": "每个工作包按施工段与专业过程逐项列明工程量、班组构成、生产率来源与工期取整口径。工期由工程量除以生产率、再按班组每工作日人次取整得到，取整差额保留在排程人日中，不摊薄人数。下列各包的成果、完成条件与检查点与交接矩阵同源引用，改量或改班组后须整章重新编译。"
+    },
+    {
+      "id": "ch4",
+      "kind": "handover",
+      "title": "工序交接与停检点",
+      "scoring_ids": ["SC-01", "SC-03"],
+      "lead": "工序交接以完成条件与检查点为准入条件：前置成果未达到移交条件，后继工作包不得开工。隐蔽封闭、试压送压与系统调试前均设置停检口径，检查记录随成果一并移交；排程给出的交接日期仅为计划时间，正式签认栏位保留，不冒充已签认交接。"
+    },
+    {
+      "id": "ch5",
+      "kind": "schedule",
+      "title": "进度计划与关键路径",
+      "scoring_ids": ["SC-02"],
+      "lead": "进度计划采用多日历排程：一区停诊窗口日历与二区标准日历分别计工作日，跨历时距在后继历内折算。关键路径以零总时差活动链识别，工期延误的报告口径以完成日与合同截止日的差值、工作日口径逐项列明，不以自然日混算替代。"
+    },
+    {
+      "id": "ch6",
+      "kind": "labor",
+      "title": "劳动力与资源计划",
+      "scoring_ids": ["SC-02"],
+      "lead": "劳动力按工作包班组逐日汇总，峰值日人数与资源限额逐项核对；持证与特殊工种岗位在班组构成中单列，不作为产量摊薄对象。机械台班产量不足或材料到货晚于开工时，编译结果以不可行状态阻断并指出具体工作包，须调整班组、产量或到货安排后重新编译。"
+    },
+    {
+      "id": "ch7",
+      "kind": "quality_safety",
+      "title": "质量、安全与验收移交",
+      "scoring_ids": ["SC-03", "SC-04"],
+      "lead": "质量控制落实到每道交接的检查点与验收记录，安全措施落实到在用区域的通行、动火与吊装窗口管理。消防联动等跨专业结论不由暖通调试工作包代为下达，接口条件与待核事项在验收移交前逐项确认，未闭环缺陷登记在册后移交。"
+    },
+    {
+      "id": "ch8",
+      "kind": "scoring",
+      "title": "评分响应与待核事项",
+      "scoring_ids": ["SC-01", "SC-02", "SC-03", "SC-04"],
+      "lead": "本章按评分项逐项登记分值、响应位置与证据口径，分值与权重以编制简况为准，改权重须同步更新本章与图册评分页。假设与未知事项单列台账：假设给出风险口径，未知事项注明核实责任与关闭条件，不把假设档写成已确认承诺。"
+    }
+  ],
+  "pages": [
+    {"id": "p01", "kind": "cover_metrics", "title": "项目概况与关键指标", "scoring_ids": ["SC-04"]},
+    {"id": "p02", "kind": "segments_flow", "title": "施工段划分与流水类型", "scoring_ids": ["SC-01"]},
+    {"id": "p03", "kind": "beats", "title": "流水节拍与步距", "scoring_ids": ["SC-01"]},
+    {"id": "p04", "kind": "quantities", "title": "分段工程量与班组", "scoring_ids": ["SC-01"]},
+    {"id": "p05", "kind": "handover", "title": "工序交接矩阵", "scoring_ids": ["SC-03"]},
+    {"id": "p06", "kind": "schedule", "title": "进度计划与关键路径", "scoring_ids": ["SC-02"]},
+    {"id": "p07", "kind": "labor_peak", "title": "劳动力峰值与逐日计划", "scoring_ids": ["SC-02"]},
+    {"id": "p08", "kind": "labor_trades", "title": "分工种与机械资源", "scoring_ids": ["SC-02"]},
+    {"id": "p09", "kind": "quality", "title": "质量控制与停检点", "scoring_ids": ["SC-03"]},
+    {"id": "p10", "kind": "safety", "title": "安全文明与在用限制", "scoring_ids": ["SC-03"]},
+    {"id": "p11", "kind": "acceptance", "title": "验收移交与里程碑", "scoring_ids": ["SC-04"]},
+    {"id": "p12", "kind": "scoring", "title": "评分响应与待核事项", "scoring_ids": ["SC-01", "SC-02", "SC-03", "SC-04"]}
+  ],
+  "variants": {
+    "b": {
+      "note": "变体复核说明：本变体调整了二区管段工程量与支吊架班组人数，并同步登记资源限额与合同节点；正文、图册与计划文件已按调整后的编译结果整体重编，历史数值不在本版重列，变化口径以重新编译的计划数据为准。",
+      "payload_ops": [
+        {"op": "boq_quantity", "item_id": "BOQ-SUP-Z2", "value": 48},
+        {"op": "crew_headcount", "work_package_id": "SUP-Z2", "member_index": 0, "value": 4},
+        {"op": "boq_quantity", "item_id": "BOQ-PIP-Z2", "value": 192},
+        {"op": "boq_quantity", "item_id": "BOQ-PRS-Z2", "value": 192},
+        {"op": "boq_quantity", "item_id": "BOQ-INS-Z2", "value": 192},
+        {"op": "material_quantity", "work_package_id": "PIP-Z2", "material_index": 0, "value": 192},
+        {"op": "machinery", "work_package_id": "PIP-Z2", "index": 0, "quantity": 2, "output_per_shift": 96},
+        {"op": "material_quantity", "work_package_id": "INS-Z2", "material_index": 0, "value": 192},
+        {"op": "resource_limit", "limit_id": "LAB-ALL", "value": 18},
+        {"op": "deadline", "value": "2027-01-15"}
+      ],
+      "scoring_overrides": {"SC-01": 25, "SC-02": 30}
+    }
+  }
+}

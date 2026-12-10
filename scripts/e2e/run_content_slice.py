@@ -1,0 +1,885 @@
+#!/usr/bin/env python3
+"""S06 数据驱动双模式正文切片：flow 案例 → 四件套 → brief 驱动正文/图册 → 双模式 PDF。
+
+流程：
+1. 物化案例项目（examples/<case>/input.json、expected.json、content-brief.json
+   复制/写入项目 data/，init_project 建项目骨架）；
+2. 调用 planning.work_packages.write_work_package_plans 生成
+   analysis/work-packages.json、plans/flow.json、plans/handover.json、
+   plans/labor.json（--variant b 时先按 brief.variants.b.payload_ops 改 payload
+   并同步改评分权重）；
+3. 读取 content-brief.json（章节/页规划、评分项、专业方法映射、变体说明），
+   按编译结果生成 chapters/*.typ 与 pages/*.typ：工程量、工期、日期、人数、
+   峰值、评分项、工作包编号/交接条件全部自编译文档注入，不手工抄固定页；
+4. 配置 data/document_config.json 与 data/visual_config.json，调用
+   build_document / build_visual 生成 A4（12–20 页）与 16:9
+   （10–14 页）草稿 PDF；
+5. 校验并写 summary.json（页数、尺寸、text_chars、block/page index、
+   关键数字、synthetic/draft）。
+
+全部合成数据；不冒充人工签认或正式交付；不编造规范号/数值；
+正文只引用 hvac-mechanical / renovation 分册编号与方法。
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from tenderblueprint.planning.work_packages import (  # noqa: E402
+    compile_work_package_plan,
+    write_work_package_plans,
+)
+from tenderblueprint.typesetting.document import build_document  # noqa: E402
+from tenderblueprint.typesetting.visual import build_visual  # noqa: E402
+from tenderblueprint.workflow.state import init_project  # noqa: E402
+
+CASES = ("flow-hvac", "flow-building-renovation")
+DEFAULT_DEST_BASE = ROOT / ".research-cache" / "content-slice"
+FABRICATED_STD_RE = re.compile(r"\b(?:GB|GB/T|JGJ|CJJ|DL|SH|HG)\s*[- ]?\d", re.I)
+
+# ---------------------------------------------------------------------------
+# 工具：数字格式、Typst 转义、payload 变体操作
+# ---------------------------------------------------------------------------
+
+
+def fmt_num(value: object) -> str:
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        if value == int(value):
+            return str(int(value))
+        return f"{value:.4f}".rstrip("0").rstrip(".")
+    return str(value)
+
+
+def esc(text: object) -> str:
+    """转义普通文本为 Typst markup 内容（禁止注入 #emph 等标记）。"""
+    s = str(text if text is not None else "")
+    s = s.replace("\\", "\\\\")
+    for ch in "#$@*_`[]<>":
+        s = s.replace(ch, "\\" + ch)
+    return s.replace("\n", " ")
+
+
+def typ_cell(text: object) -> str:
+    return f"[{esc(text)}]"
+
+
+def apply_variant_ops(payload: dict, ops: list[dict]) -> dict:
+    """按 brief.variants.b.payload_ops 顺序改 payload 副本（不改源文件）。"""
+    out = copy.deepcopy(payload)
+    wp_by_id = {w.get("work_package_id"): w for w in out.get("work_packages", [])}
+    boq_by_id = {b.get("item_id"): b for b in out.get("boq_items", [])}
+    for op in ops:
+        kind = op.get("op")
+        if kind == "boq_quantity":
+            boq_by_id[op["item_id"]]["quantity"] = op["value"]
+        elif kind == "crew_headcount":
+            wp = wp_by_id[op["work_package_id"]]
+            wp["crew"]["members"][op.get("member_index", 0)]["headcount_per_shift"] = op["value"]
+        elif kind == "material_quantity":
+            wp = wp_by_id[op["work_package_id"]]
+            wp["materials"][op.get("material_index", 0)]["quantity"] = op["value"]
+        elif kind == "machinery":
+            wp = wp_by_id[op["work_package_id"]]
+            item = wp["machinery"][op.get("index", 0)]
+            if "quantity" in op:
+                item["quantity"] = op["quantity"]
+            if "output_per_shift" in op:
+                item["output_per_shift"] = op["output_per_shift"]
+        elif kind == "resource_limit":
+            for lim in out.get("resource_limits", []):
+                if lim.get("limit_id") == op["limit_id"]:
+                    lim["max_quantity"] = op["value"]
+        elif kind == "deadline":
+            out.setdefault("contract", {})["deadline_date"] = op["value"]
+            for wp in out.get("work_packages", []):
+                if wp.get("milestone") and wp.get("deadline_date"):
+                    wp["deadline_date"] = op["value"]
+        else:
+            raise ValueError(f"未知 variant op: {kind!r}")
+    return out
+
+
+def effective_scoring(brief: dict, variant: str) -> list[dict]:
+    items = copy.deepcopy(brief.get("scoring_items", []))
+    if variant == "b":
+        overrides = brief.get("variants", {}).get("b", {}).get("scoring_overrides", {})
+        for item in items:
+            if item["id"] in overrides:
+                item["weight"] = overrides[item["id"]]
+    total = sum(int(i["weight"]) for i in items)
+    if total != 100:
+        raise ValueError(f"评分权重合计须为 100，当前 {total}: {items}")
+    return items
+
+
+def wp_index(work_packages_doc: dict) -> dict[str, dict]:
+    return {w["work_package_id"]: w for w in work_packages_doc.get("work_packages", [])}
+
+
+def crew_summary(wp: dict) -> str:
+    crew = wp.get("crew") or {}
+    members = crew.get("members") or []
+    if not members:
+        return "里程碑（无班组）"
+    return "、".join(
+        f"{m.get('trade')} {fmt_num(m.get('headcount_per_shift'))} 人" for m in members
+    )
+
+
+def process_method(brief: dict, wp: dict) -> str:
+    mapping = brief.get("process_method_map", {})
+    return mapping.get(wp.get("process_id", ""), "按对应专业分册方法执行，参数待核实")
+
+
+# ---------------------------------------------------------------------------
+# 文档（A4）章节生成
+# ---------------------------------------------------------------------------
+
+
+class DocBuilder:
+    def __init__(self) -> None:
+        self.caption_no = 0
+        self.figure_no = 0
+
+    def table(self, headers: list[str], rows: list[list[str]], caption: str) -> list[str]:
+        self.caption_no += 1
+        n = len(headers)
+        cols = "(" + ", ".join(["1fr"] * n) + ("," if n == 1 else "") + ")"
+        head = ", ".join(typ_cell(h) for h in headers)
+        lines = [f"#table(columns: {cols}, table.header(repeat: true, {head}),"]
+        for row in rows:
+            cells = ", ".join(typ_cell(c) for c in row)
+            lines.append(f"  {cells},")
+        lines.append(")")
+        lines.append("#v(4pt)")
+        lines.append(f'#align(center)[#text(size: 9pt)[表 {self.caption_no}　{esc(caption)}]]')
+        lines.append("")
+        return lines
+
+    def figure_text(self, body: str, caption: str) -> list[str]:
+        self.figure_no += 1
+        return [
+            f"#figure(block(fill: rgb(\"#F4F6F8\"), radius: 4pt, inset: 10pt)[{body}], caption: [图 {self.figure_no}　{esc(caption)}])",
+            "",
+        ]
+
+
+def _para(text: str) -> str:
+    return esc(text)
+
+
+def render_chapters(
+    brief: dict,
+    docs: dict,
+    variant: str,
+    scoring: list[dict],
+) -> dict[str, str]:
+    """docs: {work_packages, flow, handover, labor} 编译文档。返回 {文件名: typst 内容}。"""
+    wp_doc, flow, handover, labor = docs["work_packages"], docs["flow"], docs["handover"], docs["labor"]
+    packages = wp_doc.get("work_packages", [])
+    by_id = wp_index(wp_doc)
+    deadline = flow.get("deadline_check", {}) or {}
+    labor_totals = labor.get("totals", {}) or {}
+    segments = flow.get("segments", []) or wp_doc.get("segments", [])
+    seg_name = {s.get("segment_id"): s.get("name") for s in segments}
+    schedule_acts = (flow.get("schedule") or {}).get("activities", []) or []
+    sched_by_id = {a.get("id"): a for a in schedule_acts}
+    edges = sorted(
+        handover.get("edges", []),
+        key=lambda e: (e.get("scheduled_start_date") or "", e.get("from_work_package_id") or ""),
+    )
+    chapters_meta = {c["id"]: c for c in brief.get("chapters", [])}
+    out: dict[str, str] = {}
+
+    def lead(ch_id: str) -> str:
+        return chapters_meta.get(ch_id, {}).get("lead", "")
+
+    def title_of(ch_id: str) -> str:
+        return chapters_meta.get(ch_id, {}).get("title", ch_id)
+
+    # ---- ch1 概况 ----
+    b = DocBuilder()
+    L: list[str] = ['#import "../base.typ": tb-block', '#tb-block("ch1-overview")', ""]
+    L.append(f"= {esc(title_of('ch1'))}")
+    L.append("")
+    L.append(_para(lead("ch1")))
+    L.append("")
+    seg_desc = "；".join(
+        f"{s.get('name')}（{s.get('segment_id')}，{s.get('location') or '位置待核实'}）" for s in segments
+    )
+    L.append(_para(
+        f"本工程共划分 {len(segments)} 个施工段：{seg_desc}。"
+        f"合同计划开始日期为 {deadline.get('project_start_date') or deadline.get('start_date')}，"
+        f"合同截止日期为 {deadline.get('deadline_date')}，排程完成日期为 {deadline.get('project_finish_date')}，"
+        f"总工期 {deadline.get('project_duration_workdays')} 个工作日（默认日历口径）。"
+        "施工段顺序即流水段序，各段日历独立登记，跨段转场与段内工序均由工作包前置关系锁定，"
+        "不以平面接近程度替代施工顺序。"
+    ))
+    L.append("")
+    L.append(_para(
+        "编制依据以本次招标范围、清单工程量、合同节点与已登记日历为准；"
+        "专业方法引用 " + "、".join(brief.get("method_refs", [])) + "。"
+        + brief.get("method_ref_note", "")
+        + "本切片全部数量、日期与人数为合成数据，草稿文件不作为正式投标文件；"
+        "假设与未知事项在第8章逐项登记，写明待核实责任与关闭条件。"
+    ))
+    L.append("")
+    cal_rows = []
+    for s in segments:
+        cal_ids = sorted({by_id[w["work_package_id"]].get("calendar_id") for w in packages if w.get("segment_id") == s.get("segment_id")})
+        cal_rows.append([s.get("segment_id"), s.get("name"), s.get("location") or "待核实", "、".join(c for c in cal_ids if c) or "默认日历"])
+    L += b.table(["施工段", "名称", "位置", "工作日历"], cal_rows, "施工段划分与工作日历登记")
+    L.append(_para(
+        f"计划编译范围共 {len(packages)} 个工作包，其中里程碑 "
+        f"{sum(1 for w in packages if w.get('milestone'))} 个。"
+        f"名义工日合计 {fmt_num(labor_totals.get('man_days_nominal'))} 工日，"
+        f"排程人日合计 {fmt_num(labor_totals.get('scheduled_person_days'))} 工日，"
+        f"劳动力峰值 {fmt_num(labor_totals.get('labor_peak'))} 人（{labor_totals.get('labor_peak_date')}）。"
+        "名义工日与排程人日的差额为工期取整留痕，按工作包逐项登记，不摊入正文数字。"
+    ))
+    L.append("")
+    out["01-overview.typ"] = "\n".join(L)
+
+    # ---- ch2 流水 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch2-flow")', ""]
+    L.append(f"= {esc(title_of('ch2'))}")
+    L.append("")
+    L.append(_para(lead("ch2")))
+    L.append("")
+    flow_label = (flow.get("flow_type_labels") or {}).get(flow.get("flow_type"), flow.get("flow_type"))
+    L.append(_para(
+        f"本计划流水类型为{flow_label}（{flow.get('flow_type')}）。"
+        "节拍矩阵由纳入流水的过程与全部施工段的单段工期构成；只出现在单个施工段的特殊过程"
+        "脱离节拍矩阵单排，避免以统一节拍掩盖唯一工作面与窗口约束。"
+    ))
+    L.append("")
+    beat_rows = []
+    for proc in flow.get("processes", []):
+        for beat in proc.get("segment_beats", []):
+            beat_rows.append([
+                proc.get("name"),
+                seg_name.get(beat.get("segment_id"), beat.get("segment_id")),
+                beat.get("work_package_id"),
+                f"{fmt_num(beat.get('beat_days'))} 工作日",
+                f"{fmt_num(beat.get('quantity'))} {beat.get('unit')}",
+            ])
+    L += b.table(["施工过程", "施工段", "工作包", "流水节拍", "工程量"], beat_rows, "流水节拍矩阵")
+    steps = flow.get("steps", []) or []
+    step_text = "；".join(
+        f"{s.get('from_process')}转{s.get('to_process')}步距 {fmt_num(s.get('step_days'))} 工作日"
+        f"（{seg_name.get(s.get('first_segment_id'), s.get('first_segment_id'))}首段排程开始差）"
+        for s in steps
+    )
+    L.append(_para(f"各过程步距如下：{step_text}。步距为计划控制值，现场进场时间以交接检查合格为准，步距不足时不得以抢工跳过检查点。"))
+    L.append("")
+    specials = flow.get("special_activities", []) or []
+    if specials:
+        spec_rows = [[s.get("work_package_id"), s.get("name"), fmt_num(s.get("duration_days")), s.get("start_date") or "按计划", s.get("finish_date") or "按计划"] for s in specials]
+        L.append(_para("脱离流水矩阵的特殊活动单排如下，其窗口与通道条件在第4章交接矩阵中逐项锁定："))
+        L.append("")
+        L += b.table(["工作包", "名称", "工期（工作日）", "开始", "完成"], spec_rows, "特殊活动单排计划")
+    flow_boxes = " → ".join(esc(p.get("name", "")) for p in flow.get("processes", []) if p.get("in_flow_matrix", True))
+    if flow_boxes:
+        L += b.figure_text(flow_boxes, "施工过程流水顺序示意（节拍与步距见表）")
+    out["02-flow.typ"] = "\n".join(L)
+
+    # ---- ch3 工程量 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch3-quantities")', ""]
+    L.append(f"= {esc(title_of('ch3'))}")
+    L.append("")
+    L.append(_para(lead("ch3")))
+    L.append("")
+    for seg in segments:
+        sid = seg.get("segment_id")
+        L.append(f"== {esc(seg.get('name'))}（{esc(sid)}）分段计划")
+        L.append("")
+        for wp in packages:
+            if wp.get("segment_id") != sid and not wp.get("milestone"):
+                continue
+            if wp.get("milestone"):
+                continue
+            sched = sched_by_id.get(wp["work_package_id"], wp.get("schedule", {}))
+            prod = wp.get("productivity") or {}
+            cond = wp.get("completion_condition") or "按成果移交条件办理"
+            chk = wp.get("check_point") or "无单独停检点，按过程检查办理"
+            L.append(_para(
+                f"{wp.get('name')}（{wp.get('work_package_id')}）：工程量 {fmt_num(wp.get('quantity'))} {wp.get('unit')}，"
+                f"班组 {crew_summary(wp)}，生产率 {fmt_num(prod.get('value'))} {prod.get('unit')}（来源类型 {prod.get('source_type')}），"
+                f"名义工日 {fmt_num(wp.get('man_days_nominal'))} 工日，工期 {fmt_num(wp.get('duration_days'))} 工作日，"
+                f"计划 {sched.get('start_date')} 至 {sched.get('finish_date')}。"
+                f"成果为{wp.get('deliverable') or '按清单完成面'}；交接条件：{cond}；检查点：{chk}。"
+                f"施工方法参照{process_method(brief, wp)}。"
+            ))
+            L.append("")
+    q_rows = []
+    for wp in packages:
+        sched = sched_by_id.get(wp["work_package_id"], wp.get("schedule", {}))
+        q_rows.append([
+            wp.get("work_package_id"),
+            seg_name.get(wp.get("segment_id"), wp.get("segment_id") or "—"),
+            "里程碑" if wp.get("milestone") else f"{fmt_num(wp.get('quantity'))} {wp.get('unit')}",
+            crew_summary(wp),
+            fmt_num(wp.get("duration_days")),
+            sched.get("start_date") or "—",
+            sched.get("finish_date") or "—",
+        ])
+    L += b.table(["工作包", "施工段", "工程量", "班组（人/班）", "工期（工作日）", "开始", "完成"], q_rows, "分段工程量与工作包计划总表")
+    unit_totals: dict[str, float] = {}
+    for wp in packages:
+        if wp.get("milestone") or wp.get("quantity") is None:
+            continue
+        unit_totals[wp.get("unit")] = unit_totals.get(wp.get("unit"), 0) + float(wp["quantity"])
+    unit_text = "；".join(f"{k} 合计 {fmt_num(v)} {k}" for k, v in sorted(unit_totals.items()))
+    L.append(_para(f"按单位汇总的工程量为：{unit_text}。汇总口径只按量纲相同的清单项相加，不同量纲不合并；改量后本段汇总与上表同步更新。"))
+    L.append("")
+    out["03-quantities.typ"] = "\n".join(L)
+
+    # ---- ch4 交接 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch4-handover")', ""]
+    L.append(f"= {esc(title_of('ch4'))}")
+    L.append("")
+    L.append(_para(lead("ch4")))
+    L.append("")
+    e_rows = []
+    for e in edges:
+        e_rows.append([
+            f"{e.get('from_work_package_id')} → {e.get('to_work_package_id')}",
+            e.get("handover_object") or "按前置成果移交",
+            e.get("completion_condition") or "见前置成果条件",
+            e.get("check_point") or "过程检查",
+            e.get("predecessor_finish_date") or "—",
+            e.get("scheduled_start_date") or "—",
+        ])
+    L += b.table(["交接边（前置→后继）", "交接对象", "完成条件", "检查点", "前置完成日", "后继开始日"], e_rows, "工序交接矩阵")
+    transfers = handover.get("segment_transfers", []) or []
+    if transfers:
+        t_text = "；".join(
+            f"{seg_name.get(t.get('segment_id'), t.get('segment_id'))}于 {t.get('transfer_finish_date')} 完成段内收尾（{t.get('segment_complete_work_package_id')}）"
+            for t in transfers
+        )
+        L.append(_para(f"施工段移交节点：{t_text}。段移交以段内最后工作包成果与记录齐备为准，日期为排程结果，签认状态见交接文件栏位。"))
+        L.append("")
+    out["04-handover.typ"] = "\n".join(L)
+
+    # ---- ch5 进度 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch5-schedule")', ""]
+    L.append(f"= {esc(title_of('ch5'))}")
+    L.append("")
+    L.append(_para(lead("ch5")))
+    L.append("")
+    s_rows = []
+    for a in sorted(schedule_acts, key=lambda x: (x.get("start_date") or "", x.get("id") or "")):
+        s_rows.append([
+            a.get("id"),
+            a.get("name"),
+            fmt_num(a.get("duration")),
+            a.get("start_date") or "—",
+            a.get("finish_date") or "—",
+            "关键" if a.get("critical") else "非关键",
+            fmt_num(a.get("total_float", a.get("total_float_days"))),
+        ])
+    L += b.table(["工作包", "名称", "工期（工作日）", "开始", "完成", "关键路径", "总时差（工作日）"], s_rows, "进度计划与关键路径标识")
+    critical = (flow.get("schedule") or {}).get("critical_activities") or wp_doc.get("critical_activities", [])
+    L.append(_para(
+        f"关键路径活动为：{'、'.join(critical)}。计划开始 {deadline.get('project_start_date')}，"
+        f"计划完成 {deadline.get('project_finish_date')}，合同截止 {deadline.get('deadline_date')}，"
+        f"总工期 {deadline.get('project_duration_workdays')} 个工作日（默认日历口径）。"
+        "非关键活动时差仅为计划缓冲，班组转场与窗口条件未满足时不得以时差跳过交接检查。"
+    ))
+    L.append("")
+    milestones = wp_doc.get("milestones", []) or []
+    if milestones:
+        m_rows = []
+        for m in milestones:
+            sched = sched_by_id.get(m.get("work_package_id") or m.get("id"), {})
+            m_rows.append([m.get("work_package_id") or m.get("id"), m.get("name"), sched.get("finish_date") or sched.get("start_date") or "按计划", m.get("deliverable") or "记录齐备"])
+        L += b.table(["里程碑", "名称", "完成日期", "成果"], m_rows, "里程碑节点计划")
+    out["05-schedule.typ"] = "\n".join(L)
+
+    # ---- ch6 劳动力 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch6-labor")', ""]
+    L.append(f"= {esc(title_of('ch6'))}")
+    L.append("")
+    L.append(_para(lead("ch6")))
+    L.append("")
+    L.append(_para(
+        f"劳动力峰值为 {fmt_num(labor_totals.get('labor_peak'))} 人，出现于 {labor_totals.get('labor_peak_date')}；"
+        f"名义工日 {fmt_num(labor_totals.get('man_days_nominal'))} 工日，排程人日 {fmt_num(labor_totals.get('scheduled_person_days'))} 工日，"
+        f"取整差额 {fmt_num(labor_totals.get('scheduled_minus_nominal'))} 工日。"
+        "逐日人数由各工作包班组在排程区间内叠加得到，与第3章班组构成、第5章日期同源。"
+    ))
+    L.append("")
+    d_rows = [[d.get("date"), fmt_num(d.get("person_days")), fmt_num(d.get("headcount_per_shift"))] for d in labor.get("daily_totals", [])]
+    L += b.table(["日期", "人数（人日）", "班次人数"], d_rows, "逐日劳动力计划")
+    by_trade = (labor.get("peaks") or {}).get("labor", {}).get("by_trade", {})
+    t_rows = [[trade, fmt_num(info.get("peak")), info.get("peak_date")] for trade, info in sorted(by_trade.items())]
+    if t_rows:
+        L += b.table(["工种", "峰值人数", "峰值日期"], t_rows, "分工种峰值")
+    mach = labor.get("machinery", []) or []
+    if mach:
+        m_text = "；".join(
+            f"{m.get('name')} {fmt_num(m.get('quantity'))} {m.get('unit') or '台'}" for m in mach[:12]
+        )
+        L.append(_para(f"主要机械配置（按工作包登记汇总）：{m_text}。台班产量不足以覆盖工期内工程量时按不可行处理，不以加班假设替代产量复核。"))
+        L.append("")
+    mats = labor.get("materials", []) or []
+    if mats:
+        arr = [m for m in mats if m.get("arrival_date")]
+        a_text = "；".join(f"{m.get('name')} {fmt_num(m.get('quantity'))} {m.get('unit')}（{m.get('arrival_date')} 到货）" for m in arr[:14])
+        if a_text:
+            L.append(_para(f"已登记到货安排：{a_text}。未登记到货日的材料按待核实登记，不编造到货日期；到货晚于对应工作包开始日时须调整到货或排程后重新编译。"))
+            L.append("")
+    out["06-labor.typ"] = "\n".join(L)
+
+    # ---- ch7 质量安全 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch7-quality")', ""]
+    L.append(f"= {esc(title_of('ch7'))}")
+    L.append("")
+    L.append(_para(lead("ch7")))
+    L.append("")
+    checks: dict[str, list[str]] = {}
+    for e in edges:
+        cp = e.get("check_point")
+        if cp:
+            checks.setdefault(cp, []).append(f"{e.get('from_work_package_id')}→{e.get('to_work_package_id')}")
+    L.append(_para(
+        "质量控制点由交接矩阵的检查点汇总形成，逐项对应移交边与成果记录："
+        + ("；".join(f"{cp}（{len(v)} 条交接边）" for cp, v in sorted(checks.items())) or "按各包过程检查办理")
+        + "。检查阈值、试验方法与判定数值待核实，核实前只执行检查程序与记录要求，不填经验限值。"
+    ))
+    L.append("")
+    c_rows = [[cp, "、".join(v[:4]), "检查记录随成果移交"] for cp, v in sorted(checks.items())]
+    if c_rows:
+        L += b.table(["检查点", "对应交接边", "记录要求"], c_rows, "质量检查点与记录清单")
+    quals = "；".join(f"{wp['work_package_id']}：{wp.get('deliverable') or '按清单完成面'}" for wp in packages if wp.get("deliverable"))
+    L.append(_para(f"各工作包验收成果登记如下：{quals}。成果文件须注明来源图号或清单项编号，超差处置须有书面意见，不以现场经验放行。"))
+    L.append("")
+    unknowns = wp_doc.get("unknowns", []) or []
+    if unknowns:
+        u_text = "；".join(f"{u.get('id')}：{u.get('text')}" for u in unknowns)
+        L.append(_para(f"安全与接口待核事项：{u_text}。上述事项未核实前按保守口径施工，涉及安全、法定资格与质量间歇的安排不作为工期压缩对象。"))
+        L.append("")
+    out["07-quality.typ"] = "\n".join(L)
+
+    # ---- ch8 评分 ----
+    b = DocBuilder()
+    L = ['#import "../base.typ": tb-block', '#tb-block("ch8-scoring")', ""]
+    L.append(f"= {esc(title_of('ch8'))}")
+    L.append("")
+    L.append(_para(lead("ch8")))
+    L.append("")
+    sc_rows = [[s["id"], s["name"], f"{fmt_num(s['weight'])} 分", s.get("responds_in", ""), s.get("evidence", "")] for s in scoring]
+    L += b.table(["编号", "评分项", "分值", "响应位置", "证据口径"], sc_rows, "评分响应矩阵")
+    if variant == "b":
+        note = brief.get("variants", {}).get("b", {}).get("note", "")
+        if note:
+            L.append(_para(note))
+            L.append("")
+    assumptions = wp_doc.get("assumptions", []) or []
+    a_text = "；".join(f"{a.get('id') or '假设'}：{a.get('text')}" for a in assumptions) or "无登记假设"
+    L.append(_para(f"假设事项台账：{a_text}。假设只作为估算口径与风险提示，交付前须以定额、企业实绩或厂家文件回填。"))
+    L.append("")
+    unknowns = wp_doc.get("unknowns", []) or []
+    u_text = "；".join(f"{u.get('id') or '未知'}：{u.get('text')}" for u in unknowns) or "无登记未知项"
+    L.append(_para(f"未知事项台账：{u_text}。未知事项关闭前，正文相应结论保留待核实标注，不写成已确认事实。"))
+    L.append("")
+    L.append(_para(
+        "本文件为合成数据草稿：正文与图册由同一编译结果生成，未经人工逐页视觉签认，不冒充正式交付文件；"
+        "页码与章节对应关系以构建报告的页码索引为准，图册页码独立登记。"
+    ))
+    L.append("")
+    out["08-scoring.typ"] = "\n".join(L)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 16:9 页面生成
+# ---------------------------------------------------------------------------
+
+
+def _vis_table(headers: list[str], rows: list[list[str]]) -> str:
+    n = len(headers)
+    cols = "(" + ", ".join(["1fr"] * n) + ("," if n == 1 else "") + ")"
+    head = ", ".join(typ_cell(h) for h in headers)
+    lines = [f"#set text(size: 8.5pt)", f"#table(columns: {cols}, table.header(repeat: true, {head}),"]
+    for row in rows:
+        lines.append("  " + ", ".join(typ_cell(c) for c in row) + ",")
+    lines.append(")")
+    return "\n".join(lines)
+
+
+def render_pages(brief: dict, docs: dict, variant: str, scoring: list[dict]) -> dict[str, str]:
+    wp_doc, flow, handover, labor = docs["work_packages"], docs["flow"], docs["handover"], docs["labor"]
+    packages = wp_doc.get("work_packages", [])
+    by_id = wp_index(wp_doc)
+    deadline = flow.get("deadline_check", {}) or {}
+    totals = labor.get("totals", {}) or {}
+    segments = flow.get("segments", []) or wp_doc.get("segments", [])
+    seg_name = {s.get("segment_id"): s.get("name") for s in segments}
+    schedule_acts = (flow.get("schedule") or {}).get("activities", []) or []
+    sched_by_id = {a.get("id"): a for a in schedule_acts}
+    edges = sorted(handover.get("edges", []), key=lambda e: (e.get("scheduled_start_date") or "", e.get("from_work_package_id") or ""))
+    out: dict[str, str] = {}
+    pages_meta = {p["id"]: p for p in brief.get("pages", [])}
+
+    def head(idx: int, kind_title: str) -> str:
+        return (
+            '#import "../base.typ": tb-kicker, tb-title, tb-card\n'
+            f"#tb-kicker[{esc(f'{idx:02d} / {kind_title}') }]\n"
+            f"#tb-title[{esc(kind_title)}]\n"
+        )
+
+    for idx, pmeta in enumerate(brief.get("pages", []), 1):
+        kind, title = pmeta.get("kind"), pmeta.get("title")
+        L = head(idx, title)
+        if kind == "cover_metrics":
+            metrics = [
+                (str(deadline.get("project_start_date")), "计划开始"),
+                (str(deadline.get("project_finish_date")), "计划完成"),
+                (f"{fmt_num(deadline.get('project_duration_workdays'))} 工作日", "总工期（默认历口径）"),
+                (f"{fmt_num(totals.get('labor_peak'))} 人", "劳动力峰值"),
+                (f"{fmt_num(totals.get('scheduled_person_days'))} 工日", "排程人日"),
+                (f"{fmt_num(totals.get('man_days_nominal'))} 工日", "名义工日"),
+                (f"{len(packages)} 个", "工作包（含里程碑）"),
+                (f"{len(segments)} 个", "施工段"),
+            ]
+            cards = ", ".join(f'tb-card([{esc(v)}], [{esc(k)}])' for v, k in metrics)
+            L += f"#grid(columns: (1fr, 1fr, 1fr, 1fr), gutter: 8pt, {cards})\n\n"
+            seg_text = "；".join(f"{s.get('name')}（{s.get('segment_id')}）" for s in segments)
+            L += esc(f"施工段：{seg_text}。合同截止 {deadline.get('deadline_date')}；本页指标与文字型第1章同源，全部为合成草稿数据。") + "\n"
+        elif kind == "segments_flow":
+            flow_label = (flow.get("flow_type_labels") or {}).get(flow.get("flow_type"), flow.get("flow_type"))
+            L += esc(f"流水类型：{flow_label}。施工段顺序即流水段序，各段timeline由排程开始与完成日期界定。") + "\n\n"
+            rows = []
+            for s in segments:
+                tl = s.get("timeline", [])
+                starts = [t.get("start_date") for t in tl if t.get("start_date")]
+                finishes = [t.get("finish_date") for t in tl if t.get("finish_date")]
+                rows.append([s.get("segment_id"), s.get("name"), s.get("location") or "待核实", min(starts) if starts else "—", max(finishes) if finishes else "—", fmt_num(len(tl))])
+            L += _vis_table(["段", "名称", "位置", "首包开始", "段内完成", "工作包数"], rows) + "\n"
+        elif kind == "beats":
+            rows = []
+            for proc in flow.get("processes", []):
+                beats = "；".join(f"{seg_name.get(bt.get('segment_id'), bt.get('segment_id'))} {fmt_num(bt.get('beat_days'))} 工作日（{bt.get('work_package_id')}）" for bt in proc.get("segment_beats", []))
+                rows.append([proc.get("name"), beats])
+            L += _vis_table(["施工过程", "各段节拍"], rows) + "\n\n"
+            steps = flow.get("steps", []) or []
+            L += esc("步距：" + "；".join(f"{s.get('from_process')}→{s.get('to_process')} {fmt_num(s.get('step_days'))} 工作日" for s in steps) + "。") + "\n"
+        elif kind == "quantities":
+            rows = []
+            for wp in packages:
+                if wp.get("milestone"):
+                    rows.append([wp.get("work_package_id"), "里程碑", "0", "—"])
+                else:
+                    rows.append([wp.get("work_package_id"), wp.get("name"), f"{fmt_num(wp.get('quantity'))} {wp.get('unit')}", f"{fmt_num(wp.get('duration_days'))} 工作日 · {crew_summary(wp)}"])
+            L += _vis_table(["工作包", "名称", "工程量", "工期与班组"], rows) + "\n"
+        elif kind == "handover":
+            rows = [[f"{e.get('from_work_package_id')}→{e.get('to_work_package_id')}", e.get("completion_condition") or e.get("handover_object") or "按成果移交", e.get("scheduled_start_date") or "—"] for e in edges[:10]]
+            L += _vis_table(["交接边", "完成条件", "后继开始"], rows) + "\n\n"
+            L += esc(f"共 {len(edges)} 条交接边，本页按后继开始日期列前10条；完整矩阵见文字型第4章。检查点示例：{'；'.join(sorted({e.get('check_point') for e in edges if e.get('check_point')}))[:180]}。") + "\n"
+        elif kind == "schedule":
+            rows = [[a.get("id"), a.get("start_date") or "—", a.get("finish_date") or "—", "关键" if a.get("critical") else "—", fmt_num(a.get("duration"))] for a in sorted(schedule_acts, key=lambda x: (x.get("start_date") or "", x.get("id") or ""))]
+            L += _vis_table(["工作包", "开始", "完成", "关键", "工期"], rows) + "\n\n"
+            L += esc(f"计划完成 {deadline.get('project_finish_date')}，合同截止 {deadline.get('deadline_date')}，总工期 {fmt_num(deadline.get('project_duration_workdays'))} 工作日。") + "\n"
+        elif kind == "labor_peak":
+            cards = ", ".join([
+                f'tb-card([{esc(fmt_num(totals.get("labor_peak")) + " 人")}], [劳动力峰值])',
+                f'tb-card([{esc(str(totals.get("labor_peak_date")))}], [峰值日期])',
+                f'tb-card([{esc(fmt_num(totals.get("scheduled_person_days")) + " 工日")}], [排程人日])',
+                f'tb-card([{esc(fmt_num(totals.get("man_days_nominal")) + " 工日")}], [名义工日])',
+            ])
+            L += f"#grid(columns: (1fr, 1fr, 1fr, 1fr), gutter: 8pt, {cards})\n\n"
+            rows = [[d.get("date"), fmt_num(d.get("person_days"))] for d in labor.get("daily_totals", [])]
+            L += _vis_table(["日期", "人数（人日）"], rows) + "\n"
+        elif kind == "labor_trades":
+            by_trade = (labor.get("peaks") or {}).get("labor", {}).get("by_trade", {})
+            rows = [[trade, fmt_num(info.get("peak")), info.get("peak_date")] for trade, info in sorted(by_trade.items())]
+            L += _vis_table(["工种", "峰值人数", "峰值日期"], rows) + "\n\n"
+            emach = (labor.get("peaks") or {}).get("equipment", {}).get("by_trade", {})
+            L += esc("机械峰值：" + "；".join(f"{k} {fmt_num(v.get('peak'))} 台（{v.get('peak_date')}）" for k, v in sorted(emach.items()))[:220] + "。") + "\n"
+        elif kind == "quality":
+            cp_list = sorted({e.get("check_point") for e in edges if e.get("check_point")})
+            rows = [[cp, "随成果移交检查记录"] for cp in cp_list[:10]]
+            L += _vis_table(["检查点", "记录要求"], rows) + "\n\n"
+            L += esc(f"共登记 {len(cp_list)} 类检查点；阈值与判定数值待核实，核实前执行检查程序与记录要求，不填经验限值。方法参照：{'、'.join(brief.get('method_refs', []))}。") + "\n"
+        elif kind == "safety":
+            unknowns = wp_doc.get("unknowns", []) or []
+            rows = [[u.get("id"), u.get("text")] for u in unknowns] or [["待核实", "安全与在用限制按项目资料核实后登记"]]
+            L += _vis_table(["编号", "待核实事项"], rows) + "\n\n"
+            cal_names = "；".join(f"{c.get('calendar_id')}：{c.get('name')}" for c in wp_doc.get("calendars", []))
+            L += esc(f"日历窗口：{cal_names}。在用限制、通行与夜间许可未核实前按保守口径执行。") + "\n"
+        elif kind == "acceptance":
+            rows = []
+            for m in wp_doc.get("milestones", []):
+                sched = sched_by_id.get(m.get("work_package_id") or m.get("id"), {})
+                rows.append([m.get("work_package_id") or m.get("id"), m.get("name"), sched.get("finish_date") or sched.get("start_date") or "按计划"])
+            L += _vis_table(["里程碑", "名称", "完成日期"], rows) + "\n\n"
+            transfers = handover.get("segment_transfers", []) or []
+            L += esc("段移交：" + "；".join(f"{seg_name.get(t.get('segment_id'), t.get('segment_id'))} {t.get('transfer_finish_date')}" for t in transfers) + "；正式签认栏位保留，未签认不冒充已交接。") + "\n"
+        elif kind == "scoring":
+            rows = [[s["id"], s["name"], f"{fmt_num(s['weight'])} 分", s.get("responds_in", "")] for s in scoring]
+            L += _vis_table(["编号", "评分项", "分值", "响应位置"], rows) + "\n\n"
+            if variant == "b":
+                L += esc(brief.get("variants", {}).get("b", {}).get("note", "")) + "\n\n"
+            L += esc("本图册为合成草稿，未经人工逐页视觉签认，不冒充正式交付；假设与未知事项见文字型第8章台账。") + "\n"
+        else:
+            L += esc(f"本页数据待生成（kind={kind}）。") + "\n"
+        out[f"{idx:02d}.typ"] = L
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 物化、构建、摘要与校验
+# ---------------------------------------------------------------------------
+
+
+def materialize(case: str, dest: Path) -> Path:
+    dest = dest.expanduser().resolve()
+    case_dir = (ROOT / "examples" / case).resolve()
+    if dest in (ROOT.resolve(), case_dir) or case_dir in dest.parents:
+        raise ValueError(f"拒绝物化到危险目标（案例目录内）: {dest}")
+    if dest.exists():
+        shutil.rmtree(dest)
+    init_project(dest, name=f"S06 内容切片 {case}")
+    (dest / "data").mkdir(parents=True, exist_ok=True)
+    for src_name, dst_name in (("input.json", "flow-input.json"), ("expected.json", "flow-expected.json"), ("content-brief.json", "content-brief.json")):
+        shutil.copyfile(case_dir / src_name, dest / "data" / dst_name)
+    return dest
+
+
+def load_compiler_docs(project: Path) -> dict:
+    def load(rel: str) -> dict:
+        return json.loads((project / rel).read_text(encoding="utf-8"))
+
+    return {
+        "work_packages": load("analysis/work-packages.json"),
+        "flow": load("plans/flow.json"),
+        "handover": load("plans/handover.json"),
+        "labor": load("plans/labor.json"),
+    }
+
+
+def key_numbers(docs: dict, scoring: list[dict]) -> dict:
+    wp_doc, flow, labor = docs["work_packages"], docs["flow"], docs["labor"]
+    deadline = flow.get("deadline_check", {}) or {}
+    totals = labor.get("totals", {}) or {}
+    by_unit: dict[str, float] = {}
+    packages: dict[str, dict] = {}
+    for wp in wp_doc.get("work_packages", []):
+        packages[wp["work_package_id"]] = {
+            "quantity": wp.get("quantity"), "unit": wp.get("unit"),
+            "duration_days": wp.get("duration_days"),
+        }
+        if not wp.get("milestone") and wp.get("quantity") is not None:
+            by_unit[wp.get("unit")] = by_unit.get(wp.get("unit"), 0) + float(wp["quantity"])
+    return {
+        "start_date": deadline.get("project_start_date") or deadline.get("start_date"),
+        "deadline_date": deadline.get("deadline_date"),
+        "finish_date": deadline.get("project_finish_date"),
+        "duration_workdays": deadline.get("project_duration_workdays"),
+        "labor_peak": totals.get("labor_peak"),
+        "labor_peak_date": totals.get("labor_peak_date"),
+        "scheduled_person_days": totals.get("scheduled_person_days"),
+        "man_days_nominal": totals.get("man_days_nominal"),
+        "quantities_by_unit": {k: (int(v) if float(v).is_integer() else v) for k, v in sorted(by_unit.items())},
+        "packages": packages,
+        "scoring_weights": {s["id"]: s["weight"] for s in scoring},
+    }
+
+
+def _all_typ_text(project: Path) -> str:
+    parts = []
+    for sub in ("chapters", "pages"):
+        d = project / sub
+        if d.is_dir():
+            for p in sorted(d.glob("*.typ")):
+                parts.append(p.read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
+def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[dict], build: bool) -> dict:
+    kn = key_numbers(docs, scoring)
+    typ_text = _all_typ_text(project)
+    assert not FABRICATED_STD_RE.search(typ_text), "生成正文含疑似编造的标准号（GB/JGJ 等）"
+    brief_text = json.dumps(brief, ensure_ascii=False)
+    assert not FABRICATED_STD_RE.search(brief_text), "content-brief 含疑似编造的标准号"
+    for needle in (str(kn["finish_date"]), fmt_num(kn["labor_peak"])):
+        assert needle in typ_text, f"正文/图册缺关键数字 {needle}"
+    for s in scoring:
+        assert s["id"] in typ_text and s["name"] in typ_text, f"评分项 {s['id']} 未响应"
+        assert f"{fmt_num(s['weight'])} 分" in typ_text, f"评分项 {s['id']} 分值未注入"
+    if variant == "a":
+        expected_path = project / "data" / "flow-expected.json"
+        if expected_path.is_file():
+            expected = json.loads(expected_path.read_text(encoding="utf-8"))
+            if expected.get("project_finish_date"):
+                assert str(kn["finish_date"]) == str(expected["project_finish_date"]), (kn, expected)
+            if expected.get("labor_peak") is not None:
+                assert float(kn["labor_peak"]) == float(expected["labor_peak"]), (kn, expected)
+    result: dict = {
+        "synthetic": True, "draft": True, "formal_delivery": False,
+        "key_numbers": kn,
+        "scoring": [{"id": s["id"], "name": s["name"], "weight": s["weight"]} for s in scoring],
+    }
+    if build:
+        doc_report = json.loads((project / "build" / "document" / "report.json").read_text(encoding="utf-8"))
+        vis_report = json.loads((project / "build" / "visual" / "report.json").read_text(encoding="utf-8"))
+        assert 12 <= doc_report["pages"] <= 20, f"A4 页数须 12–20，实际 {doc_report['pages']}"
+        assert doc_report["page_size_pt"] == [595.28, 841.89], doc_report["page_size_pt"]
+        assert 10 <= vis_report["pages"] <= 14, f"16:9 页数须 10–14，实际 {vis_report['pages']}"
+        assert vis_report["pages"] == len(brief.get("pages", [])), "图册单页溢出或缺页"
+        w, h = vis_report["page_size_pt"]
+        assert abs(w - 960.0) < 1.0 and abs(h - 540.0) < 1.0, vis_report["page_size_pt"]
+        result["document"] = {
+            "pages": doc_report["pages"], "page_size_pt": doc_report["page_size_pt"],
+            "text_chars": doc_report["text_chars"], "pdf": doc_report.get("pdf"),
+            "page_index": doc_report.get("page_index"), "block_page_index": doc_report.get("block_page_index"),
+            "blockers": doc_report.get("blockers"), "issues": doc_report.get("issues"),
+            "typography_status": (doc_report.get("typography_checks") or {}).get("status"),
+        }
+        result["visual"] = {
+            "pages": vis_report["pages"], "page_size_pt": vis_report["page_size_pt"],
+            "text_chars": vis_report["text_chars"], "pdf": vis_report.get("pdf"),
+            "page_index": vis_report.get("page_index"),
+            "blockers": vis_report.get("blockers"), "issues": vis_report.get("issues"),
+        }
+        assert all(e.get("start_page") for e in doc_report.get("page_index", [])), doc_report.get("page_index")
+        assert all(e.get("title_found") for e in vis_report.get("page_index", [])), vis_report.get("page_index")
+    return result
+
+
+def run_slice(case: str, variant: str, project_dir: Path, build: bool = True) -> dict:
+    if case not in CASES:
+        raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
+    case_dir = ROOT / "examples" / case
+    brief = json.loads((case_dir / "content-brief.json").read_text(encoding="utf-8"))
+    assert brief.get("case_id") == case and brief.get("synthetic") is True
+    payload = json.loads((case_dir / "input.json").read_text(encoding="utf-8"))
+    if variant == "b":
+        payload = apply_variant_ops(payload, brief.get("variants", {}).get("b", {}).get("payload_ops", []))
+    scoring = effective_scoring(brief, variant)
+
+    project = materialize(case, project_dir)
+    # 变体 payload 写入项目内物化输入（哈希与编译输入一致）；a 变体与源 input 一致
+    (project / "data" / "flow-input.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    result = write_work_package_plans(
+        project, payload, input_path=project / "data" / "flow-input.json")
+    assert result["status"] == "ok", result.get("issues")
+    docs = load_compiler_docs(project)
+
+    chapters = render_chapters(brief, docs, variant, scoring)
+    pages = render_pages(brief, docs, variant, scoring)
+    (project / "chapters").mkdir(parents=True, exist_ok=True)
+    (project / "pages").mkdir(parents=True, exist_ok=True)
+    for name, text in chapters.items():
+        (project / "chapters" / name).write_text(text, encoding="utf-8", newline="\n")
+    for name, text in pages.items():
+        (project / "pages" / name).write_text(text, encoding="utf-8", newline="\n")
+
+    doc_config = {
+        "title": brief.get("title", case),
+        "subtitle": brief.get("subtitle", ""),
+        "tenderer": "",
+        "date": brief.get("date_label", ""),
+        "bid_mode": "bright",
+        "style_profile": "traditional",
+        "strict_format": True,
+        "font_body": "SimSun",
+        "font_heading": "SimHei",
+        "font_size_pt": 10.5,
+        "line_spacing_mode": "word_multiple",
+        "line_spacing_multiple": 1.25,
+        "first_line_indent_em": 2,
+        "margin_x_cm": 2.5,
+        "margin_y_cm": 2.5,
+        "allow_cover": True,
+        "allow_toc": True,
+        "max_heading_level": 6,
+        "chapters": [
+            {"id": c["id"], "title": c["title"], "path": f"chapters/{name}"}
+            for c, name in zip(brief.get("chapters", []), sorted(chapters))
+        ],
+    }
+    vis_config = {
+        "title": brief.get("title", case),
+        "subtitle": brief.get("subtitle", ""),
+        "theme": "engineering",
+        "bid_mode": "bright",
+        "width_cm": 33.867,
+        "height_cm": 19.05,
+        "margin_cm": 1.2,
+        "font_family": "Source Han Sans",
+        "font_size_pt": 10,
+        "page_numbering": True,
+        "pages": [
+            {"id": p["id"], "title": p["title"], "path": f"pages/{name}"}
+            for p, name in zip(brief.get("pages", []), sorted(pages))
+        ],
+    }
+    (project / "data" / "document_config.json").write_text(
+        json.dumps(doc_config, ensure_ascii=False, indent=2), encoding="utf-8")
+    (project / "data" / "visual_config.json").write_text(
+        json.dumps(vis_config, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if build:
+        build_document(project)
+        build_visual(project)
+
+    summary = verify(project, brief, docs, variant, scoring, build)
+    summary.update({
+        "case": case, "variant": variant, "project": str(project),
+        "brief": "data/content-brief.json",
+        "four_piece": ["analysis/work-packages.json", "plans/flow.json", "plans/handover.json", "plans/labor.json"],
+        "formal_export": "not_run（合成草稿，无人工逐页视觉签认，不冒充正式交付）",
+    })
+    (project / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
+def main_entry(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="S06 数据驱动双模式正文切片（合成草稿）")
+    parser.add_argument("--case", default="flow-hvac", choices=list(CASES))
+    parser.add_argument("--variant", default="a", choices=["a", "b"])
+    parser.add_argument("--project-dir", default=None,
+                        help="物化项目目录（缺省 .research-cache/content-slice/<case>-<variant>/project）")
+    parser.add_argument("--no-build", action="store_true", help="只物化并生成 typ 源，不编译 PDF")
+    args = parser.parse_args(argv)
+    dest = Path(args.project_dir) if args.project_dir else (
+        DEFAULT_DEST_BASE / f"{args.case}-{args.variant}" / "project")
+    summary = run_slice(args.case, args.variant, dest, build=not args.no_build)
+    doc = summary.get("document") or {}
+    vis = summary.get("visual") or {}
+    print(json.dumps({
+        "case": summary["case"], "variant": summary["variant"],
+        "project": summary["project"],
+        "document_pages": doc.get("pages"), "visual_pages": vis.get("pages"),
+        "finish_date": summary["key_numbers"]["finish_date"],
+        "labor_peak": summary["key_numbers"]["labor_peak"],
+        "summary": str(Path(summary["project"]) / "summary.json"),
+    }, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main_entry())
