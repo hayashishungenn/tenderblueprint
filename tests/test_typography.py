@@ -405,6 +405,8 @@ def test_exact_mode_pdf_pitch(tmp_path) -> None:
 
 @NEEDS_TYPST_PDFTEXT
 def test_no_cover_no_toc(tmp_path) -> None:
+    # 同 test_anonymous：SimHei 缺失时标题回退字形不完整，标题文本断言不可靠（S01）。
+    require_simsun()
     project = make_typo_project(
         tmp_path,
         config_extra={"allow_cover": False, "allow_toc": False},
@@ -425,6 +427,8 @@ def test_no_cover_no_toc(tmp_path) -> None:
 @NEEDS_TYPST_PDFTEXT
 def test_strict_unverified_blocks(tmp_path) -> None:
     # 严格模式 + 无多行正文段（每段仅一行）：行距/缩进无样本 → 未验证即 blocker。
+    # 前置完整字体对：SimHei 缺失时标题块按回退字体归类为 body 并误判字号失败（S01）。
+    require_simsun()
     project = make_typo_project(
         tmp_path,
         config_extra={"style_profile": "traditional"},

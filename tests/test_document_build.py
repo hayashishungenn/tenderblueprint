@@ -103,7 +103,10 @@ def test_build_document_pdf(tmp_path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
 def test_anonymous_build_hides_tenderer(tmp_path) -> None:
+    # 标题字体 SimHei 缺失时回退字体可能缺汉字字形（某医院/程概况等抽取为 NUL），
+    # 标题文本断言不可靠；与同文件无阻断断言用例同一前置条件（S01）。
     project = make_doc_project(tmp_path, bid_mode="anonymous")
     build_document(project)
     from pypdf import PdfReader
