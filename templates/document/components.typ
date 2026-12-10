@@ -1,5 +1,21 @@
 // TenderBlueprint A4 正文组件；按需 import，不强制每本使用。
 
+// 字符串型参数（如指标数值）中的不可断长 token（连续字母数字串，无连字符/
+// 空格分隔）会被 Typst 整段溢出单元格甚至页外。为字符串插入零宽断行点
+// （U+200B，每 12 字簇一处）提供断行机会；仅在行宽不足时才断行。
+// content 型参数原样返回，调用方仍应使用连字符分隔的型号写法。
+// 代价：PDF 文本层可能含 U+200B，结构性检查须先归一化再匹配原文。
+#let tb-break-model(value) = {
+  if type(value) == str {
+    let out = ""
+    for (i, c) in value.clusters().enumerate() {
+      out += c
+      if calc.rem(i + 1, 12) == 0 { out += "\u{200b}" }
+    }
+    out
+  } else { value }
+}
+
 #let tb-param-table(rows, caption: none) = figure(
   table(columns: (auto, 1fr, auto, 1fr), table.header([参数], [数值], [单位], [来源]), ..rows.flatten()),
   caption: caption,
@@ -48,9 +64,9 @@
   ..items.map(((value, label)) => block(
     fill: rgb("#F4F6F8"), radius: 4pt, inset: 10pt,
     [
-      #text(size: 16pt, weight: "bold", fill: rgb("#12304A"))[#value]
+      #text(size: 16pt, weight: "bold", fill: rgb("#12304A"))[#tb-break-model(value)]
       #linebreak()
-      #text(size: 9pt, fill: rgb("#6B7785"))[#label]
+      #text(size: 9pt, fill: rgb("#6B7785"))[#tb-break-model(label)]
     ],
   )).flatten(),
 )
