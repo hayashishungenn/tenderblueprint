@@ -5,11 +5,11 @@
 ## 状态
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
-- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、32 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；187 项测试通过。
-- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`ingest --ocr`）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构与招标要求自动抽取尚未实现。
+- **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、32 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；188 项测试通过。
+- **Phase 2 进行中**：`input/` 索引、PDF 文本层逐页提取、DOCX/PPTX/XLSX/DXF/TXT 基础读取；DOCX 页面/样式提取；可选 Tesseract OCR（`ingest --ocr`）；`analyze` 输出响应矩阵与覆盖诊断；复杂表格结构与招标要求自动抽取尚未实现。
 - **Phase 3 进行中**：`plan` 实现整数工作日 CPM、关键路径、资源峰值/限额；`draw` 生成横道图、单代号网络图与施工平面 SVG；日历、资源平衡、双代号网络图尚未实现。
 - **Phase 4 进行中**：`personnel` 人员资格矩阵/证书有效期；`procedures` 手续适用性/时限检查；`personnel` 输出组织架构 SVG；`resume` 生成 JSON/Typst/PDF 简历；手续时间轴/流程图；AntV 12 类样例与 CeTZ 施工平面/系统原理图已完成；暗标/长文本验证未完成。
-- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；187 项测试通过。
+- **v4.2 R0 收口完成**：P0-01 矩阵坏数据/覆盖语义、P0-02 简历暗标隔离、P0-03 平面标定、P0-04 评分规则上限、P0-05 旧产物清理；188 项测试通过。
 - **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；30 版式/5 主题未实现。
 - **Phase 6 进行中**：`build --mode visual` 已实现 16:9 页面组装与校验；新增 30 类版式组件与 5 套主题（工程橙/绿色/黑白匿名）；30 版式已具备、5 套主题；历史 PPTX 未实现。
 - **Phase 7 进行中**：`score` 接入评分规则与报告；`review` 生成 8 类评审任务、P0/P1 闸门、逐页渲染/视觉审核回填、整改问题状态回填；`export --require-visual-review` 可强制逐页审核完成。
