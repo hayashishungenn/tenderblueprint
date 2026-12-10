@@ -16,7 +16,9 @@ from tenderblueprint.resources import resource_root
 from tenderblueprint.typesetting.document import (
     DocumentBuildError,
     _bbox_pages,
+    _font_check,
     _group_bbox_lines,
+    _measure_typography,
     _resolve_typography,
     _typography_verdict,
     build_document,
@@ -37,6 +39,22 @@ NEEDS_TYPST_PDFTEXT = pytest.mark.skipif(
     shutil.which("typst") is None or shutil.which("pdftotext") is None,
     reason="需要 typst 与 pdftotext(Poppler) 做 PDF 几何复核",
 )
+
+
+def require_simsun() -> None:
+    """缺授权宋体时区分环境：几何通过类断言 skip，绝不删断言冒充通过。
+
+    缺字体时实际构建的排版核验应为 unverified（见
+    test_font_mismatch_in_pdf_objects_unverified），严格模式仍 blocker。
+    """
+    if shutil.which("typst") is None:
+        pytest.skip("需要 typst")
+    try:
+        missing = _font_check(("SimSun", "SimHei"))
+    except DocumentBuildError:
+        missing = ["SimSun"]
+    if missing:
+        pytest.skip(f"缺少授权字体 {', '.join(missing)}，宋体几何断言待授权环境")
 
 
 def write_json(path: Path, data: object) -> None:
@@ -248,6 +266,7 @@ def test_allow_bold_false_rejects_bold(tmp_path) -> None:
 
 @NEEDS_TYPST_PDFTEXT
 def test_pdf_traditional_typography_passes(tmp_path) -> None:
+    require_simsun()
     project = make_typo_project(
         tmp_path, config_extra={"style_profile": "traditional"}
     )
@@ -276,6 +295,7 @@ def test_pdf_traditional_typography_passes(tmp_path) -> None:
 
 @NEEDS_TYPST_PDFTEXT
 def test_table_caption_list_no_body_indent(tmp_path) -> None:
+    require_simsun()
     cell_marker = "表格单元格专用标记文字循环填充内容。"
     chapter = (
         '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
@@ -315,6 +335,7 @@ def test_table_caption_list_no_body_indent(tmp_path) -> None:
 
 @NEEDS_TYPST_PDFTEXT
 def test_exact_mode_pdf_pitch(tmp_path) -> None:
+    require_simsun()
     project = make_typo_project(
         tmp_path,
         config_extra={
@@ -360,3 +381,284 @@ def test_strict_unverified_blocks(tmp_path) -> None:
     assert checks["status"] == "unverified", checks
     assert report["blockers"] is True
     assert any(i["code"] == "typography_unverified" for i in report["issues"])
+
+
+# ---------------------------------------------------------------------------
+# R3-04 逐语义块核验：混合局部错误、缺字体、固定行距、首段/跨页、非正文块
+# ---------------------------------------------------------------------------
+
+
+def _body_block(size=10.5, pitch=17.03, indent=21.0, page=1, text="正文段样本"):
+    return {
+        "kind": "body",
+        "page": page,
+        "pages": [page],
+        "text": text,
+        "lines": 5,
+        "measured": {
+            "font_size_pt": size,
+            "pitch_pt": pitch,
+            "indent_pt": indent,
+        },
+        "samples": {"lines": 5, "pitch_pairs": 4, "indent_pairs": 1},
+        "problems": [],
+        "status": "measured",
+    }
+
+
+def test_verdict_per_block_mixed_local_errors() -> None:
+    expected = {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": 21.0}
+    non_body = [
+        {"kind": "heading", "measured": {"font_size_pt": 16.0, "pitch_pt": 24.0, "indent_pt": 0.0}},
+        {"kind": "table", "measured": {"font_size_pt": 10.5, "pitch_pt": 15.0, "indent_pt": 6.0}},
+        {"kind": "list", "measured": {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": -10.5}},
+        {"kind": "caption", "measured": {"font_size_pt": 10.5, "pitch_pt": None, "indent_pt": 100.0}},
+    ]
+    # 局部字号错误：其余正文块与全篇聚合均正确，逐块判定必须 failed，
+    # 非正文块的数值不得计入正文判定。
+    mixed_size = {
+        "status": "measured",
+        "font_found": True,
+        "measured": {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": 21.0},
+        "samples": {"body_lines": 20, "pitch_pairs": 16, "indent_pairs": 4},
+        "blocks": [_body_block(), _body_block(size=12.0, text="局部大字号段"), *non_body],
+    }
+    status, problems = _typography_verdict(expected, mixed_size)
+    assert status == "failed"
+    assert any("正文块#2" in p and "字号" in p for p in problems)
+
+    # 局部行距错误同理。
+    mixed_pitch = {
+        "status": "measured",
+        "font_found": True,
+        "measured": {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": 21.0},
+        "samples": {"body_lines": 20, "pitch_pairs": 16, "indent_pairs": 4},
+        "blocks": [_body_block(), _body_block(pitch=27.13, text="局部宽行距段"), *non_body],
+    }
+    status, problems = _typography_verdict(expected, mixed_pitch)
+    assert status == "failed"
+    assert any("正文块#2" in p and "行基线距" in p for p in problems)
+
+    # 局部缩进错误同理。
+    mixed_indent = {
+        "status": "measured",
+        "font_found": True,
+        "blocks": [_body_block(), _body_block(indent=0.0, text="局部无缩进段")],
+    }
+    status, problems = _typography_verdict(expected, mixed_indent)
+    assert status == "failed"
+    assert any("正文块#2" in p and "首行缩进" in p for p in problems)
+
+    # 全块正确 + 非正文块数值偏离：必须 passed（表格/列表/题注不误判）。
+    clean = {
+        "status": "measured",
+        "font_found": True,
+        "blocks": [_body_block(), *non_body],
+    }
+    status, problems = _typography_verdict(expected, clean)
+    assert status == "passed", problems
+
+
+def test_verdict_missing_font_and_no_body_unverified() -> None:
+    expected = {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": 21.0}
+    # 缺字体/静默回退：数值即使正确也只能 unverified。
+    missing_font = {
+        "status": "measured",
+        "font_found": False,
+        "problems": ["正文字体「SimSun」未在 PDF 文字对象中发现，排版几何未验证"],
+        "blocks": [_body_block()],
+    }
+    status, problems = _typography_verdict(expected, missing_font)
+    assert status == "unverified"
+    assert any("字体" in p for p in problems)
+
+    # 无正文块样本。
+    status, problems = _typography_verdict(
+        expected,
+        {"status": "measured", "font_found": True, "blocks": [
+            {"kind": "heading", "measured": {"font_size_pt": 16.0, "pitch_pt": None, "indent_pt": 0.0}}
+        ]},
+    )
+    assert status == "unverified"
+    assert any("无正文块" in p for p in problems)
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_font_mismatch_in_pdf_objects_unverified(tmp_path) -> None:
+    # 用实际字体的 PDF 反查另一字体：文字对象里找不到期望字体即 unverified。
+    require_simsun()
+    project = make_typo_project(
+        tmp_path, config_extra={"style_profile": "traditional"}
+    )
+    report = build_document(project)
+    assert report["typography_checks"]["status"] == "passed", report["typography_checks"]
+    pdf = project / "build" / "document" / "main.pdf"
+    measured = _measure_typography(
+        pdf,
+        font_size_pt=10.5,
+        indent_em=2,
+        body_start_page=3,
+        margin_x_cm=2.5,
+        target_pitch_pt=17.03,
+        font_body="FangSong",
+        font_heading="SimHei",
+        margin_y_cm=2.5,
+    )
+    assert measured["font_found"] is False
+    status, problems = _typography_verdict(
+        {"font_size_pt": 10.5, "pitch_pt": 17.03, "indent_pt": 21.0}, measured
+    )
+    assert status == "unverified"
+    assert any("字体" in p for p in problems)
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_mixed_local_font_size_detected(tmp_path) -> None:
+    require_simsun()
+    wrong = f"#text(size: 14pt)[{LONG_TEXT}]"
+    chapter = (
+        '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+        f"= 工程概况\n\n{LONG_TEXT}\n\n{LONG_TEXT}\n\n{wrong}\n\n{LONG_TEXT}\n"
+    )
+    project = make_typo_project(tmp_path, chapter_text=chapter)
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert checks["status"] == "failed", checks
+    assert report["blockers"] is True
+    assert any(i["code"] == "typography_failed" for i in report["issues"])
+    assert any("字号" in p for p in checks["problems"])
+    # 全篇聚合中位数仍为正确值——旧「过滤后中位数」路径会据此误判通过。
+    assert checks["measured"]["font_size_pt"] == pytest.approx(10.5, abs=0.1)
+    body_blocks = [b for b in checks["blocks"] if b["kind"] == "body"]
+    assert any(
+        b["measured"]["font_size_pt"] == pytest.approx(14.0, abs=0.1)
+        and b["deviations"]["font_size_pt"] > 0.1
+        for b in body_blocks
+    )
+    assert any(
+        b["measured"]["font_size_pt"] == pytest.approx(10.5, abs=0.1)
+        and not b["problems"]
+        for b in body_blocks
+    )
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_mixed_local_line_spacing_detected(tmp_path) -> None:
+    require_simsun()
+    wrong = f"#par(leading: 1.9em)[{LONG_TEXT}]"
+    chapter = (
+        '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+        f"= 工程概况\n\n{LONG_TEXT}\n\n{wrong}\n\n{LONG_TEXT}\n"
+    )
+    project = make_typo_project(tmp_path, chapter_text=chapter)
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert checks["status"] == "failed", checks
+    assert any("行基线距" in p for p in checks["problems"])
+    assert checks["measured"]["pitch_pt"] == pytest.approx(
+        checks["expected"]["pitch_pt"], abs=0.5
+    )
+    body_blocks = [b for b in checks["blocks"] if b["kind"] == "body"]
+    assert any(
+        b["measured"]["pitch_pt"] is not None
+        and b["measured"]["pitch_pt"] > checks["expected"]["pitch_pt"] + 0.5
+        for b in body_blocks
+    )
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_mixed_local_no_indent_detected(tmp_path) -> None:
+    require_simsun()
+    wrong = f"#par(first-line-indent: 0em)[{LONG_TEXT}]"
+    chapter = (
+        '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+        f"= 工程概况\n\n{LONG_TEXT}\n\n{wrong}\n"
+    )
+    project = make_typo_project(tmp_path, chapter_text=chapter)
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert checks["status"] == "failed", checks
+    assert any("首行缩进" in p for p in checks["problems"])
+    body_blocks = [b for b in checks["blocks"] if b["kind"] == "body"]
+    assert any(
+        b["measured"]["indent_pt"] == pytest.approx(0.0, abs=0.5)
+        for b in body_blocks
+    )
+
+
+@NEEDS_TYPST_PDFTEXT
+@pytest.mark.parametrize("exact_pt", [25, 28])
+def test_exact_fixed_pitch_per_block(tmp_path, exact_pt) -> None:
+    require_simsun()
+    project = make_typo_project(
+        tmp_path,
+        config_extra={
+            "line_spacing_mode": "exact",
+            "line_spacing_exact_pt": exact_pt,
+        },
+    )
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert checks["status"] == "passed", checks
+    assert checks["measured"]["pitch_pt"] == pytest.approx(exact_pt, abs=0.5)
+    body_blocks = [b for b in checks["blocks"] if b["kind"] == "body"]
+    assert body_blocks
+    for block in body_blocks:
+        if block["measured"]["pitch_pt"] is not None:
+            assert block["measured"]["pitch_pt"] == pytest.approx(exact_pt, abs=0.5)
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_first_paragraph_and_cross_page_paragraph(tmp_path) -> None:
+    require_simsun()
+    cross_page = LONG_TEXT * 12
+    chapter = (
+        '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+        f"= 工程概况\n\n{LONG_TEXT}\n\n{cross_page}\n"
+    )
+    project = make_typo_project(
+        tmp_path,
+        config_extra={"allow_cover": False, "allow_toc": False},
+        chapter_text=chapter,
+    )
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert report["pages"] >= 2, report["pages"]
+    assert checks["status"] == "passed", checks
+    body_blocks = [b for b in checks["blocks"] if b["kind"] == "body"]
+    # 文档首个正文块（标题后首段）：原生 all:true 首行缩进 21pt。
+    first_body = body_blocks[0]
+    assert first_body["measured"]["indent_pt"] == pytest.approx(21.0, abs=0.5)
+    # 跨页段：同一语义块跨页合并，首行缩进与行距仍按段首/块内行距核验，
+    # 续页首行不得被误判为缺缩进。
+    cross = [b for b in body_blocks if len(b["pages"]) >= 2]
+    assert cross, checks["blocks"]
+    assert cross[0]["measured"]["indent_pt"] == pytest.approx(21.0, abs=0.5)
+    assert cross[0]["measured"]["pitch_pt"] == pytest.approx(
+        checks["expected"]["pitch_pt"], abs=0.5
+    )
+
+
+@NEEDS_TYPST_PDFTEXT
+def test_table_list_caption_blocks_not_misjudged(tmp_path) -> None:
+    require_simsun()
+    cell_marker = "表格单元格专用标记文字循环填充内容。"
+    chapter = (
+        '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+        "= 工程概况\n\n"
+        f"{LONG_TEXT}\n\n"
+        "#table(columns: (1fr, 1fr), [参数], [数值], "
+        f"[{cell_marker * 6}], [420天])\n\n"
+        "#figure(table(columns: (1fr), [内容]), caption: [测试题注文字])\n\n"
+        f"- {LONG_TEXT}\n"
+    )
+    project = make_typo_project(tmp_path, chapter_text=chapter)
+    report = build_document(project)
+    checks = report["typography_checks"]
+    assert checks["status"] == "passed", checks
+    kinds = {b["kind"] for b in checks["blocks"]}
+    assert {"heading", "body", "table", "list", "caption"} <= kinds
+    for block in checks["blocks"]:
+        if block["kind"] == "body":
+            assert block["problems"] == []
+            assert block["deviations"]["font_size_pt"] == pytest.approx(0.0, abs=0.1)
