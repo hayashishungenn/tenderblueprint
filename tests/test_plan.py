@@ -255,7 +255,7 @@ def test_calendar_start_adjusted_to_next_workday(tmp_path) -> None:
     assert report["calendar_warnings"][0]["code"] == "start_date_adjusted"
 
 
-def test_calendar_requires_start_date_and_rejects_multi_calendar(tmp_path) -> None:
+def test_calendar_requires_start_date_and_ambiguous(tmp_path) -> None:
     project = make_plan_project(tmp_path)
     write_json(project / "data" / "calendars.json", [CALENDAR])
     with pytest.raises(PlanError) as exc:
@@ -270,12 +270,24 @@ def test_calendar_requires_start_date_and_rejects_multi_calendar(tmp_path) -> No
         build_plan(project, start_date="2026-12-11")
     assert exc.value.code == "calendar_ambiguous"
 
+    # T21：std 默认 + B 使用 night（同结构日历）走多日历路径，日期与单日历一致
     activities = [dict(item) for item in ACTIVITIES]
     activities[1] = dict(activities[1], calendar_id="night")
     write_json(project / "data" / "activities.json", activities)
-    with pytest.raises(PlanError) as exc:
-        build_plan(project, start_date="2026-12-11", calendar_id="std")
-    assert exc.value.code == "multi_calendar_not_implemented"
+    report = build_plan(project, start_date="2026-12-11", calendar_id="std")
+    assert report["multi_calendar"] is True
+    assert isinstance(report["calendar_info"], list)
+    rows = {row["id"]: row for row in report["activities"]}
+    assert rows["B"]["calendar_id"] == "night"
+    assert rows["A"]["calendar_id"] == "std"
+    assert (rows["A"]["start_date"], rows["A"]["finish_date"]) == (
+        "2026-12-11",
+        "2026-12-15",
+    )
+    assert (rows["B"]["start_date"], rows["B"]["finish_date"]) == (
+        "2026-12-16",
+        "2026-12-17",
+    )
 
 
 def test_plan_cli_accepts_calendar(tmp_path, capsys) -> None:

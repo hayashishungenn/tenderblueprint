@@ -55,13 +55,18 @@ class Dependency:
 
 @dataclass(frozen=True)
 class Activity:
-    """一个计划活动。duration 为整数工作日，里程碑为 0。"""
+    """一个计划活动。duration 为整数工作日，里程碑为 0。
+
+    ``calendar_id`` 仅记录活动登记的日历引用：单日历 CPM 忽略该字段，
+    多日历排程（planning/multi_calendar.py）按此字段分组。
+    """
 
     id: str
     duration: int
     name: str = ""
     predecessors: tuple[Dependency, ...] = ()
     milestone: bool = False
+    calendar_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.id or not self.id.strip():
@@ -72,6 +77,12 @@ class Activity:
             raise CPMError("invalid_duration", f"工期不能为负: {self.id}={self.duration}")
         if self.milestone and self.duration != 0:
             raise CPMError("invalid_milestone", f"里程碑工期必须为 0: {self.id}")
+        if self.calendar_id is not None:
+            if not isinstance(self.calendar_id, str) or not self.calendar_id.strip():
+                raise CPMError(
+                    "invalid_calendar_id", f"活动日历 ID 必须为非空字符串: {self.id}"
+                )
+            object.__setattr__(self, "calendar_id", self.calendar_id.strip())
 
 
 @dataclass
