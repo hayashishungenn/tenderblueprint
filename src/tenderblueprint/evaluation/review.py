@@ -34,6 +34,22 @@ class ReviewError(RuntimeError):
         self.details = details or {}
 
 
+TASK_STATUSES = ("pending", "approved", "rejected")
+REQUIRED_ARTIFACT_KEYS = (
+    "document_pdf",
+    "scoring_report",
+    "response_matrix",
+    "page_index",
+)
+SIGNOFF_FIELDS = (
+    "status",
+    "reviewer",
+    "reviewed_at",
+    "document_pdf_sha256",
+    "visual_pdf_sha256",
+    "synthetic",
+)
+
 ROLE_TASKS = [
     {
         "role": "招投标合规",
@@ -76,6 +92,81 @@ ROLE_TASKS = [
         "checks": ["实际分制", "证据与页码", "主观区间", "废标门槛"],
     },
 ]
+
+
+def _sha256_file(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _pdf_hashes(root: Path) -> dict[str, str | None]:
+    return {
+        "document_pdf": _sha256_file(root / "build" / "document" / "main.pdf"),
+        "visual_pdf": _sha256_file(root / "build" / "visual" / "main.pdf"),
+    }
+
+
+def _tasks_blocking(tasks: object) -> bool:
+    if not isinstance(tasks, list) or not tasks:
+        return True
+    for task in tasks:
+        if not isinstance(task, dict):
+            return True
+        if task.get("status") != "approved" or task.get("synthetic") is True:
+            return True
+    return False
+
+
+def _preserved_signoff(
+    old: object, document_pdf_sha256: str | None, visual_pdf_sha256: str | None
+) -> dict | None:
+    """仅当旧签审完整且哈希与当前 PDF 一致时保留；否则视为失效重新待审。"""
+    if not isinstance(old, dict):
+        return None
+    if old.get("status") not in ("approved", "rejected"):
+        return None
+    reviewer = old.get("reviewer")
+    reviewed_at = old.get("reviewed_at")
+    if not isinstance(reviewer, str) or not reviewer.strip():
+        return None
+    if not isinstance(reviewed_at, str) or not reviewed_at.strip():
+        return None
+    if not isinstance(old.get("synthetic"), bool):
+        return None
+    if old.get("document_pdf_sha256") != document_pdf_sha256:
+        return None
+    if old.get("visual_pdf_sha256") != visual_pdf_sha256:
+        return None
+    return {
+        "status": old["status"],
+        "reviewer": reviewer,
+        "reviewed_at": reviewed_at,
+        "document_pdf_sha256": document_pdf_sha256,
+        "visual_pdf_sha256": visual_pdf_sha256,
+        "synthetic": old["synthetic"],
+    }
+
+
+def _existing_signoffs(root: Path) -> dict[str, dict]:
+    path = root / "review" / "review-plan.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
+        return {}
+    result: dict[str, dict] = {}
+    for task in data["tasks"]:
+        if isinstance(task, dict) and isinstance(task.get("role"), str):
+            result[task["role"]] = task
+    return result
 
 
 def _items(root: Path, filename: str) -> list[dict]:
@@ -126,16 +217,9 @@ def build_review_plan(project_dir: Path) -> dict:
         present = {name: path.is_file() for name, path in artifacts.items()}
         missing = [name for name, exists in present.items() if not exists]
 
-        def _sha(path: Path) -> str | None:
-            if not path.is_file():
-                return None
-            digest = hashlib.sha256()
-            with path.open("rb") as fh:
-                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-                    digest.update(chunk)
-            return digest.hexdigest()
-
-        artifact_sha256 = {name: _sha(path) for name, path in artifacts.items()}
+        artifact_sha256 = {
+            name: _sha256_file(path) for name, path in artifacts.items()
+        }
 
         rendered: dict[str, dict] = {}
         render_errors: dict[str, str] = {}
@@ -174,8 +258,23 @@ def build_review_plan(project_dir: Path) -> dict:
         atomic_write_json(root / "review" / "visual-review.json", merged)
         visual_review = merged
 
+        existing_signoffs = _existing_signoffs(root)
         tasks = []
         for item in ROLE_TASKS:
+            signoff = _preserved_signoff(
+                existing_signoffs.get(item["role"]),
+                artifact_sha256.get("document_pdf"),
+                artifact_sha256.get("visual_pdf"),
+            )
+            if signoff is None:
+                signoff = {
+                    "status": "pending",
+                    "reviewer": None,
+                    "reviewed_at": None,
+                    "document_pdf_sha256": None,
+                    "visual_pdf_sha256": None,
+                    "synthetic": False,
+                }
             tasks.append(
                 {
                     "role": item["role"],
@@ -184,14 +283,18 @@ def build_review_plan(project_dir: Path) -> dict:
                     "inputs": [
                         name for name, exists in present.items() if exists
                     ],
-                    "status": "pending",
+                    **signoff,
                 }
             )
         required_present = all(
-            present[key]
-            for key in ("document_pdf", "scoring_report", "response_matrix", "page_index")
+            present[key] for key in REQUIRED_ARTIFACT_KEYS
         )
-        blockers = bool(blocking_issues or not required_present or render_errors)
+        blockers = bool(
+            blocking_issues
+            or not required_present
+            or render_errors
+            or _tasks_blocking(tasks)
+        )
         report = {
             "generated_at": utc_now(),
             "project_id": state.get("project_id"),
@@ -219,8 +322,16 @@ def build_review_plan(project_dir: Path) -> dict:
                 "本计划不替代评审模型或专家签认",
                 "P0/P1 未解决不得标记正式可交付",
                 "正式 PDF 必须与评分报告、响应矩阵、页码索引对应同一哈希",
+                "角色任务未全部 approved（含 pending/rejected/synthetic）不得标记正式可交付",
             ],
         }
+        schema_errors = validate_document(report, "review_plan")
+        if schema_errors:
+            raise ReviewError(
+                "review_plan_schema",
+                "评审计划未通过 schema 校验",
+                {"errors": schema_errors},
+            )
         review = root / "review"
         review.mkdir(parents=True, exist_ok=True)
         atomic_write_json(review / "review-plan.json", report)
@@ -277,3 +388,115 @@ def update_issue_status(
         target["recheck_at"] = utc_now()
     atomic_write_json(root / "data" / "issues.json", issues)
     return target
+
+
+def update_role_signoff(
+    project_dir: Path,
+    role: str,
+    status: str,
+    reviewer: str = "",
+    synthetic: bool = False,
+) -> dict:
+    """回填单个角色的签审记录，并按当前状态重算 blockers。
+
+    approved/rejected 必须提供 reviewer，绑定当前 PDF 哈希；
+    pending 清空签审字段。synthetic 只记录标记，正式导出不认作签认。
+    返回更新后的完整 review-plan 报告。
+    """
+    roles = [item["role"] for item in ROLE_TASKS]
+    if role not in roles:
+        raise ReviewError(
+            "role_task_unknown", f"评审角色未知: {role}", {"role": role, "roles": roles}
+        )
+    if status not in TASK_STATUSES:
+        raise ReviewError(
+            "invalid_role_status",
+            f"角色签审状态无效: {status}",
+            {"status": status, "valid": list(TASK_STATUSES)},
+        )
+    if not isinstance(reviewer, str):
+        raise ReviewError("reviewer_invalid", "reviewer 必须是字符串")
+    reviewer_text = reviewer.strip()
+    if status in ("approved", "rejected") and not reviewer_text:
+        raise ReviewError(
+            "reviewer_required",
+            f"{role} 标记 {status} 必须提供 reviewer",
+            {"role": role, "status": status},
+        )
+    root = project_dir.expanduser().resolve()
+    with ProjectLock(root, purpose="review"):
+        load_state(root)
+        plan_path = root / "review" / "review-plan.json"
+        if not plan_path.is_file():
+            raise ReviewError(
+                "review_plan_missing", "缺少评审计划，请先运行 review 生成计划"
+            )
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ReviewError(
+                "review_plan_invalid", f"评审计划解析失败: {exc}"
+            ) from exc
+        if not isinstance(plan, dict) or not isinstance(plan.get("tasks"), list):
+            raise ReviewError("review_plan_invalid", "评审计划缺少 tasks 数组")
+        hashes = _pdf_hashes(root)
+        target = None
+        for task in plan["tasks"]:
+            if not isinstance(task, dict):
+                continue
+            # 旧版任务缺签审字段时补默认值，不编造 reviewer/时间/哈希
+            for field, default in (
+                ("status", "pending"),
+                ("reviewer", None),
+                ("reviewed_at", None),
+                ("document_pdf_sha256", None),
+                ("visual_pdf_sha256", None),
+                ("synthetic", False),
+            ):
+                task.setdefault(field, default)
+            if task.get("role") == role:
+                target = task
+        if target is None:
+            raise ReviewError(
+                "role_task_unknown",
+                f"评审计划中没有角色任务: {role}",
+                {"role": role},
+            )
+        if status == "pending":
+            target.update(
+                status="pending",
+                reviewer=None,
+                reviewed_at=None,
+                document_pdf_sha256=None,
+                visual_pdf_sha256=None,
+                synthetic=bool(synthetic),
+            )
+        else:
+            target.update(
+                status=status,
+                reviewer=reviewer_text,
+                reviewed_at=utc_now(),
+                document_pdf_sha256=hashes["document_pdf"],
+                visual_pdf_sha256=hashes["visual_pdf"],
+                synthetic=bool(synthetic),
+            )
+        artifact_paths = {
+            "document_pdf": root / "build" / "document" / "main.pdf",
+            "scoring_report": root / "review" / "scoring-report.json",
+            "response_matrix": root / "analysis" / "response-matrix.json",
+            "page_index": root / "build" / "document" / "page-index.json",
+        }
+        required_present = all(
+            path.is_file() for path in artifact_paths.values()
+        )
+        blocking_issues = plan.get("blocking_issues")
+        visual = plan.get("visual_review") if isinstance(plan.get("visual_review"), dict) else {}
+        plan["blockers"] = bool(
+            not isinstance(blocking_issues, list)
+            or blocking_issues
+            or not required_present
+            or visual.get("render_errors")
+            or _tasks_blocking(plan["tasks"])
+        )
+        atomic_write_json(plan_path, plan)
+        return plan

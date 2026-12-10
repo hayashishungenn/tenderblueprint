@@ -315,6 +315,89 @@ def validate_visual_review(
     return issues
 
 
+def image_review_evidence(
+    data: object,
+    pdf_sha256: object,
+    image_pages: object = None,
+    mode_hint: str | None = None,
+) -> dict | None:
+    """返回同一 PDF SHA 的逐页图像审查证据，无完整证据时返回 None。
+
+    证据要求目标页记录 status=reviewed、synthetic 非 True、reviewer 与
+    reviewed_at 非空、页级 pdf_sha256 与文档级 sha256 均等于目标哈希。
+    未检查的页不构成证据，不能写成通过。
+    """
+    if not isinstance(data, dict) or not isinstance(pdf_sha256, str) or not pdf_sha256:
+        return None
+    documents = data.get("documents")
+    if not isinstance(documents, dict) or not documents:
+        return None
+    candidates: list[str] = []
+    if mode_hint in MODES:
+        candidates.append(mode_hint)
+    candidates.extend(mode for mode in MODES if mode not in candidates)
+    for mode in candidates:
+        doc = documents.get(mode)
+        if not isinstance(doc, dict) or doc.get("sha256") != pdf_sha256:
+            continue
+        pages = doc.get("pages")
+        if not isinstance(pages, list) or not pages:
+            continue
+        by_page = {
+            page.get("page"): page
+            for page in pages
+            if isinstance(page, dict) and type(page.get("page")) is int
+        }
+        if isinstance(image_pages, list) and image_pages:
+            target = [p for p in image_pages if type(p) is int]
+        else:
+            target = sorted(by_page)
+        if not target:
+            continue
+        records: list[dict] = []
+        complete = True
+        for page_number in target:
+            record = by_page.get(page_number)
+            if not isinstance(record, dict):
+                complete = False
+                break
+            if record.get("status") != "reviewed":
+                complete = False
+                break
+            if record.get("synthetic") is not False:
+                complete = False
+                break
+            reviewer = record.get("reviewer")
+            reviewed_at = record.get("reviewed_at")
+            if not isinstance(reviewer, str) or not reviewer.strip():
+                complete = False
+                break
+            if not isinstance(reviewed_at, str) or not reviewed_at.strip():
+                complete = False
+                break
+            if record.get("pdf_sha256") != pdf_sha256:
+                complete = False
+                break
+            records.append(
+                {
+                    "page": page_number,
+                    "reviewer": reviewer,
+                    "reviewed_at": reviewed_at,
+                }
+            )
+        if complete and records:
+            return {
+                "source": "review/visual-review.json",
+                "mode": mode,
+                "pdf_sha256": pdf_sha256,
+                "pages": [item["page"] for item in records],
+                "reviewers": [item["reviewer"] for item in records],
+                "reviewed_at": [item["reviewed_at"] for item in records],
+                "synthetic": False,
+            }
+    return None
+
+
 def summary(data: dict) -> dict:
     documents = data.get("documents") if isinstance(data.get("documents"), dict) else {}
     all_pages: list[dict] = []
