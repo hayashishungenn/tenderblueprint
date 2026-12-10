@@ -111,6 +111,7 @@ tests/                    单元、基准与回归测试
 ## 文档
 
 - 开发任务书：`docs/requirements/tenderblueprint-taskbook.md`
+- 下一阶段任务书（v5 Skills 优先重构 S01–S08）：`docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md`；架构决策 `docs/adr/0043-skills-first-architecture.md`，迁移清单 `docs/architecture/skills-first-migration.md`
 - 开发状态：`docs/development-status.md`
 - 上游登记：`docs/research/upstream-inventory.md`
 - AntV 信息图验证：`docs/research/antv-infographic.md`

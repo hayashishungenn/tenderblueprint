@@ -1,5 +1,7 @@
 # TenderBlueprint（标书蓝图）工程技术标智能编制与评审技能集开发任务书
 
+> 索引指针：下一阶段 Skills 优先重构（S01–S08）见 `docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md`（v5.0，2026-12-11），在产品形态与开发次序上优先于本文；本文原文保留为历史需求事实源。
+
 - 版本：v4.1（声明式信息图与工程视觉表达扩展版）
 - 编制日期：2026-12-09
 - 建议仓库名称：`tenderblueprint`
