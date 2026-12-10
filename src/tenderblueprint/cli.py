@@ -18,6 +18,7 @@ from . import __version__
 from .ingest.indexer import IngestError, index_inputs
 from .ingest.ocr import available_languages, tesseract_version
 from .ingest.tables import TableExtractionError, extract_tables
+from .ingest.drawings import DrawingExtractionError, extract_drawings
 from .graphics.draw import GraphicsError, draw_all
 from .evaluation.report import EvaluationError, build_scoring_report
 from .evaluation.review import ReviewError, build_review_plan, update_issue_status
@@ -260,6 +261,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         )
         tables_summary = tables_report["summary"]
         summary["tables"] = tables_summary
+    drawings_summary = None
+    if getattr(args, "drawings", False):
+        drawings_report = extract_drawings(Path(args.project))
+        drawings_summary = drawings_report["summary"]
+        summary["drawings"] = drawings_summary
     if args.json:
         _print_json(summary)
     else:
@@ -282,6 +288,14 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             )
             print("表格报告: analysis/tables/index.json")
             print("评分候选: analysis/tables/scoring-candidates.json")
+        if drawings_summary is not None:
+            print(
+                f"图纸源 {drawings_summary['sources']} 个，实体 {drawings_summary['entities']} 个，"
+                f"图层 {drawings_summary['layers']} 个，块 {drawings_summary['blocks']} 个，"
+                f"unsupported {drawings_summary['unsupported_entities']} 个，"
+                f"错误 {drawings_summary['errors']} 个"
+            )
+            print("图纸报告: analysis/drawings/index.json")
     return 0
 
 
@@ -876,6 +890,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="lines",
         help="表格抽取策略：lines 框线策略（默认），text 文本策略",
     )
+    ingest.add_argument(
+        "--drawings",
+        action="store_true",
+        help="在索引后抽取 DXF 图纸几何索引（需 extra: ingest 的 ezdxf）",
+    )
     ingest.set_defaults(func=cmd_ingest)
 
     return parser
@@ -891,7 +910,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, IngestError, TableExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
+    except (ProjectError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)
