@@ -72,7 +72,11 @@ def _safe_rel(raw: object) -> Path | None:
         return None
     if "\\" in raw:
         return None
-    if PureWindowsPath(raw).drive or PureWindowsPath(raw).is_absolute():
+    if (
+        PureWindowsPath(raw).drive
+        or PureWindowsPath(raw).root
+        or PureWindowsPath(raw).is_absolute()
+    ):
         return None
     posix = PurePosixPath(raw)
     if posix.is_absolute():
@@ -85,6 +89,17 @@ def _safe_rel(raw: object) -> Path | None:
 
 def _resolved_within(base: Path, candidate: Path) -> bool:
     return candidate.resolve().is_relative_to(base.resolve())
+
+
+def _parent_resolved_within(base: Path, candidate: Path) -> bool:
+    """仅父目录参与解析后 containment 检查。
+
+    候选路径的末端本身（叶节点符号链接）不跟随解析：末端链接由
+    install/uninstall 分别按“替换链接本身 / 保留链接”处理，绝不
+    跟随其指向目标写入或删除。父目录若经符号链接/junction 逃逸
+    到 base 之外，则在此被拦截。
+    """
+    return candidate.parent.resolve().is_relative_to(base.resolve())
 
 
 def collect() -> list[Path]:
@@ -180,6 +195,18 @@ def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
     conflicts: list[Path] = []
     for rel in files:
         dst = target / rel
+        # 父目录逃逸（父链中的符号链接/junction）先拦截；末端链接本身
+        # 不参与解析后 containment，避免指向目标外的链接被误判为
+        # unsafe 而无法按“仅替换链接本身”处理。悬空末端链接同样适用。
+        if not _parent_resolved_within(target, dst):
+            unsafe.append(rel)
+            continue
+        if dst.is_symlink():
+            conflicts.append(rel)
+            replace_links.append(rel)
+            continue
+        # 非链接叶子仍保留解析后 containment 检查（覆盖 junction
+        # 叶节点、不存在叶节点的父链展开等情形）。
         if not _resolved_within(target, dst):
             unsafe.append(rel)
             continue
@@ -187,9 +214,7 @@ def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
             to_install.append(rel)
             continue
         conflicts.append(rel)
-        if dst.is_symlink():
-            replace_links.append(rel)
-        elif dst.is_dir():
+        if dst.is_dir():
             unsafe.append(rel)
         elif dst.is_file():
             if sha256(dst) == source_hashes[rel]:
@@ -436,11 +461,17 @@ def uninstall(target: Path, dry_run: bool = False) -> int:
             "path": _posix(rel),
             "expected_sha256": expected_sha,
         }
-        if not _resolved_within(target, dst):
+        # 父目录逃逸先拦截；末端链接保留不删除（reason=symlink），
+        # 绝不跟随指向目标外/悬空的链接。不跟随判定的次序与
+        # install 对齐：先父目录、再末端链接、最后非链接叶子解析。
+        if not _parent_resolved_within(target, dst):
             invalid.append({**entry, "reason": "path_escapes_target"})
             continue
         if dst.is_symlink():
             keep.append({**entry, "reason": "symlink", "actual_sha256": None})
+            continue
+        if not _resolved_within(target, dst):
+            invalid.append({**entry, "reason": "path_escapes_target"})
             continue
         if not _lexists(dst):
             missing.append(_posix(rel))
