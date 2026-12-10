@@ -1,0 +1,108 @@
+"""S06 数据驱动双模式正文切片：真实构建、变参一致性与合成边界。"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "e2e" / "run_content_slice.py"
+HVAC = ROOT / "examples" / "flow-hvac"
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("run_content_slice", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    import subprocess
+
+    proc = subprocess.run(
+        [exe, "fonts"], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+NEEDS_BUILD = pytest.mark.skipif(
+    shutil.which("typst") is None
+    or not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
+    reason="需要 typst 与 SimSun/SimHei 做真实双模式构建",
+)
+
+
+def test_briefs_are_synthetic_and_complete() -> None:
+    for case in ("flow-hvac", "flow-building-renovation"):
+        brief = json.loads(
+            (ROOT / "examples" / case / "content-brief.json").read_text(encoding="utf-8")
+        )
+        assert brief["synthetic"] is True and brief["draft"] is True
+        assert brief["formal_delivery"] is False
+        assert brief["chapters"] and brief["pages"]
+        assert brief["scoring_items"], case
+        total = sum(item["weight"] for item in brief["scoring_items"])
+        assert total == 100, (case, total)
+        for item in brief["scoring_items"]:
+            assert item["responds_in"] and item["evidence"], item
+
+
+def test_generated_sources_have_no_fabricated_standard_numbers() -> None:
+    script = SCRIPT.read_text(encoding="utf-8")
+    # 生成器本身不写标准号；如需规范引用，只能来自已核实来源。
+    assert not re.search(r"\b(GB|JGJ|CJJ)\s?\d", script)
+
+
+@NEEDS_BUILD
+def test_hvac_dual_mode_build_and_consistency(tmp_path) -> None:
+    module = _load_script()
+    summary = module.run_slice("flow-hvac", "a", tmp_path / "a", build=True)
+    doc = summary["document"]
+    vis = summary["visual"]
+    assert 12 <= doc["pages"] <= 20, doc
+    assert 10 <= vis["pages"] <= 14, vis
+    assert summary["synthetic"] is True and summary["draft"] is True
+    assert summary["formal_export"].startswith("not_run")
+    keys = summary["key_numbers"]
+    assert keys["finish_date"] == "2026-12-31"
+    assert keys["labor_peak"] == 13.0
+    project = Path(summary["project"])
+    for rel in (
+        "analysis/work-packages.json",
+        "plans/flow.json",
+        "plans/handover.json",
+        "plans/labor.json",
+    ):
+        assert (project / rel).is_file(), rel
+    chapters = sorted((project / "chapters").glob("*.typ"))
+    assert len(chapters) == len(json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))["chapters"])
+    chapter = "\n".join(p.read_text(encoding="utf-8") for p in chapters)
+    assert "table.header" in chapter and "repeat: true" in chapter
+    assert "图" in chapter or "表" in chapter
+    pages = sorted((project / "pages").glob("*.typ"))
+    assert 10 <= len(pages) <= 14
+
+
+@NEEDS_BUILD
+def test_variant_changes_numbers_and_pages(tmp_path) -> None:
+    module = _load_script()
+    base = module.run_slice("flow-hvac", "a", tmp_path / "a", build=True)
+    variant = module.run_slice("flow-hvac", "b", tmp_path / "b", build=True)
+    assert variant["key_numbers"]["finish_date"] != base["key_numbers"]["finish_date"]
+    assert variant["key_numbers"]["labor_peak"] != base["key_numbers"]["labor_peak"]
+    assert variant["document"]["pages"] >= base["document"]["pages"]
+    var_text = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted((Path(variant["project"]) / "chapters").glob("*.typ"))
+    )
+    assert "2027-01-05" in var_text
+    # 基础完成日仍可作为个别活动/历史日期出现，不能据此判旧值残留；以 finish_date 与
+    # 摘要页的完成日字段为准。
