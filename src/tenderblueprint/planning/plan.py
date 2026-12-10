@@ -1,13 +1,15 @@
 """进度与资源计划（Phase 3 基础能力）。
 
-已实现：整数工作日 CPM、关键路径、时差、资源日投入、峰值、限额校验。
-未实现：日历日期/多日历、资源平衡、工期压缩、MS Project/P6 交换。
+已实现：整数工作日 CPM、关键路径、时差、资源日投入、峰值、限额校验；
+可选项目级单日历，将工作日索引映射为实际日期（周末、节假日、调休补班）。
+未实现：多日历、资源平衡、工期压缩、MS Project/P6 交换。
 """
 
 from __future__ import annotations
 
 import csv
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from ..schema import validate_document
@@ -20,6 +22,7 @@ from ..workflow.state import (
 )
 from .cpm import Activity, CPMError, Dependency, compute_cpm
 from .resources import build_resource_plan
+from .work_calendar import CalendarError, WorkCalendar, parse_iso_date
 
 
 class PlanError(RuntimeError):
@@ -76,7 +79,47 @@ def _build_activities(items: list[dict]) -> list[Activity]:
     return activities
 
 
-def build_plan(project_dir: Path) -> dict:
+def _load_calendar(root: Path, calendar_id: str | None) -> WorkCalendar:
+    items = _items(root, "calendars.json")
+    errors = []
+    for index, item in enumerate(items):
+        for message in validate_document(item, "calendar"):
+            errors.append({"path": f"calendars.json[{index}]", "message": message})
+    if errors:
+        raise PlanError(
+            "invalid_calendar", "日历数据未通过 schema 校验", {"errors": errors}
+        )
+    if not items:
+        if calendar_id:
+            raise PlanError("calendar_not_found", f"未登记日历: {calendar_id}")
+        return WorkCalendar.default()
+    if calendar_id:
+        selected = next(
+            (item for item in items if str(item.get("calendar_id")) == calendar_id),
+            None,
+        )
+        if selected is None:
+            raise PlanError("calendar_not_found", f"未登记日历: {calendar_id}")
+    elif len(items) == 1:
+        selected = items[0]
+    else:
+        raise PlanError(
+            "calendar_ambiguous",
+            "存在多个日历，请用 --calendar 指定；多日历并行排程未实现",
+            {"calendar_ids": [item.get("calendar_id") for item in items]},
+        )
+    try:
+        return WorkCalendar.from_dict(selected)
+    except CalendarError as exc:
+        raise PlanError(f"calendar_{exc.code}", str(exc), exc.details) from exc
+
+
+def build_plan(
+    project_dir: Path,
+    *,
+    start_date: str | None = None,
+    calendar_id: str | None = None,
+) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="plan"):
         state = load_state(root)
@@ -97,6 +140,82 @@ def build_plan(project_dir: Path) -> dict:
             cpm = compute_cpm(activities)
         except CPMError as exc:
             raise PlanError(f"cpm_{exc.code}", str(exc), exc.details) from exc
+
+        if calendar_id and not start_date:
+            raise PlanError(
+                "start_date_required", "指定日历时必须同时提供 --start-date"
+            )
+        work_calendar: WorkCalendar | None = None
+        calendar_info: dict | None = None
+        calendar_warnings: list[dict] = []
+        date_resolver: Callable[[int], str] | None = None
+        if not start_date:
+            used_calendars = sorted(
+                {
+                    str(item.get("calendar_id"))
+                    for item in activity_items
+                    if item.get("calendar_id")
+                }
+            )
+            if used_calendars:
+                calendar_warnings.append(
+                    {
+                        "code": "calendar_not_applied",
+                        "severity": "warning",
+                        "message": (
+                            "活动指定了日历 "
+                            + "、".join(used_calendars)
+                            + "，但未提供 --start-date；本次只输出工作日索引"
+                        ),
+                    }
+                )
+        if start_date:
+            work_calendar = _load_calendar(root, calendar_id)
+            try:
+                requested_start = parse_iso_date(start_date, "start_date")
+            except CalendarError as exc:
+                raise PlanError(f"calendar_{exc.code}", str(exc), exc.details) from exc
+            for item in activity_items:
+                item_calendar = str(item.get("calendar_id") or "")
+                if item_calendar and item_calendar != work_calendar.calendar_id:
+                    raise PlanError(
+                        "multi_calendar_not_implemented",
+                        f"活动 {item.get('id')} 使用日历 {item_calendar}；当前只支持单日历",
+                    )
+            project_start = work_calendar.start_on_or_after(requested_start)
+            if project_start != requested_start:
+                calendar_warnings.append(
+                    {
+                        "code": "start_date_adjusted",
+                        "severity": "warning",
+                        "message": (
+                            f"开始日期 {requested_start.isoformat()} 不是工作日，"
+                            f"已顺延到 {project_start.isoformat()}"
+                        ),
+                    }
+                )
+
+            def resolve(day_index: int) -> str:
+                try:
+                    return work_calendar.date_at(project_start, day_index).isoformat()
+                except CalendarError as exc:
+                    raise PlanError(
+                        f"calendar_{exc.code}", str(exc), exc.details
+                    ) from exc
+
+            date_resolver = resolve
+            project_finish = resolve(max(cpm.project_duration - 1, 0))
+            calendar_info = {
+                "calendar_id": work_calendar.calendar_id,
+                "name": work_calendar.name,
+                "workweek": sorted(work_calendar.workweek),
+                "holiday_count": len(work_calendar.holidays),
+                "extra_workday_count": len(work_calendar.extra_workdays),
+                "requested_start_date": requested_start.isoformat(),
+                "project_start_date": project_start.isoformat(),
+                "project_finish_date": project_finish,
+                "warnings": calendar_warnings,
+            }
 
         assignments = _items(root, "resource_assignments.json")
         limits = _items(root, "resource_limits.json")
@@ -123,7 +242,9 @@ def build_plan(project_dir: Path) -> dict:
                 {"errors": limit_errors},
             )
 
-        resource = build_resource_plan(cpm.activities, assignments, limits)
+        resource = build_resource_plan(
+            cpm.activities, assignments, limits, date_resolver=date_resolver
+        )
         cpm_errors = [i for i in cpm.issues if i.get("severity") == "error"]
         blockers = bool(cpm_errors or resource["errors"] or resource["violations"])
 
@@ -135,21 +256,31 @@ def build_plan(project_dir: Path) -> dict:
                 f"{p.get('id')}:{p.get('type') or 'FS'}:{int(p.get('lag_days') or 0)}"
                 for p in item.get("predecessors") or []
             )
-            schedule_rows.append(
-                {
-                    "id": aid,
-                    "name": t.name,
-                    "duration": t.duration,
-                    "es": t.es,
-                    "ef": t.ef,
-                    "ls": t.ls,
-                    "lf": t.lf,
-                    "total_float": t.total_float,
-                    "free_float": t.free_float,
-                    "critical": t.critical,
-                    "predecessors": preds,
-                }
-            )
+            row = {
+                "id": aid,
+                "name": t.name,
+                "duration": t.duration,
+                "es": t.es,
+                "ef": t.ef,
+                "ls": t.ls,
+                "lf": t.lf,
+                "total_float": t.total_float,
+                "free_float": t.free_float,
+                "critical": t.critical,
+                "predecessors": preds,
+            }
+            if date_resolver is not None:
+                if t.duration > 0:
+                    start_index = t.es
+                    finish_index = t.ef - 1
+                else:
+                    start_index = t.es
+                    if cpm.project_duration > 0 and start_index >= cpm.project_duration:
+                        start_index = cpm.project_duration - 1
+                    finish_index = start_index
+                row["start_date"] = date_resolver(start_index)
+                row["finish_date"] = date_resolver(finish_index)
+            schedule_rows.append(row)
         schedule_rows.sort(key=lambda r: (r["es"], r["id"]))
 
         plans_dir = root / "plans"
@@ -171,8 +302,14 @@ def build_plan(project_dir: Path) -> dict:
                 "errors": resource["errors"],
             },
             "blockers": blockers,
+            "calendar": calendar_info,
+            "calendar_warnings": calendar_warnings,
             "limitations": [
-                "整数工作日，无日历日期/多日历",
+                (
+                    "单日历日期映射；多日历、班次与时区换算未实现"
+                    if calendar_info
+                    else "整数工作日，无日历日期/多日历"
+                ),
                 "无资源平衡、赶工与工期压缩",
                 "不支持 MS Project/P6 原生格式",
             ],
@@ -212,6 +349,8 @@ def _write_schedule_csv(path: Path, rows: list[dict]) -> None:
         "critical",
         "predecessors",
     ]
+    if rows and "start_date" in rows[0]:
+        fields.extend(["start_date", "finish_date"])
     with path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
@@ -221,6 +360,8 @@ def _write_schedule_csv(path: Path, rows: list[dict]) -> None:
 
 def _write_histogram_csv(path: Path, rows: list[dict]) -> None:
     fields = ["day", "kind", "trade", "quantity"]
+    if rows and "date" in rows[0]:
+        fields.insert(1, "date")
     with path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()

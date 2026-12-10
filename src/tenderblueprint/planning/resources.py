@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 
 from .cpm import ActivityTimes
 
@@ -22,6 +23,7 @@ def build_resource_plan(
     times: dict[str, ActivityTimes],
     assignments: list[dict],
     limits: list[dict] | None = None,
+    date_resolver: Callable[[int], str] | None = None,
 ) -> dict:
     series: dict[tuple[str, str], dict[int, float]] = defaultdict(lambda: defaultdict(float))
     issues: list[dict] = []
@@ -127,6 +129,8 @@ def build_resource_plan(
             "peak_day": None if peak_day is None else peak_day + 1,
             "by_trade": by_trade,
         }
+        if date_resolver is not None and peak_day is not None:
+            peaks[kind]["peak_date"] = date_resolver(peak_day)
 
     for limit in limits:
         kind = str(limit.get("resource_kind") or "")
@@ -163,17 +167,21 @@ def build_resource_plan(
             "peak": peaks.get(kind, {}).get("peak", 0.0),
             "peak_day": peaks.get(kind, {}).get("peak_day"),
         }
+        if "peak_date" in peaks.get(kind, {}):
+            totals[kind]["peak_date"] = peaks[kind]["peak_date"]
 
-    histogram = [
-        {
-            "day": day + 1,
-            "kind": kind,
-            "trade": trade,
-            "quantity": round(quantity, 3),
-        }
-        for (kind, trade), days in sorted(series.items())
-        for day, quantity in sorted(days.items())
-    ]
+    histogram = []
+    for (kind, trade), days in sorted(series.items()):
+        for day, quantity in sorted(days.items()):
+            record = {
+                "day": day + 1,
+                "kind": kind,
+                "trade": trade,
+                "quantity": round(quantity, 3),
+            }
+            if date_resolver is not None:
+                record["date"] = date_resolver(day)
+            histogram.append(record)
 
     unassigned = sorted(set(times) - assigned_activities)
     return {

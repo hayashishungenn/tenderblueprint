@@ -303,7 +303,11 @@ def cmd_analyze(args: argparse.Namespace) -> int:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    report = build_plan(Path(args.project))
+    report = build_plan(
+        Path(args.project),
+        start_date=args.start_date,
+        calendar_id=args.calendar,
+    )
     if args.json:
         _print_json(report)
     else:
@@ -311,11 +315,25 @@ def cmd_plan(args: argparse.Namespace) -> int:
             f"工期 {report['project_duration_workdays']} 个工作日，"
             f"活动 {len(report['activities'])} 项，关键活动 {len(report['critical_activities'])} 项"
         )
+        if report.get("calendar"):
+            info = report["calendar"]
+            print(
+                f"日历 {info['calendar_id']}: {info['project_start_date']} "
+                f"至 {info['project_finish_date']}"
+            )
+        for warning in report.get("calendar_warnings") or []:
+            print(f"  - {warning['message']}")
         for kind, peak in report["resource_summary"]["peaks"].items():
             if peak["peak"]:
                 print(
                     f"资源峰值 {peak['label']}: {peak['peak']:g}"
-                    + (f"（第 {peak['peak_day']} 天）" if peak["peak_day"] else "")
+                    + (
+                        f"（{peak['peak_date']}）"
+                        if peak.get("peak_date")
+                        else f"（第 {peak['peak_day']} 天）"
+                        if peak["peak_day"]
+                        else ""
+                    )
                 )
         violations = report["resource_summary"]["violations"]
         if violations:
@@ -679,6 +697,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     plan = sub.add_parser("plan", help="计算 CPM、关键路径与资源峰值")
     plan.add_argument("--project", required=True, help="项目目录")
+    plan.add_argument("--start-date", help="项目开始日期 YYYY-MM-DD；启用单日历日期映射")
+    plan.add_argument("--calendar", help="data/calendars.json 中的日历 ID")
     plan.add_argument("--json", action="store_true", help="输出 JSON")
     plan.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     plan.set_defaults(func=cmd_plan)

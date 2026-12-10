@@ -9,6 +9,7 @@ import pytest
 
 from tenderblueprint.cli import main
 from tenderblueprint.planning.plan import PlanError, build_plan
+from tenderblueprint.schema import validate_project
 from tenderblueprint.workflow.state import init_project, load_state
 
 
@@ -198,3 +199,98 @@ def test_failed_replan_removes_stale_outputs(tmp_path) -> None:
         build_plan(project)
     assert not (project / "plans" / "schedule.json").exists()
     assert not (project / "plans" / "schedule.csv").exists()
+
+
+CALENDAR = {
+    "calendar_id": "std",
+    "name": "标准日历",
+    "workweek": [1, 2, 3, 4, 5],
+    "holidays": [{"date": "2026-12-14", "name": "调休"}],
+    "extra_workdays": ["2026-12-12"],
+}
+
+
+def test_calendar_dates_skip_holiday_and_use_extra_workday(tmp_path) -> None:
+    project = make_plan_project(tmp_path)
+    write_json(project / "data" / "calendars.json", [CALENDAR])
+    report = build_plan(project, start_date="2026-12-11", calendar_id="std")
+    info = report["calendar"]
+    assert info["project_start_date"] == "2026-12-11"
+    assert info["project_finish_date"] == "2026-12-18"
+    rows = {row["id"]: row for row in report["activities"]}
+    assert (rows["A"]["start_date"], rows["A"]["finish_date"]) == (
+        "2026-12-11",
+        "2026-12-15",
+    )
+    assert (rows["B"]["start_date"], rows["B"]["finish_date"]) == (
+        "2026-12-16",
+        "2026-12-17",
+    )
+    assert rows["D"]["start_date"] == "2026-12-12"
+    peak = report["resource_summary"]["peaks"]["labor"]
+    assert peak["peak_date"] == "2026-12-11"
+    assert report["resource_summary"]["totals"]["labor"]["peak_date"] == "2026-12-11"
+
+    schedule = json.loads((project / "plans" / "schedule.json").read_text("utf-8"))
+    assert schedule["calendar"]["calendar_id"] == "std"
+    histogram = json.loads(
+        (project / "plans" / "resource-plan.json").read_text("utf-8")
+    )
+    assert any(item.get("date") == "2026-12-11" for item in histogram["series"])
+    csv_text = (project / "plans" / "schedule.csv").read_text(encoding="utf-8-sig")
+    assert "start_date" in csv_text and "2026-12-11" in csv_text
+    hist_csv = (project / "plans" / "resource-histogram.csv").read_text(
+        encoding="utf-8-sig"
+    )
+    assert "date" in hist_csv and "2026-12-11" in hist_csv
+    validation = validate_project(project)
+    assert validation["valid"] is True, validation["errors"]
+
+
+def test_calendar_start_adjusted_to_next_workday(tmp_path) -> None:
+    project = make_plan_project(tmp_path)
+    write_json(project / "data" / "calendars.json", [CALENDAR])
+    report = build_plan(project, start_date="2026-12-13", calendar_id="std")
+    assert report["calendar"]["project_start_date"] == "2026-12-15"
+    assert report["calendar_warnings"][0]["code"] == "start_date_adjusted"
+
+
+def test_calendar_requires_start_date_and_rejects_multi_calendar(tmp_path) -> None:
+    project = make_plan_project(tmp_path)
+    write_json(project / "data" / "calendars.json", [CALENDAR])
+    with pytest.raises(PlanError) as exc:
+        build_plan(project, calendar_id="std")
+    assert exc.value.code == "start_date_required"
+
+    write_json(
+        project / "data" / "calendars.json",
+        [CALENDAR, dict(CALENDAR, calendar_id="night")],
+    )
+    with pytest.raises(PlanError) as exc:
+        build_plan(project, start_date="2026-12-11")
+    assert exc.value.code == "calendar_ambiguous"
+
+    activities = [dict(item) for item in ACTIVITIES]
+    activities[1] = dict(activities[1], calendar_id="night")
+    write_json(project / "data" / "activities.json", activities)
+    with pytest.raises(PlanError) as exc:
+        build_plan(project, start_date="2026-12-11", calendar_id="std")
+    assert exc.value.code == "multi_calendar_not_implemented"
+
+
+def test_plan_cli_accepts_calendar(tmp_path, capsys) -> None:
+    project = make_plan_project(tmp_path)
+    write_json(project / "data" / "calendars.json", [CALENDAR])
+    code = main(
+        [
+            "plan",
+            "--project",
+            str(project),
+            "--start-date",
+            "2026-12-11",
+            "--calendar",
+            "std",
+        ]
+    )
+    assert code == 0
+    assert "2026-12-11" in capsys.readouterr().out

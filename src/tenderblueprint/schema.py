@@ -52,6 +52,7 @@ SCHEMAS = {
     "document_config": "document-config.schema.json",
     "visual_config": "visual-config.schema.json",
     "scoring_rules": "scoring-rules.schema.json",
+    "calendar": "calendar.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
@@ -84,6 +85,7 @@ DATA_FILES = {
     "units.json": "unit",
     "resource_limits.json": "resource_limit",
     "personnel_requirements.json": "personnel_requirement",
+    "calendars.json": "calendar",
 }
 
 
@@ -238,6 +240,7 @@ def validate_project(project_dir: Path) -> dict:
         "unit": "unit_id",
         "resource_limit": "limit_id",
         "personnel_requirement": "position_id",
+        "calendar": "calendar_id",
     }
     for filename, schema_name in DATA_FILES.items():
         path = data_dir / filename
