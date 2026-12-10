@@ -1129,6 +1129,46 @@ def _norm_font_name(name: object) -> str:
     return re.sub(r"[^a-z0-9]", "", raw.lower())
 
 
+# PDF 子集化命名常把字重/风格拼进 BaseFont（如 NotoSerifSC-ExtraLight、
+# NotoSansSC-Thin）。字族匹配只认下列已知字重/风格后缀，剩余未知后缀不匹配
+# （如 SimSun-ExtB 的 extb 不在表内，不放松宋体精确口径）。
+_FONT_WEIGHT_SUFFIXES = frozenset({
+    "thin", "extralight", "ultralight", "light", "regular", "normal",
+    "book", "medium", "semibold", "demibold", "bold", "extrabold",
+    "ultrabold", "black", "heavy",
+})
+
+
+def _font_family_match(actual: object, expected: object) -> bool:
+    """判断嵌入字体名是否属于期望字族：相等，或期望字族名 + 已知字重/风格后缀。
+
+    仅处理字族+字重命名差异；未知后缀、不同字族不匹配。空名不匹配
+    （空名一侧的兼容由调用方单独处理）。
+    """
+    a = str(actual or "")
+    e = str(expected or "")
+    if not a or not e:
+        return False
+    if a == e:
+        return True
+    if not a.startswith(e):
+        return False
+    remainder = a[len(e):]
+    for style in ("italic", "oblique"):
+        if remainder.endswith(style):
+            remainder = remainder[: -len(style)]
+            break
+    return remainder in _FONT_WEIGHT_SUFFIXES
+
+
+def _same_font_family(a: object, b: object) -> bool:
+    """组块同字族判定：两嵌入名互为字族+字重后缀时视为同字族。
+
+    任一为空时由调用方与既有空名兼容逻辑合并处理，此处只判非空字族。
+    """
+    return _font_family_match(a, b) or _font_family_match(b, a)
+
+
 def _est_text_width(text: str, font_size_pt: float) -> float:
     """估算文字对象宽度（仅用于同行分段判间隙；行尾宽以 pdftotext 词框为准）。"""
     width = 0.0
@@ -1363,8 +1403,13 @@ def _classify_block(
             return "other"
         if not has_cjk:
             return "other"
-    # 标题：标题字体独立时以字体名为准；同字体配置时大字号短块为准。
-    if heading_norm and heading_norm != body_norm and dom_font_s == heading_norm:
+    # 标题：标题字体独立时以字体名为准（嵌入名可带字重后缀，按字族匹配）；
+    # 同字体配置时大字号短块为准。
+    if (
+        heading_norm
+        and heading_norm != body_norm
+        and _font_family_match(dom_font_s, heading_norm)
+    ):
         return "heading"
     if (
         (not heading_norm or heading_norm == body_norm)
@@ -1513,10 +1558,12 @@ def _measure_typography(
             "problems": ["正文页无 pypdf 文字对象样本，排版几何未验证"],
         }
     # 配置正文字体是否实际出现在文字对象中（缺字体/静默回退不得假称通过）。
+    # 嵌入名可带字重后缀（NotoSerifSC-ExtraLight），按字族匹配（S01）。
     font_found: bool | None = None
     if body_norm:
         font_found = any(
-            s.get("font_norm") == body_norm and s.get("cjk") for s in segments
+            _font_family_match(s.get("font_norm"), body_norm) and s.get("cjk")
+            for s in segments
         )
     # 组块：字体一致 + 上一行满行 + 行距与已建块距连续；跨页续行在页首贴左缘。
     raw_blocks: list[list[dict]] = []
@@ -1533,7 +1580,7 @@ def _measure_typography(
         same_font = (
             not cur_font
             or not seg.get("font_norm")
-            or str(seg.get("font_norm")) == cur_font
+            or _same_font_family(seg.get("font_norm"), cur_font)
         )
         prev_full = float(prev["x1"]) >= float(prev["right_edge"]) - 25.0
         append = False

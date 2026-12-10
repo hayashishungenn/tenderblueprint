@@ -20,9 +20,11 @@ from tenderblueprint.typesetting.document import (
     DocumentBuildError,
     _bbox_pages,
     _font_check,
+    _font_family_match,
     _group_bbox_lines,
     _measure_typography,
     _resolve_typography,
+    _same_font_family,
     _typography_verdict,
     build_document,
 )
@@ -525,6 +527,23 @@ def test_verdict_per_block_mixed_local_errors() -> None:
     }
     status, problems = _typography_verdict(expected, clean)
     assert status == "passed", problems
+
+
+def test_font_family_match_weight_suffixes() -> None:
+    # 子集化嵌入名带字重后缀（CI 实证 NotoSerifSC-ExtraLight/NotoSansSC-Thin）：
+    # 同字族应匹配；未知后缀不匹配，宋体精确口径不放松（S01）。
+    assert _font_family_match("notoserifscextralight", "notoserifsc")
+    assert _font_family_match("notosansscthin", "notosanssc")
+    assert _font_family_match("notoserifsc", "notoserifsc")
+    assert _font_family_match("notoserifscbolditalic", "notoserifsc")
+    assert _font_family_match("simsun", "simsun")
+    assert not _font_family_match("simsunextb", "simsun")
+    assert not _font_family_match("nsimsun", "simsun")
+    assert not _font_family_match("notoserifsc", "simsun")
+    assert not _font_family_match("", "simsun")
+    assert not _font_family_match("simsun", "")
+    assert _same_font_family("notoserifsc", "notoserifscextralight")
+    assert not _same_font_family("simsun", "simhei")
 
 
 def test_verdict_missing_font_and_no_body_unverified() -> None:
