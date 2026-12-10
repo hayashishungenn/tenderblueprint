@@ -138,6 +138,63 @@ def test_round_trip_key_fields() -> None:
     }
 
 
+def _handwritten_mspdi(link_lag: int) -> str:
+    """独立手写 MSPDI 夹具（不经过本模块导出）：两任务，B 以 FS 依赖 A。"""
+    return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Project xmlns="http://schemas.microsoft.com/project">'
+        "<Tasks>"
+        "<Task><UID>1</UID><ID>1</ID><Name>甲</Name><Duration>PT8H00M0S</Duration>"
+        "<Milestone>0</Milestone></Task>"
+        "<Task><UID>2</UID><ID>2</ID><Name>乙</Name><Duration>PT8H00M0S</Duration>"
+        "<Milestone>0</Milestone>"
+        "<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type>"
+        f"<LinkLag>{link_lag}</LinkLag><LagFormat>7</LagFormat></PredecessorLink>"
+        "</Task>"
+        "</Tasks>"
+        "<Resources></Resources><Assignments></Assignments>"
+        "</Project>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("link_lag", "expected_lag_days"),
+    [(4800, 1), (0, 0), (-4800, -1), (9600, 2)],
+)
+def test_import_handwritten_linklag_in_tenths_of_minute(
+    link_lag: int, expected_lag_days: int
+) -> None:
+    # LinkLag 单位为十分之一分钟（Microsoft Learn LinkLag 元素页）：
+    # 1 工作日 = 480 分钟 = 4800（十分之一分钟）；0/±1 工作日分别 0/±4800。
+    parsed = mspdi_to_internal(_handwritten_mspdi(link_lag))
+    by_id = {item["id"]: item for item in parsed["activities"]}
+    predecessors = by_id["2"]["predecessors"]
+    assert predecessors == [
+        {"id": "1", "type": "FS", "lag_days": expected_lag_days}
+    ]
+
+
+@pytest.mark.parametrize("link_lag", [4801, 480, 4799, -4801])
+def test_import_handwritten_non_integer_workday_lag_rejected(link_lag: int) -> None:
+    # 非 4800 倍数（含旧错误口径下 1 工作日的 480）不是整数工作日，显式拒绝。
+    with pytest.raises(MspdiError) as excinfo:
+        mspdi_to_internal(_handwritten_mspdi(link_lag))
+    assert excinfo.value.code == "non_integer_workday_lag"
+    assert excinfo.value.details["lag_tenths"] == link_lag
+
+
+def test_export_linklag_text_in_tenths_of_minute() -> None:
+    # 导出 XML 文本断言（不靠自产自读）：ACTIVITIES 时距 0/1/-1/2 工作日
+    # 应分别写成 0/4800/-4800/9600（十分之一分钟），LagFormat=7 表示“天”。
+    xml_text = activities_to_mspdi(ACTIVITIES, ASSIGNMENTS)
+    assert "<LinkLag>0</LinkLag>" in xml_text
+    assert "<LinkLag>4800</LinkLag>" in xml_text
+    assert "<LinkLag>-4800</LinkLag>" in xml_text
+    assert "<LinkLag>9600</LinkLag>" in xml_text
+    assert "<LinkLag>480</LinkLag>" not in xml_text
+    assert "<LagFormat>7</LagFormat>" in xml_text
+
+
 def _write_json(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
