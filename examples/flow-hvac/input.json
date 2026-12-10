@@ -1,0 +1,1115 @@
+{
+  "case_id": "flow-hvac",
+  "title": "暖通拆改合成案例：双区停诊窗口 + 设备运输 + 试压调试交接（合成数据）",
+  "contract": {
+    "start_date": "2026-12-14",
+    "deadline_date": "2026-12-31"
+  },
+  "default_calendar_id": "std",
+  "calendars": [
+    {
+      "calendar_id": "std",
+      "name": "标准工作日（合成）",
+      "workweek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "holidays": [
+        {
+          "date": "2026-12-25",
+          "name": "合成停工日"
+        }
+      ],
+      "extra_workdays": []
+    },
+    {
+      "calendar_id": "clinic",
+      "name": "预约停诊窗口日历（合成）：周一/二/四/五 + 12-19 周六窗口",
+      "workweek": [
+        1,
+        2,
+        4,
+        5
+      ],
+      "holidays": [],
+      "extra_workdays": [
+        "2026-12-19"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "unit_id": "u-m",
+      "symbol": "m",
+      "dimension": "length",
+      "base_unit": "m",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-m2",
+      "symbol": "㎡",
+      "dimension": "area",
+      "base_unit": "㎡",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-set",
+      "symbol": "套",
+      "dimension": "count",
+      "base_unit": "套",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-unit",
+      "symbol": "台",
+      "dimension": "count",
+      "base_unit": "台",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-sys",
+      "symbol": "系统",
+      "dimension": "count",
+      "base_unit": "系统",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-pt",
+      "symbol": "点位",
+      "dimension": "count",
+      "base_unit": "点位",
+      "factor_to_base": 1
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "Z1",
+      "name": "一区",
+      "location": "一区门诊（停诊窗口日历，合成）"
+    },
+    {
+      "segment_id": "Z2",
+      "name": "二区",
+      "location": "二区门诊（标准日历，合成）"
+    }
+  ],
+  "flow_processes": [
+    {
+      "process_id": "demolition",
+      "name": "拆除"
+    },
+    {
+      "process_id": "support",
+      "name": "支吊架"
+    },
+    {
+      "process_id": "pipe",
+      "name": "管道安装"
+    },
+    {
+      "process_id": "equipment",
+      "name": "设备安装"
+    },
+    {
+      "process_id": "pressure",
+      "name": "试压冲洗"
+    },
+    {
+      "process_id": "insulation",
+      "name": "保温"
+    },
+    {
+      "process_id": "commissioning",
+      "name": "系统调试"
+    }
+  ],
+  "boq_items": [
+    {
+      "item_id": "BOQ-DEM-Z1",
+      "code": "SYN-DEM-Z1",
+      "description": "一区旧管拆除",
+      "quantity": 48,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-DEM-Z2",
+      "code": "SYN-DEM-Z2",
+      "description": "二区旧管拆除",
+      "quantity": 36,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-SUP-Z1",
+      "code": "SYN-SUP-Z1",
+      "description": "一区支吊架安装",
+      "quantity": 40,
+      "unit": "套",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-SUP-Z2",
+      "code": "SYN-SUP-Z2",
+      "description": "二区支吊架安装",
+      "quantity": 32,
+      "unit": "套",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PIP-Z1",
+      "code": "SYN-PIP-Z1",
+      "description": "一区空调水管安装",
+      "quantity": 120,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PIP-Z2",
+      "code": "SYN-PIP-Z2",
+      "description": "二区空调水管安装",
+      "quantity": 96,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-TRN-Z1",
+      "code": "SYN-TRN-Z1",
+      "description": "一区设备运输就位",
+      "quantity": 2,
+      "unit": "台",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-TRN-Z2",
+      "code": "SYN-TRN-Z2",
+      "description": "二区设备运输就位",
+      "quantity": 1,
+      "unit": "台",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-EQP-Z1",
+      "code": "SYN-EQP-Z1",
+      "description": "一区设备安装",
+      "quantity": 2,
+      "unit": "台",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-EQP-Z2",
+      "code": "SYN-EQP-Z2",
+      "description": "二区设备安装",
+      "quantity": 1,
+      "unit": "台",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PRS-Z1",
+      "code": "SYN-PRS-Z1",
+      "description": "一区试压冲洗",
+      "quantity": 120,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PRS-Z2",
+      "code": "SYN-PRS-Z2",
+      "description": "二区试压冲洗",
+      "quantity": 96,
+      "unit": "m",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-INS-Z1",
+      "code": "SYN-INS-Z1",
+      "description": "一区管道保温",
+      "quantity": 120,
+      "unit": "㎡",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-INS-Z2",
+      "code": "SYN-INS-Z2",
+      "description": "二区管道保温",
+      "quantity": 96,
+      "unit": "㎡",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-COM-Z1",
+      "code": "SYN-COM-Z1",
+      "description": "一区系统调试",
+      "quantity": 2,
+      "unit": "系统",
+      "discipline": "HVAC",
+      "area": "Z1",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-COM-Z2",
+      "code": "SYN-COM-Z2",
+      "description": "二区系统调试",
+      "quantity": 2,
+      "unit": "系统",
+      "discipline": "HVAC",
+      "area": "Z2",
+      "notes": "合成案例清单项，非真实招标清单"
+    }
+  ],
+  "work_packages": [
+    {
+      "work_package_id": "DEM-Z1",
+      "name": "一区旧管拆除",
+      "segment_id": "Z1",
+      "process_id": "demolition",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-DEM-Z1",
+      "crew": {
+        "crew_id": "hvac-demo",
+        "members": [
+          {
+            "trade": "拆除工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 12,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：旧管拆除工效，区间见 optimistic/conservative",
+        "assumption_id": "A-HVAC-P01",
+        "optimistic_value": 15,
+        "conservative_value": 10
+      },
+      "predecessors": [],
+      "deliverable": "一区拆除完成面、旧管分类件、管口封堵",
+      "completion_condition": "停诊窗口内拆除范围完成，暴露管口封堵，通道清理至移交状态",
+      "check_point": "拆除后暴露面检查（停检点候选，合成口径）"
+    },
+    {
+      "work_package_id": "DEM-Z2",
+      "name": "二区旧管拆除",
+      "segment_id": "Z2",
+      "process_id": "demolition",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-DEM-Z2",
+      "crew": {
+        "crew_id": "hvac-demo",
+        "members": [
+          {
+            "trade": "拆除工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 12,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：旧管拆除工效，区间见 optimistic/conservative",
+        "assumption_id": "A-HVAC-P01",
+        "optimistic_value": 15,
+        "conservative_value": 10
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区拆除完成面、旧管分类件、管口封堵",
+      "completion_condition": "同班组转场，一区通道恢复可用后进场二区",
+      "check_point": "拆除后暴露面检查（停检点候选，合成口径）"
+    },
+    {
+      "work_package_id": "SUP-Z1",
+      "name": "一区支吊架安装",
+      "segment_id": "Z1",
+      "process_id": "support",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-SUP-Z1",
+      "crew": {
+        "crew_id": "hvac-support",
+        "members": [
+          {
+            "trade": "通风工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 10,
+        "unit": "套/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "拆除完成面移交",
+          "check_point": "支吊架定位复核"
+        }
+      ],
+      "deliverable": "一区已验收支吊架点位",
+      "completion_condition": "定位复核合格后挂牌移交上管",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "SUP-Z2",
+      "name": "二区支吊架安装",
+      "segment_id": "Z2",
+      "process_id": "support",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-SUP-Z2",
+      "crew": {
+        "crew_id": "hvac-support",
+        "members": [
+          {
+            "trade": "通风工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 10,
+        "unit": "套/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "拆除完成面移交"
+        },
+        {
+          "work_package_id": "SUP-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区已验收支吊架点位",
+      "completion_condition": "定位复核合格后挂牌移交上管",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "PIP-Z1",
+      "name": "一区空调水管安装",
+      "segment_id": "Z1",
+      "process_id": "pipe",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-PIP-Z1",
+      "crew": {
+        "crew_id": "hvac-pipe",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "SUP-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "支吊架验收点移交",
+          "check_point": "隐蔽封闭前检查"
+        }
+      ],
+      "deliverable": "一区已安装管段与分段移交记录",
+      "completion_condition": "",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "焊机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 60,
+          "output_unit": "m/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "空调水管",
+          "quantity": 120,
+          "unit": "m",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PIP-Z2",
+      "name": "二区空调水管安装",
+      "segment_id": "Z2",
+      "process_id": "pipe",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PIP-Z2",
+      "crew": {
+        "crew_id": "hvac-pipe",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "SUP-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "支吊架验收点移交"
+        },
+        {
+          "work_package_id": "PIP-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区已安装管段与分段移交记录",
+      "completion_condition": "",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "焊机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 48,
+          "output_unit": "m/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "空调水管",
+          "quantity": 96,
+          "unit": "m",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "TRN-Z1",
+      "name": "一区设备运输就位",
+      "segment_id": "Z1",
+      "process_id": "transport",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-TRN-Z1",
+      "crew": {
+        "crew_id": "hvac-transport",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "暖通安装工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家吊装配合口径：1 台/班组工日，吊点参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "运输通道与停诊窗口确认",
+          "check_point": "通道复测（合成口径）"
+        }
+      ],
+      "deliverable": "设备落位至基础定位线并临时稳定",
+      "completion_condition": "通道复测通过、临时支承确认后解绑移交",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "吊装机具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 1,
+          "output_unit": "台/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "冷热源设备",
+          "quantity": 2,
+          "unit": "台",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记，厂家到货日待核实"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "TRN-Z2",
+      "name": "二区设备运输就位",
+      "segment_id": "Z2",
+      "process_id": "transport",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-TRN-Z2",
+      "crew": {
+        "crew_id": "hvac-transport",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "暖通安装工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家吊装配合口径：1 台/班组工日，吊点参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "DEM-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "运输通道确认"
+        },
+        {
+          "work_package_id": "TRN-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "设备落位至基础定位线并临时稳定",
+      "completion_condition": "通道复测通过、临时支承确认后解绑移交",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "吊装机具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 1,
+          "output_unit": "台/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "空调箱设备",
+          "quantity": 1,
+          "unit": "台",
+          "arrival_date": "2026-12-16",
+          "source_ref": "合成到货登记，厂家到货日待核实"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "EQP-Z1",
+      "name": "一区设备安装",
+      "segment_id": "Z1",
+      "process_id": "equipment",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-EQP-Z1",
+      "crew": {
+        "crew_id": "hvac-equip",
+        "members": [
+          {
+            "trade": "暖通安装工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家安装配合口径，找正参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "TRN-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备落位移交",
+          "check_point": "基础交接与复测"
+        },
+        {
+          "work_package_id": "PIP-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "配管段移交"
+        }
+      ],
+      "deliverable": "一区设备找正固定与管口定位",
+      "completion_condition": "基础复测合格、就位找正合格后移交配管压力边界外接口",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "液压就位工具",
+          "quantity": 1,
+          "unit": "套",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "EQP-Z2",
+      "name": "二区设备安装",
+      "segment_id": "Z2",
+      "process_id": "equipment",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-EQP-Z2",
+      "crew": {
+        "crew_id": "hvac-equip",
+        "members": [
+          {
+            "trade": "暖通安装工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家安装配合口径，找正参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "TRN-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备落位移交"
+        },
+        {
+          "work_package_id": "PIP-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "配管段移交"
+        },
+        {
+          "work_package_id": "EQP-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区设备找正固定与管口定位",
+      "completion_condition": "",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "液压就位工具",
+          "quantity": 1,
+          "unit": "套",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PRS-Z1",
+      "name": "一区试压冲洗",
+      "segment_id": "Z1",
+      "process_id": "pressure",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-PRS-Z1",
+      "crew": {
+        "crew_id": "hvac-pressure",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 60,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PIP-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "gap_reason": "阀门状态确认与稳压等待含在试压工期内（合成假设 A-HVAC-GAP01，压力/持压数值待核实）"
+        },
+        {
+          "work_package_id": "EQP-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备口定位移交",
+          "check_point": "阀门状态表与盲板清单逐点确认"
+        }
+      ],
+      "deliverable": "一区试压冲洗合格段清单、阀门状态复位表",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "PRS-Z2",
+      "name": "二区试压冲洗",
+      "segment_id": "Z2",
+      "process_id": "pressure",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PRS-Z2",
+      "crew": {
+        "crew_id": "hvac-pressure",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 60,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PIP-Z2",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "EQP-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备口定位移交"
+        },
+        {
+          "work_package_id": "PRS-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区试压冲洗合格段清单、阀门状态复位表",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "INS-Z1",
+      "name": "一区管道保温",
+      "segment_id": "Z1",
+      "process_id": "insulation",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-INS-Z1",
+      "crew": {
+        "crew_id": "hvac-insulation",
+        "members": [
+          {
+            "trade": "保温工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 40,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：保温工效，区间见 optimistic/conservative",
+        "assumption_id": "A-HVAC-P01",
+        "optimistic_value": 50,
+        "conservative_value": 32
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PRS-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "试压合格段清单移交",
+          "check_point": "保温前状态检查"
+        }
+      ],
+      "deliverable": "一区已保温段与可拆点清单（隐蔽记录齐备）",
+      "completion_condition": "",
+      "check_point": "",
+      "materials": [
+        {
+          "name": "绝热材料",
+          "quantity": 120,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "INS-Z2",
+      "name": "二区管道保温",
+      "segment_id": "Z2",
+      "process_id": "insulation",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-INS-Z2",
+      "crew": {
+        "crew_id": "hvac-insulation",
+        "members": [
+          {
+            "trade": "保温工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 40,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：保温工效，区间见 optimistic/conservative",
+        "assumption_id": "A-HVAC-P01",
+        "optimistic_value": 50,
+        "conservative_value": 32
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PRS-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "试压合格段清单移交"
+        },
+        {
+          "work_package_id": "INS-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区已保温段与可拆点清单（隐蔽记录齐备）",
+      "completion_condition": "",
+      "check_point": "",
+      "materials": [
+        {
+          "name": "绝热材料",
+          "quantity": 96,
+          "unit": "㎡",
+          "arrival_date": "2026-12-16",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "COM-Z1",
+      "name": "一区系统调试",
+      "segment_id": "Z1",
+      "process_id": "commissioning",
+      "discipline": "HVAC",
+      "calendar_id": "clinic",
+      "boq_item_id": "BOQ-COM-Z1",
+      "crew": {
+        "crew_id": "hvac-commissioning",
+        "members": [
+          {
+            "trade": "调试工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "系统/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家调试配合口径，判定值待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "INS-Z1",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "保温完成与可拆点复原确认",
+          "check_point": "单机前条件逐项复核"
+        }
+      ],
+      "deliverable": "一区单机与联合调试记录、缺陷清单",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "COM-Z2",
+      "name": "二区系统调试",
+      "segment_id": "Z2",
+      "process_id": "commissioning",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-COM-Z2",
+      "crew": {
+        "crew_id": "hvac-commissioning",
+        "members": [
+          {
+            "trade": "调试工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "系统/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家调试配合口径，判定值待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "INS-Z2",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "保温完成与可拆点复原确认"
+        },
+        {
+          "work_package_id": "COM-Z1",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "二区单机与联合调试记录、缺陷清单",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "MILE-COMPLETE",
+      "name": "调试完成里程碑（合成）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "HVAC",
+      "calendar_id": "std",
+      "predecessors": [
+        {
+          "work_package_id": "COM-Z1",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "COM-Z2",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "双区调试完成记录汇总",
+      "completion_condition": "两区调试记录与未闭环缺陷清单登记齐备",
+      "check_point": "",
+      "milestone": true,
+      "deadline_date": "2026-12-31"
+    }
+  ],
+  "resource_limits": [
+    {
+      "limit_id": "LAB-ALL",
+      "resource_kind": "labor",
+      "max_quantity": 14,
+      "unit": "人"
+    },
+    {
+      "limit_id": "EQ-ALL",
+      "resource_kind": "equipment",
+      "max_quantity": 2,
+      "unit": "台"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-HVAC-P01",
+      "text": "拆除/保温生产率与区间为合成假设（D 类），真实编制须以定额/企业实绩/厂家文件回填并给风险区间"
+    },
+    {
+      "assumption_id": "A-HVAC-GAP01",
+      "text": "试压稳压等待含在试压工作包工期内，不另设时距；压力与持压判定数值待核实，不填示例值冒充规范"
+    }
+  ],
+  "unknowns": [
+    {
+      "unknown_id": "U-HVAC-01",
+      "text": "设备厂家真实到货日期待核实（案例以合成到货登记日期输入，交付前须复核到货与开工的先后关系）"
+    },
+    {
+      "unknown_id": "U-HVAC-02",
+      "text": "消防联动验收口径待核实，暖通调试包不代消防专业下结论"
+    }
+  ]
+}

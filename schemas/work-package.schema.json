@@ -14,6 +14,14 @@
     "method": { "type": "string" },
     "activity_ids": { "type": "array", "items": { "type": "string" } },
     "criterion_ids": { "type": "array", "items": { "type": "string" } },
+    "segment_id": { "type": "string" },
+    "location": { "type": "string" },
+    "process_id": { "type": "string" },
+    "quantity": { "type": ["number", "null"] },
+    "unit": { "type": "string" },
+    "duration_days": { "type": "integer", "minimum": 0 },
+    "milestone": { "type": "boolean" },
+    "calendar_id": { "type": "string" },
     "notes": { "type": "string" }
   }
 }

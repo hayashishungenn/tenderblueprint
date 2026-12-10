@@ -9,6 +9,12 @@ from .cpm import (
     compute_cpm,
 )
 
+from .work_packages import (
+    WorkPackageError,
+    compile_work_package_plan,
+    write_work_package_plans,
+)
+
 __all__ = [
     "Activity",
     "ActivityTimes",
@@ -16,4 +22,7 @@ __all__ = [
     "CPMResult",
     "Dependency",
     "compute_cpm",
+    "WorkPackageError",
+    "compile_work_package_plan",
+    "write_work_package_plans",
 ]
