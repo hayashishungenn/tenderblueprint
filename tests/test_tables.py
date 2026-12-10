@@ -464,3 +464,300 @@ def test_doctor_lists_pdfplumber_optional() -> None:
     item = checks["optional:pdfplumber"]
     assert item["required"] is False
     assert item["status"] in ("ok", "warn")
+
+
+# ---- T20 多行表头 ----
+
+AUTO_TWO_ROW_BODY = (
+    "#table(columns: (25mm, 35mm, 35mm, 25mm), "
+    "table.cell(rowspan: 2)[编号], table.cell(colspan: 2)[基本信息], "
+    "table.cell(rowspan: 2)[单位], "
+    "[名称], [代码], "
+    "[001], [冷冻水管道], [PIPE-01], [m], "
+    "[002], [阀门], [VALVE-02], [个])\n"
+)
+
+
+@needs_typst
+@needs_pdfplumber
+def test_two_row_header_auto_detected(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(project, AUTO_TWO_ROW_BODY)
+
+    report = extract_tables(project)
+
+    assert report["status"] == "ok"
+    assert report["summary"]["tables"] == 1
+    table = report["tables"][0]
+    # 首行存在 colspan、第二行非空、首两行无纯数字 -> 自动两行表头
+    assert table["header_detection"] == "auto_two_row"
+    assert table["header_rows"] == [0, 1]
+    assert table["header_row_count"] == 2
+    # 按列拼接，合并单元格文本不重复
+    assert table["header_text"] == ["编号", "基本信息/名称", "代码", "单位"]
+    assert table["header_row_texts"][0] == ["编号", "基本信息", "", "单位"]
+    assert table["header_row_texts"][1] == ["", "名称", "代码", ""]
+    assert table["scoring_table"] is False
+    # 数据行不受表头识别影响
+    assert row_texts(table)[2:] == [
+        ["001", "冷冻水管道", "PIPE-01", "m"],
+        ["002", "阀门", "VALVE-02", "个"],
+    ]
+    logical = report["logical_tables"][0]
+    assert logical["header_detection"] == "auto_two_row"
+    assert logical["header_rows"] == [0, 1]
+    assert logical["header_text"] == table["header_text"]
+    assert logical["header_row_texts"] == table["header_row_texts"]
+
+
+@needs_typst
+@needs_pdfplumber
+def test_single_row_header_default_detection(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(project, BASIC_BODY)
+
+    report = extract_tables(project)
+
+    table = report["tables"][0]
+    assert table["header_detection"] == "default_first_row"
+    assert table["header_rows"] == [0]
+    assert table["header_row_count"] == 1
+    assert table["header_text"] == ["编号", "名称", "单位"]
+    assert table["header_row_texts"] == [["编号", "名称", "单位"]]
+
+
+@needs_typst
+@needs_pdfplumber
+def test_two_row_header_auto_not_triggered_by_pure_numbers(tmp_path) -> None:
+    # 首行无 colspan -> 不自动识别两行，即使第二行非文本数字之外
+    project = make_project(tmp_path)
+    compile_and_index(
+        project,
+        "#table(columns: (30mm, 40mm, 30mm), "
+        "[编号], [名称], [单位], "
+        "[代号], [品名], [计量单位], "
+        "[001], [冷冻水管道], [m])\n",
+    )
+
+    report = extract_tables(project)
+
+    table = report["tables"][0]
+    assert table["header_detection"] == "default_first_row"
+    assert table["header_rows"] == [0]
+    assert table["header_text"] == ["编号", "名称", "单位"]
+
+
+@needs_typst
+@needs_pdfplumber
+def test_explicit_two_row_header(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(
+        project,
+        "#table(columns: (30mm, 40mm, 30mm), "
+        "[编号], [名称], [单位], "
+        "[代号], [品名], [计量单位], "
+        "[001], [冷冻水管道], [m], "
+        "[002], [阀门], [个])\n",
+    )
+
+    default_report = extract_tables(project)
+    assert default_report["tables"][0]["header_detection"] == "default_first_row"
+
+    report = extract_tables(project, header_rows=2)
+
+    assert report["header_rows_requested"] == 2
+    table = report["tables"][0]
+    assert table["header_detection"] == "explicit"
+    assert table["header_rows"] == [0, 1]
+    assert table["header_text"] == ["编号/代号", "名称/品名", "单位/计量单位"]
+    assert row_texts(table)[2:] == [
+        ["001", "冷冻水管道", "m"],
+        ["002", "阀门", "个"],
+    ]
+
+
+@needs_typst
+@needs_pdfplumber
+def test_explicit_three_row_header(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(
+        project,
+        "#table(columns: (30mm, 40mm, 30mm), "
+        "[编号], [名称], [单位], "
+        "[代号], [品名], [符号], "
+        "[子号], [别称], [说明], "
+        "[001], [冷冻水管道], [m])\n",
+    )
+
+    report = extract_tables(project, header_rows=3)
+
+    table = report["tables"][0]
+    assert table["header_detection"] == "explicit"
+    assert table["header_rows"] == [0, 1, 2]
+    assert table["header_row_count"] == 3
+    assert table["header_text"] == [
+        "编号/代号/子号",
+        "名称/品名/别称",
+        "单位/符号/说明",
+    ]
+    assert row_texts(table)[3:] == [["001", "冷冻水管道", "m"]]
+
+
+@needs_typst
+@needs_pdfplumber
+def test_explicit_header_rows_exceeding_row_count_rejected(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(
+        project,
+        "#table(columns: (30mm, 40mm, 30mm), "
+        "[编号], [名称], [单位], "
+        "[001], [冷冻水管道], [m])\n",
+    )
+
+    with pytest.raises(TableExtractionError) as excinfo:
+        extract_tables(project, header_rows=3)
+
+    assert excinfo.value.code == "invalid_header_rows"
+
+
+def test_invalid_header_rows_param_values(tmp_path) -> None:
+    project = make_project(tmp_path)
+
+    for bad in (0, 4, -1, 2.0, "2", True):
+        with pytest.raises(TableExtractionError) as excinfo:
+            extract_tables(project, header_rows=bad)
+        assert excinfo.value.code == "invalid_header_rows"
+
+
+@needs_typst
+@needs_pdfplumber
+def test_scoring_two_row_header_candidates_skip_both_rows(tmp_path) -> None:
+    project = make_project(tmp_path)
+    compile_and_index(
+        project,
+        "#table(columns: (20mm, 30mm, 40mm, 20mm), "
+        "table.cell(rowspan: 2)[序号], table.cell(colspan: 2)[评分], "
+        "table.cell(rowspan: 2)[分值], "
+        "[名称], [标准], "
+        "[1], [质量], [优良完整得满分], [20], "
+        "[2], [进度], [计划合理得满分], [10])\n",
+    )
+
+    report = extract_tables(project)
+
+    table = report["tables"][0]
+    assert table["header_detection"] == "auto_two_row"
+    assert table["header_text"] == ["序号", "评分/名称", "标准", "分值"]
+    assert table["scoring_table"] is True
+    assert report["summary"]["scoring_candidates"] == 2
+    candidates = report["scoring_candidates"]
+    assert [c["texts"] for c in candidates] == [
+        ["1", "质量", "优良完整得满分", "20"],
+        ["2", "进度", "计划合理得满分", "10"],
+    ]
+    assert [c["data_index"] for c in candidates] == [0, 1]
+    for candidate in candidates:
+        assert candidate["header_text"] == table["header_text"]
+        assert candidate["header_rows"] == [0, 1]
+        assert candidate["header_detection"] == "auto_two_row"
+        assert candidate["column_count"] == 4
+
+
+@needs_typst
+@needs_pdfplumber
+def test_cross_page_two_row_header_merges(tmp_path) -> None:
+    project = make_project(tmp_path)
+    rows = "".join(f"[R{i:02d}], [项目{i:02d}], [单位{i:02d}], " for i in range(55))
+    compile_and_index(
+        project,
+        "#table(columns: (30mm, 40mm, 30mm), "
+        "table.header("
+        "table.cell(rowspan: 2)[编号], table.cell(colspan: 2)[基本信息], "
+        "[名称], [单位], "
+        "repeat: true), "
+        f"{rows})\n",
+    )
+
+    report = extract_tables(project)
+
+    assert report["status"] == "ok"
+    logical_tables = report["logical_tables"]
+    assert len(logical_tables) == 1
+    logical = logical_tables[0]
+    assert logical["merged"] is True
+    assert logical["segment_count"] == 2
+    assert [seg["page"] for seg in logical["segments"]] == [1, 2]
+    assert logical["header_detection"] == "auto_two_row"
+    assert logical["header_rows"] == [0, 1]
+    assert logical["header_text"] == ["编号", "基本信息/名称", "单位"]
+    # 逻辑表 = 两行表头 + 55 数据行，续页重复表头被剔除
+    assert logical["row_count"] == 57
+    assert logical["rows"][2][0]["text"] == "R00"
+    first_col = [row[0]["text"] for row in logical["rows"][:2]]
+    assert first_col == ["编号", ""]
+    assert logical["rows"][-1][0]["text"] == "R54"
+    second_col_header = [logical["rows"][0][1]["text"], logical["rows"][1][1]["text"]]
+    assert second_col_header == ["基本信息", "名称"]
+
+    repeated = logical["repeated_header_rows"]
+    assert len(repeated) == 1
+    assert repeated[0]["page"] == 2
+    assert repeated[0]["rows"] == [0, 1]
+    assert repeated[0]["physical_rows"] == [0, 1]
+
+
+def test_cli_table_header_rows_without_tables_rejected(tmp_path, capsys) -> None:
+    project = make_project(tmp_path)
+
+    rc = main([
+        "ingest", "--project", str(project),
+        "--table-header-rows", "2", "--json",
+    ])
+    out = capsys.readouterr().out
+
+    assert rc == 1
+    payload = json.loads(out)
+    assert payload["ok"] is False
+    assert payload["code"] == "header_rows_without_tables"
+    assert not (project / "analysis" / "index.json").exists()
+
+
+@needs_typst
+@needs_pdfplumber
+def test_cli_table_header_rows_with_tables(tmp_path, capsys) -> None:
+    project = make_project(tmp_path)
+    compile_pdf(project, AUTO_TWO_ROW_BODY)
+
+    rc = main([
+        "ingest", "--project", str(project),
+        "--tables", "--table-header-rows", "2", "--json",
+    ])
+    out = capsys.readouterr().out
+
+    assert rc == 0
+    data = json.loads(out)
+    assert data["tables"]["tables"] == 1
+    written = json.loads(
+        (project / "analysis" / "tables" / "index.json").read_text(encoding="utf-8")
+    )
+    assert written["header_rows_requested"] == 2
+    table = written["tables"][0]
+    assert table["header_detection"] == "explicit"
+    assert table["header_rows"] == [0, 1]
+    assert table["header_text"] == ["编号", "基本信息/名称", "代码", "单位"]
+
+
+def test_cli_table_header_rows_invalid_range_returns_1(tmp_path, capsys) -> None:
+    project = make_project(tmp_path)
+    (project / "input" / "notes.txt").write_text("补充说明。", encoding="utf-8")
+
+    rc = main([
+        "ingest", "--project", str(project),
+        "--tables", "--table-header-rows", "9", "--json",
+    ])
+    out = capsys.readouterr().out
+
+    assert rc == 1
+    payload = json.loads(out)
+    assert payload["ok"] is False
+    assert payload["code"] == "invalid_header_rows"

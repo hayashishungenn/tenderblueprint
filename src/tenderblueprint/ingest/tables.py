@@ -4,6 +4,11 @@
 合并跨页续表、识别评分表并产出结构候选行。评分语义（分值、规则、
 等级）不在本模块完成，仍由 Agent 结合原文抽取并经 req-import 校验。
 
+表头行数（T20）：默认首行表头。显式 `header_rows`（1-3）优先；
+未显式指定时仅在一个受限条件下自动识别两行表头（首行存在跨列
+合并、第二行非空、首两行均无纯数字单元格）。多行表头按列拼接
+为规范化 `header_text`，合并单元格文本不重复。
+
 后端为可选依赖 pdfplumber（extra: tables）。未安装时显式抛
 backend_missing，不返回空结果冒充成功。核心 ingest 流程不依赖本模块。
 """
@@ -13,6 +18,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -121,6 +127,81 @@ def _is_scoring_header(header_text: list[str]) -> bool:
     return any(keyword in joined for keyword in SCORING_KEYWORDS)
 
 
+_PURE_NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")
+
+
+def _is_pure_number(text: str) -> bool:
+    compact = _normalize_text(text).replace(",", "").replace(" ", "")
+    return bool(compact) and bool(_PURE_NUMBER_RE.match(compact))
+
+
+def _validate_header_rows(value: object) -> int | None:
+    """校验显式表头行数参数：None 或 1-3 的整数（布尔拒绝）。"""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3:
+        raise TableExtractionError(
+            "invalid_header_rows",
+            f"表头行数必须是 1-3 的整数，收到: {value!r}",
+            {"header_rows": value},
+        )
+    return value
+
+
+def _detect_header_row_count(
+    rows: list[list[dict]], explicit: int | None
+) -> tuple[int, str]:
+    """确定表头行数与识别方式。
+
+    显式指定优先（``explicit``）；否则仅当首行存在跨列表头合并
+    （col_span>1）、第二行非空且首两行均无纯数字单元格时自动
+    识别为两行表头（``auto_two_row``）；其余默认首行
+    （``default_first_row``）。显式行数超过表格行数报
+    ``invalid_header_rows``，不把超出部分当作表头。
+    """
+    if explicit is not None:
+        if explicit > len(rows):
+            raise TableExtractionError(
+                "invalid_header_rows",
+                f"显式表头行数 {explicit} 超出表格行数 {len(rows)}",
+                {"header_rows": explicit, "row_count": len(rows)},
+            )
+        return explicit, "explicit"
+    if len(rows) >= 2:
+        first_row, second_row = rows[0], rows[1]
+        has_colspan = any(int(cell.get("col_span", 1) or 1) > 1 for cell in first_row)
+        second_non_empty = any(_normalize_text(cell.get("text", "")) for cell in second_row)
+        no_pure_number = all(
+            not _is_pure_number(cell.get("text", ""))
+            for row in (first_row, second_row)
+            for cell in row
+            if _normalize_text(cell.get("text", ""))
+        )
+        if has_colspan and second_non_empty and no_pure_number:
+            return 2, "auto_two_row"
+    return 1, "default_first_row"
+
+
+def _normalized_header_text(
+    rows: list[list[dict]], header_indexes: list[int], column_count: int
+) -> list[str]:
+    """按列拼接多行表头为规范化文本（如“评分项/子项”）。
+
+    每列依次取各表头行该列单元格文本：空白跳过，同一列内相同
+    文本只保留首次出现，合并占位格文本为空故不重复。
+    """
+    header_text: list[str] = []
+    for col in range(column_count):
+        parts: list[str] = []
+        for row_idx in header_indexes:
+            row = rows[row_idx] if row_idx < len(rows) else []
+            text = _normalize_text(row[col].get("text", "") if col < len(row) else "")
+            if text and text not in parts:
+                parts.append(text)
+        header_text.append("/".join(parts))
+    return header_text
+
+
 def _build_physical_table(
     table_obj,
     *,
@@ -130,6 +211,7 @@ def _build_physical_table(
     page_height: float,
     page_width: float,
     strategy: str,
+    explicit_header_rows: int | None = None,
 ) -> dict | None:
     """将 pdfplumber Table 对象转换为物理表格记录（含合并还原）。"""
     try:
@@ -259,8 +341,12 @@ def _build_physical_table(
                         del cell["covered_by"]
         row_count = len(rows)
 
-    header_rows = [0] if rows else []
-    header_text = _row_texts(rows[0]) if rows else []
+    header_count, header_detection = _detect_header_row_count(
+        rows, explicit_header_rows
+    )
+    header_rows = list(range(header_count)) if rows else []
+    header_text = _normalized_header_text(rows, header_rows, column_count)
+    header_row_texts = [_row_texts(rows[idx]) for idx in header_rows]
     scoring = _is_scoring_header(header_text)
     confidence = "high" if strategy == "lines" else "low"
 
@@ -287,7 +373,9 @@ def _build_physical_table(
         "strategy": strategy,
         "header_rows": header_rows,
         "header_row_count": len(header_rows),
+        "header_detection": header_detection,
         "header_text": header_text,
+        "header_row_texts": header_row_texts,
         "rows": rows,
         "row_count": row_count,
         "column_count": column_count,
@@ -321,8 +409,10 @@ def _can_merge(prev: dict, nxt: dict) -> bool:
 
 
 def _repeated_header_count(first: dict, continuation: dict) -> int:
-    header_keys = [_header_key(_row_texts(row)) for row in first["rows"][:1]]
-    # header_rows 当前恒为 [0]，与 first[:1] 一致；保留通用写法空间
+    header_count = first.get("header_row_count") or len(first.get("header_rows") or [0])
+    header_keys = [
+        _header_key(_row_texts(row)) for row in first["rows"][:header_count]
+    ]
     count = 0
     for idx, row in enumerate(continuation["rows"]):
         if idx >= len(header_keys):
@@ -433,7 +523,9 @@ def _build_logical_tables(physical: list[dict]) -> list[dict]:
                 "segment_count": len(group),
                 "header_rows": list(first["header_rows"]),
                 "header_row_count": first["header_row_count"],
+                "header_detection": first.get("header_detection", "default_first_row"),
                 "header_text": list(first["header_text"]),
+                "header_row_texts": copy.deepcopy(first.get("header_row_texts", [])),
                 "rows": logical_rows,
                 "row_count": len(logical_rows),
                 "column_count": first["column_count"],
@@ -506,6 +598,16 @@ def _scoring_candidates(logical_tables: list[dict]) -> list[dict]:
                     "data_index": logical_idx - header_max - 1,
                     "cells": copy.deepcopy(row),
                     "texts": texts,
+                    "header_text": list(logical.get("header_text", [])),
+                    "header_rows": list(logical.get("header_rows", [])),
+                    "header_row_count": logical.get("header_row_count", 0),
+                    "header_detection": logical.get(
+                        "header_detection", "default_first_row"
+                    ),
+                    "header_row_texts": copy.deepcopy(
+                        logical.get("header_row_texts", [])
+                    ),
+                    "column_count": logical.get("column_count", len(texts)),
                     "locator": {"page": page, "bbox": locator_bbox},
                     "confidence": "structure_only",
                     "note": (
@@ -522,12 +624,16 @@ def extract_tables(
     sources: list[str] | None = None,
     strategy: str = "lines",
     write_report: bool = True,
+    header_rows: int | None = None,
 ) -> dict:
     """抽取项目 PDF 的表格结构，返回报告并（可选）写入 analysis/tables/。
 
     sources 为 source_id 或相对路径（如 input/tender.pdf）过滤列表；
-    None 表示全部符合条件的 PDF 源。
+    None 表示全部符合条件的 PDF 源。header_rows 为显式表头行数
+    （1-3，None 表示默认首行并启用受限自动两行识别），对本批次
+    全部物理表一致生效；超过某表行数报 invalid_header_rows。
     """
+    validated_header_rows = _validate_header_rows(header_rows)
     if strategy not in SUPPORTED_STRATEGIES:
         raise TableExtractionError(
             "invalid_strategy",
@@ -719,7 +825,12 @@ def extract_tables(
                                 page_height=float(page.height),
                                 page_width=float(page.width),
                                 strategy=strategy,
+                                explicit_header_rows=validated_header_rows,
                             )
+                        except TableExtractionError:
+                            # 参数/行数类确定性错误（invalid_header_rows）整单报错，
+                            # 不降级为单页失败吞没
+                            raise
                         except Exception as exc:
                             record_error(
                                 "page_extract_failed",
@@ -759,6 +870,7 @@ def extract_tables(
             "generated_at": utc_now(),
             "backend_version": backend_version,
             "strategy": strategy,
+            "header_rows_requested": validated_header_rows,
             "summary": summary,
             "sources": report_sources,
             "tables": physical,
@@ -779,6 +891,7 @@ def extract_tables(
                     "generated_at": report["generated_at"],
                     "backend_version": backend_version,
                     "strategy": strategy,
+                    "header_rows_requested": validated_header_rows,
                     "summary": {
                         "scoring_candidates": len(candidates),
                         "errors": summary["errors"],
