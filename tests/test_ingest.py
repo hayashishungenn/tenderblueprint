@@ -280,3 +280,28 @@ def test_docx_style_extraction(tmp_path) -> None:
     assert style["styles"]["Normal"]["font_name"] == "SimSun"
     assert style["styles"]["Heading 1"]["size_pt"] == 16.0
     assert style["styles"]["Heading 1"]["bold"] is True
+
+
+def test_pptx_style_extraction(tmp_path) -> None:
+    pytest.importorskip("pptx")
+    project = make_project(tmp_path)
+    from pptx import Presentation
+    from pptx.util import Cm, Pt
+
+    prs = Presentation()
+    prs.slide_width = Cm(33.867)
+    prs.slide_height = Cm(19.05)
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "机电安装图册"
+    slide.shapes.title.text_frame.paragraphs[0].runs[0].font.size = Pt(24)
+    slide.shapes.title.text_frame.paragraphs[0].runs[0].font.name = "SimHei"
+    prs.save(project / "input" / "visual.pptx")
+
+    summary = index_inputs(project)
+    entry = summary["sources"][0]
+    assert "style_path" in entry
+    style = json.loads((project / entry["style_path"]).read_text(encoding="utf-8"))
+    assert style["slide_width_cm"] == 33.87
+    assert style["slide_height_cm"] == 19.05
+    assert style["slides"] == 1
+    assert "SimHei|24.0" in style["font_samples"][0]["font_size"]

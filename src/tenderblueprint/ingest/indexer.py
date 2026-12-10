@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 from .docx_style import extract_docx_style
+from .pptx_style import extract_pptx_style
 from .ocr import ocr_available, ocr_image, pdf_page_to_png, tesseract_version
 from ..workflow.state import (
     ProjectLock,
@@ -273,6 +274,11 @@ def _extract_pptx(path: Path, out_dir: Path) -> dict:
     result["status"] = "text_layer"
     result["text_chars"] = len(text)
     result["slide_count"] = len(prs.slides)
+    style = extract_pptx_style(path)
+    if style.get("status") == "parsed":
+        style_path = out_dir / "style.json"
+        atomic_write_json(style_path, style)
+        result["style_path"] = str(style_path).replace("\\", "/")
     return result
 
 
