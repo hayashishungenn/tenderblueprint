@@ -9,6 +9,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,50 @@ from tenderblueprint.cli import main
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "examples" / "benchmark-hvac"
 SCRIPT = ROOT / "scripts" / "e2e" / "run_benchmark_hvac.py"
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+def _benchmark_fonts_available() -> bool:
+    """示例配置声明的字体须全部可用（断言双模式 blockers=False）。
+
+    原仓库配置为 SimSun/SimHei 与 Source Han Sans；CI compile job 的临时
+    副本将配置适配为 Noto CJK（见 ci.yml），此时按适配后配置判断。
+    """
+    doc_config = json.loads(
+        (BENCH / "data" / "document_config.json").read_text(encoding="utf-8")
+    )
+    vis_config = json.loads(
+        (BENCH / "data" / "visual_config.json").read_text(encoding="utf-8")
+    )
+    families = {
+        doc_config.get("font_body") or "SimSun",
+        doc_config.get("font_heading") or "SimHei",
+        vis_config.get("font_family") or "Source Han Sans",
+    }
+    return all(_typst_has_font(family) for family in families)
+
+
+NEEDS_BENCHMARK_FONTS = pytest.mark.skipif(
+    not _benchmark_fonts_available(),
+    reason="需要示例配置字体（SimSun/SimHei/Source Han Sans 或 CI 适配的 Noto CJK）",
+)
 
 
 def _load_script_module():
@@ -55,6 +100,7 @@ def test_benchmark_static_contract() -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_BENCHMARK_FONTS
 def test_benchmark_dual_mode_build(tmp_path) -> None:
     module = _load_script_module()
     project = module.materialize_project(tmp_path / "proj")

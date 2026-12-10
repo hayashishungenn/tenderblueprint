@@ -70,6 +70,10 @@ DEFAULTS = {
 #   Typst leading=0 基线距 8.02pt（10.5pt 时 7.01pt，两者 em 一致）。
 # - Source Han Serif SC 10.5pt：Typst leading=0 基线距 7.79pt（Word 单倍未测，
 #   word_multiple 模式对该字体显式报错，不外推）。
+# - Noto Serif CJK SC 10.5pt：2026-12-10 Typst 0.15.1 实测 leading=0 基线距
+#   7.654pt（自然行高 0.7290em），leading=0.9383em 时基线距 17.5066pt
+#   （SimSun 同参数 17.0299pt）。仅供 typst_leading 模式推导目标基线距；
+#   Word 单倍未测，word_multiple 模式对其显式报错，不外推，不冒充宋体校准。
 # 字体缺失或未校准时不得静默套用其他字体常数。
 # ---------------------------------------------------------------------------
 FONT_TYPOGRAPHY_CALIBRATION: dict[str, dict[str, float | None]] = {
@@ -77,6 +81,7 @@ FONT_TYPOGRAPHY_CALIBRATION: dict[str, dict[str, float | None]] = {
     "nsimsun": {"typst_natural_em": 0.6838, "word_single_em": 1.2977},
     "fangsong": {"typst_natural_em": 0.6680, "word_single_em": 1.2974},
     "source han serif sc": {"typst_natural_em": 0.7419, "word_single_em": None},
+    "noto serif cjk sc": {"typst_natural_em": 0.7290, "word_single_em": None},
 }
 
 TYPOGRAPHY_TOLERANCES_PT = {"font_size": 0.1, "pitch": 0.5, "indent": 0.5}

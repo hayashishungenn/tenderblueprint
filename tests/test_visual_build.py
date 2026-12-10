@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,32 @@ import pytest
 from tenderblueprint.cli import main
 from tenderblueprint.typesetting.visual import VisualBuildError, build_visual
 from tenderblueprint.workflow.state import init_project, load_state
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+# make_visual_project 配置 Source Han Sans：断言状态 in_progress（无阻断）
+# 的用例缺该字体会触发 font_missing 阻断，故显式 skip。
+NEEDS_SOURCE_HAN_SANS = pytest.mark.skipif(
+    not _typst_has_font("Source Han Sans"),
+    reason="需要 Source Han Sans 字体（该用例断言无字体阻断）",
+)
 
 
 def write_json(path: Path, data: object) -> None:
@@ -53,6 +80,7 @@ def make_visual_project(tmp_path: Path, max_pages=None) -> Path:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SOURCE_HAN_SANS
 def test_build_visual_pdf(tmp_path) -> None:
     project = make_visual_project(tmp_path)
     report = build_visual(project)

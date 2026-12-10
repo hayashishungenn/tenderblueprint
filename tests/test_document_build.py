@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,32 @@ import pytest
 from tenderblueprint.cli import main
 from tenderblueprint.typesetting.document import DocumentBuildError, build_document
 from tenderblueprint.workflow.state import init_project, load_state
+
+
+def _typst_has_font(family: str) -> bool:
+    exe = shutil.which("typst")
+    if exe is None:
+        return False
+    try:
+        proc = subprocess.run(
+            [exe, "fonts"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except Exception:
+        return False
+    return proc.returncode == 0 and family in (proc.stdout or "")
+
+
+# make_doc_project 配置 SimSun/SimHei：断言无阻断（blockers=False / 状态
+# in_progress）的用例缺任一字体都会触发 font_missing 阻断，故显式 skip。
+NEEDS_SIMSUN_SIMHEI = pytest.mark.skipif(
+    not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
+    reason="需要 SimSun 与 SimHei 字体（该用例断言无字体阻断）",
+)
 
 
 def write_json(path: Path, data: object) -> None:
@@ -51,6 +78,7 @@ def make_doc_project(tmp_path: Path, bid_mode: str = "bright", max_pages=None) -
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
 def test_build_document_pdf(tmp_path) -> None:
     project = make_doc_project(tmp_path)
     report = build_document(project)
@@ -154,6 +182,7 @@ def test_build_cli_strict(tmp_path, capsys) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
 def test_markdown_rich_structures(tmp_path) -> None:
     from PIL import Image
 
@@ -219,6 +248,7 @@ def test_markdown_unsupported_blocks(tmp_path, body, code) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
 def test_markdown_typst_injection_is_escaped(tmp_path) -> None:
     project = make_doc_project(tmp_path)
     config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))
@@ -241,6 +271,7 @@ def test_markdown_typst_injection_is_escaped(tmp_path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
 def test_markdown_identifiers_with_underscore_and_star(tmp_path) -> None:
     project = make_doc_project(tmp_path)
     config = json.loads((project / "data" / "document_config.json").read_text(encoding="utf-8"))

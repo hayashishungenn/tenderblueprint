@@ -1,15 +1,22 @@
-# T10/A10 CI：三平台矩阵 + 依赖锁定安装 + 漏洞/许可/秘密扫描。
+# R3-02 CI：三平台六组矩阵 + 真实 PDF 编译门禁 + 仓外 wheel + 安全扫描。
 #
-# Action 版本与 SHA（2026-12-10 经 GitHub API 核实，非本地实跑结果）：
+# Action 版本与 SHA（固定 commit，注释版本）：
 #   actions/checkout        v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
-#   astral-sh/setup-uv      v10.4.2  36300bab3f61b84e19f32b6bd26b7897f3c7e951
+#   astral-sh/setup-uv      v10.4.2  36300bab3f61b84e19f32b6bd26b7897f3c7e951（uv 固定 0.13.13，见 docs/compatibility.md）
+#   typst-community/setup-typst v5.3.3 fbac17edf51dfb2f55acc53e0519c58fc4c9f597（Typst 固定 0.15.1）
 #   gitleaks/gitleaks-action v3.0.0 e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
 # pip-audit 不走 Action，经 `uvx pip-audit@2.10.1`（版本经 PyPI 核实）临时运行，
 # 不加入项目生产依赖。
 #
-# Typst：当前未在 runner 上固定安装 Typst 0.15.1；缺 Typst 时相关测试由
-# pytest 自身的 skipif 标记为 skipped，下方单独一步向 Step Summary 报告
-# runner 是否装有 typst，`pytest -ra` 再逐项列出 skipped 原因。
+# 依赖同步纪律：所有 job 用 `uv sync --locked --all-extras --python ...` 安装，
+# 测试用 `uv run --no-sync --python ...`，避免普通 uv run 隐式重同步丢弃 extras。
+#
+# 字体纪律：SimSun/SimHei/Source Han Sans 为本地/商业或未预装字体，CI 仅在
+# Ubuntu 安装开源 Noto CJK（fonts-noto-cjk）。依赖宋体校准度量的用例在缺真实
+# SimSun 时按测试内 skipif 显式 skip（见 docs/ci-skip-matrix.md），不把 Noto
+# 度量冒充宋体校准通过。Windows/macOS 缺 poppler/tesseract/SimSun 时同样显式
+# skip，不伪装通过；核心 PDF 编译由独立 compile job 在 Ubuntu 真实运行，
+# 缺 Typst/pdftotext/Noto 时该 job 失败。
 name: CI
 
 on:
@@ -40,28 +47,292 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup uv
+      - name: Setup uv (pinned 0.13.13)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - name: Setup Typst 0.15.1
+        uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5.3.3
+        with:
+          typst-version: "0.15.1"
 
       - name: Install Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
-      # dev 之外必须带 geometry：tests/test_geometry.py 与 test_draw 的平面
-      # 校验需要 shapely（geometry extra），仅 dev 实测 9 项失败、264 通过。
-      - name: Install dependencies (locked)
-        run: uv sync --locked --extra dev --extra geometry --python ${{ matrix.python-version }}
+      - name: Install Ubuntu CJK fonts and Poppler/Tesseract
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk poppler-utils tesseract-ocr tesseract-ocr-chi-sim
 
-      - name: Report Typst availability (separately from pass/fail)
+      - name: Install dependencies (locked, all extras)
+        run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
+
+      - name: Assert Typst version and report tools/fonts
         shell: bash
         run: |
-          if command -v typst >/dev/null 2>&1; then
-            echo "typst: $(typst --version)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "typst: not found on runner; typst-dependent tests will be reported as skipped by pytest -ra" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          typst --version | tee typst-version.txt
+          grep -F "0.15.1" typst-version.txt
+          {
+            echo "typst: $(cat typst-version.txt)"
+            echo "pdftotext: $(command -v pdftotext || echo 'not found (poppler-dependent tests skip explicitly)')"
+            echo "tesseract: $(command -v tesseract || echo 'not found (OCR tests skip explicitly)')"
+            echo "fonts (CJK-relevant):"
+            typst fonts | grep -i -E "simsun|simhei|fangsong|noto.*cjk|source han" || echo "(none of the listed CJK families; see docs/ci-skip-matrix.md)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run tests
-        run: uv run --python ${{ matrix.python-version }} pytest -ra
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          COV_ARGS=""
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            COV_ARGS="--cov=tenderblueprint --cov-report=term-missing --cov-report=xml"
+          fi
+          uv run --no-sync --python ${{ matrix.python-version }} pytest -ra $COV_ARGS 2>&1 | tee pytest-output.txt
+          status=$?
+          {
+            echo ""
+            echo "## pytest summary (${{ matrix.os }}, py${{ matrix.python-version }})"
+            grep -E "^TOTAL" pytest-output.txt || true
+            grep -E "[0-9]+ (passed|failed|skipped|error)" pytest-output.txt | tail -n 3 || true
+            echo ""
+            echo "## SKIPPED lines (pytest -ra)"
+            grep -E "^SKIPPED" pytest-output.txt || echo "(no SKIPPED lines)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+  compile:
+    name: compile (ubuntu, Typst 0.15.1 + Noto CJK + poppler)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv (pinned 0.13.13)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - name: Setup Typst 0.15.1
+        uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5.3.3
+        with:
+          typst-version: "0.15.1"
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install Ubuntu CJK fonts and Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk poppler-utils
+
+      - name: Install dependencies (locked, all extras)
+        run: uv sync --locked --all-extras --python 3.14
+
+      # 核心编译门禁前置断言：缺 Typst 固定版本、pdftotext 或 Noto CJK 时
+      # 本 job 必须失败，不得以 skip 代替真实编译相关测试。
+      - name: Assert Typst 0.15.1, pdftotext and Noto CJK
+        shell: bash
+        run: |
+          typst --version | tee typst-version.txt
+          grep -F "0.15.1" typst-version.txt
+          pdftotext -v
+          typst fonts | grep -F "Noto Serif CJK SC"
+          typst fonts | grep -F "Noto Sans CJK SC"
+          uv run --no-sync --python 3.14 python -c "import pypdfium2; print('pypdfium2', pypdfium2.__version__)"
+
+      - name: Run PDF compilation tests
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          uv run --no-sync --python 3.14 pytest -ra \
+            tests/test_document_build.py \
+            tests/test_typography.py \
+            tests/test_export.py \
+            tests/test_review.py \
+            tests/test_visual_build.py \
+            tests/test_visual_layouts.py \
+            tests/test_visual_regressions.py \
+            tests/test_tables.py \
+            tests/test_draw.py \
+            tests/test_benchmark_hvac.py 2>&1 | tee compile-pytest-output.txt
+          status=$?
+          {
+            echo ""
+            echo "## compile job SKIPPED lines (pytest -ra)"
+            grep -E "^SKIPPED" compile-pytest-output.txt || echo "(no SKIPPED lines)"
+            grep -E "[0-9]+ (passed|failed|skipped|error)" compile-pytest-output.txt | tail -n 3 || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Check capability ledger
+        run: uv run --no-sync --python 3.14 python scripts/docs/check_capabilities.py
+
+      # 示例工程原配置使用 SimSun/SimHei/Source Han Sans（本地字体），Ubuntu CI
+      # 无这些字体。脚本门禁在 git archive 的临时副本中仅适配字体配置为开源
+      # Noto CJK（document 改 typst_leading 且 leading 值 0.9383em 不变），
+      # 原仓库示例配置不变；该适配不产生宋体校准结论（见 docs/ci-skip-matrix.md）。
+      - name: Run benchmark and Phase 9 E2E scripts (CI font-adapted copy)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tb-ci-copy"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/tb-ci-copy"
+          "$GITHUB_WORKSPACE/.venv/bin/python" - "$RUNNER_TEMP/tb-ci-copy" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          for name in ("benchmark-hvac", "phase5-demo"):
+              base = root / "examples" / name / "data"
+              doc_path = base / "document_config.json"
+              doc = json.loads(doc_path.read_text(encoding="utf-8"))
+              doc["font_body"] = "Noto Serif CJK SC"
+              doc["font_heading"] = "Noto Sans CJK SC"
+              doc.pop("line_spacing_multiple", None)
+              doc["line_spacing_mode"] = "typst_leading"
+              doc["typst_leading_em"] = 0.9383
+              doc_path.write_text(
+                  json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+              )
+              vis_path = base / "visual_config.json"
+              vis = json.loads(vis_path.read_text(encoding="utf-8"))
+              vis["font_family"] = "Noto Sans CJK SC"
+              vis_path.write_text(
+                  json.dumps(vis, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+              )
+          print("CI copy fonts adapted to Noto CJK (repository examples unchanged)")
+          PY
+          cd "$RUNNER_TEMP/tb-ci-copy"
+          "$GITHUB_WORKSPACE/.venv/bin/python" scripts/e2e/run_benchmark_hvac.py
+          "$GITHUB_WORKSPACE/.venv/bin/python" scripts/e2e/run_phase9_demo.py
+          "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest tests/test_benchmark_hvac.py -ra
+
+  wheel:
+    name: wheel (ubuntu, out-of-tree venv smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv (pinned 0.13.13)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - name: Setup Typst 0.15.1
+        uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5.3.3
+        with:
+          typst-version: "0.15.1"
+
+      - name: Install Python 3.14
+        run: uv python install 3.14
+
+      - name: Install Ubuntu CJK fonts and Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk poppler-utils
+
+      - name: Build wheel
+        run: |
+          uv build --wheel --python 3.14 --out-dir dist
+          ls -l dist
+          sha256sum dist/*.whl | tee wheel-sha256.txt
+          {
+            echo "## wheel sha256"
+            cat wheel-sha256.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # 仓外 venv 安装 wheel 后，从仓外 cwd 运行 doctor 并校验包内资源；
+      # 不把仓库 src 加入 sys.path（脚本断言模块路径位于 venv 内）。
+      - name: Install wheel in out-of-tree venv and verify resources
+        shell: bash
+        run: |
+          typst --version | grep -F "0.15.1"
+          uv venv "$RUNNER_TEMP/wheel-venv" --python 3.14
+          uv pip install --python "$RUNNER_TEMP/wheel-venv/bin/python" dist/*.whl
+          mkdir -p "$RUNNER_TEMP/wheel-smoke"
+          cd "$RUNNER_TEMP/wheel-smoke"
+          "$RUNNER_TEMP/wheel-venv/bin/python" - <<'PY'
+          import tenderblueprint
+          from pathlib import Path
+
+          mod = Path(tenderblueprint.__file__).resolve()
+          assert "wheel-venv" in str(mod), f"module path not in venv: {mod}"
+          assert "site-packages" in str(mod), f"module path not in site-packages: {mod}"
+          from tenderblueprint.resources import resource_root
+
+          schemas = resource_root("schemas")
+          templates = resource_root("templates")
+          skills = resource_root("skills")
+          assert schemas.is_dir() and list(schemas.glob("*.json")), schemas
+          assert (templates / "document" / "base.typ").is_file(), templates
+          assert (skills / "tenderblueprint" / "SKILL.md").is_file(), skills
+          print(f"package: {mod}")
+          print(f"schemas: {schemas} ({len(list(schemas.glob('*.json')))} files)")
+          print(f"templates: {templates}")
+          print(f"skills: {skills}")
+          PY
+          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" doctor --json | tee doctor.json
+
+      - name: Minimal document build smoke from wheel
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/wheel-smoke"
+          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" init --project "$RUNNER_TEMP/wheel-smoke/project" --name "wheel smoke"
+          "$RUNNER_TEMP/wheel-venv/bin/python" - "$RUNNER_TEMP/wheel-smoke/project" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          config = {
+              "title": "wheel 烟测技术标",
+              "subtitle": "施工组织设计",
+              "tenderer": "合成测试单位",
+              "date": "2026年12月",
+              "bid_mode": "bright",
+              "font_body": "Noto Serif CJK SC",
+              "font_heading": "Noto Sans CJK SC",
+              "line_spacing_mode": "typst_leading",
+              "typst_leading_em": 0.9383,
+              "chapters": [{"id": "ch1", "title": "工程概况", "path": "chapters/01.typ"}],
+          }
+          (root / "data" / "document_config.json").write_text(
+              json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          long_text = (
+              "本工程为 wheel 烟测合成项目，包含给排水、暖通空调与电气照明系统。"
+              "施工部署按四个作业面组织，质量控制执行三检制，安全文明施工实行分区管理。"
+          ) * 3
+          (root / "chapters").mkdir(parents=True, exist_ok=True)
+          (root / "chapters" / "01.typ").write_text(
+              '#import "../base.typ": tb-block\n#tb-block("block-1")\n\n'
+              f"= 工程概况\n\n{long_text}\n",
+              encoding="utf-8",
+          )
+          print("smoke project written")
+          PY
+          "$RUNNER_TEMP/wheel-venv/bin/tenderblueprint" build --project "$RUNNER_TEMP/wheel-smoke/project" --mode document
+          "$RUNNER_TEMP/wheel-venv/bin/python" - "$RUNNER_TEMP/wheel-smoke/project" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          report = json.loads((root / "build" / "document" / "report.json").read_text(encoding="utf-8"))
+          assert (root / "build" / "document" / "main.pdf").is_file()
+          assert report["pages"] >= 2, report
+          assert report["text_chars"] > 0, report
+          assert report["blockers"] is False, report["issues"]
+          print(f"smoke ok: pages={report['pages']} text_chars={report['text_chars']} blockers={report['blockers']}")
+          PY
 
   security:
     name: pip-audit + licenses + secrets scan
@@ -73,25 +344,26 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup uv
+      - name: Setup uv (pinned 0.13.13)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
 
       - name: Install Python 3.14
         run: uv python install 3.14
 
-      - name: Install dependencies (locked)
-        run: uv sync --locked --extra dev --python 3.14
+      - name: Install dependencies (locked, all extras)
+        run: uv sync --locked --all-extras --python 3.14
 
       # 导出锁定清单（含全部 extras，不含本项目自身）后用 uvx 临时运行 pip-audit。
-      # 该步骤需要网络访问 PyPI 漏洞数据库；在本机未实跑前以其退出码为准，
-      # 发现漏洞即失败，不预设“零漏洞”结论。
+      # 该步骤需要网络访问 PyPI 漏洞数据库；以其退出码为准，发现漏洞即失败。
       - name: Audit dependencies with pip-audit
         run: |
           uv export --locked --all-extras --format requirements-txt --no-emit-project --no-hashes > requirements-audit.txt
           uvx pip-audit@2.10.1 -r requirements-audit.txt
 
       - name: Check dependency licenses (offline whitelist)
-        run: uv run --python 3.14 python scripts/ci/check_licenses.py
+        run: uv run --no-sync --python 3.14 python scripts/ci/check_licenses.py
 
       # Gitleaks v3：个人账号无需 GITLEAKS_LICENSE；关闭 PR 评论以保持
       # contents: read 最小权限（发现泄漏时以 job 失败和日志（不回显密钥值）为准）。
