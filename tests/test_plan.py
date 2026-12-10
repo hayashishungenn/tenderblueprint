@@ -294,3 +294,47 @@ def test_plan_cli_accepts_calendar(tmp_path, capsys) -> None:
     )
     assert code == 0
     assert "2026-12-11" in capsys.readouterr().out
+
+
+def test_resource_leveling_reduces_peak_without_changing_duration(tmp_path) -> None:
+    init_project(tmp_path, name="资源平衡测试")
+    project = tmp_path
+    write_json(
+        project / "data" / "activities.json",
+        [
+            {"id": "A", "name": "作业 A", "duration_days": 3},
+            {
+                "id": "B",
+                "name": "作业 B",
+                "duration_days": 2,
+                "predecessors": [{"id": "A", "type": "SS"}],
+            },
+            {"id": "C", "name": "关键作业", "duration_days": 5},
+        ],
+    )
+    write_json(
+        project / "data" / "resource_assignments.json",
+        [
+            {"assignment_id": "r1", "activity_id": "A", "resource_kind": "labor", "trade": "管道工", "quantity": 5, "unit": "人"},
+            {"assignment_id": "r2", "activity_id": "B", "resource_kind": "labor", "trade": "管道工", "quantity": 3, "unit": "人"},
+            {"assignment_id": "r3", "activity_id": "C", "resource_kind": "labor", "trade": "管道工", "quantity": 1, "unit": "人"},
+        ],
+    )
+    write_json(
+        project / "data" / "resource_limits.json",
+        [{"limit_id": "lim-1", "resource_kind": "labor", "max_quantity": 6, "unit": "人"}],
+    )
+    report = build_plan(project, level_resources=True)
+    assert report["blockers"] is True
+    leveling = report["resource_leveling"]
+    assert leveling["status"] == "improved"
+    assert leveling["baseline"]["violations"] == 1
+    assert leveling["leveled"]["violations"] == 0
+    assert leveling["leveled"]["peak_max"] <= 6
+    assert report["project_duration_workdays"] == 5
+    moved = {item["id"]: item for item in leveling["moved_activities"]}
+    assert moved["B"]["leveled_start"] == 3
+    assert moved["B"]["delta"] == 3
+    assert (project / "plans" / "resource-leveling.json").is_file()
+    assert load_state(project)["stages"]["planning"]["artifacts"][-1]["artifact_id"] == "resource-leveling"
+    assert main(["plan", "--project", str(project), "--level-resources", "--json"]) == 0

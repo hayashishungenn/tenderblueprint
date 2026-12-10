@@ -307,6 +307,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         Path(args.project),
         start_date=args.start_date,
         calendar_id=args.calendar,
+        level_resources=args.level_resources,
     )
     if args.json:
         _print_json(report)
@@ -343,6 +344,16 @@ def cmd_plan(args: argparse.Namespace) -> int:
         cpm_errors = [i for i in report["cpm_issues"] if i.get("severity") == "error"]
         if cpm_errors:
             print(f"CPM 错误 {len(cpm_errors)} 项")
+        leveling = report.get("resource_leveling")
+        if leveling:
+            print(
+                f"资源平衡: {leveling['status']}，移动 {len(leveling['moved_activities'])} 项，"
+                f"峰值 {leveling['baseline']['peak_max']:g} → "
+                f"{leveling['leveled']['peak_max']:g}，"
+                f"违规 {leveling['baseline']['violations']} → "
+                f"{leveling['leveled']['violations']}"
+            )
+            print("平衡结果: plans/resource-leveling.json")
         print("输出: plans/schedule.json / schedule.csv / resource-plan.json / resource-histogram.csv")
     if args.strict and report["blockers"]:
         return 1
@@ -699,6 +710,11 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--project", required=True, help="项目目录")
     plan.add_argument("--start-date", help="项目开始日期 YYYY-MM-DD；启用单日历日期映射")
     plan.add_argument("--calendar", help="data/calendars.json 中的日历 ID")
+    plan.add_argument(
+        "--level-resources",
+        action="store_true",
+        help="在总时差内移动非关键活动做资源平衡（不改变 CPM 基线）",
+    )
     plan.add_argument("--json", action="store_true", help="输出 JSON")
     plan.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     plan.set_defaults(func=cmd_plan)

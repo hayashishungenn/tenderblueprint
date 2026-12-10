@@ -21,6 +21,7 @@ from ..workflow.state import (
     utc_now,
 )
 from .cpm import Activity, CPMError, Dependency, compute_cpm
+from .leveling import level_resources as run_resource_leveling
 from .resources import build_resource_plan
 from .work_calendar import CalendarError, WorkCalendar, parse_iso_date
 
@@ -119,6 +120,7 @@ def build_plan(
     *,
     start_date: str | None = None,
     calendar_id: str | None = None,
+    level_resources: bool = False,
 ) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="plan"):
@@ -129,6 +131,7 @@ def build_plan(
             root / "plans" / "schedule.csv",
             root / "plans" / "resource-plan.json",
             root / "plans" / "resource-histogram.csv",
+            root / "plans" / "resource-leveling.json",
         ):
             if stale.exists():
                 stale.unlink()
@@ -247,6 +250,16 @@ def build_plan(
         )
         cpm_errors = [i for i in cpm.issues if i.get("severity") == "error"]
         blockers = bool(cpm_errors or resource["errors"] or resource["violations"])
+        leveling_report = None
+        if level_resources:
+            leveling_report = run_resource_leveling(
+                activities,
+                cpm.activities,
+                assignments,
+                limits,
+                resource,
+                date_resolver=date_resolver,
+            )
 
         schedule_rows = []
         for item in activity_items:
@@ -304,6 +317,7 @@ def build_plan(
             "blockers": blockers,
             "calendar": calendar_info,
             "calendar_warnings": calendar_warnings,
+            "resource_leveling": leveling_report,
             "limitations": [
                 (
                     "单日历日期映射；多日历、班次与时区换算未实现"
@@ -318,6 +332,8 @@ def build_plan(
         atomic_write_json(plans_dir / "resource-plan.json", resource)
         _write_schedule_csv(plans_dir / "schedule.csv", schedule_rows)
         _write_histogram_csv(plans_dir / "resource-histogram.csv", resource["series"])
+        if leveling_report is not None:
+            atomic_write_json(plans_dir / "resource-leveling.json", leveling_report)
 
         stage = state.setdefault("stages", {}).setdefault(
             "planning",
@@ -331,6 +347,13 @@ def build_plan(
             {"artifact_id": "resource-plan", "path": "plans/resource-plan.json"},
             {"artifact_id": "resource-histogram", "path": "plans/resource-histogram.csv"},
         ]
+        if leveling_report is not None:
+            stage["artifacts"].append(
+                {
+                    "artifact_id": "resource-leveling",
+                    "path": "plans/resource-leveling.json",
+                }
+            )
         save_state(root, state)
         return schedule_report
 
