@@ -7,6 +7,7 @@
   "required": ["title", "pages"],
   "properties": {
     "title": { "type": "string", "minLength": 1 },
+    "style_profile": { "type": "string" },
     "subtitle": { "type": "string" },
     "theme": { "type": "string" },
     "bid_mode": { "enum": ["bright", "anonymous"] },

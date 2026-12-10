@@ -77,6 +77,8 @@ def _load_config(root: Path, defaults: dict) -> dict:
             _repo_root() / "templates" / "document" / "profiles" / f"{profile_name}.json"
         )
         if not profile_path.is_file():
+            profile_path = root / "data" / "style_profiles" / f"{profile_name}.json"
+        if not profile_path.is_file():
             raise DocumentBuildError(
                 "style_profile_missing", f"样式 profile 不存在: {profile_name}"
             )

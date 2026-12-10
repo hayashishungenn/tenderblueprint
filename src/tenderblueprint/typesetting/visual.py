@@ -60,7 +60,14 @@ def _load_config(root: Path) -> dict:
         raise VisualBuildError("config_invalid_json", f"配置解析失败: {exc}") from exc
     if not isinstance(data, dict):
         raise VisualBuildError("config_invalid", "配置必须是对象")
-    config = {**DEFAULTS, **data}
+    profile = {}
+    profile_name = str(data.get("style_profile") or "").strip()
+    if profile_name:
+        profile_path = root / "data" / "visual_profiles" / f"{profile_name}.json"
+        if not profile_path.is_file():
+            raise VisualBuildError("style_profile_missing", f"视觉样式 profile 不存在: {profile_name}")
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    config = {**DEFAULTS, **profile, **data}
     errors = validate_document(config, "visual_config")
     if errors:
         raise VisualBuildError(

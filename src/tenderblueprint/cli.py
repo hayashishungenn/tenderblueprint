@@ -24,6 +24,7 @@ from .quality.export import ExportError, export_project
 from .quality.visual_review import VisualReviewError, summary as visual_summary, update_page_status
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
+from .typesetting.style_map import map_docx_style, map_pptx_style
 from .typesetting.visual import VisualBuildError, build_visual
 from .requirements.matrix import MatrixError, build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
@@ -416,6 +417,30 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_style_import(args: argparse.Namespace) -> int:
+    root = Path(args.project).expanduser().resolve()
+    style_path = root / "analysis" / "text" / args.source / "style.json"
+    if not style_path.is_file():
+        raise DocumentBuildError("style_source_missing", f"缺少样式文件: {style_path}")
+    style = json.loads(style_path.read_text(encoding="utf-8"))
+    if args.mode == "document":
+        profile = map_docx_style(style, name=args.name)
+        out = root / "data" / "style_profiles" / f"{args.name}.json"
+    else:
+        profile = map_pptx_style(style, name=args.name)
+        out = root / "data" / "visual_profiles" / f"{args.name}.json"
+    from .workflow.state import atomic_write_json
+
+    atomic_write_json(out, profile)
+    if args.json:
+        _print_json({"profile": profile, "path": str(out)})
+    else:
+        print(f"已生成 {args.mode} 样式 profile: {out}")
+        for key, value in profile.items():
+            print(f"  {key}: {value}")
+    return 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     if args.issue_id is not None:
         if not args.issue_status:
@@ -560,6 +585,14 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--project", required=True, help="项目目录")
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
+
+    style_import = sub.add_parser("style-import", help="将 DOCX/PPTX 样式映射为 Typst profile")
+    style_import.add_argument("--project", required=True, help="项目目录")
+    style_import.add_argument("--source", required=True, help="来源 source_id")
+    style_import.add_argument("--mode", choices=["document", "visual"], required=True)
+    style_import.add_argument("--name", default="imported", help="profile 名称")
+    style_import.add_argument("--json", action="store_true", help="输出 JSON")
+    style_import.set_defaults(func=cmd_style_import)
 
     export = sub.add_parser("export", help="校验评审闸门并导出正式 PDF")
     export.add_argument("--project", required=True, help="项目目录")
