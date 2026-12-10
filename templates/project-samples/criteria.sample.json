@@ -1,0 +1,14 @@
+[
+  {
+    "criterion_id": "crit-sample-001",
+    "rule_text": "合成示例评分规则：施工组织设计完整性，满分 10 分（示例文字，非真实评分规则）。",
+    "max_score": 10,
+    "kind": "subjective",
+    "group": "synthetic-sample",
+    "evidence_ids": [
+      "ev-sample-002"
+    ],
+    "status": "unscored",
+    "notes": "合成样例（synthetic sample）：分值与规则均为虚构示例；复制后必须按真实评分表替换 max_score、rule_text 与证据引用。"
+  }
+]

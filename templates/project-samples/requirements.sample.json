@@ -1,0 +1,16 @@
+[
+  {
+    "req_id": "req-sample-001",
+    "text": "合成示例要求：提供完整的施工组织设计（示例文字，非真实项目要求）。",
+    "category": "MAND",
+    "mandatory": true,
+    "applicability": "applicable",
+    "priority_basis": "合成样例优先级依据示例，复制后按真实招标文件替换",
+    "evidence_ids": [
+      "ev-sample-001"
+    ],
+    "target_section": "示例章节：施工组织设计",
+    "status": "open",
+    "notes": "合成样例（synthetic sample）：禁止直接用于真实投标；复制到 data/requirements.json 后必须替换为经核对的真实要求并保留证据链。"
+  }
+]
