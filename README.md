@@ -122,3 +122,16 @@ tests/                    单元、基准与回归测试
 MIT，见 `LICENSE`。第三方组件与字体许可见 `docs/research/third-party-licenses.md`。
 
 PyMuPDF 未列入默认依赖（AGPL/PolyForm 许可限制）；`examples/poc/verify_pdf.py` 需要本机另行安装。
+
+---
+
+## English
+
+An engineering tender authoring and review toolkit. It covers tender-document parsing, engineering calculations, drawing generation, Typst document/visual layout, simulated scoring and page-by-page PDF review for construction, MEP, HVAC, plumbing, electrical, fire protection, fit-out, municipal, industrial and EPC projects.
+
+- Phases 0-9: repository survey, core skill + CLI, ingestion (PDF/DOCX/PPTX/XLSX/DXF/TXT, optional OCR), requirement import, response matrix, CPM scheduling, personnel/procedure checks, document and 16:9 visual builds, scoring and review gates, export checks.
+- CLI: `doctor`, `init`, `ingest`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export` and more (18 commands).
+- Environment: Python 3.11+, Typst 0.15.1, uv; `uv sync --extra dev` then `uv run pytest` (207 tests passing).
+- Install as a harness skill: `python scripts/install.py install --target <skills-dir>`.
+
+Current limits are documented in `docs/development-status.md`.
