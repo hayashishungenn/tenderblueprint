@@ -91,6 +91,12 @@ def _load(config_arg: str | None):
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows 控制台/CI 默认代码页可能不是 UTF-8，中文 JSON 会 UnicodeEncodeError。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(prog="reflib", description="TenderBlueprint 本地参考库（只读扫描/脱敏检索）")
     sub = parser.add_subparsers(dest="command", required=True)
 
