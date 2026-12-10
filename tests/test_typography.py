@@ -7,8 +7,10 @@ Typst leading 0.9383em）。PDF 几何复核依赖 typst + pdftotext，缺工具
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -47,7 +49,15 @@ def require_simsun() -> None:
 
     缺字体时实际构建的排版核验应为 unverified（见
     test_font_mismatch_in_pdf_objects_unverified），严格模式仍 blocker。
+    GitHub Windows runner 上字体名义存在但字形/ToUnicode 不完整（pypdf
+    抽取为 \\x00），文本与几何断言不可靠，显式 skip（S01）；本机 Windows
+    完整字体环境不受此条件影响，真实运行。
     """
+    if sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true":
+        pytest.skip(
+            "GitHub Windows runner 字体字形/ToUnicode 不完整，文本抽取不可靠，"
+            "宋体几何断言显式跳过（不冒充通过）"
+        )
     if shutil.which("typst") is None:
         pytest.skip("需要 typst")
     try:
@@ -405,7 +415,7 @@ def test_exact_mode_pdf_pitch(tmp_path) -> None:
 
 @NEEDS_TYPST_PDFTEXT
 def test_no_cover_no_toc(tmp_path) -> None:
-    # 同 test_anonymous：SimHei 缺失时标题回退字形不完整，标题文本断言不可靠（S01）。
+    # 同 test_anonymous：标题字体缺失或 GitHub Windows 字形不完整时标题文本不可靠（S01）。
     require_simsun()
     project = make_typo_project(
         tmp_path,
@@ -427,7 +437,7 @@ def test_no_cover_no_toc(tmp_path) -> None:
 @NEEDS_TYPST_PDFTEXT
 def test_strict_unverified_blocks(tmp_path) -> None:
     # 严格模式 + 无多行正文段（每段仅一行）：行距/缩进无样本 → 未验证即 blocker。
-    # 前置完整字体对：SimHei 缺失时标题块按回退字体归类为 body 并误判字号失败（S01）。
+    # 前置完整字体对：标题字体缺失/GitHub Windows 字形不完整时标题块误归 body（S01）。
     require_simsun()
     project = make_typo_project(
         tmp_path,

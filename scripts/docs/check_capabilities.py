@@ -56,6 +56,13 @@ def check_count(label: str, declared: int, actual: list[str], errors: list[str])
 
 
 def main() -> int:
+    # Windows pwsh 默认 stdout 为 cp1252，打印中文会 UnicodeEncodeError（S01）；
+    # 显式 UTF-8 输出与源文件编码一致。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+        except Exception:
+            pass
     errors: list[str] = []
     try:
         actual = parser_commands()

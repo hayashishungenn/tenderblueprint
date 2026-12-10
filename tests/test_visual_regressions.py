@@ -21,10 +21,12 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -59,9 +61,12 @@ def _typst_has_font(family: str) -> bool:
 # 长文用例使用 traditional 配置（SimSun 正文 + SimHei 标题）：缺任一校准字体时
 # 回退字体的字形框度量不同（长 token 重叠判定不可靠；仅 SimSun 在场、SimHei
 # 缺失时构建被 font_missing 阻断、页索引为空），显式 skip（S01），不冒充通过。
+# GitHub Windows runner 字体字形/ToUnicode 不完整（抽取为 \x00）时同样显式
+# skip；本机 Windows 完整字体环境真实运行。
 NEEDS_SIMSUN_SIMHEI = pytest.mark.skipif(
-    not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要真实 SimSun 与 SimHei 字体（长文用例断言基于宋体度量，替代字体不冒充）",
+    not (_typst_has_font("SimSun") and _typst_has_font("SimHei"))
+    or (sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true"),
+    reason="需要真实 SimSun 与 SimHei 字体且字形完整（长文用例断言基于宋体度量，替代字体不冒充）",
 )
 
 RENDER_DPI = 150

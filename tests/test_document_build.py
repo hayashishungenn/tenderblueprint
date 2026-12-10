@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,10 +35,13 @@ def _typst_has_font(family: str) -> bool:
 
 
 # make_doc_project 配置 SimSun/SimHei：断言无阻断（blockers=False / 状态
-# in_progress）的用例缺任一字体都会触发 font_missing 阻断，故显式 skip。
+# in_progress）与标题文本完整抽取的用例缺任一字体都会触发 font_missing
+# 阻断或字形缺失，故显式 skip。GitHub Windows runner 字体字形/ToUnicode
+# 不完整（抽取为 \x00）时同样显式 skip（S01）；本机 Windows 真实运行。
 NEEDS_SIMSUN_SIMHEI = pytest.mark.skipif(
-    not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要 SimSun 与 SimHei 字体（该用例断言无字体阻断）",
+    not (_typst_has_font("SimSun") and _typst_has_font("SimHei"))
+    or (sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true"),
+    reason="需要 SimSun 与 SimHei 字体且字形完整（该用例断言无字体阻断/标题可抽取）",
 )
 
 
@@ -105,8 +110,8 @@ def test_build_document_pdf(tmp_path) -> None:
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 @NEEDS_SIMSUN_SIMHEI
 def test_anonymous_build_hides_tenderer(tmp_path) -> None:
-    # 标题字体 SimHei 缺失时回退字体可能缺汉字字形（某医院/程概况等抽取为 NUL），
-    # 标题文本断言不可靠；与同文件无阻断断言用例同一前置条件（S01）。
+    # 标题字体缺失或 GitHub Windows 字形不完整时汉字抽取为 NUL，标题断言不可靠；
+    # 与同文件无阻断断言用例同一前置条件（S01）。
     project = make_doc_project(tmp_path, bid_mode="anonymous")
     build_document(project)
     from pypdf import PdfReader
