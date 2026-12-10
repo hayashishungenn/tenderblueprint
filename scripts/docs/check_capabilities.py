@@ -56,6 +56,13 @@ def check_count(label: str, declared: int, actual: list[str], errors: list[str])
 
 
 def main() -> int:
+    # Windows pwsh 默认 stdout 为 cp1252，打印中文会 UnicodeEncodeError（S01）；
+    # 显式 UTF-8 输出与源文件编码一致。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+        except Exception:
+            pass
     errors: list[str] = []
     try:
         actual = parser_commands()
@@ -76,22 +83,32 @@ def main() -> int:
         declared = CN_NUMERALS.get(token, int(token) if token.isdigit() else -1)
         check_count("AGENTS CLI 命令数", declared, actual, errors)
 
+    # Skills-first：SKILL.md 只保留路由，完整命令清单在 references/tool-usage.md。
+    # 两处合并检查，避免把命令表重新塞回主 Skill。
     skill = read("skills/tenderblueprint/SKILL.md")
+    tool_usage = read("skills/tenderblueprint/references/tool-usage.md")
     listed = []
-    for m in re.finditer(r"uv run tenderblueprint\s+([a-z][a-z-]*)", skill):
+    for text in (skill, tool_usage):
+        for m in re.finditer(r"(?:uv run )?tenderblueprint[ 	]+([a-z][a-z-]*)", text):
+            cmd = m.group(1)
+            if cmd not in listed:
+                listed.append(cmd)
+    for m in re.finditer(r"^\|\s*`([a-z][a-z-]*)", tool_usage, re.M):
         cmd = m.group(1)
         if cmd not in listed:
             listed.append(cmd)
     missing = [c for c in actual if c not in listed]
     extra = [c for c in listed if c not in actual]
     ok = not missing and not extra
-    print(f"[{'PASS' if ok else 'FAIL'}] SKILL.md 命令清单: 列出 {len(listed)} 个")
+    print(
+        f"[{'PASS' if ok else 'FAIL'}] SKILL.md + tool-usage.md 命令清单: 列出 {len(listed)} 个"
+    )
     if missing:
-        print(f"  SKILL 缺少: {', '.join(missing)}")
-        errors.append(f"SKILL.md 缺少命令: {missing}")
+        print(f"  命令清单缺少: {', '.join(missing)}")
+        errors.append(f"SKILL/tool-usage 缺少命令: {missing}")
     if extra:
-        print(f"  SKILL 多余: {', '.join(extra)}")
-        errors.append(f"SKILL.md 多余命令: {extra}")
+        print(f"  命令清单多余: {', '.join(extra)}")
+        errors.append(f"SKILL/tool-usage 多余命令: {extra}")
 
     registry = read("docs/capability-registry.md")
     absent = [c for c in actual if f"`{c}`" not in registry and f"`{c} --" not in registry and f" `{c}`" not in registry and c not in registry]

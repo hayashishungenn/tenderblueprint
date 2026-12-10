@@ -60,6 +60,10 @@ REQUIRED_FONTS = (
     "Microsoft YaHei",
     "Source Han Serif SC",
     "Source Han Sans",
+    "Noto Serif SC",
+    "Noto Sans SC",
+    "Noto Serif CJK SC",
+    "Noto Sans CJK SC",
 )
 OPTIONAL_MODULES = {
     "shapely": "几何校验（extra: geometry）",

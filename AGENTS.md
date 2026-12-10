@@ -2,12 +2,14 @@
 
 本文件面向所有参与本项目的编码代理（ZCode、Codex、Claude Code 等），与任务书 `docs/requirements/tenderblueprint-taskbook.md` 配合使用。任务书是需求事实源；本文件只记录执行约定与当前进度。
 
+> 下一步（v5 Skills 优先重构 S01–S08）以 `docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md` 为统一执行任务书，在产品形态与开发次序上优先于旧任务书冲突规定；架构决策见 `docs/adr/0043-skills-first-architecture.md`，逐项迁移状态见 `docs/architecture/skills-first-migration.md`。
+
 ## 当前进度
 
 | Phase | 状态 | 说明 |
 |---|---|---|
 | 0 上游调研与 PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具候选与 103 种格式能力矩阵；9 份 ADR；选型矩阵；许可证；典型 PoC |
-| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十八命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十九命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
 | 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；`req-import` 校验 Agent 产出的要求候选（来源/页码/摘录/分值/冲突）；页码索引、配置与响应矩阵严格解析及哈希绑定已实现（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；响应矩阵/覆盖诊断已实现；补遗校验与追溯已实现（T09，`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；T14 PDF 表格结构抽取已实现（`ingest --tables`，可选 pdfplumber 后端，跨页续表、合并单元格、评分结构候选，ADR-0028）；T15 BoQ 跨单位换算对账已实现（`engineering/boq_reconcile.py`，ADR-0029）；T16 DXF 图纸几何索引已实现（`ingest --drawings`，图层/单位/块/实体几何，不做标定与计量，ADR-0030）；T17 XLSX 工作表结构抽取已实现（`ingest/sheets.py`，公式/缓存值/合并区域/表头候选，ADR-0031）；T19 补遗来源候选识别已实现（`requirements/addendum_extract.py`，报告 `analysis/addendum-sources.json`，仅候选不抽取语义，ADR-0033）；T20 多行表头与评分表列角色映射已实现（`ingest --table-header-rows`、`requirements/scoring_table.py`，ADR-0034）；当前 500 passed, 3 skipped；可选 Tesseract OCR | PDF 自动补遗抽取的语义条目、OCR 补遗抽取、OCR 表格、图纸标定与精确计量未完成；评分语义抽取与评分表语义仍由 Agent 产出候选并经 `req-import` 校验；真实招标文件表格/图纸/清单样本未验证 |
 | 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`--start-date/--calendar` 单日历日期映射（节假日/调休）；`--level-resources` 总时差内局部资源平衡（不保证最优）；`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）；MSPDI XML 最小切片已实现（T13，Python API 无新增 CLI，FS/SS/FF/SF、整数工作日，ADR-0027）；T21 活动级多日历排程已实现（ADR-0035）；T22 OR-Tools RCPSP 已实现（可选 extra `solver`，ADR-0036）；T23 赶工分析已实现（贪婪成本斜率，ADR-0037）；T24 XER 最小交换切片已实现（自往返，未以 P6 验证，ADR-0038）；T25 双代号 FS 正时距等待虚工作已实现（ADR-0039）；多日历班次/时区、RCPSP 与多日历联合、MPP/XER 真实 P6/MS Project 复验、资源日历未完成 |
 | 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；`resume` 简历 PDF；`procedures` 时间轴/流程图；CeTZ 工程图与 AntV 12 类样例；长文本结构性回归已完成（T07），人工视觉签认未完成 |
@@ -20,6 +22,7 @@
 | 审计整改 T19–T20 | 完成（切片） | T19 补遗来源候选识别：扫描文件名/首段命中关键词，输出候选与页码文本引用，语义条目仍由 Agent 抽取并经 T09 校验（ADR-0033）；T20 多行表头（自动两行/显式 1–3 行）与评分表列角色映射（序号/评分项/分值/评分标准，Decimal 分值），仅结构不生成 criteria（ADR-0034） |
 | 审计整改 T21–T25 | 完成（切片） | T21 活动级多日历日期排程（FS/SS/FF/SF+lag、节假日/调休、后推时差，ADR-0035）；T22 OR-Tools CP-SAT RCPSP（OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN、时间上限、seed，ADR-0036）；T23 贪婪赶工分析（非最优声明，ADR-0037）；T24 XER 最小导出/导入自往返（未以 P6 验证，ADR-0038）；T25 AOA 支持 FS 正时距等待虚工作，负 lag/SS/FF/SF 仍拒绝（ADR-0039） |
 | 审计整改 T26 | 完成（切片） | PDF 自动视觉缺陷预筛：空白页、边缘墨迹、文本越界、极小字号、重复页；输出机器预筛报告，固定 `scope=machine_prescreen_only`，不写 visual-review、不替代人工逐页审核（ADR-0040） |
+| S01 架构收口与基线（v5） | 进行中 | ADR-0043 与迁移清单已建立；基线 CI 修复完成（compile/wheel 迁 Windows 真实编译门禁、Noto Serif/Sans SC 与 Poppler 固定版本下载、doctor Noto 家族、`font_found=False` 直接 unverified、Noto Serif SC 校准 0.7290 仅 typst_leading、跨页表字体无关断言、长文用例缺 SimSun skip、能力台账补 derive）；全绿结论以分支 CI 当次运行为准；薄调用器/S02 参考库/S03 安装契约/S04 规范知识按迁移清单分批 |
 | 5 文字型 Typst | 进行中 | `build --mode document` 配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义已实现；`style-import` 映射历史 DOCX 基础样式；T04 已完成（`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt，容差 ±0.5pt、字号 ±0.1pt，PDF 几何检查写入 `typography_checks`）；未校准字体使用 `word_multiple` 时显式报错；T07 已完成 20 组件长文本结构性回归与长 token 溢出修复；复杂样式继承、图表资产、跨页续表未完成 |
 | 6 图片型 Typst | 进行中 | `build --mode visual` 16:9 页面组装与校验；30 类版式组件、5 套主题；Markdown 支持域/结构对账/注入转义与 wheel 双模式构建已验证；T07 已完成 30 版式与 5 主题结构性渲染回归，人工视觉签认未完成；`style-import` 映射历史 PPTX 页面与字体样本；旧 PPTX 母版/主题色深复刻、多尺寸、图片资产未完成 |
 | 7 评分与专家评审 | 进行中 | `score` 汇总评分（严格解析与哈希绑定）；`review` 分角色任务与 P0/P1 闸门，视觉审核 v2（`--reviewer/--synthetic/--mode`）；真实工程专家签认、专家意见/整改复评未完成 |
