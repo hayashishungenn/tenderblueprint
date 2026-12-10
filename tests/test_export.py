@@ -1,7 +1,8 @@
-"""export 正式交付闸门、哈希与草稿测试。"""
+"""export 正式交付闸门、哈希绑定、事务发布与草稿测试。"""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -12,13 +13,25 @@ import pytest
 pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 
 from tenderblueprint.cli import main
+from tenderblueprint.evaluation.review import build_review_plan
 from tenderblueprint.quality.export import ExportError, export_project
+from tenderblueprint.quality.visual_review import update_page_status
 from tenderblueprint.workflow.state import init_project, load_state
 
 
 def write_json(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def data_hashes(project: Path, names: tuple[str, ...]) -> dict[str, str | None]:
+    result = {}
+    for name in names:
+        path = project / "data" / name
+        result[name] = (
+            hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        )
+    return result
 
 
 def make_pdf(path: Path, text: bool = True, content: str = "合成测试 PDF") -> None:
@@ -42,14 +55,73 @@ def make_pdf(path: Path, text: bool = True, content: str = "合成测试 PDF") -
     )
 
 
+def refresh_review(project: Path, reviewer: str = "测试审核人") -> None:
+    build_review_plan(project)
+    data = json.loads(
+        (project / "review" / "visual-review.json").read_text(encoding="utf-8")
+    )
+    for mode, doc in (data.get("documents") or {}).items():
+        for page in doc.get("pages") or []:
+            update_page_status(
+                project,
+                page["page"],
+                "reviewed",
+                "测试逐页检查",
+                mode=mode,
+                reviewer=reviewer,
+            )
+
+
 def make_project(tmp_path: Path, formal: bool = True) -> Path:
     init_project(tmp_path, name="交付测试")
+    write_json(
+        tmp_path / "data" / "document_config.json",
+        {
+            "title": "交付测试",
+            "bid_mode": "bright",
+            "chapters": [{"id": "ch1", "path": "chapters/01.typ"}],
+        },
+    )
     make_pdf(tmp_path / "build" / "document" / "main.pdf")
     if formal:
-        write_json(tmp_path / "review" / "review-plan.json", {"blockers": False, "blocking_issues": []})
-        write_json(tmp_path / "review" / "scoring-report.json", {"total_max": 35})
-        write_json(tmp_path / "analysis" / "response-matrix.json", {"rows": []})
-        write_json(tmp_path / "build" / "document" / "page-index.json", [])
+        write_json(
+            tmp_path / "review" / "scoring-report.json",
+            {
+                "blockers": False,
+                "unknown_ids": [],
+                "total_max": 35,
+                "input_sha256": data_hashes(
+                    tmp_path,
+                    ("criteria.json", "scoring_rules.json", "evidence.json", "sources.json"),
+                ),
+            },
+        )
+        write_json(
+            tmp_path / "analysis" / "response-matrix.json",
+            {
+                "summary": {"blockers": False},
+                "rows": [],
+                "input_sha256": data_hashes(
+                    tmp_path,
+                    (
+                        "requirements.json",
+                        "criteria.json",
+                        "evidence.json",
+                        "content_blocks.json",
+                        "conflicts.json",
+                        "open_questions.json",
+                        "missing_data.json",
+                        "boq_items.json",
+                        "units.json",
+                    ),
+                ),
+            },
+        )
+        write_json(
+            tmp_path / "build" / "document" / "page-index.json",
+            [{"chapter_id": "ch1", "title": "正文", "start_page": 1}],
+        )
+        refresh_review(tmp_path)
     return tmp_path
 
 
@@ -61,6 +133,12 @@ def test_formal_export(tmp_path) -> None:
     assert len(manifest["files"][0]["sha256"]) == 64
     assert (project / "deliverables" / "public" / "manifest.json").is_file()
     assert (project / "deliverables" / "internal" / "export-record.json").is_file()
+    public = json.loads(
+        (project / "deliverables" / "public" / "manifest.json").read_text("utf-8")
+    )
+    assert "project_id" not in public and "name" not in public
+    assert "source" not in public["files"][0]
+    assert "pdf_checks" not in public["files"][0]
     assert load_state(project)["stages"]["delivery"]["status"] == "completed"
 
 
@@ -69,6 +147,8 @@ def test_draft_export_without_review(tmp_path) -> None:
     manifest = export_project(project, draft=True)
     assert manifest["draft"] is True
     assert "-DRAFT" in manifest["files"][0]["output"]
+    assert (project / "deliverables" / "draft" / "manifest.json").is_file()
+    assert not (project / "deliverables" / "public" / "manifest.json").exists()
     assert load_state(project)["stages"]["delivery"]["status"] == "needs_review"
 
 
@@ -81,13 +161,22 @@ def test_formal_requires_review(tmp_path) -> None:
 
 def test_blockers_prevent_formal(tmp_path) -> None:
     project = make_project(tmp_path)
-    write_json(
-        project / "review" / "review-plan.json",
-        {"blockers": True, "blocking_issues": [{"issue_id": "i-1"}]},
-    )
+    path = project / "review" / "review-plan.json"
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    plan["blockers"] = True
+    plan["blocking_issues"] = [{"issue_id": "i-1"}]
+    write_json(path, plan)
     with pytest.raises(ExportError) as exc:
         export_project(project)
     assert exc.value.code == "review_blockers"
+
+
+def test_bad_review_json_fails_closed(tmp_path) -> None:
+    project = make_project(tmp_path)
+    (project / "review" / "review-plan.json").write_text("{broken", encoding="utf-8")
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "artifact_json_invalid"
 
 
 def test_missing_visual_pdf(tmp_path) -> None:
@@ -107,31 +196,45 @@ def test_export_cli(tmp_path, capsys) -> None:
 def test_pdf_quality_blocks_blank(tmp_path) -> None:
     project = make_project(tmp_path)
     make_pdf(project / "build" / "document" / "main.pdf", text=False)
+    refresh_review(project)
     with pytest.raises(ExportError) as exc:
         export_project(project)
     assert exc.value.code == "pdf_quality_failed"
     assert any(i["code"] == "pdf_no_text" for i in exc.value.details["issues"])
 
 
-def test_require_visual_review_passes(tmp_path) -> None:
+def test_formal_export_requires_visual_review(tmp_path) -> None:
     project = make_project(tmp_path)
-    write_json(
-        project / "review" / "visual-review.json",
-        {"status": "reviewed", "pages": [{"page": 1, "status": "reviewed"}]},
-    )
-    manifest = export_project(project, require_visual_review=True)
-    assert manifest["visual_review"]["status"] == "reviewed"
-
-
-def test_require_visual_review_blocks_pending(tmp_path) -> None:
-    project = make_project(tmp_path)
-    write_json(
-        project / "review" / "visual-review.json",
-        {"status": "pending", "pages": [{"page": 1, "status": "pending"}]},
-    )
+    (project / "review" / "visual-review.json").unlink()
+    build_review_plan(project)
     with pytest.raises(ExportError) as exc:
-        export_project(project, require_visual_review=True)
+        export_project(project)
     assert exc.value.code == "visual_review_incomplete"
+
+
+def test_stale_pdf_blocks_after_review(tmp_path) -> None:
+    project = make_project(tmp_path)
+    make_pdf(project / "build" / "document" / "main.pdf", content="评审后改动")
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "artifact_hash_mismatch"
+    mismatches = exc.value.details.get("mismatches") or []
+    assert any(item.get("artifact") == "document_pdf" for item in mismatches)
+
+
+def test_synthetic_review_rejected(tmp_path) -> None:
+    project = make_project(tmp_path)
+    data = json.loads(
+        (project / "review" / "visual-review.json").read_text(encoding="utf-8")
+    )
+    data["documents"]["document"]["pages"][0]["synthetic"] = True
+    write_json(project / "review" / "visual-review.json", data)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert any(
+        i["code"] == "visual_review_synthetic"
+        for i in exc.value.details["issues"]
+    )
 
 
 def test_export_blocks_anonymity_hits(tmp_path) -> None:
@@ -141,6 +244,7 @@ def test_export_blocks_anonymity_hits(tmp_path) -> None:
         [{"person_id": "p1", "name": "张三", "role": "项目经理"}],
     )
     make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：张三")
+    refresh_review(project)
     with pytest.raises(ExportError) as exc:
         export_project(project, require_anonymity=True)
     assert exc.value.code == "anonymity_hits"
@@ -151,9 +255,39 @@ def test_export_blocks_anonymity_hits(tmp_path) -> None:
     assert report["summary"]["hits"] >= 1
 
     make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：已脱敏")
+    refresh_review(project)
     manifest = export_project(project, require_anonymity=True)
-    assert manifest["anonymity"]["summary"]["hits"] == 0
-    assert (project / "deliverables" / "public" / "manifest.json").is_file()
+    assert manifest["public_manifest"]["anonymity"]["summary"]["hits"] == 0
+
+
+def test_anonymous_policy_requires_scan(tmp_path) -> None:
+    project = make_project(tmp_path)
+    config = json.loads(
+        (project / "data" / "document_config.json").read_text(encoding="utf-8")
+    )
+    config["bid_mode"] = "anonymous"
+    write_json(project / "data" / "document_config.json", config)
+    refresh_review(project)
+    write_json(
+        project / "data" / "persons.json",
+        [{"person_id": "p1", "name": "张三", "role": "项目经理"}],
+    )
+    make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：张三")
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "anonymity_hits"
+
+
+def test_missing_bid_mode_fails_closed(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "data" / "document_config.json",
+        {"title": "交付测试", "chapters": [{"path": "x.typ"}]},
+    )
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "bid_mode_missing"
 
 
 def test_anonymity_cli_strict(tmp_path, capsys) -> None:
@@ -167,3 +301,212 @@ def test_anonymity_cli_strict(tmp_path, capsys) -> None:
     assert main(["anonymity", "--project", str(project), "--pdf", pdf, "--json"]) == 0
     capsys.readouterr()
     assert main(["anonymity", "--project", str(project), "--pdf", pdf, "--strict", "--json"]) == 1
+
+
+def add_visual(project: Path) -> None:
+    write_json(
+        project / "data" / "visual_config.json",
+        {"title": "图册", "bid_mode": "bright", "pages": [{"id": "1", "path": "pages/01.typ"}]},
+    )
+    make_pdf(project / "build" / "visual" / "main.pdf", content="图册测试")
+    write_json(
+        project / "build" / "visual" / "page-index.json",
+        [{"page_id": "1", "title": "图册测试", "pdf_page": 1}],
+    )
+
+
+def test_transaction_preserves_public_on_second_pdf_failure(tmp_path) -> None:
+    project = make_project(tmp_path)
+    add_visual(project)
+    refresh_review(project)
+    export_project(project, include_visual=True)
+    public = project / "deliverables" / "public"
+    before = {
+        path.name: path.read_bytes() for path in public.iterdir() if path.is_file()
+    }
+    (project / "build" / "visual" / "main.pdf").write_bytes(b"broken-pdf")
+    with pytest.raises(ExportError) as exc:
+        export_project(project, include_visual=True)
+    assert exc.value.code in ("pdf_invalid", "artifact_hash_mismatch")
+    after = {
+        path.name: path.read_bytes() for path in public.iterdir() if path.is_file()
+    }
+    assert after == before
+    assert not list((project / "deliverables").glob(".*-staging-*"))
+
+
+def test_scoring_and_matrix_blockers_stop_formal(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "review" / "scoring-report.json",
+        {"blockers": True, "unknown_ids": [], "total_max": 35},
+    )
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "scoring_blockers"
+
+    project = make_project(tmp_path / "matrix")
+    write_json(
+        project / "analysis" / "response-matrix.json",
+        {"summary": {"blockers": True}, "rows": []},
+    )
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "response_matrix_blockers"
+
+
+def test_invalid_page_index_stops_formal(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(
+        project / "build" / "document" / "page-index.json",
+        [{"chapter_id": "ch1", "start_page": 9}],
+    )
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "page_index_invalid"
+
+
+def test_review_plan_inconsistent_blocks(tmp_path) -> None:
+    project = make_project(tmp_path)
+    path = project / "review" / "review-plan.json"
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    plan["blockers"] = False
+    plan["blocking_issues"] = [{"issue_id": "p1", "priority": "P1"}]
+    write_json(path, plan)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "review_plan_inconsistent"
+
+
+def test_changed_input_invalidates_scoring(tmp_path) -> None:
+    project = make_project(tmp_path)
+    write_json(project / "data" / "evidence.json", [{"evidence_id": "late"}])
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "artifact_hash_mismatch"
+    artifacts = {item["artifact"] for item in exc.value.details["mismatches"]}
+    assert any("scoring_report_inputs:evidence.json" == a for a in artifacts) or any(
+        "response_matrix_inputs:evidence.json" == a for a in artifacts
+    )
+
+
+def test_visual_page_bool_rejected(tmp_path) -> None:
+    project = make_project(tmp_path)
+    path = project / "review" / "visual-review.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["documents"]["document"]["pages"][0]["page"] = True
+    write_json(path, data)
+    with pytest.raises(ExportError) as exc:
+        export_project(project)
+    assert exc.value.code == "visual_review_incomplete"
+    assert any(
+        item["code"] == "visual_review_page_numbers_invalid"
+        for item in exc.value.details["issues"]
+    )
+
+
+def test_publish_rollback_restores_previous_export(tmp_path, monkeypatch) -> None:
+    project = make_project(tmp_path)
+    add_visual(project)
+    refresh_review(project)
+    export_project(project, include_visual=True)
+    public = project / "deliverables" / "public"
+    before = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in public.iterdir()
+        if path.is_file()
+    }
+
+    import tenderblueprint.quality.export as export_module
+
+    real_replace = export_module.os.replace
+
+    def failing_replace(source, target):
+        if "visual" in str(target):
+            raise OSError("simulated visual publish failure")
+        return real_replace(source, target)
+
+    monkeypatch.setattr(export_module.os, "replace", failing_replace)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, include_visual=True)
+    assert exc.value.code == "export_publish_failed"
+    after = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in public.iterdir()
+        if path.is_file()
+    }
+    assert after == before
+
+
+def _fake_anonymity_report(kind: str) -> dict:
+    is_image = kind == "image_unscanned"
+    return {
+        "generated_at": "2026-01-01T00:00:00Z",
+        "project_id": None,
+        "summary": {
+            "files": 1,
+            "terms": 1,
+            "hits": 0,
+            "P0": 0,
+            "P1": 0,
+            "unknowns": 1,
+            "image_pages": 1 if is_image else 0,
+            "complete": False,
+        },
+        "terms": [
+            {
+                "term": "张三",
+                "category": "person_name",
+                "severity": "P0",
+                "source": "persons.json",
+            }
+        ],
+        "files": [
+            {
+                "file": "build/document/main.pdf",
+                "sha256": "a" * 64,
+                "pages": 1,
+                "hits": [],
+                "hit_count": 0,
+                "unknowns": [{"kind": kind, "message": "x"}],
+                "complete": False,
+                "image_pages": [1] if is_image else [],
+            }
+        ],
+        "limitations": ["机器未命中不能证明暗标合规，必须结合逐页视觉审核"],
+    }
+
+
+def test_anonymity_non_image_unknown_blocks(tmp_path, monkeypatch) -> None:
+    project = make_project(tmp_path)
+    report = _fake_anonymity_report("metadata_scan_failed")
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        return report
+
+    monkeypatch.setattr(
+        "tenderblueprint.quality.export.scan_anonymity", fake_scan
+    )
+    with pytest.raises(ExportError) as exc:
+        export_project(project, require_anonymity=True)
+    assert exc.value.code == "anonymity_unknown"
+
+
+def test_anonymity_image_unknown_allows(tmp_path, monkeypatch) -> None:
+    project = make_project(tmp_path)
+    report = _fake_anonymity_report("image_unscanned")
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        return report
+
+    monkeypatch.setattr(
+        "tenderblueprint.quality.export.scan_anonymity", fake_scan
+    )
+    manifest = export_project(project, require_anonymity=True)
+    assert manifest["draft"] is False
+    assert manifest["public_manifest"]["anonymity"]["summary"]["hits"] == 0
+    assert manifest["public_manifest"]["anonymity"]["summary"]["P0"] == 0
+    assert manifest["public_manifest"]["anonymity"]["summary"]["P1"] == 0

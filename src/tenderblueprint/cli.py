@@ -526,8 +526,18 @@ def cmd_review(args: argparse.Namespace) -> int:
     if args.mark_page is not None:
         if not args.page_status:
             raise VisualReviewError("page_status_required", "--mark-page 必须同时给 --page-status")
+        if args.page_status == "reviewed" and not (args.reviewer or "").strip():
+            raise VisualReviewError(
+                "reviewer_required", "标记 reviewed 必须提供 --reviewer"
+            )
         data = update_page_status(
-            Path(args.project), args.mark_page, args.page_status, args.note or ""
+            Path(args.project),
+            args.mark_page,
+            args.page_status,
+            args.note or "",
+            mode=args.mode or "document",
+            reviewer=args.reviewer or "",
+            synthetic=bool(args.synthetic),
         )
         print(json.dumps(visual_summary(data), ensure_ascii=False, indent=2))
         return 0
@@ -563,7 +573,8 @@ def cmd_anonymity(args: argparse.Namespace) -> int:
         summary = report["summary"]
         print(
             f"排查 {summary['files']} 个 PDF、{summary['terms']} 个术语："
-            f"命中 {summary['hits']}（P0 {summary['P0']}，P1 {summary['P1']}）"
+            f"命中 {summary['hits']}（P0 {summary['P0']}，P1 {summary['P1']}），"
+            f"未完成项 {summary.get('unknowns', 0)}"
         )
         for item in report["files"]:
             for hit in item["hits"]:
@@ -574,7 +585,11 @@ def cmd_anonymity(args: argparse.Namespace) -> int:
                 )
         print(f"报告: {path}")
         print("机器检查不覆盖 Logo、照片、扫描图内文字与水印，仍需逐页视觉审核")
-    if args.strict and (report["summary"]["P0"] or report["summary"]["P1"]):
+    if args.strict and (
+        report["summary"]["P0"]
+        or report["summary"]["P1"]
+        or report["summary"].get("unknowns")
+    ):
         return 1
     return 0
 
@@ -593,7 +608,12 @@ def cmd_export(args: argparse.Namespace) -> int:
         print("正式导出" if not manifest["draft"] else "草稿导出（DRAFT）")
         for item in manifest["files"]:
             print(f"  {item['kind']}: {item['output']} ({item['pages']} 页)")
-        print("清单: deliverables/public/manifest.json")
+        manifest_path = (
+            "deliverables/draft/manifest.json"
+            if manifest["draft"]
+            else "deliverables/public/manifest.json"
+        )
+        print(f"清单: {manifest_path}")
     return 0
 
 
@@ -730,11 +750,11 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--project", required=True, help="项目目录")
     export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
     export.add_argument("--draft", action="store_true", help="未过闸门时导出带 DRAFT 标识的草稿")
-    export.add_argument("--require-visual-review", action="store_true", help="要求所有页面视觉审核完成且无 rejected")
+    export.add_argument("--require-visual-review", action="store_true", help="兼容参数；正式导出始终要求逐页视觉审核")
     export.add_argument(
         "--require-anonymity",
         action="store_true",
-        help="导出前排查公开 PDF 的姓名/证书号等身份信息，P0/P1 命中则阻断",
+        help="即使明标也强制排查身份信息；暗标配置下正式导出始终排查",
     )
     export.add_argument("--json", action="store_true", help="输出 JSON")
     export.set_defaults(func=cmd_export)
@@ -745,6 +765,13 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--strict", action="store_true", help="存在 P0/P1 或缺失正式 PDF 时返回非零")
     review.add_argument("--mark-page", type=int, help="回填视觉审核页码")
     review.add_argument("--page-status", choices=["pending", "reviewed", "rejected"], help="视觉审核状态")
+    review.add_argument("--mode", choices=["document", "visual"], default="document", help="审核模式")
+    review.add_argument("--reviewer", help="审核人/方式标识（reviewed 必填）")
+    review.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="标记合成回填，正式导出不认作人工审核",
+    )
     review.add_argument("--note", help="视觉审核说明")
     review.add_argument("--issue-id", help="回填整改问题 ID")
     review.add_argument("--issue-status", choices=["open", "fixing", "fixed", "verified", "waived", "blocked"], help="整改状态")

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -35,6 +36,16 @@ def _load(path: Path, required: bool = False):
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise EvaluationError("invalid_json", f"JSON 解析失败: {path}: {exc}") from exc
+
+
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _items(data, filename: str) -> list[dict]:
@@ -104,9 +115,18 @@ def build_scoring_report(project_dir: Path) -> dict:
             raise EvaluationError(exc.code, str(exc), exc.details) from exc
 
         blockers = any(i.get("severity") in ("blocker", "error") for i in report.issues)
+        input_names = (
+            "criteria.json",
+            "scoring_rules.json",
+            "evidence.json",
+            "sources.json",
+        )
         result = {
             "generated_at": utc_now(),
             "mode": "tender_simulation",
+            "input_sha256": {
+                name: _file_sha256(root / "data" / name) for name in input_names
+            },
             "criteria_count": len(criteria),
             "declared_total": report.declared_total,
             "total_max": report.total_max,

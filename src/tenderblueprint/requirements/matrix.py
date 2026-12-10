@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -30,6 +31,16 @@ COVERED_STATUS = {"addressed", "verified"}
 CONFLICT_OPEN = {"open", "blocked"}
 QUESTION_OPEN = {"open", "asked", "blocked"}
 SCOREABLE_STATUS = {"scored", "rechecked"}
+
+
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class MatrixError(RuntimeError):
@@ -413,6 +424,20 @@ def build_response_matrix(project_dir: Path) -> dict:
         report = {
             "generated_at": utc_now(),
             "project_id": state.get("project_id"),
+            "input_sha256": {
+                name: _file_sha256(root / "data" / name)
+                for name in (
+                    "requirements.json",
+                    "criteria.json",
+                    "evidence.json",
+                    "content_blocks.json",
+                    "conflicts.json",
+                    "open_questions.json",
+                    "missing_data.json",
+                    "boq_items.json",
+                    "units.json",
+                )
+            },
             "registry_status": {
                 "requirements": req_reg["status"],
                 "criteria": crit_reg["status"],

@@ -59,14 +59,42 @@ def inspect_pdf(path: Path, anonymous: bool = False) -> dict:
     text_chars = 0
     fonts: dict[str, dict] = {}
     annotations = 0
-    for page in reader.pages:
-        box = page.mediabox
-        sizes.add((round(float(box.width), 2), round(float(box.height), 2)))
-        text_chars += len((page.extract_text() or "").strip())
+    issues: list[dict] = []
+    for page_index, page in enumerate(reader.pages, 1):
+        try:
+            box = page.mediabox
+            sizes.add((round(float(box.width), 2), round(float(box.height), 2)))
+        except Exception as exc:
+            issues.append(
+                {
+                    "code": "pdf_page_box_failed",
+                    "severity": "error",
+                    "page": page_index,
+                    "message": f"第 {page_index} 页尺寸读取失败: {exc}",
+                }
+            )
+        try:
+            text_chars += len((page.extract_text() or "").strip())
+        except Exception as exc:
+            issues.append(
+                {
+                    "code": "pdf_text_extract_failed",
+                    "severity": "error",
+                    "page": page_index,
+                    "message": f"第 {page_index} 页文本提取失败: {exc}",
+                }
+            )
         try:
             annotations += len(page.get("/Annots") or [])
-        except Exception:
-            pass
+        except Exception as exc:
+            issues.append(
+                {
+                    "code": "pdf_annotation_scan_failed",
+                    "severity": "error",
+                    "page": page_index,
+                    "message": f"第 {page_index} 页注释读取失败: {exc}",
+                }
+            )
         try:
             resources = page.get("/Resources")
             resource_dict = resources.get_object() if resources else {}
@@ -78,21 +106,38 @@ def inspect_pdf(path: Path, anonymous: bool = False) -> dict:
                         "name": str(font.get_object().get("/BaseFont") or key),
                         "embedded": _font_embedded(font),
                     }
-        except Exception:
-            continue
+        except Exception as exc:
+            issues.append(
+                {
+                    "code": "pdf_font_scan_failed",
+                    "severity": "error",
+                    "page": page_index,
+                    "message": f"第 {page_index} 页字体信息读取失败: {exc}",
+                }
+            )
     metadata = {}
     try:
         if reader.metadata:
             metadata = {str(k): str(v) for k, v in reader.metadata.items()}
-    except Exception:
-        metadata = {}
+    except Exception as exc:
+        issues.append(
+            {
+                "code": "pdf_metadata_scan_failed",
+                "severity": "error",
+                "message": f"PDF 元数据读取失败: {exc}",
+            }
+        )
     attachments = 0
     try:
         attachments = len(reader.attachments or {})
-    except Exception:
-        attachments = 0
-
-    issues = []
+    except Exception as exc:
+        issues.append(
+            {
+                "code": "pdf_attachment_scan_failed",
+                "severity": "error",
+                "message": f"PDF 附件枚举失败: {exc}",
+            }
+        )
     if text_chars == 0:
         issues.append({"code": "pdf_no_text", "severity": "error", "message": "PDF 无可检索文本"})
     if len(sizes) > 1:
@@ -118,7 +163,7 @@ def inspect_pdf(path: Path, anonymous: bool = False) -> dict:
         identity = {
             k: v
             for k, v in metadata.items()
-            if k in ("/Author", "/Subject", "/Keywords") and v.strip()
+            if k in ("/Author", "/Subject", "/Keywords", "/Title", "/Creator") and v.strip()
         }
         if identity:
             issues.append(
@@ -133,18 +178,18 @@ def inspect_pdf(path: Path, anonymous: bool = False) -> dict:
         issues.append(
             {
                 "code": "annotations_present",
-                "severity": "warning",
+                "severity": "error" if anonymous else "warning",
                 "count": annotations,
-                "message": "PDF 含注释，正式交付前需确认是否允许",
+                "message": "PDF 含注释，暗标下不能正式交付" if anonymous else "PDF 含注释，正式交付前需确认是否允许",
             }
         )
     if attachments:
         issues.append(
             {
                 "code": "attachments_present",
-                "severity": "warning",
+                "severity": "error" if anonymous else "warning",
                 "count": attachments,
-                "message": "PDF 含附件，需确认是否允许及是否泄露身份",
+                "message": "PDF 含附件，暗标下不能正式交付" if anonymous else "PDF 含附件，需确认是否允许及是否泄露身份",
             }
         )
     return {

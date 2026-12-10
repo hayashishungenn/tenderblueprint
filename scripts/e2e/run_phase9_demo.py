@@ -64,8 +64,11 @@ def main_entry() -> int:
                 str(page["page"]),
                 "--page-status",
                 "reviewed",
+                "--reviewer",
+                "synthetic-e2e",
+                "--synthetic",
                 "--note",
-                "合成样板逐页检查",
+                "合成样板逐页检查，仅验证流程，不冒充人工审核",
             ]
         )
         if code != 0:
@@ -77,14 +80,24 @@ def main_entry() -> int:
             "--project",
             str(project),
             "--include-visual",
-            "--require-visual-review",
+        ]
+    )
+    if code == 0:
+        raise SystemExit("合成回填不应通过正式导出")
+    code = run(
+        [
+            "export",
+            "--project",
+            str(project),
+            "--include-visual",
+            "--draft",
         ]
     )
     if code != 0:
-        raise SystemExit("导出门禁失败")
+        raise SystemExit("草稿导出失败")
 
     manifest = json.loads(
-        (project / "deliverables" / "public" / "manifest.json").read_text(encoding="utf-8")
+        (project / "deliverables" / "draft" / "manifest.json").read_text(encoding="utf-8")
     )
     summary = {
         "project": str(project),

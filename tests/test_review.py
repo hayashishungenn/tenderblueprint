@@ -24,15 +24,23 @@ def make_project(tmp_path: Path, issues: list[dict] | None = None) -> Path:
 
 
 def add_artifacts(project: Path) -> None:
-    for rel in (
-        "build/document/main.pdf",
-        "review/scoring-report.json",
-        "analysis/response-matrix.json",
-        "build/document/page-index.json",
-    ):
-        path = project / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("{}", encoding="utf-8")
+    from pypdf import PdfWriter
+
+    pdf = project / "build" / "document" / "main.pdf"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    with pdf.open("wb") as fh:
+        writer.write(fh)
+    write_json(
+        project / "review" / "scoring-report.json",
+        {"blockers": False, "unknown_ids": [], "total_max": 35},
+    )
+    write_json(
+        project / "analysis" / "response-matrix.json",
+        {"summary": {"blockers": False}, "rows": []},
+    )
+    write_json(project / "build" / "document" / "page-index.json", [])
 
 
 def test_review_plan_tasks(tmp_path) -> None:

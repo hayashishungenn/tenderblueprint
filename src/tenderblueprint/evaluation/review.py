@@ -5,10 +5,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 from ..quality.render import RenderError, render_pdf_pages
+from ..quality.visual_review import (
+    VisualReviewError,
+    build_visual_review,
+    load_visual_review,
+    merge_visual_review,
+    summary as visual_summary,
+)
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -111,30 +119,60 @@ def build_review_plan(project_dir: Path) -> dict:
             "scoring_report": root / "review" / "scoring-report.json",
             "response_matrix": root / "analysis" / "response-matrix.json",
             "page_index": root / "build" / "document" / "page-index.json",
+            "visual_page_index": root / "build" / "visual" / "page-index.json",
+            "document_config": root / "data" / "document_config.json",
+            "visual_config": root / "data" / "visual_config.json",
         }
         present = {name: path.is_file() for name, path in artifacts.items()}
         missing = [name for name, exists in present.items() if not exists]
 
-        visual_review = {"status": "unavailable", "pages": [], "error": None}
-        if present["document_pdf"]:
+        def _sha(path: Path) -> str | None:
+            if not path.is_file():
+                return None
+            digest = hashlib.sha256()
+            with path.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            return digest.hexdigest()
+
+        artifact_sha256 = {name: _sha(path) for name, path in artifacts.items()}
+
+        rendered: dict[str, dict] = {}
+        render_errors: dict[str, str] = {}
+        for mode, key in (("document", "document_pdf"), ("visual", "visual_pdf")):
+            if not present[key]:
+                continue
+            pdf = artifacts[key]
             try:
                 pages = render_pdf_pages(
-                    artifacts["document_pdf"],
-                    root / "review" / "rendered" / "document",
+                    pdf, root / "review" / "rendered" / mode
                 )
-                visual_review = {
-                    "status": "pending",
-                    "pages": pages,
-                    "error": None,
-                    "note": "逐页视觉审核尚未完成；每个 page.status 需由人工/视觉模型更新",
-                }
             except RenderError as exc:
-                visual_review = {
-                    "status": "unavailable",
-                    "pages": [],
-                    "error": str(exc),
-                }
-        atomic_write_json(root / "review" / "visual-review.json", visual_review)
+                render_errors[mode] = str(exc)
+                continue
+            rendered[mode] = {
+                "pdf": str(pdf.relative_to(root)).replace("\\", "/"),
+                "sha256": artifact_sha256[key],
+                "pages": pages,
+            }
+        existing_visual = None
+        try:
+            existing_visual = load_visual_review(root)
+        except VisualReviewError as exc:
+            if exc.code != "visual_review_missing":
+                raise ReviewError(
+                    "visual_review_invalid",
+                    f"既有视觉审核记录无法读取，拒绝覆盖: {exc}",
+                ) from exc
+        if rendered:
+            merged = merge_visual_review(existing_visual, rendered)
+        else:
+            merged = build_visual_review({})
+            merged["error"] = render_errors or "缺少可渲染的 PDF"
+        if render_errors:
+            merged["render_errors"] = render_errors
+        atomic_write_json(root / "review" / "visual-review.json", merged)
+        visual_review = merged
 
         tasks = []
         for item in ROLE_TASKS:
@@ -149,7 +187,11 @@ def build_review_plan(project_dir: Path) -> dict:
                     "status": "pending",
                 }
             )
-        blockers = bool(blocking_issues or not present["document_pdf"])
+        required_present = all(
+            present[key]
+            for key in ("document_pdf", "scoring_report", "response_matrix", "page_index")
+        )
+        blockers = bool(blocking_issues or not required_present or render_errors)
         report = {
             "generated_at": utc_now(),
             "project_id": state.get("project_id"),
@@ -164,11 +206,12 @@ def build_review_plan(project_dir: Path) -> dict:
                 for i in blocking_issues
             ],
             "artifacts": present,
+            "artifact_sha256": artifact_sha256,
             "missing_artifacts": missing,
             "visual_review": {
-                "status": visual_review["status"],
-                "pages": len(visual_review["pages"]),
+                **visual_summary(visual_review),
                 "error": visual_review.get("error"),
+                "render_errors": visual_review.get("render_errors"),
             },
             "tasks": tasks,
             "blockers": blockers,

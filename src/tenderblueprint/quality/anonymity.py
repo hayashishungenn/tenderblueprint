@@ -61,8 +61,12 @@ def _add_term(
 def _terms_from_persons(root: Path) -> dict[str, dict]:
     terms: dict[str, dict] = {}
     data = _load_json(root / "data" / "persons.json")
-    if not isinstance(data, list):
+    if data is None:
         return terms
+    if not isinstance(data, list):
+        raise AnonymityError(
+            "anonymity_terms_invalid", "data/persons.json 必须是人员数组"
+        )
     for person in data:
         if not isinstance(person, dict):
             continue
@@ -175,10 +179,7 @@ def _scan_text(
 
 
 def _annotation_text(annotation) -> str:
-    try:
-        obj = annotation.get_object()
-    except Exception:
-        return ""
+    obj = annotation.get_object()
     values = []
     for key in ("/Contents", "/T", "/Subj", "/NM", "/RC"):
         value = obj.get(key)
@@ -203,6 +204,36 @@ def _outline_titles(items) -> list[str]:
     return titles
 
 
+def _xobject_has_image(xobjects, depth: int = 0) -> bool:
+    if depth > 8 or not xobjects:
+        return False
+    try:
+        items = xobjects.get_object().items()
+    except Exception:
+        return False
+    for _name, value in items:
+        try:
+            obj = value.get_object()
+            subtype = str(obj.get("/Subtype") or "")
+            if subtype == "/Image":
+                return True
+            if subtype == "/Form":
+                form_resources = obj.get("/Resources")
+                form_resources = (
+                    form_resources.get_object() if form_resources else {}
+                )
+                nested = (
+                    form_resources.get("/XObject")
+                    if hasattr(form_resources, "get")
+                    else None
+                )
+                if _xobject_has_image(nested, depth + 1):
+                    return True
+        except Exception:
+            continue
+    return False
+
+
 def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
     try:
         from pypdf import PdfReader
@@ -216,11 +247,25 @@ def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
         raise AnonymityError("anonymity_pdf_unreadable", f"PDF 无法读取: {path}: {exc}") from exc
 
     hits: list[dict] = []
+    unknowns: list[dict] = []
+    image_pages: list[int] = []
+
+    def unknown(location: str, kind: str, message: str, page: int | None = None) -> None:
+        unknowns.append(
+            {
+                "location": location,
+                "page": page,
+                "kind": kind,
+                "message": message,
+            }
+        )
+
     for index, page in enumerate(reader.pages, 1):
         try:
             text = page.extract_text() or ""
-        except Exception:
+        except Exception as exc:
             text = ""
+            unknown("页面文本", "text_extract_failed", str(exc), index)
         hits.extend(_scan_text(text, terms, "页面文本", index))
         try:
             annotations = page.get("/Annots") or []
@@ -228,8 +273,22 @@ def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
                 content = _annotation_text(annotation)
                 if content:
                     hits.extend(_scan_text(content, terms, "注释", index))
-        except Exception:
-            pass
+        except Exception as exc:
+            unknown("注释", "annotation_scan_failed", str(exc), index)
+        try:
+            resources = page.get("/Resources")
+            resources = resources.get_object() if resources else {}
+            xobjects = resources.get("/XObject") if hasattr(resources, "get") else None
+            if xobjects and _xobject_has_image(xobjects):
+                image_pages.append(index)
+                unknown(
+                    "页面图片",
+                    "image_unscanned",
+                    "页面含图片对象，机器未识别图片内文字/水印，需逐页视觉审核",
+                    index,
+                )
+        except Exception as exc:
+            unknown("页面图片", "image_scan_failed", str(exc), index)
 
     metadata_texts = []
     try:
@@ -237,28 +296,41 @@ def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
         for key, value in metadata.items():
             if value:
                 metadata_texts.append(f"{key}: {value}")
-    except Exception:
-        pass
+    except Exception as exc:
+        unknown("元数据", "metadata_scan_failed", str(exc))
     try:
         xmp = getattr(reader, "xmp_metadata", None)
         if xmp is not None:
             metadata_texts.append(str(xmp))
-    except Exception:
-        pass
+    except Exception as exc:
+        unknown("元数据", "xmp_scan_failed", str(exc))
     hits.extend(_scan_text("\n".join(metadata_texts), terms, "元数据", None))
 
     outline = []
     try:
         outline = _outline_titles(reader.outline)
-    except Exception:
-        pass
+    except Exception as exc:
+        unknown("书签", "outline_scan_failed", str(exc))
     hits.extend(_scan_text("\n".join(outline), terms, "书签", None))
 
     attachment_names = []
     try:
-        attachment_names = list((reader.attachments or {}).keys())
-    except Exception:
-        pass
+        attachments = reader.attachments or {}
+        attachment_names = list(attachments.keys())
+        for name, payloads in attachments.items():
+            for payload in payloads or []:
+                try:
+                    decoded = bytes(payload).decode("utf-8-sig")
+                except Exception:
+                    unknown(
+                        "附件内容",
+                        "attachment_binary_unscanned",
+                        f"附件 {name} 非 UTF-8 文本，未扫描内容",
+                    )
+                    continue
+                hits.extend(_scan_text(decoded, terms, f"附件内容:{name}", None))
+    except Exception as exc:
+        unknown("附件名称", "attachment_scan_failed", str(exc))
     hits.extend(_scan_text("\n".join(attachment_names), terms, "附件名称", None))
 
     deduped = []
@@ -276,6 +348,9 @@ def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
         "pages": len(reader.pages),
         "hits": deduped,
         "hit_count": len(deduped),
+        "unknowns": unknowns,
+        "complete": not unknowns,
+        "image_pages": image_pages,
     }
 
 
@@ -331,6 +406,9 @@ def scan_anonymity(
             for hit in item["hits"]
             if hit["severity"] == "P1"
         ),
+        "unknowns": sum(len(item.get("unknowns") or []) for item in files),
+        "image_pages": sum(len(item.get("image_pages") or []) for item in files),
+        "complete": all(item.get("complete", True) for item in files),
     }
     project_id = None
     state_data = _load_json(root / "project-state.json")
