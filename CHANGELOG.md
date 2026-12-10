@@ -9,6 +9,8 @@
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。
+- T16 DXF 图纸几何索引：新增 `ingest --drawings` 与 `ingest/drawings.py`；图层、`$INSUNITS`/`$MEASUREMENT`、extents、块/xref 登记、15 类实体几何与稳定 ID，`measurement_allowed=false`；DWG、标定、精确计量未实现（ADR-0030）。
+- T17 XLSX 工作表结构抽取：新增 `ingest/sheets.py`（Python API，无新增 CLI）；公式与缓存值分离、合并区域锚点/covered_by、表头候选、日期 ISO、错误值标记，单表 200000 单元格上限显式截断；语义列映射与 BoQ 入库未实现（ADR-0031）。
 
 ## [0.1.0] - Alpha（未正式发布）
 

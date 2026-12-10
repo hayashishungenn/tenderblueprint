@@ -117,8 +117,8 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
 | JSON / JSON Schema | 已验证 | 33 个 Schema 与引用校验 |
 | DOCX / PPTX | 已验证（基础读取） | 文本与表格/幻灯片摘要；DOCX/PPTX 样式参数可映射为项目 Typst profile；复杂继承与自动视觉对照未实现 |
-| XLSX | 已验证（基础读取） | 工作表/行/单元格统计；公式、合并、图表未对账 |
-| DXF | 已验证（基础读取） | 实体数量、图层、单位/版本摘要；无几何计量 |
+| XLSX | 已验证（结构抽取） | 单元格值/类型/日期、公式与缓存值分离、合并区域锚点/覆盖、表头候选（`ingest/sheets.py`）；语义列映射、单位推断、图表与透视表未实现 |
+| DXF | 已验证（几何索引） | `ingest --drawings`：图层、`$INSUNITS`/`$MEASUREMENT`、extents、块/xref 登记、15 类实体几何；未标定，`measurement_allowed=false`，无精确计量 |
 | TXT / Markdown / CSV | 已验证（文本） | UTF-8/GB18030 回退；CSV 未结构化对账 |
 | 图片 | OCR 可选 | `ingest --ocr` 使用 Tesseract chi_sim+eng；无版面/视觉理解 |
 | DWG | 不支持 | 明确要求提供 PDF/DXF |
