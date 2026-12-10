@@ -346,7 +346,7 @@ def test_script_cli_from_other_cwd(tmp_path: Path) -> None:
 
     init = subprocess.run(
         [sys.executable, str(REFLIB_SCRIPT), "init-config", "--config", str(config_path)],
-        cwd=work, capture_output=True, text=True, timeout=120,
+        cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert init.returncode == 0, init.stderr
 
@@ -357,7 +357,7 @@ def test_script_cli_from_other_cwd(tmp_path: Path) -> None:
 
     scan = subprocess.run(
         [sys.executable, str(REFLIB_SCRIPT), "scan", "--config", str(config_path), "--json"],
-        cwd=work, capture_output=True, text=True, timeout=120,
+        cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert scan.returncode == 0, scan.stderr
     summary = json.loads(scan.stdout)
@@ -366,7 +366,7 @@ def test_script_cli_from_other_cwd(tmp_path: Path) -> None:
 
     lst = subprocess.run(
         [sys.executable, str(REFLIB_SCRIPT), "list", "--config", str(config_path), "--json"],
-        cwd=work, capture_output=True, text=True, timeout=120,
+        cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert lst.returncode == 0, lst.stderr
     items = json.loads(lst.stdout)
@@ -375,14 +375,14 @@ def test_script_cli_from_other_cwd(tmp_path: Path) -> None:
 
     show = subprocess.run(
         [sys.executable, str(REFLIB_SCRIPT), "show", sample_id, "--config", str(config_path), "--json"],
-        cwd=work, capture_output=True, text=True, timeout=120,
+        cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert show.returncode == 0, show.stderr
     assert "暖通工程施工组织设计.pdf" in json.loads(show.stdout)["rel_path"]
 
     sel = subprocess.run(
         [sys.executable, str(REFLIB_SCRIPT), "select", "暖通", "--config", str(config_path), "--json"],
-        cwd=work, capture_output=True, text=True, timeout=120,
+        cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert sel.returncode == 0, sel.stderr
     assert json.loads(sel.stdout)[0]["sample_id"] == sample_id
