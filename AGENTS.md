@@ -12,7 +12,7 @@
 | 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`--start-date/--calendar` 单日历日期映射（节假日/调休）；`--level-resources` 总时差内局部资源平衡；`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）；多日历、RCPSP、双代号扩展未完成 |
 | 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；`resume` 简历 PDF；`procedures` 时间轴/流程图；CeTZ 工程图与 AntV 12 类样例；暗标/长文本未完成 |
 | R0 缺陷修复 | 完成 | P0-01 矩阵错误/覆盖语义；P0-02 简历暗标公开投影；P0-03 平面标定/单位/洞；P0-04 评分封顶/互斥上限；P0-05 旧产物清理 |
-| 5 文字型 Typst | 进行中 | `build --mode document` 配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；`style-import` 映射历史 DOCX 基础样式；复杂样式继承、图表资产、跨页续表、性能未完成 |
+| 5 文字型 Typst | 进行中 | `build --mode document` 配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；`style-import` 映射历史 DOCX 基础样式；T04：traditional 默认宋体五号 10.5pt、Word 等效 1.25 倍行距、首行 2 字符，最终 PDF 字号/基线距/缩进经 pdftotext -bbox 实测（容差 字号±0.1pt、行距/缩进±0.5pt）；复杂样式继承、图表资产、跨页续表、性能未完成 |
 | 6 图片型 Typst | 进行中 | `build --mode visual` 16:9 页面组装与校验；30 类版式组件、5 套主题；`style-import` 映射历史 PPTX 页面与字体样本；旧 PPTX 母版/主题色深复刻、多尺寸、图片资产未完成 |
 | 7 评分与专家评审 | 进行中 | `score` 汇总评分；`review` 分角色任务与 P0/P1 闸门；专家意见/整改复评未完成 |
 | 8 PDF 审核与交付 | 进行中 | `export` 闸门/哈希/内部记录；人工逐页视觉审核回填；`anonymity` 与导出前暗标文本排查；自动视觉缺陷识别、PDF/A 未完成 |

@@ -20,8 +20,44 @@
     "font_body": { "type": "string", "minLength": 1 },
     "font_heading": { "type": "string", "minLength": 1 },
     "font_size_pt": { "type": "number", "exclusiveMinimum": 0 },
-    "line_spacing": { "type": "number", "exclusiveMinimum": 0 },
+    "line_spacing_mode": {
+      "type": "string",
+      "enum": ["word_multiple", "exact", "typst_leading"],
+      "description": "正文行距模式：word_multiple=Word 等效倍数（需已校准字体）；exact=固定基线距 pt；typst_leading=直接指定 Typst par leading(em)。"
+    },
+    "line_spacing_multiple": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "word_multiple 模式的 Word 倍数，如 1.25。"
+    },
+    "line_spacing_exact_pt": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "exact 模式的固定行基线距（pt）。"
+    },
+    "typst_leading_em": {
+      "type": "number",
+      "minimum": 0,
+      "description": "typst_leading 模式的 Typst leading（em，行盒额外间隙）。"
+    },
+    "line_spacing": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "已弃用：旧字段。新配置请用 line_spacing_mode 及对应字段。该字段仅在非严格模式下按 typst_leading 兼容读取（历史语义为直接作 leading），严格模式下出现即报错。"
+    },
     "first_line_indent_em": { "type": "number", "minimum": 0 },
+    "allow_cover": {
+      "type": "boolean",
+      "description": "是否生成封面页（默认 true）。招标禁封面时设 false。"
+    },
+    "allow_toc": {
+      "type": "boolean",
+      "description": "是否生成目录页（默认 true）。招标禁目录时设 false。"
+    },
+    "allow_bold": {
+      "type": "boolean",
+      "description": "是否允许粗体（默认 true）。false 时标题不粗体且正文粗体标记显式报错。"
+    },
     "header_text": { "type": "string" },
     "page_numbering": { "type": "string" },
     "max_pages": { "type": ["integer", "null"], "minimum": 1 },

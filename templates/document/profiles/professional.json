@@ -5,8 +5,10 @@
   "font_body": "Source Han Serif SC",
   "font_heading": "Source Han Sans",
   "font_size_pt": 10.5,
-  "line_spacing": 1.5,
+  "line_spacing_mode": "typst_leading",
+  "typst_leading_em": 1.5,
   "first_line_indent_em": 2,
   "margin_x_cm": 2.4,
-  "margin_y_cm": 2.3
+  "margin_y_cm": 2.3,
+  "notes": "保留历史 leading 视觉（1.5em），未静默换算为 Word 倍数"
 }

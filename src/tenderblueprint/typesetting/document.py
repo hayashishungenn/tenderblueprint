@@ -43,13 +43,41 @@ DEFAULTS = {
     "font_body": "SimSun",
     "font_heading": "SimHei",
     "font_size_pt": 10.5,
-    "line_spacing": 1.55,
+    # 行距模式默认在 _resolve_typography 中解析（word_multiple 1.25），
+    # 此处不放 line_spacing_mode/line_spacing，避免掩盖用户旧字段的来源。
     "first_line_indent_em": 2,
+    "allow_cover": True,
+    "allow_toc": True,
+    "allow_bold": True,
     "header_text": "",
     "page_numbering": "1",
     "max_pages": None,
     "max_heading_level": 6,
 }
+
+# ---------------------------------------------------------------------------
+# 字体行距校准常数（Typst 0.15.1 / Word Office16，2026-12-10 本机实测）
+#
+# Typst par(leading) 是行盒额外间隙：基线距(pt) = (typst_natural_em + leading_em) * 字号。
+# Word 倍数行距基线距 = multiple * word_single_em * 字号。
+# 故 Word 等效 leading_em = multiple * word_single_em - typst_natural_em。
+# 实测锚点（pdftotext -bbox 量 yMin 差即基线距）：
+# - SimSun 10.5pt：Word 1.0x 基线距约 13.62pt、1.25x 约 17.02pt；
+#   Typst leading=0 基线距 7.18pt、0.65em 时 14.00pt、0.94em 时 17.05pt。
+# - FangSong 12pt：Word 1.0x 约 15.57pt、1.25x 约 19.46pt；
+#   Typst leading=0 基线距 8.02pt（10.5pt 时 7.01pt，两者 em 一致）。
+# - Source Han Serif SC 10.5pt：Typst leading=0 基线距 7.79pt（Word 单倍未测，
+#   word_multiple 模式对该字体显式报错，不外推）。
+# 字体缺失或未校准时不得静默套用其他字体常数。
+# ---------------------------------------------------------------------------
+FONT_TYPOGRAPHY_CALIBRATION: dict[str, dict[str, float | None]] = {
+    "simsun": {"typst_natural_em": 0.6838, "word_single_em": 1.2977},
+    "nsimsun": {"typst_natural_em": 0.6838, "word_single_em": 1.2977},
+    "fangsong": {"typst_natural_em": 0.6680, "word_single_em": 1.2974},
+    "source han serif sc": {"typst_natural_em": 0.7419, "word_single_em": None},
+}
+
+TYPOGRAPHY_TOLERANCES_PT = {"font_size": 0.1, "pitch": 0.5, "indent": 0.5}
 
 
 class DocumentBuildError(RuntimeError):
@@ -90,7 +118,166 @@ def _load_config(root: Path, defaults: dict) -> dict:
         raise DocumentBuildError(
             "config_schema", "配置未通过 schema 校验", {"errors": errors}
         )
-    return config
+    legacy_present = (
+        (profile.get("line_spacing") is not None)
+        or (data.get("line_spacing") is not None)
+    )
+    typography = _resolve_typography(config, legacy_present=legacy_present)
+    return config, typography
+
+
+def _font_calibration(font: str) -> dict[str, float | None] | None:
+    return FONT_TYPOGRAPHY_CALIBRATION.get(str(font).strip().lower())
+
+
+def _resolve_typography(config: dict, *, legacy_present: bool) -> dict:
+    """把行距配置解析为 Typst leading(em) 与目标基线距(pt)。
+
+    规则（不静默误映射）：
+    - 新旧字段同时出现：报错 typography_line_spacing_ambiguous。
+    - 严格模式出现旧 line_spacing：报错 typography_legacy_line_spacing_strict
+      （旧值历史语义是直接作 Typst leading，与 Word 倍数不等价）。
+    - 非严格模式仅旧字段：按历史语义作 typst_leading(em) 兼容，report 显式标记。
+    - 无任何行距字段：默认 word_multiple 1.25（用户默认文字型格式）。
+    - word_multiple/exact 需要对应字体的校准常数，未校准显式报错。
+    """
+    font = str(config.get("font_body") or "SimSun")
+    font_size = float(config.get("font_size_pt") or 10.5)
+    strict = bool(config.get("strict_format"))
+    mode_explicit = config.get("line_spacing_mode") is not None
+    if legacy_present and mode_explicit:
+        raise DocumentBuildError(
+            "typography_line_spacing_ambiguous",
+            "同时给出新行距模式（line_spacing_mode）与旧字段 line_spacing，无法确定行距语义；请删除旧字段",
+            {"font_body": font},
+        )
+    if legacy_present and strict:
+        raise DocumentBuildError(
+            "typography_legacy_line_spacing_strict",
+            "严格模式下不接受旧字段 line_spacing（历史语义为直接作 Typst leading，与 Word 倍数行距不等价）；请改用 line_spacing_mode 及对应字段",
+            {"font_body": font},
+        )
+    legacy_used = False
+    if mode_explicit:
+        mode = str(config.get("line_spacing_mode"))
+    elif legacy_present:
+        mode = "typst_leading"
+        legacy_used = True
+    else:
+        mode = "word_multiple"
+    calib = _font_calibration(font)
+    result: dict = {
+        "mode": mode,
+        "font_body": font,
+        "font_size_pt": font_size,
+        "strict_format": strict,
+        "legacy_line_spacing_used": legacy_used,
+        "calibration": None,
+        "multiple": None,
+        "exact_pt": None,
+        "leading_em": None,
+        "target_pitch_pt": None,
+    }
+    if mode == "word_multiple":
+        multiple_raw = config.get("line_spacing_multiple")
+        if multiple_raw is None:
+            if mode_explicit:
+                raise DocumentBuildError(
+                    "typography_multiple_missing",
+                    "word_multiple 模式缺少 line_spacing_multiple",
+                    {"font_body": font},
+                )
+            multiple_raw = 1.25
+        multiple = float(multiple_raw)
+        if not (0 < multiple <= 5):
+            raise DocumentBuildError(
+                "typography_line_spacing_invalid",
+                f"Word 倍数行距超出支持范围（0,5]：{multiple}",
+                {"multiple": multiple},
+            )
+        if (
+            calib is None
+            or calib.get("word_single_em") is None
+            or calib.get("typst_natural_em") is None
+        ):
+            raise DocumentBuildError(
+                "typography_not_calibrated",
+                f"字体「{font}」未完成 Word 倍数行距校准，拒绝静默套用其他字体常数；请改用 typst_leading，或为该字体提供校准值（Word 单倍行距 + Typst 自然行高）",
+                {"font_body": font},
+            )
+        natural = float(calib["typst_natural_em"])  # type: ignore[arg-type]
+        single = float(calib["word_single_em"])  # type: ignore[arg-type]
+        leading = multiple * single - natural
+        result.update(
+            {
+                "multiple": multiple,
+                "leading_em": round(leading, 4),
+                "target_pitch_pt": round(multiple * single * font_size, 2),
+                "calibration": (
+                    f"{font}：Word 单倍行距 {single}em、Typst 自然行高 {natural}em"
+                    "（Word Office16 导出 PDF 与 Typst 0.15.1 编译样例，pdftotext -bbox 实测基线距反推）"
+                ),
+            }
+        )
+    elif mode == "exact":
+        exact_raw = config.get("line_spacing_exact_pt")
+        if exact_raw is None:
+            raise DocumentBuildError(
+                "typography_exact_missing",
+                "exact 模式缺少 line_spacing_exact_pt（固定基线距 pt）",
+                {"font_body": font},
+            )
+        exact_pt = float(exact_raw)
+        if not (0 < exact_pt <= 200):
+            raise DocumentBuildError(
+                "typography_line_spacing_invalid",
+                f"固定行距超出支持范围（0,200]pt：{exact_pt}",
+                {"exact_pt": exact_pt},
+            )
+        if calib is None or calib.get("typst_natural_em") is None:
+            raise DocumentBuildError(
+                "typography_not_calibrated",
+                f"字体「{font}」未校准 Typst 自然行高，无法把固定行距换算为 leading；请改用 typst_leading，或为该字体提供自然行高校准值",
+                {"font_body": font},
+            )
+        natural = float(calib["typst_natural_em"])  # type: ignore[arg-type]
+        result.update(
+            {
+                "exact_pt": exact_pt,
+                "leading_em": round(exact_pt / font_size - natural, 4),
+                "target_pitch_pt": round(exact_pt, 2),
+                "calibration": f"{font}：Typst 自然行高 {natural}em（实测 leading=0 基线距反推）",
+            }
+        )
+    elif mode == "typst_leading":
+        raw = config.get("typst_leading_em")
+        if raw is None and legacy_used:
+            raw = config.get("line_spacing")
+        if raw is None:
+            raise DocumentBuildError(
+                "typography_leading_missing",
+                "typst_leading 模式缺少 typst_leading_em",
+                {"font_body": font},
+            )
+        leading = float(raw)
+        if not (0 <= leading <= 5):
+            raise DocumentBuildError(
+                "typography_line_spacing_invalid",
+                f"Typst leading(em) 超出支持范围 [0,5]：{leading}",
+                {"leading_em": leading},
+            )
+        result["leading_em"] = leading
+        if calib is not None and calib.get("typst_natural_em") is not None:
+            natural = float(calib["typst_natural_em"])  # type: ignore[arg-type]
+            result["target_pitch_pt"] = round((natural + leading) * font_size, 2)
+            result["calibration"] = f"{font}：Typst 自然行高 {natural}em（由校准常数推导目标基线距）"
+    else:
+        raise DocumentBuildError(
+            "typography_mode_invalid",
+            f"不支持的行距模式：{mode}（支持 word_multiple/exact/typst_leading）",
+            {"mode": mode},
+        )
+    return result
 
 
 def _font_check(fonts: tuple[str, ...]) -> list[str]:
@@ -98,7 +285,12 @@ def _font_check(fonts: tuple[str, ...]) -> list[str]:
     if not typst:
         raise DocumentBuildError("typst_missing", "未找到 typst")
     proc = subprocess.run(
-        [typst, "fonts"], capture_output=True, text=True, timeout=60
+        [typst, "fonts"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
     )
     if proc.returncode != 0:
         return list(fonts)
@@ -703,6 +895,96 @@ def _markdown_to_typst(
     return "\n".join(out), []
 
 
+# ---------------------------------------------------------------------------
+# 标题后首段 / 文档首段首行缩进补正（Typst 0.15.1 实测行为）
+#
+# 实测：par(first-line-indent) 不应用于文档第一段，也不应用于紧跟标题的
+# 第一段（原生标题、block 间距、v() 间距三种写法结论一致）；后续段落正常。
+# 补正办法：对这两类段落首行行首插入 #h(<indent>em)（行内水平空白），
+# 只影响该段第一行，与原生缩进不叠加（原生此时不缩进）。
+# 标题/列表/表格/题注等非正文段落不补，计数与对账不受行首标记影响。
+# ---------------------------------------------------------------------------
+
+_MD_INVISIBLE_CALL_RE = re.compile(
+    r"^#(metadata|tb-block|let\b|set\b|show\b|import\b|include\b)"
+)
+
+
+def _is_block_start_line(line: str) -> bool:
+    if not line:
+        return True
+    if line[0] in "#-+=>|</":
+        return True
+    if line.startswith("//"):
+        return True
+    if re.match(r"^\d+[.)]\s", line):
+        return True
+    return False
+
+
+def _apply_heading_indent_fix(
+    text: str, indent_em: float, *, pending_start: bool
+) -> tuple[str, bool]:
+    """返回补正后文本与文件末尾仍pending（标题后无段落）的状态，供跨章节续接。"""
+    if not indent_em:
+        return text, False
+    marker = f"#h({float(indent_em):g}em)"
+    out: list[str] = []
+    pending = pending_start
+    in_fence = False
+    fence_char = ""
+    for line in text.split("\n"):
+        fence = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            ch = fence.group(1)[0]
+            if not in_fence:
+                in_fence = True
+                fence_char = ch
+                pending = False
+            elif ch == fence_char:
+                in_fence = False
+            out.append(line)
+            continue
+        if in_fence:
+            out.append(line)
+            continue
+        if not line.strip():
+            out.append(line)
+            continue
+        if re.match(r"^={1,6}\s", line):
+            pending = True
+            out.append(line)
+            continue
+        if _MD_INVISIBLE_CALL_RE.match(line):
+            # 元数据/import/let/set 等不可见行不消费补正机会
+            out.append(line)
+            continue
+        if pending:
+            if line[:1] not in (" ", "\t") and not _is_block_start_line(line):
+                out.append(marker + line)
+            else:
+                out.append(line)
+            pending = False
+            continue
+        out.append(line)
+    return "\n".join(out), pending
+
+
+_BOLD_MARKUP_RES = (
+    re.compile(r"weight\s*:\s*[\"']?bold"),
+    re.compile(r"\*\*[^*\n]+\*\*"),
+    re.compile(r"(?<![A-Za-z0-9_])\*[^*\s][^*\n]*[^*\s]\*(?![A-Za-z0-9_])"),
+)
+
+
+def _find_bold_markup(text: str) -> str | None:
+    for pattern in _BOLD_MARKUP_RES:
+        match = pattern.search(text)
+        if match:
+            return match.group(0)[:40]
+    return None
+
+
 def _prepare_chapters(
     root: Path, config: dict, out_dir: Path
 ) -> tuple[list[str], list[str], dict]:
@@ -712,6 +994,11 @@ def _prepare_chapters(
     warnings: list[str] = []
     totals = {"headings": 0, "list_items": 0, "tables": 0, "images": 0}
     max_heading_level = int(config.get("max_heading_level") or 6)
+    indent_em = float(config.get("first_line_indent_em") or 0)
+    allow_bold = bool(config.get("allow_bold", True))
+    # 文档首段同样不应用原生首行缩进（实测），以 pending 初始 True 补正；
+    # 不可见行（metadata/import 等）不消费该机会。
+    pending_indent = True
     for index, chapter in enumerate(config["chapters"], 1):
         rel = str(chapter.get("path") or "")
         source = safe_project_path(root, rel)
@@ -724,9 +1011,19 @@ def _prepare_chapters(
         safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name).strip("-") or f"{index:02d}"
         target = chapters_dir / f"{index:02d}-{safe_name}.typ"
         if suffix == ".typ":
-            target.write_text(
-                source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
+            raw_text = source.read_text(encoding="utf-8")
+            fixed_text, pending_indent = _apply_heading_indent_fix(
+                raw_text, indent_em, pending_start=pending_indent
             )
+            if not allow_bold:
+                hit = _find_bold_markup(fixed_text)
+                if hit is not None:
+                    raise DocumentBuildError(
+                        "typography_bold_forbidden",
+                        f"章节 {rel} 含粗体标记（{hit}），当前配置 allow_bold=false，拒绝静默生成粗体",
+                        {"file": rel},
+                    )
+            target.write_text(fixed_text, encoding="utf-8", newline="\n")
         elif suffix in (".md", ".markdown"):
             md_text = source.read_text(encoding="utf-8")
             counts = _md_count(md_text, rel)
@@ -743,7 +1040,18 @@ def _prepare_chapters(
                 )
             except DocumentBuildError:
                 raise
-            target.write_text(converted, encoding="utf-8", newline="\n")
+            fixed_text, pending_indent = _apply_heading_indent_fix(
+                converted, indent_em, pending_start=pending_indent
+            )
+            if not allow_bold:
+                hit = _find_bold_markup(fixed_text)
+                if hit is not None:
+                    raise DocumentBuildError(
+                        "typography_bold_forbidden",
+                        f"章节 {rel} 含粗体标记（{hit}），当前配置 allow_bold=false，拒绝静默生成粗体",
+                        {"file": rel},
+                    )
+            target.write_text(fixed_text, encoding="utf-8", newline="\n")
             warnings.extend(chapter_warnings)
         else:
             raise DocumentBuildError(
@@ -753,13 +1061,274 @@ def _prepare_chapters(
     return includes, warnings, totals
 
 
+# ---------------------------------------------------------------------------
+# PDF 几何检查（pdftotext -bbox，Poppler 离线）：正文字号/基线距/首行缩进
+#
+# 方法：按页取词框，yMin 聚类成行；正文行 = 含汉字且行高在
+# [字号*0.7, 字号*1.45] 内的行（标题大字号、页码单字自动成为离群值，
+# 中位数对其稳健）。基线距 = 同段连续正文行 yMin 差中位数；
+# 首行缩进 = 段首行与同段次行 xMin 差（次行须贴左页边距、两行须接近
+# 右页边距的满行，排除表格/列表/目录行混入）。
+# 容差仅为测量误差：字号 ±0.1pt、行距 ±0.5pt、缩进 ±0.5pt，不放宽招标要求。
+# 无 pdftotext 或样本不足时记 unverified（严格模式下为 blocker），不假称通过。
+# ---------------------------------------------------------------------------
+
+_WORD_BBOX_RE = re.compile(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>'
+)
+_PAGE_BBOX_RE = re.compile(
+    r'<page width="([\d.]+)" height="([\d.]+)">(.*?)</page>', re.S
+)
+
+
+def _bbox_pages(pdf_path: Path) -> tuple[list[list[dict]], list[tuple[float, float]], str | None]:
+    exe = shutil.which("pdftotext")
+    if not exe:
+        return [], [], None
+    version = None
+    try:
+        vproc = subprocess.run(
+            [exe, "-v"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        first = ((vproc.stderr or "") + (vproc.stdout or "")).splitlines()
+        version = first[0].strip() if first else None
+    except Exception:
+        version = None
+    try:
+        proc = subprocess.run(
+            [exe, "-bbox", str(pdf_path), "-"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except Exception:
+        return [], [], version
+    if proc.returncode != 0 or "<word" not in (proc.stdout or ""):
+        return [], [], version
+    pages: list[list[dict]] = []
+    sizes: list[tuple[float, float]] = []
+    for page_match in _PAGE_BBOX_RE.finditer(proc.stdout):
+        sizes.append((float(page_match.group(1)), float(page_match.group(2))))
+        words: list[dict] = []
+        for word_match in _WORD_BBOX_RE.finditer(page_match.group(3)):
+            x0, y0, x1, y1, text = word_match.groups()
+            words.append(
+                {
+                    "xMin": float(x0),
+                    "yMin": float(y0),
+                    "xMax": float(x1),
+                    "yMax": float(y1),
+                    "text": text,
+                }
+            )
+        pages.append(words)
+    return pages, sizes, version
+
+
+def _is_cjk_line(text: str) -> bool:
+    return any("㐀" <= ch <= "鿿" or "豈" <= ch <= "﫿" for ch in text)
+
+
+def _group_bbox_lines(
+    words: list[dict], tolerance: float
+) -> list[dict]:
+    lines: list[dict] = []
+    for word in sorted(words, key=lambda w: (w["yMin"], w["xMin"])):
+        if lines and abs(word["yMin"] - lines[-1]["y0"]) <= tolerance:
+            current = lines[-1]
+            current["y0"] = min(current["y0"], word["yMin"])
+            current["y1"] = max(current["y1"], word["yMax"])
+            current["x0"] = min(current["x0"], word["xMin"])
+            current["x1"] = max(current["x1"], word["xMax"])
+            current["text"] += word["text"]
+        else:
+            lines.append(
+                {
+                    "y0": word["yMin"],
+                    "y1": word["yMax"],
+                    "x0": word["xMin"],
+                    "x1": word["xMax"],
+                    "text": word["text"],
+                }
+            )
+    lines.sort(key=lambda ln: ln["y0"])
+    for line in lines:
+        line["h"] = round(line["y1"] - line["y0"], 2)
+        line["cjk"] = _is_cjk_line(line["text"])
+    return lines
+
+
+def _median_or_none(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return round(ordered[middle], 2)
+    return round((ordered[middle - 1] + ordered[middle]) / 2, 2)
+
+
+def _measure_typography(
+    pdf_path: Path,
+    *,
+    font_size_pt: float,
+    indent_em: float,
+    body_start_page: int,
+    margin_x_cm: float,
+    target_pitch_pt: float | None,
+) -> dict:
+    pages, sizes, version = _bbox_pages(pdf_path)
+    tool = f"pdftotext -bbox ({version})" if version else "pdftotext -bbox"
+    if not pages:
+        return {
+            "status": "unverified",
+            "tool": tool if shutil.which("pdftotext") else None,
+            "measured": {},
+            "samples": {},
+            "problems": ["无法用 pdftotext -bbox 读取 PDF 词框（工具缺失或 PDF 无文本框），排版几何未验证"],
+        }
+    fs = float(font_size_pt)
+    tol = min(4.0, max(2.0, 0.3 * fs))
+    left_margin_pt = float(margin_x_cm) * 72.0 / 2.54
+    body_lines = 0
+    size_heights: list[float] = []
+    pitch_diffs: list[float] = []
+    indent_samples: list[float] = []
+    pages_checked: list[int] = []
+    for page_index0, words in enumerate(pages):
+        page_number = page_index0 + 1
+        if page_number < body_start_page:
+            continue
+        pages_checked.append(page_number)
+        page_width = sizes[page_index0][0] if page_index0 < len(sizes) else 595.28
+        right_edge = page_width - left_margin_pt
+        lines = _group_bbox_lines(words, tol)
+
+        def is_body(line: dict) -> bool:
+            return bool(line["cjk"] and fs * 0.7 <= line["h"] <= fs * 1.45)
+
+        body_line_objs = [ln for ln in lines if is_body(ln)]
+        body_lines += len(body_line_objs)
+        size_heights.extend(float(ln["h"]) for ln in body_line_objs)
+        if target_pitch_pt is not None:
+            # 紧窗：仅统计与目标基线距相差 1.5pt 内的同段行对。
+            # 跨段距（自然行高+段距）与目标相差通常 >1.5pt，宽窗会把跨段/列表/
+            # 表行行距混入中位数造成误判；差 >1.5pt 的真实行距问题记 unverified
+            # （严格模式仍为 blocker），±0.5pt 判定由 verdict 对窗内中位数执行。
+            lo, hi = target_pitch_pt - 1.5, target_pitch_pt + 1.5
+        else:
+            lo, hi = fs * 0.9, fs * 2.4
+        for prev, cur in zip(lines, lines[1:]):
+            if not (is_body(prev) and is_body(cur)):
+                continue
+            dy = float(cur["y0"] - prev["y0"])
+            if lo <= dy <= hi:
+                pitch_diffs.append(dy)
+        pitch_est = _median_or_none(pitch_diffs)
+        if pitch_est is None and target_pitch_pt is not None:
+            pitch_est = float(target_pitch_pt)
+        for idx, line in enumerate(lines):
+            if idx == 0 or not is_body(line):
+                continue
+            prev = lines[idx - 1]
+            # 段首判定：前行非正文（标题后首段等），或行距偏离同段基线距。
+            # Typst 跨段距为自然行高+段距（小于同段基线距），不能按“大于基线距”判段首。
+            dy_prev = float(line["y0"] - prev["y0"])
+            is_start = (not is_body(prev)) or (
+                pitch_est is not None and abs(dy_prev - pitch_est) > 1.5
+            )
+            if not is_start or idx + 1 >= len(lines):
+                continue
+            nxt = lines[idx + 1]
+            if not is_body(nxt):
+                continue
+            if pitch_est is None or abs(float(nxt["y0"] - line["y0"]) - pitch_est) > 1.0:
+                continue
+            if abs(float(nxt["x0"]) - left_margin_pt) > 2.0:
+                continue
+            if float(line["x1"]) < right_edge - 20.0 or float(nxt["x1"]) < right_edge - 20.0:
+                continue
+            indent_samples.append(float(line["x0"] - nxt["x0"]))
+    measured = {
+        "font_size_pt": _median_or_none(size_heights),
+        "pitch_pt": _median_or_none(pitch_diffs),
+        "indent_pt": _median_or_none(indent_samples),
+    }
+    return {
+        "status": "measured",
+        "tool": tool,
+        "measured": measured,
+        "samples": {
+            "body_lines": body_lines,
+            "pitch_pairs": len(pitch_diffs),
+            "indent_pairs": len(indent_samples),
+            "pages_checked": pages_checked,
+        },
+        "problems": [],
+        "_indent_em": float(indent_em),
+    }
+
+
+def _typography_verdict(expected: dict, measured_block: dict) -> tuple[str, list[str]]:
+    """纯判定：返回 (passed/failed/unverified, problems)。便于无 PDF 单测。"""
+    measured = measured_block.get("measured") or {}
+    samples = measured_block.get("samples") or {}
+    problems: list[str] = []
+    failed = False
+    unverified = False
+    tol = TYPOGRAPHY_TOLERANCES_PT
+    got_size = measured.get("font_size_pt")
+    if got_size is None or int(samples.get("body_lines") or 0) < 1:
+        unverified = True
+        problems.append("正文字号无可用样本（正文页无含汉字的正文行），未验证")
+    elif abs(float(got_size) - float(expected["font_size_pt"])) > tol["font_size"]:
+        failed = True
+        problems.append(
+            f"正文字号实测 {got_size}pt 与期望 {expected['font_size_pt']}pt 差超过测量容差 ±{tol['font_size']}pt"
+        )
+    expected_pitch = expected.get("pitch_pt")
+    got_pitch = measured.get("pitch_pt")
+    if expected_pitch is None:
+        unverified = True
+        problems.append("行距模式无校准目标基线距，行距未验证（仅报告实测值）")
+    elif got_pitch is None or int(samples.get("pitch_pairs") or 0) < 3:
+        unverified = True
+        problems.append("行距样本不足（同段连续正文行对少于 3），基线距未验证")
+    elif abs(float(got_pitch) - float(expected_pitch)) > tol["pitch"]:
+        failed = True
+        problems.append(
+            f"行基线距实测 {got_pitch}pt 与期望 {expected_pitch}pt 差超过测量容差 ±{tol['pitch']}pt"
+        )
+    got_indent = measured.get("indent_pt")
+    if got_indent is None or int(samples.get("indent_pairs") or 0) < 2:
+        unverified = True
+        problems.append("首行缩进样本不足（段首-次行满行对少于 2），缩进未验证")
+    elif abs(float(got_indent) - float(expected["indent_pt"])) > tol["indent"]:
+        failed = True
+        problems.append(
+            f"首行缩进实测 {got_indent}pt 与期望 {expected['indent_pt']}pt 差超过测量容差 ±{tol['indent']}pt"
+        )
+    if failed:
+        return "failed", problems
+    if unverified:
+        return "unverified", problems
+    return "passed", problems
+
+
 def build_document(
     project_dir: Path, compile_pdf: bool = True
 ) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="build-document"):
         state = load_state(root)
-        config = _load_config(root, DEFAULTS)
+        config, typography = _load_config(root, DEFAULTS)
         if not config.get("date"):
             config["date"] = str(state.get("created_at") or "")[:10]
         out_dir = root / "typesetting" / "document"
@@ -802,10 +1371,13 @@ def build_document(
             "  font-body: config.font_body,",
             "  font-heading: config.font_heading,",
             "  font-size: config.font_size_pt,",
-            "  line-spacing: config.line_spacing,",
+            f"  body-leading: {json.dumps(float(typography['leading_em']))},",
             "  first-indent: config.first_line_indent_em,",
             "  margin-x: config.margin_x_cm,",
             "  margin-y: config.margin_y_cm,",
+            "  show-cover: config.allow_cover,",
+            "  show-toc: config.allow_toc,",
+            "  heading-bold: config.allow_bold,",
             ")",
             "",
             *[
@@ -947,6 +1519,109 @@ def build_document(
                     }
                 )
 
+        # PDF 排版几何检查：字号/基线距/首行缩进以最终 PDF 为准（非配置宣称）。
+        expected_typo = {
+            "font_size_pt": float(config.get("font_size_pt") or 10.5),
+            "pitch_pt": typography.get("target_pitch_pt"),
+            "indent_pt": round(
+                float(config.get("first_line_indent_em") or 0)
+                * float(config.get("font_size_pt") or 10.5),
+                2,
+            ),
+        }
+        if compile_pdf and pdf_path.is_file():
+            starts = [
+                int(entry["start_page"])
+                for entry in page_index
+                if isinstance(entry.get("start_page"), int)
+            ]
+            if starts:
+                body_start_page = min(starts)
+            else:
+                body_start_page = (
+                    1
+                    + (1 if config.get("allow_cover", True) else 0)
+                    + (1 if config.get("allow_toc", True) else 0)
+                )
+            measured_block = _measure_typography(
+                pdf_path,
+                font_size_pt=float(config.get("font_size_pt") or 10.5),
+                indent_em=float(config.get("first_line_indent_em") or 0),
+                body_start_page=body_start_page,
+                margin_x_cm=float(config.get("margin_x_cm") or 2.5),
+                target_pitch_pt=typography.get("target_pitch_pt"),
+            )
+            measured_block.pop("_indent_em", None)
+            if measured_block.get("status") == "measured":
+                verdict, problems = _typography_verdict(expected_typo, measured_block)
+            else:
+                verdict, problems = "unverified", list(
+                    measured_block.get("problems") or ["排版几何未验证"]
+                )
+            typography_checks = {
+                "status": verdict,
+                "tool": measured_block.get("tool"),
+                "mode": typography.get("mode"),
+                "multiple": typography.get("multiple"),
+                "exact_pt": typography.get("exact_pt"),
+                "leading_em": typography.get("leading_em"),
+                "legacy_line_spacing_used": bool(
+                    typography.get("legacy_line_spacing_used")
+                ),
+                "calibration": typography.get("calibration"),
+                "expected": expected_typo,
+                "measured": measured_block.get("measured") or {},
+                "tolerances_pt": dict(TYPOGRAPHY_TOLERANCES_PT),
+                "samples": measured_block.get("samples") or {},
+                "problems": problems,
+            }
+            if verdict == "failed":
+                issues.append(
+                    {
+                        "code": "typography_failed",
+                        "severity": "error",
+                        "problems": problems,
+                        "expected": expected_typo,
+                        "measured": measured_block.get("measured") or {},
+                        "message": "PDF 排版几何与配置不一致: " + "; ".join(problems),
+                    }
+                )
+            elif verdict == "unverified":
+                issues.append(
+                    {
+                        "code": "typography_unverified",
+                        "severity": "error" if typography.get("strict_format") else "warning",
+                        "problems": problems,
+                        "message": "PDF 排版几何未验证: " + "; ".join(problems),
+                    }
+                )
+        else:
+            typography_checks = {
+                "status": "skipped",
+                "tool": None,
+                "mode": typography.get("mode"),
+                "multiple": typography.get("multiple"),
+                "exact_pt": typography.get("exact_pt"),
+                "leading_em": typography.get("leading_em"),
+                "legacy_line_spacing_used": bool(
+                    typography.get("legacy_line_spacing_used")
+                ),
+                "calibration": typography.get("calibration"),
+                "expected": expected_typo,
+                "measured": {},
+                "tolerances_pt": dict(TYPOGRAPHY_TOLERANCES_PT),
+                "samples": {},
+                "problems": ["未编译 PDF，跳过排版几何检查"],
+            }
+        if typography.get("legacy_line_spacing_used"):
+            issues.append(
+                {
+                    "code": "typography_legacy_line_spacing",
+                    "severity": "warning",
+                    "message": "旧字段 line_spacing 已按历史语义作 Typst leading 兼容读取（不等价于 Word 倍数），请迁移到 line_spacing_mode",
+                }
+            )
+
         if missing_fonts:
             issues.append(
                 {
@@ -1021,6 +1696,7 @@ def build_document(
             "page_index": page_index,
             "block_page_index": block_index,
             "markdown_reconciliation": reconciliation,
+            "typography_checks": typography_checks,
             "issues": issues,
             "blockers": blockers,
         }

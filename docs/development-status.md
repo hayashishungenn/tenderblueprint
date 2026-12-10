@@ -14,7 +14,7 @@
 | 2 资料解析与招标要求 | 进行中 | 输入索引与 SHA-256；PDF 文本层逐页提取（扫描/混合/加密登记）；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`req-import` 校验 Agent 候选并生成证据/冲突；207 项测试 | 跨页评分表、补遗自动比对、复杂表格结构、图纸几何、跨单位换算对账 |
 | 3 施工组织、平面、进度资源 | 进行中 | `plan`：整数工作日 CPM、关键路径、资源日投入/峰值/限额校验、CSV；`--start-date/--calendar` 单日历日期映射（周末/节假日/调休）；`--level-resources` 总时差内局部搜索资源平衡；`draw`：横道图/单代号网络图、FS/零时距双代号网络图、施工平面 SVG 与几何检查；207 项测试 | 多日历、RCPSP 最优求解、赶工、双代号支持域扩展、净距规则与三维联动 |
 | 4 人员、手续、工程绘图 | 进行中 | `personnel` 岗位人数/证书有效期/证据/脱敏矩阵；`procedures` 适用性/官方来源/依赖/逾期检查；组织架构 SVG；`resume` JSON/Typst/PDF；`procedures` 时间轴/流程图；AntV 12 类（10 模板）；CeTZ 施工平面/系统原理；207 项测试 | 暗标、长文本、16:9、更多 CeTZ 图元 |
-| 5 文字型 Typst | 进行中 | `build --mode document`：配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；`style-import` 基础样式映射；`examples/phase5-demo` 12 页连续样板 | 图表资产、跨页续表、目录页码映射、历史 DOCX 复杂样式继承、100/300/500 页性能 |
+| 5 文字型 Typst | 进行中 | `build --mode document`：配置化模板、5 套 profile、20 个组件、章节合并、PDF 校验；`style-import` 基础样式映射；`examples/phase5-demo` 12 页连续样板；T04：traditional 按 Word 校准页实测宋体五号 10.5pt、Word 等效 1.25 倍行距（Typst leading 0.9383em）、首行 2 字符（含标题后首段补正），最终 PDF 经 pdftotext -bbox 复核字号/基线距/缩进并写入 report `typography_checks` | 图表资产、跨页续表、目录页码映射、历史 DOCX 复杂样式继承、100/300/500 页性能；未校准字体 Word 倍数行距显式报错 |
 | 6 图片型 Typst | 进行中 | `build --mode visual`：16:9 页面配置、组装与校验；30 类版式组件（封面/指标/图文/工序/对比/表格）、5 套主题；`style-import` 页面/字体映射；`examples/phase5-demo` 10 页图册 | 旧 PPTX 母版/主题色深复刻、多尺寸、图片资产 |
 | 7 评分与专家评审 | 进行中 | `score`：评分规则、封顶/互斥/取最高、未知区间、`review/scoring-report.json`；207 项测试 | 评分规则抽取、独立评审、整改复评、正式签认 |
 | 8 PDF 审核与交付 | 进行中 | `export` 正式闸门、PDF 机器检查（页数/尺寸/文本/字体嵌入/元数据/注释/附件）、哈希 manifest；人工逐页视觉审核回填；`anonymity` 文本/元数据/注释/附件/书签/文件名排查与 `export --require-anonymity` 闸门；自动视觉缺陷识别/PDF/A/图片内文字未完成 |
