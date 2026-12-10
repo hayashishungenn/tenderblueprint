@@ -536,6 +536,10 @@ def test_font_family_match_weight_suffixes() -> None:
     assert _font_family_match("notosansscthin", "notosanssc")
     assert _font_family_match("notoserifsc", "notoserifsc")
     assert _font_family_match("notoserifscbolditalic", "notoserifsc")
+    # CID Identity 后缀（CI 编译 PDF 实证：NotoSerifSC-Regular-Identity-H）
+    assert _font_family_match("notoserifscregularidentityh", "notoserifsc")
+    assert _font_family_match("notoserifscidentityh", "notoserifsc")
+    assert _font_family_match("notosansscregularidentityv", "notosanssc")
     assert _font_family_match("simsun", "simsun")
     assert not _font_family_match("simsunextb", "simsun")
     assert not _font_family_match("nsimsun", "simsun")

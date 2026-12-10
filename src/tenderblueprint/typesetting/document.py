@@ -1142,8 +1142,9 @@ _FONT_WEIGHT_SUFFIXES = frozenset({
 def _font_family_match(actual: object, expected: object) -> bool:
     """判断嵌入字体名是否属于期望字族：相等，或期望字族名 + 已知字重/风格后缀。
 
-    仅处理字族+字重命名差异；未知后缀、不同字族不匹配。空名不匹配
-    （空名一侧的兼容由调用方单独处理）。
+    CID 字体命名尾部的 Identity-H/V 后缀先剥离
+    （CI 实证：NotoSerifSC-Regular-Identity-H）。仅处理字族+字重命名差异；
+    未知后缀、不同字族不匹配。空名不匹配（空名一侧的兼容由调用方单独处理）。
     """
     a = str(actual or "")
     e = str(expected or "")
@@ -1154,11 +1155,15 @@ def _font_family_match(actual: object, expected: object) -> bool:
     if not a.startswith(e):
         return False
     remainder = a[len(e):]
+    for cid in ("identityh", "identityv"):
+        if remainder.endswith(cid):
+            remainder = remainder[: -len(cid)]
+            break
     for style in ("italic", "oblique"):
         if remainder.endswith(style):
             remainder = remainder[: -len(style)]
             break
-    return remainder in _FONT_WEIGHT_SUFFIXES
+    return remainder == "" or remainder in _FONT_WEIGHT_SUFFIXES
 
 
 def _same_font_family(a: object, b: object) -> bool:
