@@ -81,3 +81,4 @@ pythonpath = ["src", "."]
 "schemas" = "tenderblueprint/schemas"
 "templates" = "tenderblueprint/templates"
 "skills" = "tenderblueprint/skills"
+"scripts/install.py" = "tenderblueprint/scripts/install.py"

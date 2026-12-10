@@ -17,7 +17,9 @@
 - 退出码：0 成功（含“已卸载”“保留修改文件”的报告型结果），
   1 读取失败/清单损坏/复制失败并已回滚，2 预检拒绝（冲突或路径不安全）。
 
-不新增外部依赖，只用标准库。复制中途失败会删除本次新建文件、
+不新增外部依赖，只用标准库。源 Skill 目录经 ``--skill-dir``、
+环境变量 ``TENDERBLUEPRINT_SKILL_DIR`` 或脚本位置自动定位（见
+``resolve_skill_dir``），与当前工作目录无关。复制中途失败会删除本次新建文件、
 用备份恢复被覆盖文件、按原目标恢复被替换的符号链接（仅限本次运行内记录的变化）。
 """
 
@@ -35,7 +37,70 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL_DIR = ROOT / "skills" / "tenderblueprint"
+
+
+def _is_skill_dir(candidate: Path) -> bool:
+    return (candidate / "SKILL.md").is_file()
+
+
+def resolve_skill_dir(explicit: Path | None = None) -> Path:
+    """定位源 Skill 目录，与当前工作目录无关。
+
+    优先级：显式 ``--skill-dir`` 参数 > 环境变量 ``TENDERBLUEPRINT_SKILL_DIR``
+    > 按脚本位置自动定位。自动定位覆盖两种分发布局：
+    源码布局（``<repo>/scripts/install.py`` → ``<repo>/skills/tenderblueprint``）
+    与 wheel 包内布局（``<pkg>/scripts/install.py`` →
+    ``<pkg>/skills/tenderblueprint``），以及扁平 ``skills`` 布局与
+    脚本被复制进 Skill ``scripts/`` 的情形。显式指定的目录缺少
+    ``SKILL.md`` 时直接报错，不静默回退。
+    """
+    chosen = explicit
+    if chosen is None:
+        env = os.environ.get("TENDERBLUEPRINT_SKILL_DIR")
+        if env:
+            chosen = Path(env)
+    if chosen is not None:
+        chosen = Path(chosen).expanduser()
+        if not _is_skill_dir(chosen):
+            raise FileNotFoundError(f"指定的 Skill 目录缺少 SKILL.md: {chosen}")
+        return chosen.resolve()
+    script_dir = Path(__file__).resolve().parent
+    candidates = [
+        script_dir.parent / "skills" / "tenderblueprint",
+        script_dir.parent / "skills",
+        script_dir.parent,
+        script_dir / "tenderblueprint",
+    ]
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if _is_skill_dir(candidate):
+            return candidate.resolve()
+    tried = ", ".join(str(c) for c in candidates)
+    raise FileNotFoundError(
+        f"无法定位源 Skill 目录（缺少 SKILL.md，已查: {tried}）；"
+        "请用 --skill-dir 或 TENDERBLUEPRINT_SKILL_DIR 指定"
+    )
+
+
+def _default_skill_dir() -> Path:
+    try:
+        return resolve_skill_dir()
+    except (OSError, RuntimeError):
+        return ROOT / "skills" / "tenderblueprint"
+
+
+SKILL_DIR = _default_skill_dir()
+
+
+def _select_source_dir(skill_dir: Path | None) -> Path:
+    if skill_dir is not None:
+        return resolve_skill_dir(Path(skill_dir))
+    if os.environ.get("TENDERBLUEPRINT_SKILL_DIR"):
+        return resolve_skill_dir()
+    return SKILL_DIR
 MANIFEST = ".tenderblueprint-install.json"
 MANIFEST_VERSION = 1
 BACKUP_ROOT = ".tenderblueprint-backups"
@@ -102,17 +167,18 @@ def _parent_resolved_within(base: Path, candidate: Path) -> bool:
     return candidate.parent.resolve().is_relative_to(base.resolve())
 
 
-def collect() -> list[Path]:
+def collect(skill_dir: Path | None = None) -> list[Path]:
     """收集源 Skill 的全部普通文件（相对路径）。
 
     源目录中出现符号链接（文件或目录）直接拒绝，不跟随解析，
     避免把目标目录外的文件伪装成本项目 Skill 内容装入。
     """
-    skill_md = SKILL_DIR / "SKILL.md"
+    base = _select_source_dir(skill_dir)
+    skill_md = base / "SKILL.md"
     if skill_md.is_symlink() or not skill_md.is_file():
-        raise FileNotFoundError("skills/tenderblueprint/SKILL.md 不存在或是符号链接")
+        raise FileNotFoundError(f"源 Skill 缺少 SKILL.md 或其为符号链接: {skill_md}")
     rels: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(SKILL_DIR):
+    for dirpath, dirnames, filenames in os.walk(base):
         dirnames.sort()
         filenames.sort()
         for name in dirnames:
@@ -124,7 +190,7 @@ def collect() -> list[Path]:
             if entry.is_symlink():
                 raise ValueError(f"源 Skill 文件为符号链接，拒绝安装: {entry}")
             if entry.is_file():
-                rels.append(entry.relative_to(SKILL_DIR))
+                rels.append(entry.relative_to(base))
     return sorted(rels)
 
 
@@ -163,16 +229,22 @@ def _empty_plan_lists() -> dict[str, list]:
     }
 
 
-def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
+def install(
+    target: Path,
+    dry_run: bool = False,
+    force: bool = False,
+    skill_dir: Path | None = None,
+) -> int:
     target = target.expanduser().resolve()
     try:
-        files = collect()
-        source_hashes = {rel: sha256(SKILL_DIR / rel) for rel in files}
-    except (OSError, ValueError) as exc:
+        source_dir = _select_source_dir(skill_dir)
+        files = collect(source_dir)
+        source_hashes = {rel: sha256(source_dir / rel) for rel in files}
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"无法读取源 Skill: {exc}", file=sys.stderr)
         return 1
 
-    src = SKILL_DIR.resolve()
+    src = source_dir.resolve()
     if (
         target == src
         or target.is_relative_to(src)
@@ -250,7 +322,7 @@ def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
         "action": "install",
         "dry_run": dry_run,
         "force": force,
-        "source": str(SKILL_DIR),
+        "source": str(source_dir),
         "target": str(target),
         "files": [_posix(rel) for rel in files],
         "install": [_posix(rel) for rel in to_install],
@@ -306,7 +378,7 @@ def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
                 backup_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dst, backup_path)
                 backups_made[rel] = backup_path
-            shutil.copy2(SKILL_DIR / rel, dst)
+            shutil.copy2(source_dir / rel, dst)
             if not existed:
                 created.append(dst)
             if dst.is_symlink() or sha256(dst) != source_hashes[rel]:
@@ -330,7 +402,7 @@ def install(target: Path, dry_run: bool = False, force: bool = False) -> int:
         manifest = {
             "version": MANIFEST_VERSION,
             "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "source": str(SKILL_DIR),
+            "source": str(source_dir),
             "target": str(target),
             "files": [
                 {"path": _posix(rel), "sha256": source_hashes[rel]} for rel in files
@@ -577,9 +649,18 @@ def main() -> int:
                 action="store_true",
                 help="允许覆盖已有文件（覆盖前先备份旧文件）",
             )
+            p.add_argument(
+                "--skill-dir",
+                help="源 Skill 目录（缺省按脚本位置或 TENDERBLUEPRINT_SKILL_DIR 定位）",
+            )
     args = parser.parse_args()
     if args.command == "install":
-        return install(Path(args.target), args.dry_run, args.force)
+        return install(
+            Path(args.target),
+            args.dry_run,
+            args.force,
+            Path(args.skill_dir) if args.skill_dir else None,
+        )
     return uninstall(Path(args.target), args.dry_run)
 
 

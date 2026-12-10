@@ -28,3 +28,4 @@ def test_wheel_force_includes_runtime_resources() -> None:
     assert forced["schemas"] == "tenderblueprint/schemas"
     assert forced["templates"] == "tenderblueprint/templates"
     assert forced["skills"] == "tenderblueprint/skills"
+    assert forced["scripts/install.py"] == "tenderblueprint/scripts/install.py"

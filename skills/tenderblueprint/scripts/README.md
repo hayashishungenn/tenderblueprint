@@ -1,12 +1,7 @@
 # 技能脚本
 
-本目录不复制核心逻辑。所有确定性计算由仓库根目录的 Python 包提供：
+本目录只放薄调用器，核心逻辑在已安装的 `tenderblueprint` 运行时包中。
 
-```bash
-uv run tenderblueprint doctor
-uv run tenderblueprint init --project <目录>
-uv run tenderblueprint status --project <目录>
-uv run tenderblueprint validate --project <目录>
-```
-
-后续阶段的脚本（读标、计划、绘图、评分、PDF 检查）在对应 Phase 实现并通过测试后加入，未实现前不得在本目录放置“看起来能跑”的占位脚本。
+- `run_tenderblueprint.py`：透传参数调用运行时。定位顺序：环境变量 `TENDERBLUEPRINT_BIN`、PATH 上的 `tenderblueprint` 命令、当前 Python 可导入的 `tenderblueprint.cli`；都找不到时退出码 2 并提示安装办法。
+- 在任意工程目录调用：`python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json`
+- 命令清单、依赖、失败状态与产物以 `references/tool-usage.md` 为准；只实现 Python 接口的切片经 `derive` 调用，禁止在这里放空转占位脚本。
