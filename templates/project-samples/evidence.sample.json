@@ -1,0 +1,26 @@
+[
+  {
+    "evidence_id": "ev-sample-001",
+    "source_id": "src-sample-001",
+    "locator": {
+      "page": 1,
+      "clause": "1.1"
+    },
+    "excerpt": "合成示例条款：投标人应提交施工组织设计（示例文字，非真实招标条款）。",
+    "confidence": 0.0,
+    "review_status": "unreviewed",
+    "notes": "合成样例（synthetic sample）：摘录为虚构示例文字；复制后必须按真实招标文件逐条替换 locator、excerpt 并复核。"
+  },
+  {
+    "evidence_id": "ev-sample-002",
+    "source_id": "src-sample-001",
+    "locator": {
+      "page": 2,
+      "clause": "2.1"
+    },
+    "excerpt": "合成示例条款：施工组织设计完整性按评分表相应项评审（示例文字，非真实评分规则）。",
+    "confidence": 0.0,
+    "review_status": "unreviewed",
+    "notes": "合成样例（synthetic sample）：摘录为虚构示例文字；复制后必须按真实评分表替换并复核。"
+  }
+]

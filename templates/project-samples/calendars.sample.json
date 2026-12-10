@@ -1,0 +1,22 @@
+[
+  {
+    "calendar_id": "cal-sample-001",
+    "name": "合成示例日历：周一至周五工作（虚构）",
+    "workweek": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "holidays": [
+      {
+        "date": "2026-01-01",
+        "name": "元旦（合成示例节假日，非真实日历依据）"
+      }
+    ],
+    "extra_workdays": [],
+    "source": "合成样例（synthetic sample）：日期仅作格式示例，复制后按项目真实日历与官方节假日安排替换",
+    "notes": "合成样例（synthetic sample）：workweek 1-5 与节假日示例均为虚构，禁止冒充真实工作日历；activities.sample.json 的 calendar_id 指向本日历。"
+  }
+]

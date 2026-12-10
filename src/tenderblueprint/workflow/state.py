@@ -10,8 +10,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import __version__
+from .. import resources
 from ..requirements.units import default_units
+from ..resources import resource_root
 from ..schema import DATA_FILES, validate_document
+
+_BASE_RESOURCE_ROOT = resource_root
 
 STATE_FILENAME = "project-state.json"
 SCHEMA_VERSION = "1.0.0"
@@ -42,6 +46,21 @@ STAGES = (
     "review",
     "delivery",
 )
+
+# init 生成的合成登记样例：位于 data/samples/，不属于 DATA_FILES 根登记。
+PROJECT_SAMPLE_FILES = (
+    "sources.sample.json",
+    "evidence.sample.json",
+    "requirements.sample.json",
+    "criteria.sample.json",
+    "boq_items.sample.json",
+    "activities.sample.json",
+    "calendars.sample.json",
+    "README.md",
+)
+# 兼容别名
+SAMPLE_FILES = PROJECT_SAMPLE_FILES
+PROJECT_SAMPLES_DIRNAME = "samples"
 
 
 class ProjectError(RuntimeError):
@@ -75,6 +94,87 @@ def atomic_write_json(path: Path, data: object) -> None:
         raise
 
 
+def atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if text and not text.endswith("\n"):
+        text = text + "\n"
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _resolve_resource_root(name: str) -> Path:
+    """解析 templates 等包内资源根，兼容对 resources/state 的 monkeypatch。"""
+    current = getattr(resources, "resource_root", None)
+    if current is not None and current is not _BASE_RESOURCE_ROOT:
+        return Path(current(name))
+    patched = globals().get("resource_root")
+    if patched is not None and patched is not _BASE_RESOURCE_ROOT:
+        return Path(patched(name))
+    return Path(_BASE_RESOURCE_ROOT(name))
+
+
+def _project_samples_source_dir() -> Path:
+    return _resolve_resource_root("templates") / "project-samples"
+
+
+def _require_project_samples_dir() -> Path:
+    source_dir = _project_samples_source_dir()
+    missing = [
+        filename
+        for filename in PROJECT_SAMPLE_FILES
+        if not (source_dir / filename).is_file()
+    ]
+    if not source_dir.is_dir() or missing:
+        raise ProjectError(
+            "samples_missing",
+            f"初始登记样例模板缺失: {source_dir}",
+            {"source_dir": str(source_dir), "missing": missing},
+        )
+    return source_dir
+
+
+def copy_project_samples(root: Path) -> list[Path]:
+    """把 templates/project-samples 复制到 root/data/samples（不覆盖已存在文件）。
+
+    先完整读取全部样例再逐个原子写入，任一样例缺失/不可读时不写半套。
+    返回本次实际写入的目标路径列表；已存在文件跳过且不返回。
+    """
+    root = root.expanduser().resolve()
+    source_dir = _require_project_samples_dir()
+    contents = {
+        filename: (source_dir / filename).read_text(encoding="utf-8")
+        for filename in PROJECT_SAMPLE_FILES
+    }
+    dest_dir = root / "data" / PROJECT_SAMPLES_DIRNAME
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for filename in PROJECT_SAMPLE_FILES:
+        dest = dest_dir / filename
+        if dest.exists():
+            continue
+        atomic_write_text(dest, contents[filename])
+        written.append(dest)
+    return written
+
+
+# 兼容别名（内部复制 helper）
+copy_init_samples = copy_project_samples
+init_project_samples = copy_project_samples
+
+
 def safe_project_path(root: Path, relative: str) -> Path:
     """将相对路径限制在项目根目录内，拒绝绝对路径与 .. 越界。"""
     root = root.expanduser().resolve()
@@ -94,6 +194,8 @@ def init_project(root: Path, name: str | None = None) -> dict:
     state_path = root / STATE_FILENAME
     if state_path.exists():
         raise ProjectError("project_exists", f"项目状态已存在，拒绝覆盖: {state_path}")
+    # 样例模板缺失时在创建任何项目文件前报错，不写半套样例/半成品项目。
+    _require_project_samples_dir()
     root.mkdir(parents=True, exist_ok=True)
     for rel in PROJECT_DIRS:
         (root / rel).mkdir(parents=True, exist_ok=True)
@@ -102,6 +204,8 @@ def init_project(root: Path, name: str | None = None) -> dict:
         path = root / "data" / filename
         if not path.exists():
             atomic_write_json(path, default_units() if filename == "units.json" else [])
+    # 合成登记样例隔离在 data/samples/，不计入 DATA_FILES 根登记；已存在不覆盖。
+    copy_project_samples(root)
 
     now = utc_now()
     project_name = name or root.name

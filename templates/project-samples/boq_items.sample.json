@@ -1,0 +1,24 @@
+[
+  {
+    "item_id": "boq-sample-001",
+    "code": "SYNTHETIC-001",
+    "description": "合成示例清单项：示例管道安装（虚构数量与特征，非真实工程量）",
+    "quantity": 100,
+    "unit": "m",
+    "discipline": "synthetic-sample",
+    "area": "合成示例区域",
+    "source_id": "src-sample-001",
+    "notes": "合成样例（synthetic sample）：数量、单位与描述均为示例；unit 使用默认单位表符号 m；复制后必须替换为真实清单数据。"
+  },
+  {
+    "item_id": "boq-sample-002",
+    "code": "SYNTHETIC-002",
+    "description": "合成示例清单项：示例室内面积处理（虚构数量与特征，非真实工程量）",
+    "quantity": 250,
+    "unit": "m2",
+    "discipline": "synthetic-sample",
+    "area": "合成示例区域",
+    "source_id": "src-sample-001",
+    "notes": "合成样例（synthetic sample）：数量、单位与描述均为示例；unit 使用默认单位表符号 m2；复制后必须替换为真实清单数据。"
+  }
+]

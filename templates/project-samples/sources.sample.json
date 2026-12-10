@@ -1,0 +1,15 @@
+[
+  {
+    "source_id": "src-sample-001",
+    "path": "input/synthetic-sample-tender.pdf",
+    "type": "pdf",
+    "sha256": "9a0f939bcf0b5d01a702bfd1c9605e1c80733b5343d5f9fd37300032fdb20292",
+    "version": "sample-1",
+    "published_at": "2026-01-01",
+    "page_count": 3,
+    "extraction_method": "synthetic-sample",
+    "issued_by": "合成示例发标单位（虚构）",
+    "status": "registered",
+    "notes": "合成样例（synthetic sample）：虚构示例项目「示例合成项目」，文件不存在，禁止用作真实来源；复制到 data/ 后必须替换为项目真实来源、路径与 SHA-256。"
+  }
+]

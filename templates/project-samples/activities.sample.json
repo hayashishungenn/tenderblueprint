@@ -1,0 +1,49 @@
+[
+  {
+    "id": "act-sample-001",
+    "name": "合成示例活动：准备工作（虚构）",
+    "duration_days": 5,
+    "calendar_id": "cal-sample-001",
+    "milestone": false,
+    "source_assumptions": [
+      "合成样例假设：工期与逻辑关系仅作格式示例，复制后按真实计划替换"
+    ],
+    "notes": "合成样例（synthetic sample）：活动名与工期均为虚构示例。"
+  },
+  {
+    "id": "act-sample-002",
+    "name": "合成示例活动：主体施工（虚构）",
+    "duration_days": 10,
+    "calendar_id": "cal-sample-001",
+    "milestone": false,
+    "predecessors": [
+      {
+        "id": "act-sample-001",
+        "type": "FS",
+        "lag_days": 0
+      }
+    ],
+    "source_assumptions": [
+      "合成样例假设：与 act-sample-001 为 FS 关系示例，复制后按真实计划替换"
+    ],
+    "notes": "合成样例（synthetic sample）：活动名与工期均为虚构示例；FS 依赖仅示范 predecessors 写法。"
+  },
+  {
+    "id": "act-sample-003",
+    "name": "合成示例活动：收尾与验收配合（虚构）",
+    "duration_days": 3,
+    "calendar_id": "cal-sample-001",
+    "milestone": true,
+    "predecessors": [
+      {
+        "id": "act-sample-002",
+        "type": "SS",
+        "lag_days": 2
+      }
+    ],
+    "source_assumptions": [
+      "合成样例假设：与 act-sample-002 为 SS 关系示例，复制后按真实计划替换"
+    ],
+    "notes": "合成样例（synthetic sample）：里程碑与工期均为虚构示例；SS 依赖仅示范 predecessors 写法。"
+  }
+]
