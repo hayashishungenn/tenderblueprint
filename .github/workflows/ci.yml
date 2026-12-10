@@ -298,6 +298,62 @@ jobs:
           & $py -m pytest tests/test_benchmark_hvac.py -ra
           if ($LASTEXITCODE -ne 0) { throw "test_benchmark_hvac.py failed" }
 
+      # 诊断步（仅失败时）：打印 benchmark 文档 PDF 的 BaseFont 名、前 200 字符
+      # 文本与 typography_checks 判定，定位 CI 与本地嵌入字体名差异（S01）。
+      # 不改变任何业务断言；诊断脚本自身异常只打印不掩盖原失败原因之外的结论。
+      - name: Diagnose benchmark PDF fonts (on failure)
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $py = Join-Path $env:GITHUB_WORKSPACE ".venv\Scripts\python.exe"
+          $pdfPath = Join-Path $env:RUNNER_TEMP "tb-ci-copy\.research-cache\benchmark-hvac\project\build\document\main.pdf"
+          $reportPath = Join-Path $env:RUNNER_TEMP "tb-ci-copy\.research-cache\benchmark-hvac\project\build\document\report.json"
+          @'
+          import json
+          import sys
+          from pathlib import Path
+
+          pdf_path = Path(sys.argv[1])
+          report_path = Path(sys.argv[2])
+          print(f"pdf exists: {pdf_path.is_file()} ({pdf_path})")
+          if pdf_path.is_file():
+              from pypdf import PdfReader
+
+              reader = PdfReader(str(pdf_path))
+              names = set()
+              for page in reader.pages:
+                  fonts = (page.get("/Resources") or {}).get("/Font") or {}
+                  for ref in fonts.values():
+                      obj = ref.get_object()
+                      names.add(str(obj.get("/BaseFont")))
+                      for desc in obj.get("/DescendantFonts") or []:
+                          names.add(str(desc.get_object().get("/BaseFont")))
+              print("BaseFont names:", sorted(names))
+              texts = [(p.extract_text() or "") for p in reader.pages]
+              joined = "".join(texts)
+              print("first 200 chars:", repr(joined[:200]))
+              body_page = texts[2] if len(texts) > 2 else ""
+              print("page3 first 200 chars:", repr(body_page[:200]))
+          print(f"report exists: {report_path.is_file()} ({report_path})")
+          if report_path.is_file():
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              checks = report.get("typography_checks") or {}
+              print("typography_checks status:", checks.get("status"))
+              print("typography_checks font_found:", checks.get("font_found"))
+              print("typography_checks problems:", (checks.get("problems") or [])[:5])
+          '@ | & $py - $pdfPath $reportPath
+          Write-Host "diagnostic python exit: $LASTEXITCODE"
+
+      - name: Upload benchmark document PDF (on failure)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmark-document-pdf
+          path: ${{ runner.temp }}/tb-ci-copy/.research-cache/benchmark-hvac/project/build/document/main.pdf
+          retention-days: 7
+          if-no-files-found: warn
+
   wheel:
     name: wheel (windows, out-of-tree venv smoke)
     runs-on: windows-latest
