@@ -55,6 +55,7 @@ SCHEMAS = {
     "visual_config": "visual-config.schema.json",
     "scoring_rules": "scoring-rules.schema.json",
     "calendar": "calendar.schema.json",
+    "derive_result": "derive-result.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/derive-result.schema.json",
+  "title": "Derive Result",
+  "description": "derive 统一派生入口的完整结果信封（ADR-0041）。ok/infeasible/unknown 携带模块完整原始结果并写入 analysis/derive/<module>.json；blocked/failed/not_available 的 result 为 null 且不写文件、清理同模块旧结果。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["module", "status", "inputs", "result", "limitations", "generated_at", "tool_versions"],
+  "properties": {
+    "module": {
+      "type": "string",
+      "enum": ["boq", "sheets", "rcpsp", "crashing"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "blocked", "failed", "not_available", "infeasible", "unknown"]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "result": {
+      "type": ["object", "null"]
+    },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "details": { "type": ["object", "null"] }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "generated_at": { "type": "string", "minLength": 1 },
+    "tool_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}
