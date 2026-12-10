@@ -1,6 +1,22 @@
 // 16:9 页面版式组件；页面文件 import "../layouts.typ": * 使用。
 #import "base.typ": tb-accent, tb-navy, tb-light, tb-muted
 
+// 字符串型参数（如 KPI 数值、封面标题）中的不可断长 token（连续字母数字串，
+// 无连字符/空格分隔）会被 Typst 整段溢出单元格甚至页外。为字符串插入
+// 零宽断行点（U+200B，每 12 字簇一处）提供断行机会；仅在行宽不足时才断行。
+// content 型参数原样返回，调用方仍应使用连字符分隔的型号写法。
+// 代价：PDF 文本层可能含 U+200B，结构性检查须先归一化再匹配原文。
+#let tb-break-model(value) = {
+  if type(value) == str {
+    let out = ""
+    for (i, c) in value.clusters().enumerate() {
+      out += c
+      if calc.rem(i + 1, 12) == 0 { out += "\u{200b}" }
+    }
+    out
+  } else { value }
+}
+
 #let tb-cover(kicker, title, subtitle, meta) = block(
   width: 100%, height: 100%, fill: tb-navy, inset: 0pt,
 )[
@@ -10,24 +26,25 @@
     #v(-2.4cm)
     #h(0.9cm)
     #block[
-      #text(fill: white, size: 26pt, weight: "bold")[#title]
+      #text(fill: white, size: 26pt, weight: "bold")[#tb-break-model(title)]
       #v(6pt)
-      #text(fill: rgb("#C9D6E3"), size: 13pt)[#subtitle]
+      #text(fill: rgb("#C9D6E3"), size: 13pt)[#tb-break-model(subtitle)]
     ]
   ]
-  #place(bottom + left, dx: 1.2cm, dy: -0.9cm)[#text(fill: rgb("#8FA6BA"), size: 8pt)[#meta]]
+  #place(bottom + left, dx: 1.2cm, dy: -0.9cm)[#text(fill: rgb("#8FA6BA"), size: 8pt)[#tb-break-model(meta)]]
 ]
 
+// 卡片高度自适应文本：固定高度 block 在长标签/长文时溢出块边界并与下行重叠（T07 实测）。
 #let tb-kpi(kicker, title, items) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #grid(columns: (1fr,) * items.len(), gutter: 10pt,
-    ..items.map(((value, label)) => block(fill: tb-light, radius: 6pt, inset: 12pt, height: 6.2cm, [
-      #text(fill: tb-accent, size: 24pt, weight: "bold")[#value]
+    ..items.map(((value, label)) => block(fill: tb-light, radius: 6pt, inset: 12pt, [
+      #text(fill: tb-accent, size: 24pt, weight: "bold")[#tb-break-model(value)]
       #v(6pt)
-      #text(fill: tb-navy, size: 11pt)[#label]
+      #text(fill: tb-navy, size: 11pt)[#tb-break-model(label)]
     ])).flatten(),
   )
 ]
@@ -52,10 +69,10 @@
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(18pt)
   #grid(columns: (1fr,) * steps.len(), gutter: 10pt,
-    ..steps.enumerate().map(((i, item)) => block(fill: tb-light, radius: 6pt, inset: 12pt, height: 4.6cm, [
+    ..steps.enumerate().map(((i, item)) => block(fill: tb-light, radius: 6pt, inset: 12pt, [
       #text(fill: tb-accent, size: 18pt, weight: "bold")[#(i + 1)]
       #v(6pt)
-      #text(fill: tb-navy, size: 11pt, weight: "bold")[#item]
+      #text(fill: tb-navy, size: 11pt, weight: "bold")[#tb-break-model(item)]
     ])).flatten(),
   )
 ]
@@ -101,10 +118,10 @@
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #grid(columns: (1fr, 1fr), gutter: 12pt,
-    ..items.map(((head, body)) => block(fill: tb-light, radius: 6pt, inset: 14pt, height: 5.6cm, [
-      #text(fill: tb-navy, size: 13pt, weight: "bold")[#head]
+    ..items.map(((head, body)) => block(fill: tb-light, radius: 6pt, inset: 14pt, [
+      #text(fill: tb-navy, size: 13pt, weight: "bold")[#tb-break-model(head)]
       #v(6pt)
-      #text(fill: rgb("#3D4B5A"), size: 10pt)[#body]
+      #text(fill: rgb("#3D4B5A"), size: 10pt)[#tb-break-model(body)]
     ])).flatten(),
   )
 ]
@@ -124,11 +141,13 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(18pt)
+  #let raw-value = if type(value) == str { value } else { value.text }
+  #let value-size = if raw-value.len() > 48 { 9pt } else if raw-value.len() > 28 { 14pt } else if raw-value.len() > 18 { 22pt } else { 42pt }
   #grid(columns: (1fr, 1.4fr), gutter: 18pt,
-    block(fill: tb-light, radius: 8pt, inset: 18pt, height: 9cm, [
-      #text(fill: tb-accent, size: 42pt, weight: "bold")[#value]
+    block(fill: tb-light, radius: 8pt, inset: 18pt, [
+      #text(fill: tb-accent, size: value-size, weight: "bold")[#tb-break-model(value)]
       #v(8pt)
-      #text(fill: tb-navy, size: 12pt)[#label]
+      #text(fill: tb-navy, size: 12pt)[#tb-break-model(label)]
     ]),
     body,
   )
@@ -177,7 +196,7 @@
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(10pt)
   #block(stroke: (left: 4pt + tb-accent), inset: (left: 16pt), [
-    #text(fill: tb-navy, size: 24pt, weight: "bold")[#statement]
+    #text(fill: tb-navy, size: 24pt, weight: "bold")[#tb-break-model(statement)]
   ])
   #v(10pt)
   #text(fill: tb-muted, size: 10pt)[— #source]
@@ -224,14 +243,20 @@
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #grid(columns: (3.2cm, 1fr), row-gutter: 8pt,
-    ..rows.map(((label, start, duration)) => (
-      [#text(fill: tb-navy, size: 10pt)[#label]],
-      [#block(width: 100%, height: 12pt, fill: tb-light)[
-        #place(left + horizon, dx: (start / total-days) * 100%)[
-          #block(width: (duration / total-days) * 100%, height: 12pt, fill: tb-accent)
-        ]
-      ]],
-    )).flatten(),
+    ..rows.map(((label, start, duration)) => {
+      // 越界数据（start+duration 超过 total-days）原会把条块画出轨道直至页外；
+      // 钳制到轨道内仅防溢出，数据本身越界仍属输入错误，调用方应保证范围合法。
+      let dx-pct = if total-days <= 0 { 0% } else { calc.min(calc.max(start, 0) / total-days * 100%, 100%) }
+      let w-pct = if total-days <= 0 { 0% } else { calc.max(0%, calc.min(duration / total-days * 100%, 100% - dx-pct)) }
+      (
+        [#text(fill: tb-navy, size: 10pt)[#tb-break-model(label)]],
+        [#block(width: 100%, height: 12pt, fill: tb-light)[
+          #place(left + horizon, dx: dx-pct)[
+            #block(width: w-pct, height: 12pt, fill: tb-accent)
+          ]
+        ]],
+      )
+    }).flatten(),
   )
 ]
 
@@ -266,12 +291,20 @@
   #v(16pt)
   #let cells = ()
   #for (i, item) in steps.enumerate() {
-    cells.push(block(fill: tb-light, radius: 5pt, inset: 10pt, height: 2.8cm, [#text(fill: tb-navy, size: 11pt)[#item]]))
+    cells.push(block(fill: tb-light, radius: 5pt, inset: 10pt, height: 2.8cm, [#text(fill: tb-navy, size: 11pt)[#tb-break-model(item)]]))
     if i < steps.len() - 1 {
       cells.push([#text(fill: tb-accent, size: 18pt)[→]])
     }
   }
-  #grid(columns: (1fr, auto, 1fr, auto, 1fr, auto, 1fr), align: horizon, gutter: 6pt, ..cells)
+  // 列数须随步骤数动态生成：原硬编码 7 列仅适用于 4 步，其余步数会错行折行。
+  #let cols-spec = ()
+  #for i in range(steps.len()) {
+    cols-spec.push(1fr)
+    if i < steps.len() - 1 { cols-spec.push(auto) }
+  }
+  #if steps.len() > 0 {
+    grid(columns: cols-spec, align: horizon, gutter: 6pt, ..cells)
+  }
 ]
 
 #let tb-metric-bar(kicker, title, rows) = [
@@ -280,10 +313,12 @@
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #for (label, value, max-value) in rows {
+    // 百分比钳制到 [0%,100%] 并防 max-value 为 0 除零：越界值原会画出轨道溢出页外。
+    let pct = if max-value == 0 { 0% } else { calc.max(0%, calc.min(value / max-value * 100%, 100%)) }
     grid(columns: (3cm, 1fr), gutter: 10pt,
-      [#text(fill: tb-navy, size: 10pt)[#label]],
+      [#text(fill: tb-navy, size: 10pt)[#tb-break-model(label)]],
       [#block(width: 100%, height: 14pt, fill: tb-light)[
-        #place(left + horizon)[#block(width: (value / max-value) * 100%, height: 14pt, fill: tb-accent)]
+        #place(left + horizon)[#block(width: pct, height: 14pt, fill: tb-accent)]
       ]],
     )
     v(7pt)
