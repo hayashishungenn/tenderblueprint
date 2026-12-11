@@ -181,7 +181,10 @@ def test_install_collect_matches_skill_root_files() -> None:
     expected = {
         path.relative_to(root).as_posix()
         for path in root.rglob("*")
-        if path.is_file() and not path.is_symlink()
+        if path.is_file()
+        and not path.is_symlink()
+        and "__pycache__" not in path.parts
+        and path.suffix != ".pyc"
     }
     actual = {path.as_posix() for path in collect()}
     assert actual == expected
