@@ -167,11 +167,15 @@ def _parent_resolved_within(base: Path, candidate: Path) -> bool:
     return candidate.parent.resolve().is_relative_to(base.resolve())
 
 
+_SKIP_DIRS = {"__pycache__", ".git", ".svn", ".mypy_cache", ".pytest_cache"}
+
+
 def collect(skill_dir: Path | None = None) -> list[Path]:
     """收集源 Skill 的全部普通文件（相对路径）。
 
     源目录中出现符号链接（文件或目录）直接拒绝，不跟随解析，
     避免把目标目录外的文件伪装成本项目 Skill 内容装入。
+    构建产物（``__pycache__`` 与 ``*.pyc``）不收集，不装入目标目录。
     """
     base = _select_source_dir(skill_dir)
     skill_md = base / "SKILL.md"
@@ -181,11 +185,16 @@ def collect(skill_dir: Path | None = None) -> list[Path]:
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames.sort()
         filenames.sort()
-        for name in dirnames:
+        for name in list(dirnames):
             entry = Path(dirpath) / name
+            if name in _SKIP_DIRS:
+                dirnames.remove(name)
+                continue
             if entry.is_symlink():
                 raise ValueError(f"源 Skill 目录含符号链接，拒绝安装: {entry}")
         for name in filenames:
+            if name.endswith(".pyc"):
+                continue
             entry = Path(dirpath) / name
             if entry.is_symlink():
                 raise ValueError(f"源 Skill 文件为符号链接，拒绝安装: {entry}")
