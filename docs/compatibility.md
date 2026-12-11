@@ -21,8 +21,8 @@
 | Harness | 基础文件 + CLI 模式 | 原生 Skill 加载 | 说明 |
 |---|---|---|---|
 | ZCode | 已验证（本会话运行 CLI/测试） | 未验证 | 技能目录已按标准组织，尚未走原生发现流程 |
-| Codex | 未验证 | 未验证 | 规范兼容，待实测 |
-| Claude Code | 未验证 | 未验证 | 规范兼容，待实测 |
+| Codex | 已验证（0.177.0，`codex exec -C ... -s read-only` 读取 SKILL.md/tool-usage.md 并正确路由，2026-12-11） | 未验证 | 原生 Skill 发现与安装目录未实测；本次为文件+CLI 模式 |
+| Claude Code | 已验证（2.1.341，`claude -p --add-dir ... --allowedTools Read,Glob,Grep` 读取 SKILL.md/tool-usage.md 并正确路由，2026-12-11） | 未验证 | 原生 Skill 发现与安装目录未实测；本次为文件+CLI 模式 |
 | Cursor | 未验证 | 未验证 | 待核实其 Skill 支持范围 |
 | Gemini CLI / OpenCode / Antigravity / WorkBuddy / Command Code / OpenClaw / Hermes / DeepSeek Harness | 未验证 | 未验证 | 不宣称原生支持 |
 
