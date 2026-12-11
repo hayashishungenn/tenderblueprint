@@ -30,7 +30,7 @@
 | 5 Python、Typst、工程绘图 | 部分通过 | Claude/OpenCode `doctor` 均显示 Python 3.14.3、Typst 0.15.1、中文字体可用；ZCode 完成 Typst A4/16:9 构建；`plan`/`draw` 尚未由每个 Harness 单独执行 |
 | 6 A4 与 16:9 PDF | 通过（ZCode） | flow-hvac A4 13 页 + 16:9 12 页；flow-building-renovation A4 14 页 + 16:9 12 页，均为 DRAFT |
 | 7 工程计算、评分、整改审核 | 通过（ZCode 合成） | `--pipeline` 完成 analyze/score/review/export --draft；评分 4 项/总分 100/确定值 0/区间 0–100；机器预筛 0 error；review blockers=true |
-| 8 跨 Harness 接续同一项目 | 部分通过 | OpenCode 读取 ZCode 创建的项目并 `status`/`validate` 通过；Claude 同项目命令因外部模型 403 未完成；Codex/Antigravity 运行时受沙箱/权限阻断 |
+| 8 跨 Harness 接续同一项目 | 通过（ZCode→OpenCode） | OpenCode 读取 ZCode 创建的项目并 `status`/`validate` 通过，随后继续 `build --mode document`：3 页、blockers=false、PDF 32,353 字节；Claude 同项目命令因外部模型 403 未完成；Codex/Antigravity 运行时受沙箱/权限阻断 |
 | 9 更新、卸载、用户配置保护 | 通过（测试+安装实测） | 安装 `--force` 前备份旧文件，卸载保留修改文件与用户配置（`test_install.py`）；共享 Skill 更新产生备份，参考库配置未被覆盖 |
 | 10 各 Harness 功能与限制 | 已登记 | 见上表与本文件第 4 节 |
 
