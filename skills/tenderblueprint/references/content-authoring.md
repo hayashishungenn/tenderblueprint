@@ -29,6 +29,16 @@
 - 生成器使用 SimSun/SimHei/Source Han Sans 的本地字体配置；缺字体时构建应显式失败或跳过几何断言，不得用替代字体冒充宋体校准。
 - 未实现：自动从图纸/清单提取工作量、规范语义检索、正式人工逐页签认、跨 Harness 实测。
 
+## 4.1 完整草稿包（`--pipeline`）
+
+`scripts/e2e/run_content_slice.py --pipeline` 在双模式构建后继续执行：
+
+1. 由 brief 的 `scoring_items` 生成 `data/criteria.json` 与 `data/scoring_rules.json`；评分项一律 `score_low=0`、`score_high=权重`、`status=unknown`，`score` 只报告保守下界 0、乐观上界 100、确定值 0，禁止把合成自评写成真实得分。
+2. `analyze` → `score` → `review` → `export --draft`；`review` 的 blockers 因角色签审/逐页视觉审核未完成而为 true，`export --draft` 只出 DRAFT 包并保留该状态。
+3. 校验 `review/machine-prescreen.json`、`review/scoring-report.json`、`deliverables/draft/manifest.json` 与两个 PDF 的哈希/页数；任何步骤失败不保留成功假象。
+
+已实测：`flow-building-renovation` 生成 A4 14 页 + 16:9 12 页，评分 4 项/总分 100/确定值 0/区间 0–100，机器预筛 0 error、14 warning，draft manifest 两文件哈希一致。此包仍是合成草稿，不是正式交付。
+
 ## 5. 本机历史技术标章节骨架（聚合参考）
 
 来源为本机授权参考库的完整技术标、可编辑分章与施组样本，聚合统计，不含项目事实。详见 `docs/research/reference-extraction-2026-12-11.md`。

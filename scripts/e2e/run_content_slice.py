@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import argparse
 import copy
+import io
 import json
 import re
 import shutil
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -767,7 +769,90 @@ def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[d
     return result
 
 
-def run_slice(case: str, variant: str, project_dir: Path, build: bool = True) -> dict:
+def write_scoring_inputs(project: Path, brief: dict) -> dict:
+    """把 brief 评分项写成未知区间自评，供 score/review/draft 使用。
+
+    不使用虚构自评分：每项 score_low=0、score_high=权重、status=unknown，
+    score 报告只能给出保守下界 0 / 乐观上界 100 / 确定值 0，避免把合成
+    自评当真实评委得分。
+    """
+    items = brief.get("scoring_items") or []
+    if not items:
+        raise ValueError("content-brief 缺少 scoring_items，无法生成评分输入")
+    criteria = []
+    for index, item in enumerate(items, 1):
+        weight = float(item["weight"])
+        criteria.append({
+            "criterion_id": str(item["id"]),
+            "rule_text": f"{item['name']}（合成草稿，未知区间，待真实评审）",
+            "max_score": weight,
+            "kind": "subjective",
+            "score_low": 0,
+            "score_high": weight,
+            "status": "unknown",
+            "chapter_id": f"ch{index}",
+            "evidence_ids": [],
+        })
+    (project / "data" / "criteria.json").write_text(
+        json.dumps(criteria, ensure_ascii=False, indent=2), encoding="utf-8")
+    (project / "data" / "scoring_rules.json").write_text(
+        json.dumps({
+            "declared_total": sum(c["max_score"] for c in criteria),
+            "precision": 2,
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"criteria_count": len(criteria), "declared_total": sum(c["max_score"] for c in criteria)}
+
+
+def run_pipeline(project: Path) -> dict:
+    """review → score → review → export --draft，返回真实产物摘要。"""
+    from tenderblueprint.cli import main as cli_main
+
+    steps = [
+        ["analyze", "--project", str(project)],
+        ["score", "--project", str(project)],
+        ["review", "--project", str(project)],
+        ["export", "--project", str(project), "--include-visual", "--draft"],
+    ]
+    codes = []
+    for step in steps:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cli_main(step)
+        codes.append({"step": step[0], "exit": code})
+        if code != 0:
+            raise RuntimeError(f"pipeline 步骤失败: {step} exit={code}\n{buf.getvalue()[-1000:]}")
+    manifest_path = project / "deliverables" / "draft" / "manifest.json"
+    if not manifest_path.is_file():
+        raise RuntimeError("draft manifest 未生成")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    scoring = json.loads((project / "review" / "scoring-report.json").read_text(encoding="utf-8"))
+    review = json.loads((project / "review" / "review-plan.json").read_text(encoding="utf-8"))
+    prescreen = json.loads((project / "review" / "machine-prescreen.json").read_text(encoding="utf-8"))
+    return {
+        "steps": codes,
+        "draft_manifest": str(manifest_path),
+        "files": manifest.get("files"),
+        "draft": manifest.get("draft"),
+        "scoring": {
+            "criteria_count": scoring.get("criteria_count"),
+            "total_max": scoring.get("total_max"),
+            "certain_score": scoring.get("certain_score"),
+            "conservative_low": scoring.get("conservative_low"),
+            "optimistic_high": scoring.get("optimistic_high"),
+            "coverage": scoring.get("coverage"),
+        },
+        "review": {
+            "blockers": review.get("blockers"),
+            "machine_prescreen": (review.get("machine_prescreen") or {}).get("summary"),
+        },
+        "machine_prescreen": {
+            "status": prescreen.get("summary", {}).get("status"),
+            "scope": prescreen.get("scope"),
+        },
+    }
+
+
+def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
     if case not in CASES:
         raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
     case_dir = ROOT / "examples" / case
@@ -840,6 +925,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True) ->
         json.dumps(doc_config, ensure_ascii=False, indent=2), encoding="utf-8")
     (project / "data" / "visual_config.json").write_text(
         json.dumps(vis_config, ensure_ascii=False, indent=2), encoding="utf-8")
+    scoring_inputs = write_scoring_inputs(project, brief)
 
     if build:
         build_document(project)
@@ -849,9 +935,14 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True) ->
     summary.update({
         "case": case, "variant": variant, "project": str(project),
         "brief": "data/content-brief.json",
+        "scoring_inputs": scoring_inputs,
         "four_piece": ["analysis/work-packages.json", "plans/flow.json", "plans/handover.json", "plans/labor.json"],
         "formal_export": "not_run（合成草稿，无人工逐页视觉签认，不冒充正式交付）",
     })
+    if pipeline:
+        if not build:
+            raise ValueError("--pipeline 需要 build（不能与 --no-build 同用）")
+        summary["pipeline"] = run_pipeline(project)
     (project / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary
@@ -864,20 +955,25 @@ def main_entry(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-dir", default=None,
                         help="物化项目目录（缺省 .research-cache/content-slice/<case>-<variant>/project）")
     parser.add_argument("--no-build", action="store_true", help="只物化并生成 typ 源，不编译 PDF")
+    parser.add_argument("--pipeline", action="store_true",
+                        help="构建后继续 analyze/score/review/export --draft，输出完整草稿包")
     args = parser.parse_args(argv)
     dest = Path(args.project_dir) if args.project_dir else (
         DEFAULT_DEST_BASE / f"{args.case}-{args.variant}" / "project")
-    summary = run_slice(args.case, args.variant, dest, build=not args.no_build)
+    summary = run_slice(args.case, args.variant, dest, build=not args.no_build, pipeline=args.pipeline)
     doc = summary.get("document") or {}
     vis = summary.get("visual") or {}
-    print(json.dumps({
+    out = {
         "case": summary["case"], "variant": summary["variant"],
         "project": summary["project"],
         "document_pages": doc.get("pages"), "visual_pages": vis.get("pages"),
         "finish_date": summary["key_numbers"]["finish_date"],
         "labor_peak": summary["key_numbers"]["labor_peak"],
         "summary": str(Path(summary["project"]) / "summary.json"),
-    }, ensure_ascii=False))
+    }
+    if summary.get("pipeline"):
+        out["pipeline"] = summary["pipeline"]
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

@@ -126,3 +126,27 @@ def test_building_renovation_dual_mode_and_variant(tmp_path) -> None:
         for p in sorted((Path(variant["project"]) / "chapters").glob("*.typ"))
     )
     assert "2026-12-31" in var_text
+
+
+@NEEDS_BUILD
+def test_full_draft_pipeline(tmp_path) -> None:
+    module = _load_script()
+    summary = module.run_slice(
+        "flow-building-renovation", "a", tmp_path / "p", build=True, pipeline=True
+    )
+    pipeline = summary["pipeline"]
+    assert [s["exit"] for s in pipeline["steps"]] == [0, 0, 0, 0]
+    assert pipeline["draft"] is True
+    files = pipeline["files"]
+    assert {f["kind"] for f in files} == {"document", "visual"}
+    assert next(f for f in files if f["kind"] == "document")["pages"] == 14
+    assert next(f for f in files if f["kind"] == "visual")["pages"] == 12
+    scoring = pipeline["scoring"]
+    assert scoring["criteria_count"] == 4 and scoring["total_max"] == 100.0
+    assert scoring["certain_score"] == 0.0
+    assert scoring["conservative_low"] == 0.0
+    assert scoring["optimistic_high"] == 100.0
+    assert pipeline["review"]["blockers"] is True
+    assert pipeline["machine_prescreen"]["scope"] == "machine_prescreen_only"
+    assert pipeline["machine_prescreen"]["status"] == "ok"
+    assert Path(pipeline["draft_manifest"]).is_file()
