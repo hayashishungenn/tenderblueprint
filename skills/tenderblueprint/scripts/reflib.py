@@ -35,6 +35,23 @@ def _ensure_runtime() -> None:
     if len(here.parents) > 3:
         candidates.append(here.parents[3] / "src")
     candidates.append(Path.cwd() / "src")
+    # uv tool 安装：可执行文件在 PATH，但包在独立工具环境内；从常见位置补充。
+    tool_roots: list[Path] = []
+    env_tool = os.environ.get("UV_TOOL_DIR")
+    if env_tool:
+        tool_roots.append(Path(env_tool).expanduser())
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        tool_roots.append(Path(local_app) / "uv" / "tools")
+    app_data = os.environ.get("APPDATA")
+    if app_data:
+        tool_roots.append(Path(app_data) / "uv" / "tools")
+    tool_roots.append(Path.home() / ".local" / "share" / "uv" / "tools")
+    for root in tool_roots:
+        for site in list(root.glob("tenderblueprint/Lib/site-packages")) + list(
+            root.glob("tenderblueprint/lib/python*/site-packages")
+        ):
+            candidates.append(site)
     for cand in candidates:
         if (cand / "tenderblueprint" / "reflib").is_dir():
             sys.path.insert(0, str(cand))
