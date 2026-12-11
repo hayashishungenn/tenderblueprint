@@ -112,7 +112,7 @@ def run_doctor() -> dict:
     if typst:
         try:
             out = subprocess.run(
-                [typst, "--version"], capture_output=True, text=True, timeout=15
+                [typst, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
             )
             typst_version = (out.stdout or out.stderr).strip()
             typst_ok = out.returncode == 0
@@ -135,7 +135,7 @@ def run_doctor() -> dict:
     if typst_ok:
         try:
             out = subprocess.run(
-                [typst, "fonts"], capture_output=True, text=True, timeout=30
+                [typst, "fonts"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30
             )
             available = out.stdout or ""
             fonts_found = [f for f in REQUIRED_FONTS if f in available]

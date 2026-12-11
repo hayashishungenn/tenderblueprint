@@ -27,7 +27,7 @@ def tesseract_version() -> str | None:
         return None
     try:
         out = subprocess.run(
-            [exe, "--version"], capture_output=True, text=True, timeout=15
+            [exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
         )
         return (out.stdout or out.stderr).strip().splitlines()[0]
     except Exception:
@@ -40,7 +40,7 @@ def available_languages() -> list[str]:
         return []
     try:
         out = subprocess.run(
-            [exe, "--list-langs"], capture_output=True, text=True, timeout=15
+            [exe, "--list-langs"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15
         )
         lines = (out.stdout or out.stderr).splitlines()
         return [line.strip() for line in lines[1:] if line.strip()]
@@ -105,6 +105,8 @@ def pdf_page_to_png(
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=120,
         )
     except Exception as exc:
