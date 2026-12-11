@@ -150,3 +150,16 @@ def test_full_draft_pipeline(tmp_path) -> None:
     assert pipeline["machine_prescreen"]["scope"] == "machine_prescreen_only"
     assert pipeline["machine_prescreen"]["status"] == "ok"
     assert Path(pipeline["draft_manifest"]).is_file()
+    project = Path(summary["project"])
+    blocks = json.loads((project / "data" / "content_blocks.json").read_text(encoding="utf-8"))
+    assert len(blocks) == 8
+    assert all(b["criterion_ids"] for b in blocks)
+    block_pages = json.loads(
+        (project / "build" / "document" / "block-page-index.json").read_text(encoding="utf-8")
+    )
+    assert {b["block_id"] for b in blocks} == {b["block_id"] for b in block_pages}
+    assert all(isinstance(b["page"], int) and b["page"] >= 1 for b in block_pages)
+    matrix = json.loads((project / "analysis" / "response-matrix.json").read_text(encoding="utf-8"))
+    # 合成草稿没有真实证据/评分：矩阵必须显式报告 4 项无证据，不得假装已覆盖。
+    assert matrix["summary"]["criteria_without_evidence"] == 4
+    assert matrix["summary"]["criteria_covered"] == 0

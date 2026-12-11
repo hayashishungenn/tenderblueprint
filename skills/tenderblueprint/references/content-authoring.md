@@ -36,6 +36,7 @@
 1. 由 brief 的 `scoring_items` 生成 `data/criteria.json` 与 `data/scoring_rules.json`；评分项一律 `score_low=0`、`score_high=权重`、`status=unknown`，`score` 只报告保守下界 0、乐观上界 100、确定值 0，禁止把合成自评写成真实得分。
 2. `analyze` → `score` → `review` → `export --draft`；`review` 的 blockers 因角色签审/逐页视觉审核未完成而为 true，`export --draft` 只出 DRAFT 包并保留该状态。
 3. 校验 `review/machine-prescreen.json`、`review/scoring-report.json`、`deliverables/draft/manifest.json` 与两个 PDF 的哈希/页数；任何步骤失败不保留成功假象。
+4. `data/content_blocks.json` 按章节 `#tb-block` 登记块 ID，并按 brief `responds_in` 的“第 N 章”关联评分项；`build` 生成 `block-page-index.json`，`analyze` 将块映射到实际页码。合成草稿没有真实证据时，矩阵必须报告 `criteria_without_evidence` 且 `criteria_covered=0`，不得假装已覆盖。
 
 已实测：`flow-building-renovation` 生成 A4 14 页 + 16:9 12 页，评分 4 项/总分 100/确定值 0/区间 0–100，机器预筛 0 error、14 warning，draft manifest 两文件哈希一致。此包仍是合成草稿，不是正式交付。
 
