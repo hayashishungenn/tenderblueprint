@@ -42,7 +42,7 @@
 | S05 工作包流水资源计划 | 完成并合并 | `planning/work_packages.py`、四件套输出、两套合成案例 `examples/flow-hvac`/`flow-building-renovation`、`tests/test_work_packages.py`；手算金标准与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
 | S06 双模式正文与草稿 PDF | 完成并合并 | `scripts/e2e/run_content_slice.py`、`content-brief.json`、`references/content-authoring.md`、`tests/test_content_slice.py`；flow-hvac A4 13 页/16:9 12 页，变参 b A4 14 页、完成日 2027-01-05、峰值 14；全部 synthetic/draft，不冒充正式交付 |
 | S07 评分评审与机器预筛 | 完成并合并 | `review/machine-prescreen.json` 绑定 PDF SHA、error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核；ADR-0042；`tests/test_prescreen.py` 19 例 |
-| S08 跨 Harness 验收与文档 | 完成（本批） | Windows 安装/wheel 仓外烟测记录；ZCode 本会话为开发环境证据，Codex/Claude Code 等原生发现未实测；文档状态与未验证项显式记录 |
+| S08 跨 Harness 验收与文档 | 完成（本批） | Windows 安装/wheel 仓外烟测；Codex CLI 0.177.0（`codex exec -C ... -s read-only`）与 Claude Code 2.1.341（`claude -p --add-dir ... --allowedTools Read,Glob,Grep`）均实际读取 `SKILL.md`/`tool-usage.md` 并对“只做进度计划”给出正确路由与停机条件；原生 Skill 发现/安装未实测；文档状态与未验证项显式记录 |
 
 未变：真实项目、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展仍按用户 2026-12-10 决定冻结，代码保持显式限制。
 

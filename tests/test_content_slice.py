@@ -107,3 +107,22 @@ def test_variant_changes_numbers_and_pages(tmp_path) -> None:
     assert "2027-01-05" in var_text
     # 基础完成日仍可作为个别活动/历史日期出现，不能据此判旧值残留；以 finish_date 与
     # 摘要页的完成日字段为准。
+
+
+@NEEDS_BUILD
+def test_building_renovation_dual_mode_and_variant(tmp_path) -> None:
+    module = _load_script()
+    base = module.run_slice("flow-building-renovation", "a", tmp_path / "a", build=True)
+    assert 12 <= base["document"]["pages"] <= 20, base["document"]
+    assert 10 <= base["visual"]["pages"] <= 14, base["visual"]
+    assert base["key_numbers"]["finish_date"] == "2026-12-30"
+    assert base["key_numbers"]["labor_peak"] == 7.0
+    variant = module.run_slice("flow-building-renovation", "b", tmp_path / "b", build=True)
+    assert variant["key_numbers"]["finish_date"] == "2026-12-31"
+    assert variant["key_numbers"]["labor_peak"] == 8.0
+    assert variant["key_numbers"]["finish_date"] != base["key_numbers"]["finish_date"]
+    var_text = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((Path(variant["project"]) / "chapters").glob("*.typ"))
+    )
+    assert "2026-12-31" in var_text
