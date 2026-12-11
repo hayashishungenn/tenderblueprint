@@ -63,8 +63,8 @@
 - [x] S02 本地参考库实读：两个授权根 250 条索引；真实路径/文件名/摘录只存 `%LOCALAPPDATA%\TenderBlueprint`，仓库内无真实资料。
 - [x] S03 安装契约：wheel 仓外 venv 安装、`doctor --json` 退出 0、`resource_root`/`skill_root` 指向 site-packages、最小 A4 构建 blockers=false；安装/卸载保留用户修改。
 - [x] S05 工作包案例：flow-hvac 与 flow-building-renovation 手算/负例通过；S06 flow-hvac A4 13 页/16:9 12 页，变参 b A4 14 页。
-- [x] Codex CLI 0.177.0 与 Claude Code 2.1.341：只读模式下实际读取 `SKILL.md`/`tool-usage.md`，对“只做进度计划”正确回答 references、CLI 顺序与停机条件（2026-12-11）。
-- [ ] Codex/Claude Code 原生 Skill 发现、安装目录与自然语言一键起跑；OpenCode 等其他 Harness：未实测，发布说明不得宣称支持。
+- [x] 跨 Harness 实测（2026-12-11，详见 `docs/harness-compatibility.md`）：ZCode 4.0.0-50 完成合成双模式/评分/评审/草稿导出；Claude Code 2.1.341 自动发现并执行 doctor/derive；OpenCode dev-1370 自动发现并执行 doctor/derive/status/validate/reflib，并接续 ZCode 项目重新构建 A4（3 页、blockers=false）；Antigravity 1.5.17 Skill 可见并正确路由；Codex 0.177.0 Skill 可读。
+- [ ] 跨 Harness 未完成：Codex 沙箱内 Python 运行时被拒；Antigravity headless 命令权限未授权；Claude 同项目接续遇外部模型 403；Gemini CLI 未安装；原生一键起跑未验证。发布说明不得宣称全平台支持。
 - [ ] 真实项目、真实历史标书入仓、专家/人工逐页签认、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展：按用户决定冻结，未完成。
 
 未完成上述项前，不宣称正式 Beta、不创建正式 Release/tag。
