@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 500 passed, 3 skipped（此前历史快照 273 passed, 3 skipped）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 694 passed, 8 skipped（8 项为 Windows 符号链接权限；历史快照 500 passed/3 skipped 为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -50,7 +50,13 @@
 | AOA FS 正时距（T25） | `graphics/aoa.py`（ADR-0039） | 正 lag 以等待虚工作表示并计入事件时间；负 lag/SS/FF/SF 显式拒绝；多日历 AOA 未实现 |
 | PDF 视觉缺陷预筛（T26） | `quality/defects.py`（Python API，无新增 CLI，ADR-0040） | 空白页、边缘墨迹、文本越界、极小字号、重复页；`scope=machine_prescreen_only`，不写 visual-review；重叠/叠印/字体替换/图片文字/PDF-A 未实现 |
 | MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
-| CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）配置已建立，含 pip-audit、依赖许可检查、gitleaks；GitHub Actions 未实跑 |
+| CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）；main run 48621255828 六组矩阵 + Windows compile/wheel + security 9/9 通过，真实编译证据在 Windows + Noto |
+| 本地历史参考库（S02） | `src/tenderblueprint/reflib/`、`skills/tenderblueprint/scripts/reflib.py`、`references/reference-library.md` | 多根私有配置、只读增量索引、脱敏 list/select、真实路径仅本机 show；真实索引/文件名/摘录不入 Git；旧 .doc/ZIP/云占位按状态登记 |
+| 主 Skill 与安装契约（S03） | `skills/tenderblueprint/SKILL.md`、`references/tool-usage.md`、`scripts/run_tenderblueprint.py`、`resources.resource_root`/`skill_root` | 123 行路由式主 Skill；安装后仓外定位运行时；wheel 资源一致；升级/卸载保留用户修改 |
+| 规范与专业知识手册（S04） | `references/standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`labor-resources.md`、`site-layout.md`、`disciplines/*.md` | 规范来源索引与专业路由；暖通 HV-01～HV-10、房建/改造工作包、劳动力/平面；规范号/数值未核实标待核实，不复制全文 |
+| 工作包流水资源计划（S05） | `planning/work_packages.py`、`examples/flow-hvac/`、`examples/flow-building-renovation/` | BoQ/作业面/班组/生产率/日历→WBS、流水、交接、劳动力四件套；手算与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
+| 数据驱动双模式正文（S06） | `scripts/e2e/run_content_slice.py`、`examples/flow-*/content-brief.json`、`references/content-authoring.md` | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日/峰值随动；synthetic/draft，不冒充正式交付 |
+| 机器预筛与交付门禁（S07） | `review/machine-prescreen.json`、`quality/defects.py`、`evaluation/review.py`、`quality/export.py`（ADR-0042） | 预筛绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；机器通过不设 reviewed；正式导出仍要求逐页视觉审核与角色签审 |
 
 ## 部分实现
 

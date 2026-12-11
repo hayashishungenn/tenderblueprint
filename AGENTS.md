@@ -30,6 +30,22 @@
 | 9–10 | 进行中（合成/配置） | 双模式合成案例贯通；跨平台 CI 配置已建立，Actions 未实跑；真实项目与跨平台实测未完成 |
 | 11–15 | 可选/条件性 | 多格式原生编辑、商业格式、三维与模型协同、AntV 信息图；未完成验证前不得宣称支持 |
 
+### v5 Skills 优先重构进度（2026-12-11）
+
+| 批次 | 状态 | 证据与限制 |
+|---|---|---|
+| S01 架构收口与基线 | 完成并合并 | ADR-0043、`docs/architecture/skills-first-migration.md`；CI 9/9 全绿（run 48621255828：六组矩阵 + Windows compile/wheel + security）；Windows compile 真实构建、Noto Serif/Sans SC 与 Poppler 固定版本、字体字族/Identity-H 匹配、`font_found=False` → unverified；当前全量 694 passed, 8 skipped（8 项为 Windows 符号链接权限） |
+| S02 本地参考库 | 完成并合并 | `src/tenderblueprint/reflib/`、`scripts/reflib.py`、`references/reference-library.md`；本机两个授权根共 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；真实路径/文件名/摘录只存 `%LOCALAPPDATA%\TenderBlueprint`，未入 Git |
+| S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行、任务路由与工具解析；`tool-usage.md`、`reference-library.md`、`run_tenderblueprint.py`；wheel 仓外安装、`resource_root`/`skill_root` 源与分发一致；安装/卸载保留用户修改 |
+| S04a 规范与暖通知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`disciplines/hvac-mechanical.md`（HV-01～HV-10，17 字段/包）；规范号/数值未核实一律标待核实 |
+| S04b 房建/改造与资源平面 | 完成并合并 | `disciplines/building.md`、`disciplines/renovation.md`、`labor-resources.md`、`site-layout.md`；工作包深度与待核标记同 S04a |
+| S05 工作包流水资源计划 | 完成并合并 | `planning/work_packages.py`、四件套输出、两套合成案例 `examples/flow-hvac`/`flow-building-renovation`、`tests/test_work_packages.py`；手算金标准与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
+| S06 双模式正文与草稿 PDF | 完成并合并 | `scripts/e2e/run_content_slice.py`、`content-brief.json`、`references/content-authoring.md`、`tests/test_content_slice.py`；flow-hvac A4 13 页/16:9 12 页，变参 b A4 14 页、完成日 2027-01-05、峰值 14；全部 synthetic/draft，不冒充正式交付 |
+| S07 评分评审与机器预筛 | 完成并合并 | `review/machine-prescreen.json` 绑定 PDF SHA、error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核；ADR-0042；`tests/test_prescreen.py` 19 例 |
+| S08 跨 Harness 验收与文档 | 完成（本批） | Windows 安装/wheel 仓外烟测记录；ZCode 本会话为开发环境证据，Codex/Claude Code 等原生发现未实测；文档状态与未验证项显式记录 |
+
+未变：真实项目、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展仍按用户 2026-12-10 决定冻结，代码保持显式限制。
+
 外部依赖/需人工签认项（真实项目样本、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6 复验、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展）已由用户决定暂不推进（2026-12-10）；代码保持显式 `not_implemented` 或限制说明，不得宣称支持。
 
 每次阶段推进后更新本表，并在 `docs/development-status.md` 记录阻塞项。
