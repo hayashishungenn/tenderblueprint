@@ -37,7 +37,7 @@
 ## 4. 已知限制与阻塞
 
 - **Codex**：Skill 文件可读，但沙箱内 `~/.local/bin/tenderblueprint.exe` 报 `uv trampoline failed to canonicalize script path`；改用源码 venv 时 `permission denied (os error 5)`。未完成运行时调用与 PDF 构建。
-- **Antigravity**：`--print` headless 模式下命令工具需要 `command` 权限；默认模式无法交互授权，未执行 doctor/构建。可行路径：在 `settings.json` 增加最小 allow-rule，或使用 `--dangerously-skip-permissions`（本次未采用）。
+- **Antigravity**：`--print` headless 模式下命令工具需要 `command` 权限；默认模式无法交互授权，未执行 doctor/构建。可行路径：在 `settings.json` 增加最小 allow-rule，或使用 `--dangerously-skip-permissions`（本次未采用）。官方 CLI 目录复测后额度耗尽（429 RESOURCE_EXHAUSTED，约 29 小时后恢复），未完成运行时调用。
 - **Claude Code**：发现、加载、doctor/derive 成功；随后同一环境出现 `403 This model is not available in your country`，跨项目 status 命令未完成。属外部模型可用性阻塞，不是 Skill 错误。
 - **OpenCode**：默认配置模型 `hungerg-free` 已弃用，必须显式 `--model opencode-go/step-5`；否则在调用前即失败。
 - **Gemini CLI**：未安装，未验收；不得宣称支持。
