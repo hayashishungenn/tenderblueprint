@@ -36,8 +36,9 @@ def _typst_has_font(family: str) -> bool:
 
 NEEDS_BUILD = pytest.mark.skipif(
     shutil.which("typst") is None
+    or shutil.which("pdftotext") is None
     or not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要 typst 与 SimSun/SimHei 做真实双模式构建",
+    reason="需要 typst、pdftotext(Poppler) 与 SimSun/SimHei 做真实双模式构建",
 )
 
 

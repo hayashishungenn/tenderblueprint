@@ -2041,6 +2041,8 @@ def build_document(
                 ],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=180,
             )
             if proc.returncode != 0:
@@ -2082,6 +2084,8 @@ def build_document(
                     cwd=str(root),
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=90,
                 )
                 if proc_eval.returncode == 0:

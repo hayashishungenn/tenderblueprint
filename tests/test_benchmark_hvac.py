@@ -63,6 +63,10 @@ NEEDS_BENCHMARK_FONTS = pytest.mark.skipif(
     not _benchmark_fonts_available(),
     reason="需要示例配置字体（SimSun/SimHei/Source Han Sans 或 CI 适配的 Noto CJK）",
 )
+NEEDS_PDFTOTEXT = pytest.mark.skipif(
+    shutil.which("pdftotext") is None,
+    reason="需要 pdftotext(Poppler) 做 PDF 排版几何复核",
+)
 
 
 def _load_script_module():
@@ -101,6 +105,7 @@ def test_benchmark_static_contract() -> None:
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 @NEEDS_BENCHMARK_FONTS
+@NEEDS_PDFTOTEXT
 def test_benchmark_dual_mode_build(tmp_path) -> None:
     module = _load_script_module()
     project = module.materialize_project(tmp_path / "proj")

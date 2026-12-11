@@ -195,6 +195,8 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                 ],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=180,
             )
             if proc.returncode != 0:
