@@ -769,6 +769,34 @@ def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[d
     return result
 
 
+def write_content_blocks(project: Path, brief: dict, chapters: dict[str, str]) -> list[dict]:
+    """把生成章节登记为 content_blocks，并按 brief.responds_in 关联评分项。
+
+    只登记结构与响应位置，不把生成正文当已核实事实；status 固定 draft。
+    """
+    criteria = brief.get("scoring_items") or []
+    blocks: list[dict] = []
+    for index, name in enumerate(sorted(chapters), 1):
+        text = chapters[name]
+        match = re.search(r'#tb-block\("([^"]+)"\)', text)
+        block_id = match.group(1) if match else f"ch{index}"
+        criterion_ids = [
+            str(item["id"]) for item in criteria
+            if re.search(rf"第\s*{index}\s*章", str(item.get("responds_in") or ""))
+        ]
+        blocks.append({
+            "block_id": block_id,
+            "chapter": f"ch{index}",
+            "criterion_ids": criterion_ids,
+            "status": "draft",
+            "output_location": f"chapters/{name}",
+            "notes": "S06 合成草稿；数字由工作包/流水/劳动力编译结果注入，待专业审核",
+        })
+    (project / "data" / "content_blocks.json").write_text(
+        json.dumps(blocks, ensure_ascii=False, indent=2), encoding="utf-8")
+    return blocks
+
+
 def write_scoring_inputs(project: Path, brief: dict) -> dict:
     """把 brief 评分项写成未知区间自评，供 score/review/draft 使用。
 
@@ -880,6 +908,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         (project / "chapters" / name).write_text(text, encoding="utf-8", newline="\n")
     for name, text in pages.items():
         (project / "pages" / name).write_text(text, encoding="utf-8", newline="\n")
+    content_blocks = write_content_blocks(project, brief, chapters)
 
     doc_config = {
         "title": brief.get("title", case),
@@ -936,6 +965,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         "case": case, "variant": variant, "project": str(project),
         "brief": "data/content-brief.json",
         "scoring_inputs": scoring_inputs,
+        "content_blocks": len(content_blocks),
         "four_piece": ["analysis/work-packages.json", "plans/flow.json", "plans/handover.json", "plans/labor.json"],
         "formal_export": "not_run（合成草稿，无人工逐页视觉签认，不冒充正式交付）",
     })
