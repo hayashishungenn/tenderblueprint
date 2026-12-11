@@ -20,6 +20,15 @@
 - T24 XER 最小交换：新增 `interchange/xer.py`（Python API，无新增 CLI）；六表导出与自导入往返、FS/SS/FF/SF、1 工作日=8 小时；未以 Primavera P6 验证（ADR-0038）。
 - T25 双代号正时距：`graphics/aoa.py` 支持 FS 正 lag 的等待虚工作并计入事件时间；负 lag/SS/FF/SF 仍显式拒绝（ADR-0039）。
 - T26 PDF 视觉缺陷预筛：新增 `quality/defects.py`（Python API，无新增 CLI）；空白页、边缘墨迹、文本越界、极小字号、重复页；固定机器预筛范围，不替代人工逐页审核（ADR-0040）。
+- v5 Skills 优先重构（2026-12-11）：
+  - S01 架构与基线：ADR-0043、`docs/architecture/skills-first-migration.md`；CI 迁移到 Windows 真实编译门禁（Typst 0.15.1 + Noto Serif/Sans SC + Poppler 固定版本），六组矩阵 + compile + wheel + security 全绿；字体字族/Identity-H 匹配与 `font_found=False` → unverified；当前全量 694 passed, 8 skipped。
+  - S02 本地参考库：新增 `reflib`（多根私有配置、只读增量索引、脱敏检索）与 `skills/tenderblueprint/scripts/reflib.py`；真实路径/文件名/摘录只存本机，不入 Git。
+  - S03 主 Skill 与安装契约：`SKILL.md` 缩减为 123 行路由式入口，新增 `tool-usage.md`、`reference-library.md`、`run_tenderblueprint.py`；wheel/安装资源定位与源分发一致性验证。
+  - S04 规范与专业知识：新增 `standards-index.md`、`discipline-index.md`、施工组织/流水/工程图/劳动力/平面手册与 `disciplines/hvac-mechanical.md`（HV-01～HV-10）、`building.md`、`renovation.md`；未核实规范号/数值一律待核实。
+  - S05 工作包流水资源：新增 `planning/work_packages.py` 与两套合成案例 `examples/flow-hvac`、`examples/flow-building-renovation`；WBS/流水/交接/劳动力四件套，手算与 blocked/infeasible/unknown 负例。
+  - S06 双模式正文：新增 `scripts/e2e/run_content_slice.py`、`content-brief.json`、`content-authoring.md`；flow-hvac A4 13 页/16:9 12 页，变参 b A4 14 页、完成日与峰值随动；全部 synthetic/draft。
+  - S07 机器预筛与门禁：`review/machine-prescreen.json` 绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核与角色签审（ADR-0042）。
+  - S08 验收与文档：更新能力台账、状态、发布清单与兼容性；ZCode 本会话为开发证据，Codex/Claude Code 等原生发现未实测。
 
 ## [0.1.0] - Alpha（未正式发布）
 

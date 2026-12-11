@@ -103,3 +103,20 @@
 3. 用户提供真实项目数据时，再扩充 `init` 样例与真实样本验证。
 4. T10 CI workflow 已建立但 GitHub Actions 未实跑；首次触发结果须留档。
 5. 新需求按用户指定优先级推进。
+
+## v5 Skills 优先重构（2026-12-11）
+
+执行任务书：`docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md`；架构决策：`docs/adr/0043-skills-first-architecture.md`；迁移清单：`docs/architecture/skills-first-migration.md`。
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| S01 基线与 ADR | 完成并合并 | main CI run 48621255828 全绿（六组矩阵 + Windows compile/wheel + security）；当前全量 694 passed, 8 skipped | 8 skip 为 Windows 符号链接权限；macOS/Linux 只跑单元与矩阵测试，不做核心编译结论 |
+| S02 本地参考库 | 完成并合并 | 本机两个授权根 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；4 份代表样本精读，提炼通用结构/版式规则 | 真实路径/文件名/摘录/索引只在 `%LOCALAPPDATA%\TenderBlueprint`；ZIP 未解压、旧 .doc 未转换；真实云占位/加密样本待核 |
+| S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行；`run_tenderblueprint.py` 仓外定位；wheel 仓外 venv 安装、doctor 与资源定位通过；源/分发一致性测试 | Codex/Claude Code 原生发现未实测；Harness 目录规范按各产品实际为准 |
+| S04 规范与专业知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、通用施工组织/流水/工程图手册；暖通 HV-01～HV-10、房建/改造工作包、劳动力与平面手册 | 规范号/条号/数值未核实一律“待核实”；未复制规范全文；专业复核与真实项目适用性未验证 |
+| S05 工作包流水资源计划 | 完成并合并 | `planning/work_packages.py` 四件套；两套合成案例（暖通拆改、房建改造）；手算金标准、循环/不可行/资源超限/未知生产率负例；`test_work_packages.py` 20 例 | 多日历×RCPSP 联合、班次/时区、自动生产率估算、图纸计量未实现 |
+| S06 双模式正文与草稿 PDF | 完成并合并 | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日 2027-01-05、峰值 14；`test_content_slice.py` 4 例 | 两套合成案例；SimSun/SimHei/Source Han Sans 本地字体；正式签认与逐页人工审核未做；第二套内容扩展可继续 |
+| S07 评分评审与机器预筛 | 完成并合并 | `review/machine-prescreen.json` PDF SHA 绑定；error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核；`test_prescreen.py` 19 例 | 预筛无签名，只防过期/误用；重叠/叠印/字体替换/图片文字/PDF-A 仍靠人工 |
+| S08 跨 Harness 验收 | 完成（本批） | Windows 安装/ wheel 仓外烟测；文档能力台账与未验证项记录 | ZCode 仅为开发会话证据；Codex/Claude Code/OpenCode 等未实测；正式 Release/tag 未发布 |
+
+冻结项与 2026-12-10 决定一致：真实项目与真实历史标书入仓、专家/人工逐页签认、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展暂不推进；代码保持显式限制。
