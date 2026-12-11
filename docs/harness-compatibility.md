@@ -9,13 +9,13 @@
 | ZCode（主力） | 4.0.0-50 | `~/.zcode/skills/tenderblueprint`（指向共享副本） | 当前会话 `Skill` 工具；无独立 CLI | 已加载 `tenderblueprint`，读取 19 个 references 入口；当前会话执行完整流水线 |
 | Claude Code | 2.1.341 | `~/.claude/skills/tenderblueprint`（指向共享副本） | `claude -p ... --allowedTools ...` | 自动发现并加载；`tenderblueprint doctor/derive` 实际执行成功 |
 | OpenCode | v0.0.0-dev-1370 | `~/.config/opencode/skills/tenderblueprint`（指向共享副本） | `opencode run --model opencode-go/step-5 --auto --format json` | 自动发现并加载；doctor/derive/status/validate/reflib 实际执行成功 |
-| Codex | codex-cli 0.177.0 | `~/.codex/skills/tenderblueprint`（指向共享副本） | `codex exec -C <dir> --skip-git-repo-check -s read-only|workspace-write` | 文件系统可读，未进入会话技能清单；运行时启动被沙箱阻断 |
-| Antigravity CLI | 1.5.17（`~/.gemini/bin/agy.exe`） | `~/.agents/skills/tenderblueprint`；`agy --add-dir` | `agy.exe -p "..." --add-dir <dir>` | 可见并正确路由；headless 命令权限未授权，未执行 |
-| Gemini CLI | 未安装（`gemini` 不在 PATH，`~/.gemini/bin` 仅有 `agy.exe`） | — | — | 未验收；`~/.gemini/skills` 为空 |
+| Codex | codex-cli 0.177.0 | 官方文档用户级 `$HOME/.agents/skills`；本机另有 `~/.codex/skills/tenderblueprint` 符号链接 | `codex exec -C <dir> --skip-git-repo-check -s read-only|workspace-write` | 官方路径的共同副本存在；本会话未进入技能清单；运行时启动被沙箱阻断 |
+| Antigravity CLI | 1.5.17（`~/.gemini/bin/agy.exe`） | 官方 CLI 目录 `~/.gemini/antigravity-cli/skills/tenderblueprint`（已安装）；另有 `~/.agents/skills` 共享副本 | `agy.exe -p "..." --add-dir <dir>` | 官方目录下可见，读到 `version: "0.1.0"` 与 `references/workflow.md`；headless 命令权限未授权，未执行 |
+| Gemini CLI | 未安装（`gemini` 不在 PATH，`~/.gemini/bin` 仅有 `agy.exe`） | 官方用户级 `~/.gemini/skills`（空） | — | 未验收 |
 
 ## 2. 共享安装与运行时
 
-- 共享 Skill：`~/.agents/skills/tenderblueprint`，28 个文件，安装清单 `.tenderblueprint-install.json`；ZCode/Claude/Codex/OpenCode 的 skills 目录均指向该副本。安装/更新使用 `python scripts/install.py install --target <skills-dir>`，`--force` 先备份；本次更新产生 `20261211T152705Z` 备份。
+- 共享 Skill：`~/.agents/skills/tenderblueprint`，28 个文件，安装清单 `.tenderblueprint-install.json`；ZCode/Claude/Codex/OpenCode 的 skills 目录均指向该副本。Antigravity CLI 使用其官方目录 `~/.gemini/antigravity-cli/skills/tenderblueprint` 的独立安装（内容同源）。安装/更新使用 `python scripts/install.py install --target <skills-dir>`，`--force` 先备份；本次更新产生 `20261211T152705Z` 备份。
 - 共享运行时：`uv build --wheel` 后 `uv tool install --force dist/*.whl`，可执行文件 `~/.local/bin/tenderblueprint.exe`，版本 `0.1.0`；核心依赖 `jsonschema`、`pypdf`。Python、Typst、字体与可选依赖由各项目环境/`doctor` 检查。
 - 参考库：`%LOCALAPPDATA%\TenderBlueprint\reference-library.json` 与 `index\index.json`，3 个本机授权根、8,473 条索引；`reflib.py` 已支持从 uv tool 运行时定位包。真实路径/文件名/摘录只在本地，仓库无真实资料。
 
@@ -67,4 +67,13 @@ codex exec -C <project> --skip-git-repo-check -s read-only "使用 tenderbluepri
 ~/.gemini/bin/agy.exe -p "使用 tenderblueprint skill..." --add-dir <project>
 ```
 
-结论：共享 Skill 与运行时方案在 ZCode、Claude Code、OpenCode 已实际可用；Antigravity 完成 Skill 发现与路由验证；Codex 仅完成文件读取；Gemini CLI 未安装。跨 Harness 验收尚未全部完成，发布说明不得宣称全平台原生支持。
+## 6. 官方文档核对（2026-12-11）
+
+- Claude Code Skills：<https://code.claude.com/docs/en/skills>（用户级 `~/.claude/skills/<name>/SKILL.md`，项目级 `.claude/skills/<name>/SKILL.md`）。
+- OpenCode Skills：<https://opencode.ai/docs/skills/>（全局 `~/.config/opencode/skills`）。
+- Codex Skills：<https://learn.chatgpt.com/docs/build-skills>（用户级 `$HOME/.agents/skills`；本机共享副本位于该路径）。
+- Antigravity Agent Skills：<https://antigravity.google/docs/ide-skills>（CLI 全局 `~/.gemini/antigravity-cli/skills/<skill-name>/`）。
+- ZCode：无独立公开 CLI 文档；本机配置目录 `~/.zcode/skills` 为实测发现路径。
+- Gemini CLI：未安装，未核对其当前 Skill 目录；`~/.gemini/skills` 为空。
+
+结论：共享 Skill 与运行时方案在 ZCode、Claude Code、OpenCode 已实际可用；Antigravity 完成官方目录发现与路由验证；Codex 完成 Skill 读取但运行时被沙箱阻断；Gemini CLI 未安装。跨 Harness 验收尚未全部完成，发布说明不得宣称全平台原生支持。

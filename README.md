@@ -93,7 +93,7 @@ tenderblueprint doctor --json
 | Claude Code | `~/.claude/skills/tenderblueprint` | `claude -p` |
 | OpenCode | `~/.config/opencode/skills/tenderblueprint` | `opencode run --model opencode-go/step-5 --auto` |
 | Codex | `~/.codex/skills/tenderblueprint` | `codex exec`（当前沙箱限制运行时） |
-| Antigravity | `~/.agents/skills/tenderblueprint`、`agy --add-dir` | `agy.exe -p`（headless 需 command 权限） |
+| Antigravity | `~/.gemini/antigravity-cli/skills/tenderblueprint`（官方 CLI 目录） | `agy.exe -p`（headless 需 command 权限） |
 
 以上目录可用符号链接指向共享副本，避免多套核心实现。完整证据与限制见 [`docs/harness-compatibility.md`](docs/harness-compatibility.md)。
 

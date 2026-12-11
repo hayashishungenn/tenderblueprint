@@ -38,7 +38,7 @@ python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
 | Claude Code | `~/.claude/skills/tenderblueprint` | `claude -p` | 自动发现；doctor/derive 成功；后续外部模型 403 |
 | OpenCode | `~/.config/opencode/skills/tenderblueprint` | `opencode run --model opencode-go/step-5 --auto` | 自动发现；doctor/derive/status/validate/reflib 成功 |
 | Codex | `~/.codex/skills/tenderblueprint` | `codex exec` | Skill 可读；运行时被沙箱阻断 |
-| Antigravity | `~/.agents/skills/tenderblueprint`、`agy --add-dir` | `agy.exe -p` | Skill 可见并正确路由；headless 命令权限未授权 |
+| Antigravity | `~/.gemini/antigravity-cli/skills/tenderblueprint`（官方 CLI 目录） | `agy.exe -p` | Skill 可见并正确路由；headless 命令权限未授权 |
 | Gemini CLI | 未安装 | — | 未验收 |
 
 共享安装：
