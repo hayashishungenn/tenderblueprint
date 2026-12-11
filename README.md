@@ -71,6 +71,32 @@ python scripts/install.py uninstall --target <Harness 技能目录>
 
 默认 dry-run 只预览；安装清单记录文件 sha256，卸载时校验并保留已修改文件（修改文件保留），路径/符号链接有防护；已存在文件拒绝覆盖，需显式 `--force`（先备份）；卸载只删除安装清单内未修改文件。技能目录需按各 Harness 实际规范确认，未实测路径不得标记支持。wheel 安装包含 schemas/templates/skills 资源，`resources.resource_root` 包内优先、源码回退。
 
+### 共享安装（推荐）
+
+一套 Skill + 一套运行时，供所有 Harness 指向同一副本：
+
+```bash
+# 1. 共享 Skill 副本
+python scripts/install.py install --target ~/.agents/skills/tenderblueprint --force
+
+# 2. 共享运行时（wheel + uv tool）
+uv build --wheel --out-dir dist
+uv tool install --force dist/tenderblueprint-*.whl
+tenderblueprint doctor --json
+```
+
+2026-12-11 本机实测的 Skill 发现目录：
+
+| Harness | Skill 目录 | 非交互入口 |
+|---|---|---|
+| ZCode | `~/.zcode/skills/tenderblueprint` | 当前会话 `Skill` 工具 |
+| Claude Code | `~/.claude/skills/tenderblueprint` | `claude -p` |
+| OpenCode | `~/.config/opencode/skills/tenderblueprint` | `opencode run --model opencode-go/step-5 --auto` |
+| Codex | `~/.codex/skills/tenderblueprint` | `codex exec`（当前沙箱限制运行时） |
+| Antigravity | `~/.agents/skills/tenderblueprint`、`agy --add-dir` | `agy.exe -p`（headless 需 command 权限） |
+
+以上目录可用符号链接指向共享副本，避免多套核心实现。完整证据与限制见 [`docs/harness-compatibility.md`](docs/harness-compatibility.md)。
+
 ## PoC
 
 ```bash

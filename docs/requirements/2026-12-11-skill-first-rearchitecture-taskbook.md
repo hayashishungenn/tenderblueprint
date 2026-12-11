@@ -260,3 +260,15 @@ AI 负责组织完整专业正文而不只是填模板空格。每节根据具�
 ## 13. 本次任务书交付边界
 
 本轮为远端源码静态核查、官方/上游公开参考检索及下一阶段任务书撰写；未修改任何业务代码、未复跑项目测试、未实际读取 Windows D 盘、未核验真实历史标书内容、未执行安装及 PDF 编译。真实路径、文件种类/数量、规范逐条现行效力及实际 Harness 支持需由本地执行代理按本文验证。使用授权 GitHub API 提交单一文档，检查目标HEAD、父提交、远端diff和文件内容；非本地checkout操作，不声称执行本地git pull/rebase或检查本机未提交修改。
+
+## 14. 跨 Harness 兼容性验收范围补充（2026-12-11 晚）
+
+用户本机实际安装并使用的 Harness 为：**ZCode（主力，最高优先级）、Claude Code、OpenCode、Codex / ChatGPT、Gemini CLI / Antigravity**。跨 Harness 验收不得仅以其中三家结果宣称完成。
+
+- 所有 Harness 共享同一套核心 Skill、references、Typst 模板、工程计算工具与本地历史参考库；禁止分别维护多套核心实现。安装目录可用符号链接指向同一共享副本。
+- 逐项检查：实际安装版本、官方文档、本地配置、Skill 发现目录、调用方式、工具执行权限、非交互执行能力。
+- 验收十项：① Skill 安装/发现/显式调用；② references 按需读取；③ 仓外完整任务；④ 访问本机 D 盘同步云参考资料；⑤ 调用 Python/Typst/工程绘图；⑥ 生成 A4 与 16:9 PDF；⑦ 工程计算/评分/整改审核；⑧ 跨 Harness 接续同一项目；⑨ Skill 更新/卸载/用户配置保护；⑩ 各 Harness 功能与限制。
+- ZCode 先执行完整业务验收；其余按实际安装顺序验证。无无交互接口的工具可用原生交互测试，但必须记录证据，不得假称通过。
+- 每项记录实际命令、版本、退出码、产物/哈希、阻塞原因；外部模型或权限阻塞如实记录并继续其他任务，禁止空转。
+- 更新本任务书、`docs/compatibility.md`、安装说明与 Skill 使用文档后，检查 Git diff、原子提交并推送。
+- 截至本补充：ZCode 完成合成双模式/评分/评审/草稿导出；Claude Code 与 OpenCode 完成发现与运行时调用；Codex 受沙箱运行时限制；Antigravity 完成发现/路由但 headless 命令权限未授权；Gemini CLI 未安装。完整证据见 `docs/harness-compatibility.md`。
