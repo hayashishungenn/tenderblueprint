@@ -42,7 +42,7 @@
 | S05 工作包流水资源计划 | 完成并合并 | `planning/work_packages.py`、四件套输出、两套合成案例 `examples/flow-hvac`/`flow-building-renovation`、`tests/test_work_packages.py`；手算金标准与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
 | S06 双模式正文与草稿 PDF | 完成并合并 | `scripts/e2e/run_content_slice.py`、`content-brief.json`、`references/content-authoring.md`、`tests/test_content_slice.py`；flow-hvac A4 13 页/16:9 12 页，变参 b A4 14 页、完成日 2027-01-05、峰值 14；flow-building-renovation A4 14 页/16:9 12 页，变参 b 完成日 2026-12-31、峰值 8；`--pipeline` 完成 analyze/score/review/export --draft（评分区间 0–100、确定值 0、机器预筛 0 error/14 warning）；全部 synthetic/draft，不冒充正式交付 |
 | S07 评分评审与机器预筛 | 完成并合并 | `review/machine-prescreen.json` 绑定 PDF SHA、error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核；ADR-0042；`tests/test_prescreen.py` 19 例 |
-| S08 跨 Harness 验收与文档 | 完成（本批） | Windows 安装/wheel 仓外烟测；Codex CLI 0.177.0（`codex exec -C ... -s read-only`）与 Claude Code 2.1.341（`claude -p --add-dir ... --allowedTools Read,Glob,Grep`）均实际读取 `SKILL.md`/`tool-usage.md` 并对“只做进度计划”给出正确路由与停机条件；原生 Skill 发现/安装未实测；文档状态与未验证项显式记录 |
+| S08 跨 Harness 验收与文档 | 完成（本批，另有 S13 补充） | 共享 Skill `~/.agents/skills/tenderblueprint` + 共享运行时 `~/.local/bin/tenderblueprint.exe`；ZCode 4.0.0-50 完成合成双模式/评分/评审/草稿导出；Claude Code 2.1.341 自动发现并执行 doctor/derive；OpenCode dev-1370 自动发现并执行 doctor/derive/status/validate/reflib；Codex 0.177.0 Skill 可读但运行时受沙箱阻断；Antigravity 1.5.17 Skill 可见但 headless 命令权限未授权；Gemini CLI 未安装。证据见 `docs/harness-compatibility.md` | 原生一键起跑、跨 Harness 连续接续全链路、真实项目未完成；未完成前不宣称全平台支持 |
 
 未变：真实项目、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展仍按用户 2026-12-10 决定冻结，代码保持显式限制。
 

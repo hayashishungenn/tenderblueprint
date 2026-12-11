@@ -28,6 +28,29 @@ python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
 
 三条都能输出即证明运行时与 Skill 均已正确定位；任一失败按第 4 节状态处理。
 
+## 1.1 Harness 安装位置（2026-12-11 实测）
+
+所有 Harness 共用同一份 Skill 副本与同一运行时，禁止分别维护核心实现。实测版本、命令与限制详见仓库 `docs/harness-compatibility.md`。
+
+| Harness | Skill 目录 | 非交互入口 | 当前实测 |
+|---|---|---|---|
+| ZCode | `~/.zcode/skills/tenderblueprint` | 会话 `Skill` 工具 | 已加载并完成合成双模式流水线 |
+| Claude Code | `~/.claude/skills/tenderblueprint` | `claude -p` | 自动发现；doctor/derive 成功；后续外部模型 403 |
+| OpenCode | `~/.config/opencode/skills/tenderblueprint` | `opencode run --model opencode-go/step-5 --auto` | 自动发现；doctor/derive/status/validate/reflib 成功 |
+| Codex | `~/.codex/skills/tenderblueprint` | `codex exec` | Skill 可读；运行时被沙箱阻断 |
+| Antigravity | `~/.agents/skills/tenderblueprint`、`agy --add-dir` | `agy.exe -p` | Skill 可见并正确路由；headless 命令权限未授权 |
+| Gemini CLI | 未安装 | — | 未验收 |
+
+共享安装：
+
+```bash
+python scripts/install.py install --target ~/.agents/skills/tenderblueprint --force
+uv build --wheel --out-dir dist
+uv tool install --force dist/tenderblueprint-*.whl
+```
+
+`reflib.py` 会从 PATH 的 uv tool 运行时（`%APPDATA%\uv\tools` 或 `~/.local/share/uv/tools`）定位包；真实参考库配置与索引仍只在本机。
+
 ## 2. 依赖（按需，禁止装入用户项目开发依赖）
 
 | 能力 | 依赖 | 来源 |

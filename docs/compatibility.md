@@ -18,15 +18,19 @@
 
 ## Harness / Agent 平台
 
-| Harness | 基础文件 + CLI 模式 | 原生 Skill 加载 | 说明 |
-|---|---|---|---|
-| ZCode | 已验证（本会话运行 CLI/测试） | 未验证 | 技能目录已按标准组织，尚未走原生发现流程 |
-| Codex | 已验证（0.177.0，`codex exec -C ... -s read-only` 读取 SKILL.md/tool-usage.md 并正确路由，2026-12-11） | 未验证 | 原生 Skill 发现与安装目录未实测；本次为文件+CLI 模式 |
-| Claude Code | 已验证（2.1.341，`claude -p --add-dir ... --allowedTools Read,Glob,Grep` 读取 SKILL.md/tool-usage.md 并正确路由，2026-12-11） | 未验证 | 原生 Skill 发现与安装目录未实测；本次为文件+CLI 模式 |
-| Cursor | 未验证 | 未验证 | 待核实其 Skill 支持范围 |
-| Gemini CLI / OpenCode / Antigravity / WorkBuddy / Command Code / OpenClaw / Hermes / DeepSeek Harness | 未验证 | 未验证 | 不宣称原生支持 |
+实测明细、配置路径、命令与阻塞见 [`docs/harness-compatibility.md`](harness-compatibility.md)（2026-12-11）。
 
-基础模式要求宿主具备文件读取与命令执行能力；`SKILL.md` 与 CLI 不依赖某个模型 SDK。
+| Harness | 实测版本 | Skill 发现 | 非交互执行 | 结论与限制 |
+|---|---|---|---|---|
+| ZCode（主力） | 4.0.0-50 | 已验证：`~/.zcode/skills/tenderblueprint` 指向共享副本，`Skill` 工具加载 | 当前会话完成合成项目双模式流水线 | 完整业务验收（合成）；GUI 无独立 CLI；真实项目/人工签认未做 |
+| Claude Code | 2.1.341 | 已验证：`~/.claude/skills/tenderblueprint` 自动发现 | `claude -p` 执行 doctor/derive 成功 | 后续调用遇外部模型 403，跨项目 status 未完成；原生安装可用 |
+| OpenCode | v0.0.0-dev-1370 | 已验证：`~/.config/opencode/skills/tenderblueprint` 自动发现 | `opencode run --model opencode-go/step-5 --auto` 执行 doctor/derive/status/validate/reflib 成功 | 默认模型 `hungerg-free` 已弃用，需显式指定 `step-5` |
+| Codex | 0.177.0 | 部分：`~/.codex/skills/tenderblueprint` 文件可读，未进入会话技能清单 | `codex exec` 读取 Skill 与路由成功；运行时启动被沙箱阻断 | `uv trampoline failed to canonicalize script path`、权限 `os error 5`；未完成 PDF 构建 |
+| Antigravity CLI | 1.5.17 | 已验证：`agy.exe -p` 可见并正确路由 | headless 命令权限未授权 | 需在 `settings.json` 配置 `command` allow-rule 或交互授权；未完成 PDF 构建 |
+| Gemini CLI | 未安装 | 未验收 | — | `gemini` 不在 PATH；不得宣称支持 |
+| Cursor / WorkBuddy / Command Code / OpenClaw / Hermes / DeepSeek Harness | 未验证 | 未验证 | 未验证 | 不宣称原生支持 |
+
+基础模式要求宿主具备文件读取与命令执行能力；`SKILL.md` 与 CLI 不依赖某个模型 SDK。所有已测 Harness 共用 `~/.agents/skills/tenderblueprint` 与 `~/.local/bin/tenderblueprint.exe`。
 
 ## 字体
 
