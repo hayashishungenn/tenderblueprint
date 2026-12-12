@@ -22,7 +22,13 @@ import re
 import shutil
 from pathlib import Path
 
-from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from ..workflow.state import (
+    ProjectError,
+    ProjectLock,
+    atomic_write_json,
+    reset_project_output_directory,
+    utc_now,
+)
 
 __all__ = [
     "TableExtractionError",
@@ -880,10 +886,10 @@ def extract_tables(
         }
 
         if write_report:
-            tables_dir = root / "analysis" / "tables"
-            if tables_dir.exists():
-                shutil.rmtree(tables_dir)
-            tables_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                tables_dir = reset_project_output_directory(root, "analysis/tables")
+            except ProjectError as exc:
+                raise TableExtractionError(exc.code, str(exc), exc.details) from exc
             atomic_write_json(tables_dir / "index.json", report)
             atomic_write_json(
                 tables_dir / "scoring-candidates.json",

@@ -103,6 +103,24 @@ def test_benchmark_static_contract() -> None:
     assert blocks[0]["criterion_ids"] == ["crit-1"]
 
 
+def test_materialize_project_refuses_unowned_existing_directory(tmp_path) -> None:
+    # R01 入口级：无归属标记的既有目录不得被物化清理删除。
+    module = _load_script_module()
+    allowed_base = tmp_path / "cache"
+    allowed_base.mkdir()
+    existing = allowed_base / "project"
+    existing.mkdir()
+    sentinel = existing / "sentinel.txt"
+    sentinel.write_text("keep-me\n", encoding="utf-8")
+    try:
+        module.materialize_project(existing)
+    except Exception as exc:
+        assert "unsafe_cleanup" in str(exc) or "拒绝" in str(exc) or "归属" in str(exc), exc
+    else:
+        raise AssertionError("无归属标记的既有目录被物化清理，哨兵应保持不变")
+    assert sentinel.read_text(encoding="utf-8") == "keep-me\n"
+
+
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 @NEEDS_BENCHMARK_FONTS
 @NEEDS_PDFTOTEXT

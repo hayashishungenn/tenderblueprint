@@ -63,6 +63,36 @@ def test_generated_sources_have_no_fabricated_standard_numbers() -> None:
     assert not re.search(r"\b(GB|JGJ|CJJ)\s?\d", script)
 
 
+def test_materialize_refuses_unowned_existing_and_user_dir(tmp_path) -> None:
+    # R01 入口级：无归属标记的既有目录、宿主用户目录都不得被物化清理删除。
+    module = _load_script()
+    allowed_base = tmp_path / "cache"
+    allowed_base.mkdir()
+    existing = allowed_base / "proj"
+    existing.mkdir()
+    sentinel = existing / "sentinel.txt"
+    sentinel.write_text("keep-me\n", encoding="utf-8")
+    try:
+        module.materialize("flow-hvac", existing)
+    except Exception as exc:
+        assert "unsafe_cleanup" in str(exc) or "拒绝" in str(exc) or "归属" in str(exc), exc
+    else:
+        raise AssertionError("无归属标记的既有目录被物化清理，哨兵应保持不变")
+    assert sentinel.read_text(encoding="utf-8") == "keep-me\n"
+
+    home_like = tmp_path / "home"
+    home_like.mkdir()
+    home_sentinel = home_like / "sentinel.txt"
+    home_sentinel.write_text("keep-home\n", encoding="utf-8")
+    try:
+        module.materialize("flow-hvac", home_like)
+    except Exception as exc:
+        assert "unsafe_cleanup" in str(exc) or "拒绝" in str(exc) or "归属" in str(exc), exc
+    else:
+        raise AssertionError("用户目录被物化清理，哨兵应保持不变")
+    assert home_sentinel.read_text(encoding="utf-8") == "keep-home\n"
+
+
 @NEEDS_BUILD
 def test_hvac_dual_mode_build_and_consistency(tmp_path) -> None:
     module = _load_script()

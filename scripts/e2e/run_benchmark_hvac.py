@@ -19,6 +19,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tenderblueprint.cli import main  # noqa: E402
+from tenderblueprint.workflow.state import (  # noqa: E402
+    ProjectError,
+    mark_owned_directory,
+    reset_owned_directory,
+)
 
 BENCH = ROOT / "examples" / "benchmark-hvac"
 PHASE5 = ROOT / "examples" / "phase5-demo"
@@ -35,16 +40,22 @@ SHARED_ASSETS = ["timeline.svg", "quadrant.svg", "hierarchy.svg",
 
 
 def materialize_project(dest: Path) -> Path:
+    try:
+        reset_owned_directory(
+            dest,
+            allowed_roots=[ROOT / ".research-cache", Path.home() / ".cache" / "tenderblueprint", dest.resolve().parent],
+            ownership="marker",
+            forbidden_roots=[ROOT.resolve(), BENCH.resolve(), PHASE5.resolve()],
+        )
+    except ProjectError as exc:
+        raise ValueError(f"[{exc.code}] {exc}") from exc
     dest = dest.expanduser().resolve()
-    if dest in (ROOT.resolve(), BENCH.resolve(), PHASE5.resolve()):
-        raise ValueError(f"拒绝物化到危险目标: {dest}")
-    if dest.exists():
-        shutil.rmtree(dest)
+    mark_owned_directory(dest)
     ignore = shutil.ignore_patterns(
         "project-state.json", ".tenderblueprint.lock", "build", "plans",
         "analysis", "typesetting", "deliverables", "review", "__pycache__",
     )
-    shutil.copytree(BENCH, dest, ignore=ignore)
+    shutil.copytree(BENCH, dest, ignore=ignore, dirs_exist_ok=True)
     for name in SHARED_DATA:
         shutil.copyfile(PHASE5 / "data" / name, dest / "data" / name)
     for name in SHARED_ASSETS:

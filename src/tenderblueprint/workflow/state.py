@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 import uuid
 from datetime import datetime, timezone
@@ -21,6 +22,8 @@ _BASE_RESOURCE_ROOT = resource_root
 STATE_FILENAME = "project-state.json"
 SCHEMA_VERSION = "1.0.0"
 LOCK_FILENAME = ".tenderblueprint.lock"
+OWNERSHIP_MARKER_NAME = ".tenderblueprint-owned"
+OWNERSHIP_MARKER_TOKEN = "tenderblueprint-owned-v1\n"
 
 PROJECT_DIRS = (
     "input",
@@ -212,6 +215,411 @@ def safe_project_path(root: Path, relative: str) -> Path:
     except ValueError as exc:
         raise ProjectError("unsafe_path", f"路径越出项目目录: {relative}") from exc
     return resolved
+
+
+# ---------------------------------------------------------------------------
+# R01：递归清理守卫（归属标记 / 允许根 / 链接逃逸）
+# ---------------------------------------------------------------------------
+# 守卫原则：只清理「能验证归属」的已存在目录。E2E 物化输出由
+# mark_owned_directory 写入固定标记文件；项目固定子目录（analysis/xxx、
+# typesetting/xxx、deliverables/xxx）以项目根的 project-state.json 为归属证明，
+# 且目标解析后必须仍位于项目根内、任何中间组件不得指向根外。
+# 拒绝时抛 ProjectError(code="unsafe_cleanup") 并点名目标，绝不静默跳过。
+
+
+def _unsafe_cleanup(message: str, details: dict | None = None) -> ProjectError:
+    payload = {"code": "unsafe_cleanup"}
+    if details:
+        payload.update(details)
+    return ProjectError("unsafe_cleanup", message, payload)
+
+
+def _norm_parts(path: Path) -> tuple[str, tuple[str, ...]]:
+    """大小写不敏感地拆分路径（Windows 盘符/UNC 语义用 PureWindowsPath）。"""
+    text = str(path)
+    if path.drive or "\\" in text:
+        win = PureWindowsPath(text)
+        drive = (win.drive or "").casefold()
+        parts = tuple(part.casefold() for part in win.parts if part not in ("\\", "/"))
+        return drive, parts
+    return "", tuple(part.casefold() for part in path.parts)
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    child_drive, child_parts = _norm_parts(child)
+    parent_drive, parent_parts = _norm_parts(parent)
+    if child_drive != parent_drive:
+        # 无盘符路径（相对）不参与 containment 判断，主校验走 resolved 比较。
+        if child_drive and parent_drive:
+            return False
+    return child_parts[: len(parent_parts)] == parent_parts
+
+
+def _lexical_absolute(path: Path) -> Path:
+    expanded = path.expanduser()
+    try:
+        absolute = expanded.resolve()
+    except (OSError, RuntimeError):
+        absolute = (Path.cwd() / expanded) if not expanded.is_absolute() else expanded
+    return absolute
+
+
+def _is_link_component(path: Path) -> bool:
+    """判断路径组件是否为符号链接/junction。
+
+    Windows junction（mklink /J）在 CPython 中 ``is_symlink()`` 为 False，
+    须同时检查重解析点属性（FILE_ATTRIBUTE_REPARSE_POINT）与 is_junction()；
+    普通符号链接由 is_symlink() 覆盖。
+    """
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        pass
+    is_junction = getattr(path, "is_junction", None)
+    if callable(is_junction):
+        try:
+            if is_junction():  # type: ignore[operator]
+                return True
+        except OSError:
+            pass
+    try:
+        st = path.lstat()
+    except OSError:
+        return False
+    # FILE_ATTRIBUTE_REPARSE_POINT == 0x400
+    return bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
+def _existing_link_components(path: Path, relative_to_root: Path | None = None) -> list[Path]:
+    """返回 path 自身及已存在的祖先中是符号链接/junction 的组件。
+
+    仅考察已存在的组件，不构造不存在的路径。
+    """
+    components: list[Path] = []
+    current = path
+    while True:
+        try:
+            is_link = _is_link_component(current)
+        except OSError:
+            is_link = False
+        if is_link:
+            components.append(current)
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+    return components
+
+
+def _validate_cleanup_target(
+    target: Path,
+    allowed_roots: list[Path] | tuple[Path, ...],
+    forbidden_roots: list[Path] | tuple[Path, ...] = (),
+) -> tuple[Path, Path, list[Path]]:
+    """校验待清理目录：允许根包含、forbidden 排除、链接逃逸排除。
+
+    返回 (resolved_target, resolved_allowed_root, link_components)。
+    """
+    if not allowed_roots:
+        raise _unsafe_cleanup(f"拒绝清理（未声明允许输出根）: {target}")
+    resolved_target = _lexical_absolute(target)
+    allowed_resolved = [_lexical_absolute(root) for root in allowed_roots]
+    forbidden_resolved = [_lexical_absolute(root) for root in forbidden_roots]
+
+    # 用户主目录：目标等于主目录或包含主目录（祖先）时拒绝；主目录的后代
+    # （如系统临时目录、.research-cache）不因此拒绝，仍须通过允许根与归属校验。
+    home = _lexical_absolute(Path.home())
+    if resolved_target == home or _is_within(home, resolved_target):
+        raise _unsafe_cleanup(
+            f"拒绝清理受保护目录（用户主目录）: {resolved_target}（受保护: {home}）",
+            {"target": str(resolved_target), "protected": str(home)},
+        )
+    for forbidden in forbidden_resolved:
+        if (
+            resolved_target == forbidden
+            or _is_within(forbidden, resolved_target)
+            or _is_within(resolved_target, forbidden)
+        ):
+            raise _unsafe_cleanup(
+                f"拒绝清理受保护目录（禁止根）: {resolved_target}（受保护: {forbidden}）",
+                {"target": str(resolved_target), "protected": str(forbidden)},
+            )
+
+    matched_root: Path | None = None
+    for root_resolved in allowed_resolved:
+        if resolved_target == root_resolved:
+            raise _unsafe_cleanup(
+                f"拒绝清理允许根本身: {resolved_target}",
+                {"target": str(resolved_target), "allowed_root": str(root_resolved)},
+            )
+        # 祖先（含允许根的祖先、案例目录祖先）一律拒绝：目标既不是根内后代，
+        # 又包含根，删除会连带根内其他内容。
+        if _is_within(root_resolved, resolved_target):
+            raise _unsafe_cleanup(
+                f"拒绝清理祖先目录（包含允许根）: {resolved_target}（允许根: {root_resolved}）",
+                {"target": str(resolved_target), "allowed_root": str(root_resolved)},
+            )
+        if _is_within(resolved_target, root_resolved):
+            matched_root = root_resolved
+            break
+    if matched_root is None:
+        raise _unsafe_cleanup(
+            f"拒绝清理允许输出根之外的目录: {resolved_target}（允许根: {allowed_resolved[0]}）",
+            {"target": str(resolved_target), "allowed_root": str(allowed_resolved[0])},
+        )
+
+    # 链接逃逸：目标自身或中间组件为符号链接/junction 且解析后越出匹配根。
+    components = _existing_link_components(resolved_target)
+    for component in components:
+        try:
+            component_resolved = component.resolve()
+        except (OSError, RuntimeError):
+            component_resolved = component
+        if component_resolved == matched_root or _is_within(
+            component_resolved, matched_root
+        ):
+            continue
+        raise _unsafe_cleanup(
+            f"拒绝清理经符号链接/junction 越出允许根的目录: {resolved_target}（链接组件: {component} → {component_resolved}）",
+            {
+                "target": str(resolved_target),
+                "link": str(component),
+                "link_target": str(component_resolved),
+            },
+        )
+    return resolved_target, matched_root, components
+
+
+def _has_ownership_marker(target: Path) -> bool:
+    marker = target / OWNERSHIP_MARKER_NAME
+    try:
+        if marker.is_symlink() or not marker.is_file():
+            return False
+        return marker.read_text(encoding="utf-8") == OWNERSHIP_MARKER_TOKEN
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _has_project_state(target: Path) -> bool:
+    state_path = target / STATE_FILENAME
+    try:
+        return state_path.is_file() and not state_path.is_symlink()
+    except OSError:
+        return False
+
+
+def mark_owned_directory(target: Path) -> Path:
+    """为新建/已清空的输出目录写入固定归属标记。
+
+    只允许在已校验位于允许范围内的目录上调用（由 reset/move 入口先校验）；
+    本函数仅做写入，不做删除。返回已标记目录的解析路径。
+    """
+    resolved = _lexical_absolute(target)
+    resolved.mkdir(parents=True, exist_ok=True)
+    marker = resolved / OWNERSHIP_MARKER_NAME
+    marker.write_text(OWNERSHIP_MARKER_TOKEN, encoding="utf-8", newline="\n")
+    return resolved
+
+
+def guarded_rmtree(
+    target: Path,
+    allowed_roots: list[Path] | tuple[Path, ...],
+    ownership: str = "marker",
+    forbidden_roots: list[Path] | tuple[Path, ...] = (),
+) -> bool:
+    """带守卫地递归删除目录：不存在返回 False，已存在且通过校验返回 True。
+
+    ownership:
+    - ``"marker"``：目标根目录须含固定归属标记文件（E2E 物化输出）。
+    - ``"project_state"``：目标根目录须含 project-state.json（项目根校验后
+      的固定子目录场景通常直接调 reset_project_output_directory）。
+    校验失败抛 ProjectError(code="unsafe_cleanup")，哨兵/原目录保持不变。
+    """
+    resolved_target, _matched, _components = _validate_cleanup_target(
+        target, allowed_roots, forbidden_roots=forbidden_roots
+    )
+    if not resolved_target.exists():
+        return False
+    if resolved_target.is_file() or resolved_target.is_symlink():
+        raise _unsafe_cleanup(
+            f"拒绝递归清理非目录目标: {resolved_target}",
+            {"target": str(resolved_target)},
+        )
+    if ownership == "marker":
+        owned = _has_ownership_marker(resolved_target)
+        proof = OWNERSHIP_MARKER_NAME
+    elif ownership == "project_state":
+        owned = _has_project_state(resolved_target)
+        proof = STATE_FILENAME
+    else:
+        raise _unsafe_cleanup(
+            f"未知归属模式: {ownership!r}（目标: {resolved_target}）",
+            {"target": str(resolved_target), "ownership": ownership},
+        )
+    if not owned:
+        raise _unsafe_cleanup(
+            f"拒绝清理无归属证明的目录（缺 {proof}）: {resolved_target}",
+            {"target": str(resolved_target), "proof": proof},
+        )
+    # 目录内不得藏有指向允许范围外的链接（shutil.rmtree 本身不跟随，
+    # 但显式拒绝能避免后续代码误把该树当作可信输出遍历）。
+    allowed_resolved = [_lexical_absolute(root) for root in allowed_roots]
+    for child in resolved_target.rglob("*"):
+        try:
+            is_link = _is_link_component(child)
+        except OSError:
+            is_link = False
+        if not is_link:
+            continue
+        try:
+            child_resolved = child.resolve()
+        except (OSError, RuntimeError):
+            child_resolved = child
+        if any(
+            child_resolved == root or _is_within(child_resolved, root)
+            for root in allowed_resolved
+        ):
+            continue
+        raise _unsafe_cleanup(
+            f"拒绝清理含越界链接的目录: {resolved_target}（链接: {child} → {child_resolved}）",
+            {
+                "target": str(resolved_target),
+                "link": str(child),
+                "link_target": str(child_resolved),
+            },
+        )
+    shutil.rmtree(resolved_target)
+    return True
+
+
+def reset_owned_directory(
+    target: Path,
+    allowed_roots: list[Path] | tuple[Path, ...],
+    ownership: str = "marker",
+    forbidden_roots: list[Path] | tuple[Path, ...] = (),
+) -> Path:
+    """校验后清理已归属输出并重建为空目录，最后重新写入归属标记。
+
+    目标不存在时直接创建并标记；已存在时必须通过归属证明校验，
+    无标记的既有目录直接拒绝（不创建、不删除、抛 unsafe_cleanup）。
+    """
+    resolved_target, _matched, _components = _validate_cleanup_target(
+        target, allowed_roots, forbidden_roots=forbidden_roots
+    )
+    if resolved_target.is_symlink() or resolved_target.is_file():
+        raise _unsafe_cleanup(
+            f"拒绝覆盖非目录目标: {resolved_target}",
+            {"target": str(resolved_target)},
+        )
+    if resolved_target.exists():
+        guarded_rmtree(
+            resolved_target,
+            allowed_roots=[_matched],
+            ownership=ownership,
+            forbidden_roots=forbidden_roots,
+        )
+    resolved_target.mkdir(parents=True, exist_ok=True)
+    return mark_owned_directory(resolved_target)
+
+
+def reset_project_output_directory(root: Path, relative: str) -> Path:
+    """重置项目根内的固定输出子目录（analysis/xxx、typesetting/xxx 等）。
+
+    守卫：项目根须含 project-state.json（归属证明）；相对路径经
+    safe_project_path 限制在项目根内；解析后仍须位于项目根内且中间组件
+    不得指向根外；input/ 为输入根，直接拒绝。成功时返回已清空的目录（已创建）。
+    """
+    resolved_root = _lexical_absolute(root)
+    if not _has_project_state(resolved_root):
+        raise _unsafe_cleanup(
+            f"拒绝在无项目状态（{STATE_FILENAME}）的根下重置输出目录: {resolved_root}（{relative}）",
+            {"target": str(resolved_root / relative), "proof": STATE_FILENAME},
+        )
+    normalized = relative.replace("\\", "/").strip("/")
+    if normalized.split("/")[0] == "input" or normalized == "input":
+        raise _unsafe_cleanup(
+            f"拒绝清理项目输入根: {resolved_root / relative}",
+            {"target": str(resolved_root / relative)},
+        )
+    try:
+        target = safe_project_path(resolved_root, relative)
+    except ProjectError as exc:
+        raise _unsafe_cleanup(
+            f"拒绝清理越出项目根的输出（{exc.code}）: {resolved_root / relative}（{exc}）",
+            {"target": str(resolved_root / relative), "reason": exc.code},
+        ) from exc
+    # safe_project_path 已保证解析后在根内；再逐组件检查链接逃逸。
+    current = target
+    while True:
+        try:
+            is_link = _is_link_component(current)
+        except OSError:
+            is_link = False
+        if is_link:
+            try:
+                resolved_component = current.resolve()
+            except (OSError, RuntimeError):
+                resolved_component = current
+            if not _is_within(resolved_component, resolved_root):
+                raise _unsafe_cleanup(
+                    f"拒绝清理经符号链接/junction 越出项目根的输出: {target}（链接: {current} → {resolved_component}）",
+                    {
+                        "target": str(target),
+                        "link": str(current),
+                        "link_target": str(resolved_component),
+                    },
+                )
+        if current == resolved_root:
+            break
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+    if target.exists():
+        if target.is_file() or target.is_symlink():
+            raise _unsafe_cleanup(
+                f"拒绝递归清理非目录目标: {target}",
+                {"target": str(target)},
+            )
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def guarded_rmtree_quiet(
+    target: Path,
+    allowed_roots: list[Path] | tuple[Path, ...],
+    forbidden_roots: list[Path] | tuple[Path, ...] = (),
+) -> bool:
+    """尽力清理：守卫失败只记录不抛异常（发布失败回滚/收尾专用）。
+
+    独立的精确匹配清理（export 的 staging 由本进程同循环创建、路径确定）：
+    允许根为 deliverables 父目录，归属证明为 staging/backup 目录名本身
+    由 uuid 生成且含 manifest 或位于 deliverables 内；校验失败返回 False
+    并把原因写到返回 False 的调用方日志（见 export._cleanup_quiet）。
+    """
+    resolved_target = _lexical_absolute(target)
+    resolved_roots = [_lexical_absolute(root) for root in allowed_roots]
+    if not any(_is_within(resolved_target, root) for root in resolved_roots):
+        return False
+    if resolved_target.is_symlink() or resolved_target.is_file():
+        return False
+    if not resolved_target.exists():
+        return False
+    components = _existing_link_components(resolved_target)
+    for component in components:
+        try:
+            component_resolved = component.resolve()
+        except (OSError, RuntimeError):
+            component_resolved = component
+        if not any(
+            component_resolved == root or _is_within(component_resolved, root)
+            for root in resolved_roots
+        ):
+            return False
+    shutil.rmtree(resolved_target, ignore_errors=True)
+    return not resolved_target.exists()
 
 
 def init_project(root: Path, name: str | None = None) -> dict:

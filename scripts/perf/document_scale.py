@@ -13,14 +13,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tenderblueprint.typesetting.document import build_document  # noqa: E402
-from tenderblueprint.workflow.state import init_project  # noqa: E402
+from tenderblueprint.workflow.state import init_project, mark_owned_directory, reset_owned_directory  # noqa: E402
 
 
 def make_project(base: Path, pages: int) -> Path:
-    project = base / str(pages)
-    if project.exists():
-        shutil.rmtree(project)
+    project = reset_owned_directory(
+        base / str(pages),
+        allowed_roots=[ROOT / ".research-cache"],
+        ownership="marker",
+    )
     init_project(project, name=f"性能测试-{pages}页")
+    mark_owned_directory(project)
     paragraphs = []
     index = 0
     for _ in range(pages):
