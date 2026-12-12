@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -168,6 +169,59 @@ def test_materialize_refuses_unowned_sentinel_dir(tmp_path: Path) -> None:
     _assert_sentinel_intact(sentinel)
 
 
+def test_materialize_refuses_examples_subdir_in_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S22d P1-2：--project-dir 指向 examples/flow-hvac/sub 时，即使目标
+    # 父目录已列入 allowed 且 sub 内有标记/有效状态，也不豁免禁止根。
+    module = _load_module("run_content_slice_s22d_examples_sub", CONTENT_SLICE_SCRIPT)
+    repo = tmp_path / "repo"
+    examples_case = repo / "examples" / "flow-hvac"
+    sub = examples_case / "sub"
+    sentinel = _sentinel(sub)
+    mark_owned_directory(sub)
+    init_project(sub, name="S22d examples 子目录合成项目")
+    _assert_sentinel_intact(sentinel)
+    # 把模块 ROOT 重定向到合成仓库，禁止根即合成 repo（不触碰真实 examples）。
+    monkeypatch.setattr(module, "ROOT", repo)
+    with pytest.raises(ValueError) as excinfo:
+        module.materialize("flow-hvac", sub)
+    assert "unsafe_cleanup" in str(excinfo.value)
+    _assert_sentinel_intact(sentinel)
+    assert (sub / ".tenderblueprint-owned").is_file()
+    assert (sub / "project-state.json").is_file()
+
+
+def test_dest_parent_allowed_does_not_exempt_forbidden(tmp_path: Path) -> None:
+    # 守卫级：allowed 含目标父目录（禁止根内的 examples 子目录）时，
+    # 无 cache_roots 仍拒绝；显式把该父目录声明为 cache_roots 才豁免——
+    # 证明豁免只认 cache_roots 参数，不认普通 allowed。
+    repo = tmp_path / "repo"
+    parent = repo / "examples" / "flow-hvac"
+    target = parent / "sub"
+    sentinel = _sentinel(target)
+    mark_owned_directory(target)
+    _assert_unsafe_cleanup(
+        lambda: reset_owned_directory(
+            target,
+            allowed_roots=[parent],
+            ownership="marker",
+            forbidden_roots=[repo],
+        )
+    )
+    _assert_sentinel_intact(sentinel)
+    # 显式声明该目录为缓存根时豁免成立（重置成功，标记重建）。
+    migrated = reset_owned_directory(
+        target,
+        allowed_roots=[parent],
+        ownership="marker",
+        forbidden_roots=[repo],
+        cache_roots=[parent],
+    )
+    assert migrated == target.resolve()
+    assert (migrated / ".tenderblueprint-owned").is_file()
+
+
 # ---------------------------------------------------------------------------
 # 旧缓存迁移：无标记但有 project-state.json 可重置；任意无证明仍拒绝
 # ---------------------------------------------------------------------------
@@ -199,6 +253,27 @@ def test_legacy_cache_with_project_state_migrates(tmp_path: Path) -> None:
     _assert_sentinel_intact(sentinel)
 
 
+@pytest.mark.parametrize(
+    "state_text",
+    ["", "坏 JSON\n", "{}\n", '{"schema_version": "1.0.0"}\n'],
+)
+def test_legacy_invalid_project_state_not_migration_proof(
+    tmp_path: Path, state_text: str
+) -> None:
+    # S22d P1-3：无效 project-state.json（空/坏 JSON/缺必填字段）
+    # 不被当作旧缓存迁移证明，哨兵保留。
+    allowed = tmp_path / "cache"
+    target = allowed / "e2e" / "bad-project"
+    sentinel = _sentinel(target)
+    (target / "project-state.json").write_text(state_text, encoding="utf-8")
+    _assert_unsafe_cleanup(
+        lambda: reset_owned_directory(
+            target, allowed_roots=[allowed], ownership="marker"
+        )
+    )
+    _assert_sentinel_intact(sentinel)
+
+
 # ---------------------------------------------------------------------------
 # 默认缓存内容切片：--no-build 两次幂等，examples 输入树哈希不变
 # ---------------------------------------------------------------------------
@@ -219,9 +294,16 @@ def test_content_slice_default_cache_idempotent_and_examples_unchanged(
     summary = json.loads((dest / "summary.json").read_text(encoding="utf-8"))
     assert summary["project"] == str(dest.resolve())
     assert summary["case"] == "flow-hvac"
+    # S22d P2-3：摘要在发布前按最终路径生成，不含暂存/备份路径。
+    summary_text = (dest / "summary.json").read_text(encoding="utf-8")
+    assert ".staging-" not in summary_text
+    assert ".bak-" not in summary_text
     # 二次运行：替换旧成功产物仍成功（幂等）。
     assert module.main_entry(argv) == 0
     assert (dest / "summary.json").is_file()
+    summary_text2 = (dest / "summary.json").read_text(encoding="utf-8")
+    assert ".staging-" not in summary_text2 and ".bak-" not in summary_text2
+    assert not list(dest.parent.glob(f"{dest.name}.bak-*"))
     assert _tree_hash(case_dir) == before
 
 
@@ -246,6 +328,78 @@ def test_content_slice_failure_preserves_previous_success(
     assert (dest / "summary.json").read_text(encoding="utf-8") == old_summary_text
     assert manual.read_text(encoding="utf-8") == "手工文件保留\n"
     assert not list(dest.parent.glob(".project.staging-*"))
+
+
+def test_publish_move_failure_restores_old_and_keeps_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S22d P1-1：旧目标已备份后 shutil.move（暂存→目标）抛错时，
+    # 旧版与手工哨兵完整恢复，暂存保留不删（不是唯一副本丢失），无备份残留。
+    module = _load_module("run_content_slice_s22d_publishfail", CONTENT_SLICE_SCRIPT)
+    dest = tmp_path / "cache" / "flow-hvac-a" / "project"
+    summary = module.run_slice("flow-hvac", "a", dest, build=False)
+    assert Path(summary["project"]) == dest.resolve()
+    old_summary_text = (dest / "summary.json").read_text(encoding="utf-8")
+    manual = dest / "manual-note.txt"
+    manual.write_text("手工文件保留\n", encoding="utf-8")
+
+    real_move = shutil.move
+
+    def _move_boom(src, dst, *args, **kwargs):
+        # 只在暂存→目标这一步失败；备份（dest→bak）与恢复（bak→dest）放行。
+        if ".staging-" in str(src):
+            raise OSError("合成发布失败：暂存改名目标失败")
+        return real_move(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(module.shutil, "move", _move_boom)
+    with pytest.raises(OSError, match="合成发布失败"):
+        module.run_slice("flow-hvac", "a", dest, build=False)
+    # 旧版完整恢复（含手工文件与摘要原文）。
+    assert (dest / "summary.json").read_text(encoding="utf-8") == old_summary_text
+    assert manual.read_text(encoding="utf-8") == "手工文件保留\n"
+    assert (dest / ".tenderblueprint-owned").is_file()
+    # 暂存保留（新版副本未被失败清理删掉），备份已恢复故无 .bak- 残留。
+    stagings = list(dest.parent.glob(f".{dest.name}.staging-*"))
+    assert stagings, "发布失败后暂存应保留"
+    assert (stagings[0] / "summary.json").is_file()
+    assert not list(dest.parent.glob(f"{dest.name}.bak-*"))
+
+
+def test_phase9_publish_move_failure_restores_old_and_keeps_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _load_module("run_phase9_demo_s22d_publishfail", PHASE9_SCRIPT)
+    repo = tmp_path / "repo"
+    monkeypatch.setattr(module, "ROOT", repo)
+    base = repo / ".research-cache" / "e2e"
+    dest = base / "project"
+    dest.parent.mkdir(parents=True)
+    init_project(dest, name="Phase9 发布失败旧版")
+    mark_owned_directory(dest)
+    manual = dest / "manual-note.txt"
+    manual.write_text("手工文件保留\n", encoding="utf-8")
+
+    staging = base / ".project.staging-cafe1234"
+    staging.mkdir(parents=True)
+    mark_owned_directory(staging)
+    (staging / "new-output.txt").write_text("新产物\n", encoding="utf-8")
+
+    real_move = shutil.move
+
+    def _move_boom(src, dst, *args, **kwargs):
+        if ".staging-" in str(src):
+            raise OSError("合成发布失败：Phase9 暂存改名失败")
+        return real_move(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(module.shutil, "move", _move_boom)
+    with pytest.raises(OSError, match="合成发布失败"):
+        module._publish_staging(staging, dest)
+    # 旧版与手工文件完整恢复，暂存保留新版副本，备份无残留。
+    assert manual.read_text(encoding="utf-8") == "手工文件保留\n"
+    assert (dest / "project-state.json").is_file()
+    assert not (dest / "new-output.txt").exists()
+    assert (staging / "new-output.txt").read_text(encoding="utf-8") == "新产物\n"
+    assert not list(dest.parent.glob(f"{dest.name}.bak-*"))
 
 
 def test_phase9_publish_helpers_legacy_and_discard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

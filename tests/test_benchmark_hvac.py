@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
+from tenderblueprint.workflow.state import init_project, mark_owned_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "examples" / "benchmark-hvac"
@@ -119,6 +120,39 @@ def test_materialize_project_refuses_unowned_existing_directory(tmp_path) -> Non
     else:
         raise AssertionError("无归属标记的既有目录被物化清理，哨兵应保持不变")
     assert sentinel.read_text(encoding="utf-8") == "keep-me\n"
+
+
+def test_benchmark_publish_move_failure_restores_old_and_keeps_staging(tmp_path, monkeypatch) -> None:
+    # S22d P1-1：暖通基准同一发布原语 —— 暂存改名失败时旧版与手工
+    # 文件完整恢复，暂存保留，无 .bak- 残留。
+    module = _load_script_module()
+    dest = tmp_path / "cache" / "project"
+    dest.parent.mkdir(parents=True)
+    init_project(dest, name="基准发布失败旧版")
+    mark_owned_directory(dest)
+    manual = dest / "manual-note.txt"
+    manual.write_text("手工文件保留\n", encoding="utf-8")
+
+    staging = dest.parent / ".project.staging-bench01"
+    staging.mkdir(parents=True)
+    mark_owned_directory(staging)
+    (staging / "new-output.txt").write_text("新产物\n", encoding="utf-8")
+
+    real_move = shutil.move
+
+    def _move_boom(src, dst, *args, **kwargs):
+        if ".staging-" in str(src):
+            raise OSError("合成发布失败：基准暂存改名失败")
+        return real_move(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(module.shutil, "move", _move_boom)
+    with pytest.raises(OSError, match="合成发布失败"):
+        module._publish_staging(staging, dest)
+    assert manual.read_text(encoding="utf-8") == "手工文件保留\n"
+    assert (dest / "project-state.json").is_file()
+    assert not (dest / "new-output.txt").exists()
+    assert (staging / "new-output.txt").read_text(encoding="utf-8") == "新产物\n"
+    assert not list(dest.parent.glob("project.bak-*"))
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
