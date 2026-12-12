@@ -37,17 +37,14 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
+import os
+import tempfile
 from pathlib import Path
 
 from ..schema import RegistryError, load_registry_data
-from ..workflow.state import (
-    ProjectLock,
-    atomic_write_json,
-    load_state,
-    save_state,
-    utc_now,
-)
+from ..workflow.state import ProjectLock, load_state, save_state, utc_now
 
 COVERED_STATUS = {"addressed", "verified"}
 CONFLICT_OPEN = {"open", "blocked"}
@@ -85,13 +82,8 @@ def build_response_matrix(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="analyze"):
         state = load_state(root)
-        for stale in (
-            root / "analysis" / "response-matrix.json",
-            root / "analysis" / "response-matrix.csv",
-            root / "analysis" / "coverage.json",
-        ):
-            if stale.exists():
-                stale.unlink()
+        # S22e P2-4：先完成全部加载/校验与计算，成功后再原子写三件产物；
+        # 登记文件损坏时不得先删上一版 response-matrix/coverage。
         req_reg = _reg(root, "requirements.json", "requirement", required=True)
         crit_reg = _reg(root, "criteria.json", "criterion")
         block_reg = _reg(root, "content_blocks.json", "content_block")
@@ -175,6 +167,60 @@ def build_response_matrix(project_dir: Path) -> dict:
             if any(not _source_usable(sid) for sid in evidence_source_by_id[eid])
         ]
         evidence_source_broken = set(evidence_source_missing_ids)
+        # S22e P2-4（可选核对）：登记文件存在/哈希核对只作报告字段与 warning，
+        # 不改变上方“登记状态”覆盖语义，避免破坏既有夹具（文件缺失但登记可用
+        # 时仅提示，不把证据判为来源失效）。
+        source_file_missing: list[dict] = []
+        source_file_hash_mismatch: list[dict] = []
+        _seen_source_file: set[str] = set()
+        for entry in sources:
+            sid = entry.get("source_id")
+            if not sid or str(sid) in _seen_source_file:
+                continue
+            _seen_source_file.add(str(sid))
+            stored_path = str(entry.get("path") or "")
+            candidate = Path(stored_path).expanduser() if stored_path else None
+            if candidate is None:
+                source_file_missing.append(
+                    {"source_id": str(sid), "path": stored_path, "reason": "登记缺少 path"}
+                )
+                continue
+            if not candidate.is_absolute():
+                candidate = root / candidate
+            try:
+                resolved = candidate.resolve()
+                resolved.relative_to(root)
+            except (OSError, RuntimeError, ValueError):
+                source_file_missing.append(
+                    {
+                        "source_id": str(sid),
+                        "path": stored_path,
+                        "reason": "登记路径解析后越出项目根，不核对文件",
+                    }
+                )
+                continue
+            if not resolved.is_file():
+                source_file_missing.append(
+                    {
+                        "source_id": str(sid),
+                        "path": stored_path,
+                        "reason": "登记文件不存在",
+                    }
+                )
+                continue
+            expected_sha = entry.get("sha256")
+            if isinstance(expected_sha, str) and expected_sha:
+                actual_sha = _file_sha256(resolved)
+                if actual_sha is not None and actual_sha.lower() != expected_sha.lower():
+                    source_file_hash_mismatch.append(
+                        {
+                            "source_id": str(sid),
+                            "path": stored_path,
+                            "reason": "登记 sha256 与实际文件不一致",
+                            "expected_sha256": expected_sha,
+                            "actual_sha256": actual_sha,
+                        }
+                    )
         page_sources: list[str] = []
         # 块 -> 全部页码：兼容 pages/pdf_pages 列表、page 单值/列表及同一
         # block_id 多条记录；章节 page-index 不再作为响应页来源（R06）。
@@ -239,6 +285,21 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "evidence_registry_missing",
                 "error",
                 "证据登记缺失或为空，无法确认证据完整性",
+            )
+        # 来源文件存在/哈希核对为 warning 级报告提示，不改变既有覆盖语义。
+        for item in source_file_missing:
+            add_issue(
+                "source_file_missing",
+                "warning",
+                f"来源 {item['source_id']} 的登记文件缺失或不可核对: {item['reason']}",
+                source_id=item["source_id"],
+            )
+        for item in source_file_hash_mismatch:
+            add_issue(
+                "source_file_hash_mismatch",
+                "warning",
+                f"来源 {item['source_id']} 的登记 sha256 与实际文件不一致",
+                source_id=item["source_id"],
             )
 
         req_blocks: dict[str, list[str]] = {}
@@ -445,9 +506,11 @@ def build_response_matrix(project_dir: Path) -> dict:
                     evidence_ids=evidence_unverified,
                 )
             if evidence_source_broken_ids:
+                # S22e P2-4：评分项引用了证据且来源已删除/不可用时，与要求侧
+                # evidence_source_missing 同级阻断，不得只给 warning 放行。
                 add_issue(
                     "criterion_evidence_source_missing",
-                    "warning",
+                    "error",
                     f"评分项 {cid} 的证据来源已删除或不可用（data/sources.json）: "
                     f"{', '.join(evidence_source_broken_ids)}",
                     criterion_id=cid,
@@ -560,6 +623,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "evidence_reference_missing",
             "evidence_not_verified",
             "evidence_source_missing",
+            "criterion_evidence_source_missing",
         }
         blockers = bool(
             unaddressed
@@ -621,6 +685,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "evidence_missing_status": len(evidence_missing_status),
                 "evidence_rejected": len(evidence_rejected),
                 "evidence_source_missing": len(evidence_source_missing_ids),
+                "source_file_missing": len(source_file_missing),
+                "source_file_hash_mismatch": len(source_file_hash_mismatch),
                 "unknown_applicability": len(unknown_applicability),
                 "unauthorized_waivers": len(unauthorized_waivers),
                 "open_conflicts": len(open_conflicts),
@@ -644,6 +710,8 @@ def build_response_matrix(project_dir: Path) -> dict:
             "evidence_missing_status": evidence_missing_status,
             "evidence_rejected": evidence_rejected,
             "evidence_source_missing": evidence_source_missing_ids,
+            "source_file_missing": source_file_missing,
+            "source_file_hash_mismatch": source_file_hash_mismatch,
             "unknown_applicability": unknown_applicability,
             "unauthorized_waivers": unauthorized_waivers,
             "open_conflicts": [c.get("conflict_id") for c in open_conflicts],
@@ -659,9 +727,51 @@ def build_response_matrix(project_dir: Path) -> dict:
 
         analysis_dir = root / "analysis"
         analysis_dir.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(analysis_dir / "response-matrix.json", report)
-        atomic_write_json(analysis_dir / "coverage.json", report["summary"])
-        _write_csv(analysis_dir / "response-matrix.csv", rows)
+        # 计算已成功后才写产物；三件产物先全部落临时文件，再依次 replace，
+        # 任一临时写入失败时旧产物保持不变、临时文件清理。
+        staged: list[tuple[Path, Path]] = []
+        try:
+            staged.append(
+                (
+                    _stage_text(
+                        analysis_dir / "response-matrix.json",
+                        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                    ),
+                    analysis_dir / "response-matrix.json",
+                )
+            )
+            staged.append(
+                (
+                    _stage_text(
+                        analysis_dir / "coverage.json",
+                        json.dumps(report["summary"], ensure_ascii=False, indent=2) + "\n",
+                    ),
+                    analysis_dir / "coverage.json",
+                )
+            )
+            staged.append(
+                (
+                    _stage_text(
+                        analysis_dir / "response-matrix.csv",
+                        _render_csv(rows),
+                    ),
+                    analysis_dir / "response-matrix.csv",
+                )
+            )
+            for tmp_path, dest_path in staged:
+                os.replace(tmp_path, dest_path)
+        except Exception:
+            for tmp_path, _dest in staged:
+                try:
+                    tmp_path.unlink(missing_ok=True)  # type: ignore[call-arg]
+                except TypeError:  # pragma: no cover - 旧版 Path 兼容
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+                except OSError:
+                    pass
+            raise
 
         stage = state.setdefault("stages", {}).setdefault(
             "analysis",
@@ -678,7 +788,28 @@ def build_response_matrix(project_dir: Path) -> dict:
         return report
 
 
-def _write_csv(path: Path, rows: list[dict]) -> None:
+def _stage_text(dest: Path, text: str) -> Path:
+    """把文本写到目标同目录临时文件并 fsync，返回临时路径（调用方 replace）。"""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except Exception:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+    return tmp_path
+
+
+def _render_csv(rows: list[dict]) -> str:
     fields = [
         "kind",
         "id",
@@ -700,14 +831,29 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         "page_mapping",
         "notes",
     ]
-    with path.open("w", encoding="utf-8-sig", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fields)
-        writer.writeheader()
-        for row in rows:
-            record = dict(row)
-            record["content_blocks"] = ";".join(row.get("content_blocks") or [])
-            record["evidence_ids"] = ";".join(row.get("evidence_ids") or [])
-            record["pdf_pages"] = ";".join(
-                str(page) for page in (row.get("pdf_pages") or [])
-            )
-            writer.writerow({key: record.get(key) for key in fields})
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=fields)
+    writer.writeheader()
+    for row in rows:
+        record = dict(row)
+        record["content_blocks"] = ";".join(row.get("content_blocks") or [])
+        record["evidence_ids"] = ";".join(row.get("evidence_ids") or [])
+        record["pdf_pages"] = ";".join(
+            str(page) for page in (row.get("pdf_pages") or [])
+        )
+        writer.writerow({key: record.get(key) for key in fields})
+    # 保留旧行为的 UTF-8 BOM（utf-8-sig 写出），便于 Excel 打开。
+    return "\ufeff" + buffer.getvalue()
+
+
+def _write_csv(path: Path, rows: list[dict]) -> None:
+    """原子写 CSV（临时文件 + replace），保留公开行为兼容。"""
+    tmp_path = _stage_text(path, _render_csv(rows))
+    try:
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise

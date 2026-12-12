@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .blocks import make_block
-from .sources import EXTRACTOR_VERSION, DistillError, register_source
+from .sources import EXTRACTOR_VERSION, DistillError, resolve_or_validate_source
 
 _TERMINAL_PUNCT = "。！？.!?：:；;，,、"
 
@@ -47,7 +47,13 @@ def _bbox(x0: float, top: float, x1: float, bottom: float) -> dict:
 
 
 def _is_multicolumn(words: list[dict], page_width: float) -> bool:
-    """中央空带 + 两侧同高重叠 => 多栏存疑（单栏长行穿越空带则不判）。"""
+    """中央空带 + 两侧同高重叠 => 多栏存疑（单栏长行穿越空带则不判）。
+
+    S22e P2-6：避免 O(左×右) 词对比较。先按词扫描线排序，左右词按 top
+    排序后用双指针在重叠窗口内比较；窗口大小设硬上限，超限即截断比较
+    并按已有重叠证据判定（不静默假阴性以外的近似只影响存疑标记）。
+    单栏长行穿越中央空带时提前返回 False，与原语义一致。
+    """
     lo, hi = page_width * 0.47, page_width * 0.53
     left = [w for w in words if w["x1"] <= lo]
     right = [w for w in words if w["x0"] >= hi]
@@ -55,10 +61,29 @@ def _is_multicolumn(words: list[dict], page_width: float) -> bool:
         return False
     if any(w["x0"] < hi and w["x1"] > lo for w in words):
         return False
-    for lw in left:
-        for rw in right:
+    # 扫描线合并：按 top 排序后，逐个左词只与 top 落在其纵向窗口内的右词比较，
+    # 窗口内词数上限避免同高大量词时的二次爆炸。
+    right_sorted = sorted(right, key=lambda w: (w["top"], w["x0"]))
+    window_limit = 200
+    comparisons = 0
+    # 右词 top 单调，二分定位窗口起点可用手动双指针维护左界索引。
+    start = 0
+    for lw in sorted(left, key=lambda w: (w["top"], w["x0"])):
+        while start < len(right_sorted) and right_sorted[start]["bottom"] <= lw["top"]:
+            start += 1
+        idx = start
+        checked = 0
+        while idx < len(right_sorted) and right_sorted[idx]["top"] < lw["bottom"]:
+            rw = right_sorted[idx]
             if lw["top"] < rw["bottom"] and rw["top"] < lw["bottom"]:
                 return True
+            idx += 1
+            checked += 1
+            comparisons += 1
+            if checked >= window_limit or comparisons >= 20000:
+                # 窗口截断：已无重叠证据时返回 False（该页不标多栏），
+                # 但比较量有界，避免不可信 PDF 以词量打爆 CPU。
+                return False
     return False
 
 
@@ -93,6 +118,8 @@ def _empty_summary() -> dict:
         "pages": 0,
         "text_pages": 0,
         "no_text_pages": [],
+        "extract_failed_pages": [],
+        "image_extract_failed_pages": [],
         "chart_candidate_pages": [],
         "order_uncertain_pages": [],
         "page_candidates": [],
@@ -110,7 +137,7 @@ def extract_pdf(path: Path | str, root: Path | str | None = None, source: dict |
         raise DistillError("backend_missing", f"缺少核心依赖 pypdf: {exc}") from exc
 
     target = Path(path)
-    record = source or register_source(target, root=root)
+    record = resolve_or_validate_source(target, root=root, source=source)
     base = {
         "source_id": record["source_id"],
         "path": record["path"],
@@ -151,17 +178,22 @@ def extract_pdf(path: Path | str, root: Path | str | None = None, source: dict |
             for page_idx, page in enumerate(pdf.pages, 1):
                 printed = labels[page_idx - 1] if page_idx - 1 < len(labels) else None
                 page_flags: list[str] = []
+                extract_failed = False
                 try:
                     words = page.extract_words(x_tolerance=2, y_tolerance=2) or []
-                except Exception:  # noqa: BLE001 - 单页失败显式标无文本层待核
+                except Exception:  # noqa: BLE001 - 单页提取异常独立标记，不复用 no_text_layer
                     words = []
-                    page_flags.append("no_text_layer")
+                    extract_failed = True
+                    page_flags.append("extract_failed")
+                    summary["extract_failed_pages"].append(page_idx)
                 lines = _group_lines(words) if words else []
                 images = []
                 try:
                     images = page.images or []
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001 - 图片提取异常显式记录，不静默当作无图
                     images = []
+                    page_flags.append("image_extract_failed")
+                    summary["image_extract_failed_pages"].append(page_idx)
                 page_text = "\n".join(ln["text"] for ln in lines).strip()
                 uncertain = bool(words) and _is_multicolumn(words, float(page.width))
                 if uncertain:
@@ -179,6 +211,9 @@ def extract_pdf(path: Path | str, root: Path | str | None = None, source: dict |
                 if page_text:
                     text_page_set.add(page_idx)
                     page_text_last_first[page_idx] = (lines[0]["text"], lines[-1]["text"])
+                elif extract_failed:
+                    # 提取异常页已有 extract_failed，禁止再复用 no_text_layer 冒充无文本层。
+                    pass
                 elif "no_text_layer" not in page_flags:
                     page_flags.append("no_text_layer")
                 if not page_text:
@@ -248,24 +283,34 @@ def extract_pdf(path: Path | str, root: Path | str | None = None, source: dict |
                     if text and text.strip():
                         _f.append((float(tm[4]), float(tm[5]), text.strip()))
 
+                extract_failed = False
                 try:
                     page.extract_text(visitor_text=_visitor)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception:  # noqa: BLE001 - 回退提取异常同样独立标记
+                    extract_failed = True
+                    fragments = []
                 mb = page.mediabox
                 page_height = float(mb.height)
                 if not fragments:
                     summary["no_text_pages"].append(page_idx)
+                    if extract_failed:
+                        summary["extract_failed_pages"].append(page_idx)
+                        page_flags_fallback = ["extract_failed"]
+                    else:
+                        page_flags_fallback = ["no_text_layer"]
+                    # 回退路径不提取图片（原语义不变），故此处不探查 page.images。
                     blocks.append(
                         make_block(
                             block_id=f"pdf-p{page_idx:04d}",
                             locator={"page": page_idx, "printed_page": printed},
                             kind="page",
                             text="",
-                            flags=["no_text_layer"],
+                            flags=page_flags_fallback,
                         )
                     )
                     continue
+                if extract_failed:
+                    summary["extract_failed_pages"].append(page_idx)
                 text_page_set.add(page_idx)
                 fragments.sort(key=lambda f: (-f[1], f[0]))
                 lines_text: list[str] = []
@@ -295,7 +340,7 @@ def extract_pdf(path: Path | str, root: Path | str | None = None, source: dict |
                             },
                             kind="paragraph",
                             text=line_text,
-                            flags=[],
+                            flags=["extract_failed"] if extract_failed else [],
                         )
                     )
 

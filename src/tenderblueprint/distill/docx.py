@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from .blocks import make_block
-from .sources import EXTRACTOR_VERSION, DistillError, register_source
+from .sources import EXTRACTOR_VERSION, DistillError, resolve_or_validate_source
 
 _CAPTION_RE = re.compile(r"^(图|表)\s*[0-9一二三四五六七八九十]+(?:[.\-—][0-9]+)*")
 _HEADING_STYLE_RE = re.compile(r"^Heading (\d+)$")
@@ -49,11 +49,15 @@ def _has_toc_field(el) -> bool:
 
 
 def _outline_level(p_el) -> int | None:
+    # S22e P2-6：畸形 outlineLvl（如非数字）只降级为无级别，不崩整篇。
     for node in p_el.iter():
         if _local(node.tag) == "outlineLvl":
             val = node.get(f"{{{_W}}}val")
             if val is not None:
-                return int(val) + 1
+                try:
+                    return int(val) + 1
+                except (TypeError, ValueError):
+                    return None
     return None
 
 
@@ -102,7 +106,8 @@ def extract_docx(path: Path | str, root: Path | str | None = None, source: dict 
         ) from exc
 
     target = Path(path)
-    record = source or register_source(target, root=root)
+    # S22e P2-7：source= 必须与目标路径/实际哈希一致，伪造记录抛 source_mismatch。
+    record = resolve_or_validate_source(target, root=root, source=source)
     empty_summary = {
         "paragraphs": 0,
         "headings": 0,
@@ -248,7 +253,12 @@ def extract_docx(path: Path | str, root: Path | str | None = None, source: dict 
                     if tc_pr is not None:
                         gs = tc_pr.find(f"{{{_W}}}gridSpan")
                         if gs is not None and gs.get(f"{{{_W}}}val"):
-                            grid_span = int(gs.get(f"{{{_W}}}val"))
+                            try:
+                                grid_span = int(gs.get(f"{{{_W}}}val"))
+                            except (TypeError, ValueError):
+                                # S22e P2-6：畸形 gridSpan 降级为 1，不崩整篇。
+                                grid_span = 1
+                                row_flags.append("malformed_grid_span")
                         vm = tc_pr.find(f"{{{_W}}}vMerge")
                         if vm is not None:
                             v_merge = "restart" if vm.get(f"{{{_W}}}val") == "restart" else "continue"

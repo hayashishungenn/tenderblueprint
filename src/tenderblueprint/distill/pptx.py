@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 
 from .blocks import make_block
-from .sources import EXTRACTOR_VERSION, DistillError, register_source
+from .sources import EXTRACTOR_VERSION, DistillError, resolve_or_validate_source
 
 _CAPTION_RE = re.compile(r"^(图|表)\s*[0-9一二三四五六七八九十]+(?:[.\-—][0-9]+)*")
 _PICTURE_TYPE = 13
@@ -50,8 +50,18 @@ def _walk_shapes(shapes):
             yield shape
 
 
+def _safe_int(value) -> int | None:
+    """畸形尺寸/类型转 int 时降级为 None，不崩整篇（S22e P2-6）。"""
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _is_picture(shape) -> bool:
-    if int(shape.shape_type or 0) == _PICTURE_TYPE:
+    if _safe_int(shape.shape_type or 0) == _PICTURE_TYPE:
         return True
     try:
         _ = shape.image
@@ -80,7 +90,7 @@ def extract_pptx(path: Path | str, root: Path | str | None = None, source: dict 
         ) from exc
 
     target = Path(path)
-    record = source or register_source(target, root=root)
+    record = resolve_or_validate_source(target, root=root, source=source)
     base = {
         "source_id": record["source_id"],
         "path": record["path"],
@@ -107,8 +117,8 @@ def extract_pptx(path: Path | str, root: Path | str | None = None, source: dict 
 
     canvas_w_cm = _cm(prs.slide_width)
     canvas_h_cm = _cm(prs.slide_height)
-    canvas_w_emu = int(prs.slide_width) if prs.slide_width else None
-    canvas_h_emu = int(prs.slide_height) if prs.slide_height else None
+    canvas_w_emu = _safe_int(prs.slide_width) if prs.slide_width else None
+    canvas_h_emu = _safe_int(prs.slide_height) if prs.slide_height else None
     canvas_area = (canvas_w_cm or 0) * (canvas_h_cm or 0) or 1.0
 
     blocks: list[dict] = []

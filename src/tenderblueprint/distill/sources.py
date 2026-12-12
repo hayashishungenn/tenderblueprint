@@ -25,6 +25,14 @@ from ..ingest.indexer import sha256_file
 
 EXTRACTOR_VERSION = "1.0.0"
 
+# S22e P2-6：不可信输入文件大小硬上限（256 MiB）。register_source 在读全文
+# 计算哈希前先 stat，超限直接抛 source_too_large，不读全文。
+# 测试可 monkeypatch 本常量调小上限验证拒绝路径。
+MAX_SOURCE_SIZE_BYTES = 256 * 1024 * 1024
+# 兼容别名（与主常量保持同一数值；代码实际读取 MAX_SOURCE_SIZE_BYTES）。
+SOURCE_SIZE_LIMIT_BYTES = MAX_SOURCE_SIZE_BYTES
+SOURCE_SIZE_LIMIT = MAX_SOURCE_SIZE_BYTES
+
 SUPPORTED_FORMATS: tuple[str, ...] = ("pdf", "docx", "pptx", "xlsx")
 LEGACY_FORMATS = frozenset({"doc", "ppt", "xls"})
 ARCHIVE_FORMATS = frozenset({"zip", "7z", "rar", "tar", "gz", "bz2", "xz"})
@@ -123,6 +131,18 @@ def _checked_resolved(path: Path, root: Path | None) -> Path:
     return raw.resolve()
 
 
+def _source_size_limit() -> int:
+    """当前生效的大小上限：任一别名常量被 monkeypatch 调小即生效（取较小者）。"""
+    default_limit = 256 * 1024 * 1024
+    candidates = [
+        globals().get("MAX_SOURCE_SIZE_BYTES", default_limit),
+        globals().get("SOURCE_SIZE_LIMIT_BYTES", default_limit),
+        globals().get("SOURCE_SIZE_LIMIT", default_limit),
+    ]
+    changed = [value for value in candidates if value != default_limit]
+    return min(changed) if changed else default_limit
+
+
 def register_source(path: Path | str, root: Path | str | None = None) -> dict:
     """登记单个历史文件并返回 JSON 安全的来源记录。
 
@@ -139,6 +159,14 @@ def register_source(path: Path | str, root: Path | str | None = None) -> dict:
         )
     fmt, status, next_step = classify_format(resolved)
     stat = resolved.stat()
+    # S22e P2-6：哈希前先按 stat 大小拦截（不读全文）；上限常量可 monkeypatch。
+    size_limit = _source_size_limit()
+    if stat.st_size > size_limit:
+        raise DistillError(
+            "source_too_large",
+            f"来源文件过大（{stat.st_size} 字节，上限 {size_limit} 字节），拒绝登记: {resolved}",
+            {"path": str(resolved), "size": stat.st_size, "size_limit": size_limit},
+        )
     digest = sha256_file(resolved)
     record = {
         "source_id": source_id_for_sha256(digest),
@@ -156,6 +184,105 @@ def register_source(path: Path | str, root: Path | str | None = None) -> dict:
         "notes": "",
     }
     return record
+
+
+def validate_source_record(
+    source: dict,
+    target: Path | str,
+    root: Path | str | None = None,
+) -> dict:
+    """核对直调提取器传入的 ``source=`` 记录与目标文件一致（S22e P2-7）。
+
+    保留 ``source=`` 参数时必须同时满足：``source["path"]`` 解析后等于目标
+    文件、``source["sha256"]`` 等于目标文件实际哈希、且不越出 ``root``
+    （给定 root 时经 _checked_resolved 校验）。任一不符抛 ``source_mismatch``，
+    不接受伪造记录跳过路径校验或伪造 source_id/sha256。
+    source_id 若存在，还须与 sha256 派生值一致（register_source 的约定）。
+    返回通过核对的原始 record（不重新登记，避免改变调用方已登记元数据）。
+    """
+    if not isinstance(source, dict):
+        raise DistillError(
+            "source_mismatch", "source 参数必须是登记记录 dict", {"source": str(type(source))}
+        )
+    try:
+        resolved = _checked_resolved(
+            Path(target), Path(root) if root is not None else None
+        )
+    except DistillError as exc:
+        # 根包含/相对路径等违规统一收口为 source_mismatch，避免旁路语义泄漏。
+        raise DistillError(
+            "source_mismatch",
+            f"source 记录与目标文件不一致（路径校验失败 {exc.code}）: {exc}",
+            {"path": str(target), "reason_code": exc.code},
+        ) from exc
+    if not resolved.is_file():
+        raise DistillError(
+            "source_mismatch",
+            f"source 记录与目标文件不一致（目标文件不存在）: {resolved}",
+            {"path": str(resolved)},
+        )
+    stat = resolved.stat()
+    _limit = _source_size_limit()
+    if stat.st_size > _limit:
+        raise DistillError(
+            "source_too_large",
+            f"来源文件过大（{stat.st_size} 字节，上限 {_limit} 字节），拒绝提取: {resolved}",
+            {"path": str(resolved), "size": stat.st_size, "size_limit": _limit},
+        )
+    stored_path = source.get("path")
+    if not isinstance(stored_path, str) or not stored_path.strip():
+        raise DistillError(
+            "source_mismatch",
+            "source 记录缺少有效 path，无法核对目标文件",
+            {"path": str(stored_path)},
+        )
+    try:
+        stored_resolved = Path(stored_path).expanduser().resolve()
+    except (OSError, RuntimeError) as exc:
+        raise DistillError(
+            "source_mismatch",
+            f"source 记录 path 无法解析: {stored_path}",
+            {"path": stored_path},
+        ) from exc
+    if stored_resolved != resolved:
+        raise DistillError(
+            "source_mismatch",
+            "source 记录 path 解析后与目标文件不一致，拒绝伪造记录",
+            {"path": str(target), "source_path": stored_path},
+        )
+    stored_sha = source.get("sha256")
+    if not isinstance(stored_sha, str) or not stored_sha.strip():
+        raise DistillError(
+            "source_mismatch",
+            "source 记录缺少有效 sha256，无法核对目标文件",
+            {"path": str(resolved)},
+        )
+    actual_sha = sha256_file(resolved)
+    if actual_sha.lower() != stored_sha.strip().lower():
+        raise DistillError(
+            "source_mismatch",
+            "source 记录 sha256 与目标文件实际哈希不一致，拒绝伪造记录",
+            {"path": str(resolved)},
+        )
+    stored_id = source.get("source_id")
+    if stored_id is not None and str(stored_id) != source_id_for_sha256(actual_sha):
+        raise DistillError(
+            "source_mismatch",
+            "source 记录 source_id 与 sha256 派生值不一致，拒绝伪造记录",
+            {"path": str(resolved), "source_id": str(stored_id)},
+        )
+    return source
+
+
+def resolve_or_validate_source(
+    target: Path | str,
+    root: Path | str | None = None,
+    source: dict | None = None,
+) -> dict:
+    """无 source 时登记；有 source 时必须通过 validate_source_record 核对。"""
+    if source is None:
+        return register_source(target, root=root)
+    return validate_source_record(source, target, root=root)
 
 
 def register_sources(
@@ -181,6 +308,9 @@ __all__ = [
     "EXTRACTOR_VERSION",
     "IMAGE_FORMATS",
     "LEGACY_FORMATS",
+    "MAX_SOURCE_SIZE_BYTES",
+    "SOURCE_SIZE_LIMIT",
+    "SOURCE_SIZE_LIMIT_BYTES",
     "STATUS_NEEDS_CONVERSION",
     "STATUS_REGISTERED",
     "STATUS_UNSUPPORTED",
@@ -189,6 +319,8 @@ __all__ = [
     "classify_format",
     "register_source",
     "register_sources",
+    "resolve_or_validate_source",
     "source_id_for_sha256",
     "unsupported_sources",
+    "validate_source_record",
 ]
