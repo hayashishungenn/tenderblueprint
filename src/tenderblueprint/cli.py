@@ -9,9 +9,11 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__
@@ -82,6 +84,134 @@ def _check(name: str, status: str, detail: str, **extra) -> dict:
     item = {"name": name, "status": status, "detail": detail}
     item.update(extra)
     return item
+
+
+_PDFTEXT_WORD_RE = re.compile(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>'
+)
+PDFTEXT_BBOX_GUIDANCE = (
+    "排版词框检查需要 Poppler pdftotext -bbox（见 docs/compatibility.md 固定版本）"
+)
+
+
+def _minimal_smoke_pdf() -> bytes:
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+        ),
+        b"<< /Length 44 >>\nstream\nBT /F1 24 Tf 72 720 Td (Doctor Smoke) Tj ET\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out.extend(f"{number} 0 obj\n".encode("ascii"))
+        out.extend(body)
+        out.extend(b"\nendobj\n")
+    xref = len(out)
+    out.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    out.extend(b"0000000000 65535 f \n")
+    for offset in offsets:
+        out.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(out)
+
+
+def _pdftotext_check() -> dict:
+    exe = shutil.which("pdftotext")
+    if not exe:
+        return _check(
+            "optional:pdftotext:bbox",
+            "warn",
+            f"未安装 pdftotext，{PDFTEXT_BBOX_GUIDANCE}；排版词框检查不可用",
+            required=False,
+            version=None,
+            path=None,
+            bbox_words=[],
+            word_count=0,
+        )
+    version = None
+    try:
+        vproc = subprocess.run(
+            [exe, "-v"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        first = ((vproc.stderr or "") + (vproc.stdout or "")).splitlines()
+        version = first[0].strip() if first else None
+    except Exception:
+        version = None
+    version_text = version or "版本未知"
+    try:
+        with tempfile.TemporaryDirectory(prefix="tb-pdftotext-smoke-") as tmp:
+            pdf_path = Path(tmp) / "smoke.pdf"
+            pdf_path.write_bytes(_minimal_smoke_pdf())
+            proc = subprocess.run(
+                [exe, "-bbox", str(pdf_path), "-"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
+    except Exception as exc:
+        return _check(
+            "optional:pdftotext:bbox",
+            "warn",
+            f"{version_text}；pdftotext -bbox 无法执行（{exc}），{PDFTEXT_BBOX_GUIDANCE}",
+            required=False,
+            version=version,
+            path=exe,
+            bbox_words=[],
+            word_count=0,
+        )
+    stdout = proc.stdout or ""
+    words = [
+        {
+            "text": text,
+            "xMin": float(x0),
+            "yMin": float(y0),
+            "xMax": float(x1),
+            "yMax": float(y1),
+        }
+        for x0, y0, x1, y1, text in _PDFTEXT_WORD_RE.findall(stdout)
+    ]
+    if proc.returncode != 0 or "<word" not in stdout or not words:
+        err = (proc.stderr or "").strip().splitlines()
+        err_text = f"；{err[0].strip()}" if err else ""
+        return _check(
+            "optional:pdftotext:bbox",
+            "warn",
+            f"{version_text}；pdftotext -bbox 未产生词框（退出码 {proc.returncode}{err_text}），{PDFTEXT_BBOX_GUIDANCE}；排版词框检查不可用",
+            required=False,
+            version=version,
+            path=exe,
+            bbox_words=words,
+            word_count=len(words),
+            returncode=proc.returncode,
+        )
+    texts = " ".join(w["text"] for w in words)
+    return _check(
+        "optional:pdftotext:bbox",
+        "ok",
+        f"{version_text}；-bbox 词框冒烟通过（{len(words)} 词：{texts}）",
+        required=False,
+        version=version,
+        path=exe,
+        bbox_words=words,
+        word_count=len(words),
+        returncode=proc.returncode,
+    )
 
 
 def run_doctor() -> dict:
@@ -183,6 +313,7 @@ def run_doctor() -> dict:
             required=False,
         )
     )
+    checks.append(_pdftotext_check())
 
     for module, purpose in OPTIONAL_MODULES.items():
         found = importlib.util.find_spec(module) is not None

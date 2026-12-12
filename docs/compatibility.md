@@ -63,6 +63,7 @@
 | pdfplumber | 0.11.11 | 可选后端已验证（合成 PDF 表格结构、跨页续表、合并单元格；真实招标样本未验证） | MIT |
 | PyMuPDF | 2.2 | 仅开发机验证（字体、图片、渲染预览） | AGPL-3.0；2.x 附带 pymupdf-layout（PolyForm Noncommercial） |
 | qpdf / veraPDF | — | 未安装、未验证 | 后续按需评估 |
+| Poppler pdftotext | 26.09.0（CI 固定；本机 26.10.0） | 已验证（doctor 词框冒烟） | `doctor` 检查项 `optional:pdftotext:bbox` 实跑 `-bbox` 校验 `<word>` 输出；Xpdf 4.06 式无词框输出为 warn |
 
 ## Typst 包
 
