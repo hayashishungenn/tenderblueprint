@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/distill-module.schema.json",
+  "title": "Distill Module",
+  "description": "单模块语义蒸馏模块元数据（S23a，ADR-0045）。正文存同目录 body.md 的 tb:block 块，meta.json 只登记条件、参数、来源匿名映射与状态；参数禁止 default（旧值不得作默认）。本 schema 只供直接校验，暂不注册进 validate 注册表。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["module_id", "version", "status", "topics", "requires", "excludes", "parameters", "blocks", "visual", "review"],
+  "properties": {
+    "module_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "status": { "enum": ["candidate", "pending", "reusable", "retired"] },
+    "topics": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "requires": { "type": "array", "items": { "type": "string" } },
+    "excludes": { "type": "array", "items": { "type": "string" } },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "not": { "required": ["default"] },
+        "required": ["key", "type", "source", "missing"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "label": { "type": "string" },
+          "type": { "enum": ["text", "number", "length", "duration", "date", "enum"] },
+          "source": { "enum": ["drawing", "tender", "boq", "schedule", "standard", "site", "manual", "pending"] },
+          "missing": { "enum": ["pending", "exclude", "block"] },
+          "unit": { "type": "string" },
+          "required": { "type": "boolean" },
+          "values": { "type": "array" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "origin", "sources", "locator", "reason"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "origin": { "enum": ["retained", "parameterized", "merged", "edited", "pending"] },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": ["source_id"],
+              "properties": {
+                "source_id": { "type": "string", "minLength": 1 },
+                "locator": { "type": "object" }
+              }
+            }
+          },
+          "locator": { "type": "object" },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["layout", "blocks"],
+      "properties": {
+        "layout": { "type": "string", "minLength": 1 },
+        "blocks": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["unreviewed", "draft_checked", "reviewed"] },
+        "checks": { "type": "object" },
+        "conflicts": { "type": "array", "items": { "type": "string" } },
+        "missing_attachments": { "type": "array", "items": { "type": "string" } },
+        "draft_material_only": { "type": "boolean" },
+        "note": { "type": "string" }
+      }
+    },
+    "status_history": { "type": "array" },
+    "branch_of": { "type": "string" },
+    "mutually_exclusive_with": { "type": "array", "items": { "type": "string" } }
+  }
+}
