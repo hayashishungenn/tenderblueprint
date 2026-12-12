@@ -167,7 +167,11 @@ def test_min_example_template_copies_match_repo_templates() -> None:
     for copy_path, template_path in pairs:
         assert copy_path.is_file(), f"示例副本缺失: {copy_path}"
         assert template_path.is_file(), f"仓库模板缺失: {template_path}"
-        assert copy_path.read_bytes() == template_path.read_bytes(), (
+        # 工作区检出的换行符随平台/检出状态变化（索引统一 LF），
+        # 一致性只比较规范化为 LF 后的内容，避免 CRLF 造成假漂移。
+        copy_bytes = copy_path.read_bytes().replace(b"\r\n", b"\n")
+        template_bytes = template_path.read_bytes().replace(b"\r\n", b"\n")
+        assert copy_bytes == template_bytes, (
             f"示例副本与仓库模板漂移: {copy_path.relative_to(REPO_ROOT)} "
             f"!= {template_path.relative_to(REPO_ROOT)}；模板升级时须整文件重新复制"
         )
