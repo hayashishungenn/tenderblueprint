@@ -87,6 +87,9 @@ report = read_step_model("box.step", svg_projection="top")  # HLR SVG、b_rep �
   或阈值 `area_quantity_names`），避免口径错位的误报。
 - 合成夹具：门洞墙以三盒体拼装 + 独立洞口构件表示（布尔切除墙在 OCCT
   三角化有实测缺陷，见 ADR-0051）；全部验证基于合成文件，真实导出器文件
-  （Revit 等）、IFC2X3/IFC4X3、IFCZIP、地理参照重投影、多专业聚合、
-  碰撞/净高与版本对比（Phase 14）、STEP 产品结构解析均未实现或未验证，
-  不得据此宣称支持。doctor 的可选模块清单尚未登记 bim/cad（已登记缺口）。
+  （Revit 等）、IFC2X3/IFC4X3、IFCZIP、地理参照重投影、
+  STEP 产品结构解析均未实现或未验证，不得据此宣称支持。
+  多专业聚合、碰撞/净高、量算映射、版本差异与 4D 已由 Phase 14 在
+  `models.coordination` 实现（见 ADR-0053 与 docs/model-coordination.md，
+  extra 为 `bim-coordination`）。
+  doctor 的可选模块清单尚未登记 bim/cad（已登记缺口）。
