@@ -1,5 +1,7 @@
 # TenderBlueprint · Typst 双模式排版框架任务书
 
+> 具体开发批次和验收见[历史标书蒸馏与 Typst 双模式编制任务书](2026-12-12-private-content-distillation-taskbook.md)。历史内容预先蒸馏到独立私有包，日常组稿无需连接原资料根。
+
 2026-12-12 · S22–S27 · 待实施
 
 核心交付物是两套可直接使用、修改和复用的 Typst 模板、组件、示例源文件和排版说明。文字型像 Word 一样按章节连续排版，图册型像 PowerPoint 一样逐页构图。DOCX、PPTX 用作版式参考。两套均以可编辑的 .typ 为源文件，直接由 Typst 编译 PDF。

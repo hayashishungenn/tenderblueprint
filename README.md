@@ -1,5 +1,7 @@
 # tenderblueprint
 
+[历史标书蒸馏与 Typst 双模式编制任务书](docs/requirements/2026-12-12-private-content-distillation-taskbook.md) · 私有内容库、8 个上游项目及离线验收计划
+
 面向施工技术文件的 Typst 双模式排版框架。文字型按章节连续排版，图册型以图片和图表为主，逐页布局。两种模式均由 Typst 直接编译 PDF。仓库另提供工程计算、编标与审核工具。[原生模板与示例交付计划](docs/requirements/2026-12-12-construction-plans-taskbook.md)
 
 ## v5 Skills 优先重构（2026-12-11）
