@@ -9,6 +9,19 @@ from __future__ import annotations
 
 from ._common import ModelError, bim_backend_available, cad_backend_available
 from .consistency import check_consistency, check_consistency_in_project
+from .coordination import (
+    check_model_alignment,
+    check_net_height,
+    compare_ifc_versions,
+    compute_quantities,
+    coordination_backend_available,
+    export_clashes_bcf,
+    load_boq_mapping,
+    map_4d_activities,
+    merge_ifc_models,
+    render_coordination_svg,
+    run_clash_detection,
+)
 from .ifc_elements import extract_ifc_elements, extract_ifc_elements_in_project
 from .ifc_geometry import extract_ifc_geometry, extract_ifc_geometry_in_project
 from .ifc_source import register_ifc_source, register_ifc_source_in_project
@@ -31,6 +44,17 @@ __all__ = [
     "verify_output_sha256",
     "check_consistency",
     "check_consistency_in_project",
+    "check_model_alignment",
+    "merge_ifc_models",
+    "run_clash_detection",
+    "export_clashes_bcf",
+    "check_net_height",
+    "load_boq_mapping",
+    "compute_quantities",
+    "compare_ifc_versions",
+    "map_4d_activities",
+    "render_coordination_svg",
+    "coordination_backend_available",
     "register_step_source",
     "register_step_source_in_project",
     "read_step_model",
@@ -45,7 +69,8 @@ NOT_IMPLEMENTED = [
     "georeferencing_reprojection",
     "custom_section_height_m",
     "dimension_annotations_in_svg",
-    "collision_clearance_and_net_height_phase14",
+    # Phase 14（ADR-0053）已实现碰撞/净高/量算/差异/4D/三投影 SVG，见 coordination；
+    # 原 "collision_clearance_and_net_height_phase14" 条目已由其 NOT_IMPLEMENTED 接替。
     "step_product_structure_and_names_xcaf",
     "doctor_optional_modules_registration_for_bim_cad",
 ]
