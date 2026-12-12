@@ -65,6 +65,13 @@ all = [
   "pdfplumber>=0.11",
   "ortools>=9.10",
 ]
+# MPP 只读适配的可选依赖（Phase 12）：MPXJ 为 LGPL-2.0-or-later 的 Java 库
+# Python 封装（自带 jar），JPype1 为 Apache-2.0 桥接；仅可选，默认依赖不变。
+# 详见 docs/adr/0050-commercial-format-adapters.md 与 docs/commercial-formats.md。
+mpp = [
+  "mpxj==16.12.0",
+  "JPype1==1.8.1",
+]
 
 [project.scripts]
 tenderblueprint = "tenderblueprint.cli:main"
