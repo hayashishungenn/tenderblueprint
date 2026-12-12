@@ -110,7 +110,7 @@
 
 | 批次 | 状态 | 实测证据 | 未完成/限制 |
 |---|---|---|---|
-| S01 基线与 ADR | 完成并合并 | main CI run 48621255828 全绿（六组矩阵 + Windows compile/wheel + security）；当前全量 694 passed, 8 skipped | 8 skip 为 Windows 符号链接权限；macOS/Linux 只跑单元与矩阵测试，不做核心编译结论 |
+| S01 基线与 ADR | 完成并合并 | main CI run 48621255828 全绿（六组矩阵 + Windows compile/wheel + security）；当前全量 752 passed, 8 skipped | 8 skip 为 Windows 符号链接权限；macOS/Linux 只跑单元与矩阵测试，不做核心编译结论 |
 | S02 本地参考库 | 完成并合并 | 本机两个授权根 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；4 份代表样本精读，提炼通用结构/版式规则 | 真实路径/文件名/摘录/索引只在 `%LOCALAPPDATA%\TenderBlueprint`；ZIP 未解压、旧 .doc 未转换；真实云占位/加密样本待核 |
 | S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行；`run_tenderblueprint.py` 仓外定位；wheel 仓外 venv 安装、doctor 与资源定位通过；源/分发一致性测试 | Codex/Claude Code 原生发现未实测；Harness 目录规范按各产品实际为准 |
 | S04 规范与专业知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、通用施工组织/流水/工程图手册；暖通 HV-01～HV-10、房建/改造工作包、劳动力与平面手册 | 规范号/条号/数值未核实一律“待核实”；未复制规范全文；专业复核与真实项目适用性未验证 |
@@ -121,3 +121,14 @@
 | S13 跨 Harness 验收范围调整 | 完成（部分阻塞） | 按 ZCode/Claude Code/OpenCode/Codex/Antigravity/Gemini CLI 逐一核对版本、官方文档、配置、发现目录、非交互命令与权限；ZCode 完整合成业务验收；OpenCode 完成 ZCode 项目接续构建（3 页、blockers=false）；Antigravity 官方目录发现；Codex 沙箱运行时阻塞；Gemini CLI 未安装 | Codex/Antigravity 运行时、Claude 跨项目接续、Gemini CLI、真实项目未完成；Antigravity 复测遇配额 429 |
 
 冻结项与 2026-12-10 决定一致：真实项目与真实历史标书入仓、专家/人工逐页签认、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展暂不推进；代码保持显式限制。
+
+## 历史标书深化（2026-12-12，S14–S21）
+
+执行任务书：`docs/requirements/2026-12-12-historical-bid-deepening-taskbook.md`。
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| S14 R01–R06 与 doctor | 完成并合并 | R01 清理守卫（归属标记、禁止主目录/祖先/输入根、junction/符号链接逃逸；12 例含 4 例真实 junction）；R02 证据须 `review_status=verified` 才计覆盖，未审/待查/缺状态分列；R03 证书日期缺失/非法/过期不计合格，长期有效须 `validity_basis`；R04 max/mutex 未知项按满分给上界（4–10）；R06 块页全页码、删除按章节/序号猜页；R05 两案例×a/b 正文/图册/评分输入/矩阵/报告逐项比对；doctor `pdftotext -bbox` 词框冒烟；全量 752 passed, 8 skipped | R05 短数值子串匹配区分度有限；`resume.py` 长期有效展示未同步；真实历史文件未入仓 |
+| S15 三根私有样本台账 | 完成第 1–5 步 | 独立三根配置；元数据 24,155 条（A 8,223、B 15,797、C 135）；哈希 5,504/11,774/108 件；精确重复 1,066 组/2,589 件、可回收约 10.8GB；版本候选 15,458 对；名称层项目族候选 3,043 个；12 项自检 PASS、样本号稳定、私有路径未入 Git | 标段全量待核；占位 3,199 件未哈希；A/B 仅名称层族，须封面级复核；ZIP 未解压、旧格式未转换 |
+| S16 按标段复盘投标响应 | 进行中（首批试点） | B 根名称层聚类 7 组；C01 抽取后确认可读正文为合同文本、评标办法在 36 页扫描件无文本层，可读分值项 0，按任务书换标段；C03/C04 预筛同样无可读评分表；C02/C05/C06/C07 预筛中 | C01–C04 因缺可读评分办法排除；OCR 冻结；逐页复盘表、方法卡、合成输入与拦截反例未完成 |
+

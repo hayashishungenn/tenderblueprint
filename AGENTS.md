@@ -34,7 +34,7 @@
 
 | 批次 | 状态 | 证据与限制 |
 |---|---|---|
-| S01 架构收口与基线 | 完成并合并 | ADR-0043、`docs/architecture/skills-first-migration.md`；CI 9/9 全绿（run 48621255828：六组矩阵 + Windows compile/wheel + security）；Windows compile 真实构建、Noto Serif/Sans SC 与 Poppler 固定版本、字体字族/Identity-H 匹配、`font_found=False` → unverified；当前全量 694 passed, 8 skipped（8 项为 Windows 符号链接权限） |
+| S01 架构收口与基线 | 完成并合并 | ADR-0043、`docs/architecture/skills-first-migration.md`；CI 9/9 全绿（run 48621255828：六组矩阵 + Windows compile/wheel + security）；Windows compile 真实构建、Noto Serif/Sans SC 与 Poppler 固定版本、字体字族/Identity-H 匹配、`font_found=False` → unverified；当前全量 752 passed, 8 skipped（8 项为 Windows 符号链接权限） |
 | S02 本地参考库 | 完成并合并 | `src/tenderblueprint/reflib/`、`scripts/reflib.py`、`references/reference-library.md`；本机两个授权根共 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；真实路径/文件名/摘录只存 `%LOCALAPPDATA%\TenderBlueprint`，未入 Git |
 | S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行、任务路由与工具解析；`tool-usage.md`、`reference-library.md`、`run_tenderblueprint.py`；wheel 仓外安装、`resource_root`/`skill_root` 源与分发一致；安装/卸载保留用户修改 |
 | S04a 规范与暖通知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`disciplines/hvac-mechanical.md`（HV-01～HV-10，17 字段/包）；规范号/数值未核实一律标待核实 |
@@ -44,6 +44,9 @@
 | S07 评分评审与机器预筛 | 完成并合并 | `review/machine-prescreen.json` 绑定 PDF SHA、error/unavailable 阻断、warning/unknown 待核；正式导出仍要求逐页视觉审核；ADR-0042；`tests/test_prescreen.py` 19 例 |
 | S08 跨 Harness 验收与文档 | 完成（本批，另有 S13 补充） | 共享 Skill `~/.agents/skills/tenderblueprint` + 共享运行时 `~/.local/bin/tenderblueprint.exe`；ZCode 4.0.0-50 完成合成双模式/评分/评审/草稿导出；Claude Code 2.1.341 自动发现并执行 doctor/derive；OpenCode dev-1370 自动发现并执行 doctor/derive/status/validate/reflib；Codex 0.177.0 Skill 可读但运行时受沙箱阻断；Antigravity 1.5.17 Skill 可见但 headless 命令权限未授权；Gemini CLI 未安装。证据见 `docs/harness-compatibility.md` | 原生一键起跑、跨 Harness 连续接续全链路、真实项目未完成；未完成前不宣称全平台支持 |
 | S13 跨 Harness 兼容性验收范围调整 | 完成（部分阻塞） | 按 ZCode/Claude Code/OpenCode/Codex/Antigravity/Gemini CLI 逐一核对版本、官方文档、配置、发现目录、非交互命令与权限；ZCode 完整合成业务验收；OpenCode 完成 ZCode 项目接续构建；Antigravity 官方目录发现；Codex 沙箱运行时阻塞；Gemini CLI 未安装；`docs/harness-compatibility.md` 记录全部证据 | Codex/Antigravity 运行时、Claude 跨项目接续、Gemini CLI、真实项目未完成 |
+| S14 影响验收的已有缺陷修复 | 完成并合并 | R01 递归清理守卫（归属标记、禁止主目录/祖先/输入根、junction/符号链接逃逸，12 例含 4 例真实 junction）；R02 证据须 `review_status=verified` 才计覆盖，未审/待查/缺状态分列；R03 证书日期缺失/非法/过期不计合格，长期有效须 `validity_basis`；R04 max/mutex 未知项按满分给上界（4–10）；R06 块页全页码、删除按章节/序号猜页；R05 两案例×a/b 正文/图册/评分输入/矩阵/报告逐项比对；doctor 增加 `pdftotext -bbox` 词框冒烟（Xpdf/Poppler 两路测试）；全量 752 passed, 8 skipped | 真实历史文件未入仓；R05 短数值子串匹配区分度有限；`resume.py` 长期有效展示未同步 |
+| S15 三根私有样本台账 | 完成（第 1–5 步） | 独立三根配置与元数据台账 24,155 条（A 8,223、B 15,797、C 135）；A/B/C 哈希 5,504/11,774/108 件；精确重复 1,066 组/2,589 件、可回收约 10.8GB；版本候选 15,458 对、名称层项目族候选 3,043 个；12 项自检 PASS、样本号稳定、私有路径不入 Git | 标段字段全量待核；占位 3,199 件未哈希；A/B 仅名称层族，须封面级复核；ZIP 未解压、旧格式未转换 |
+| S16 按标段复盘投标响应 | 进行中（首批试点） | B 根名称层聚类 7 组；C01 抽取后确认可读正文为合同文本、评标办法在 36 页扫描件无文本层，可读分值项 0，按任务书换标段；C03/C04 预筛同样无可读评分表；剩余 C02/C05/C06/C07 预筛中 | C01–C04 因缺可读评分办法排除；OCR 仍冻结；真实逐页复盘表未完成 |
 
 未变：真实项目、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展仍按用户 2026-12-10 决定冻结，代码保持显式限制。
 
