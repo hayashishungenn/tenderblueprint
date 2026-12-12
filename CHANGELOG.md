@@ -6,6 +6,7 @@
 
 ## [Unreleased]
 
+- S20 独立样本验证与反例：新增房建总包合成案例 `examples/flow-building-general/`（三施工区×五过程清单/流水/资源/进度同源），三套案例基线+变体双模式共 12 份草稿；建立 `s20-golden.json` 金标准逐项追溯、总包资格商务核对表、机电补遗 replace/delete 真实校验、改造暗标 bid_mode 强制与多位置植入排查；注入错误定位、失效哈希、正式导出 fail-closed 反例见 `tests/test_s20_acceptance.py` 与 `docs/s20-acceptance.md`。
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。
