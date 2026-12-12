@@ -770,10 +770,23 @@ def reset_project_output_directory(root: Path, relative: str) -> Path:
                 f"拒绝递归清理非目录目标: {target}",
                 {"target": str(target)},
             )
-        # 删除前再以词法目标确认不是链接（与上面逐组件检查互补）；
-        # 通过后对解析目标递归删除，rmtree 不跟随其内部链接，
-        # 但内部链接已在 guarded 语义外——此处仅删除已校验的固定
-        # 子目录树，目标自身与中间组件均已确认非链接。
+        # 目标子树内不得藏有符号链接/junction：老版本 Python 的
+        # shutil.rmtree 对 junction 的处理不一致，显式拒绝与
+        # guarded_rmtree 的后代链接检查保持同一语义。
+        for child in target.rglob("*"):
+            if _is_link_component(child):
+                try:
+                    child_resolved = child.resolve()
+                except (OSError, RuntimeError):
+                    child_resolved = child
+                raise _unsafe_cleanup(
+                    f"拒绝清理含符号链接/junction 的输出: {target}（链接: {child} → {child_resolved}）",
+                    {
+                        "target": str(target),
+                        "link": str(child),
+                        "link_target": str(child_resolved),
+                    },
+                )
         shutil.rmtree(target)
     target.mkdir(parents=True, exist_ok=True)
     return target

@@ -315,3 +315,17 @@ def test_reset_project_output_refuses_link_target_itself(tmp_path: Path) -> None
         lambda: reset_project_output_directory(root, "analysis/drawings")
     )
     _assert_sentinel_intact(sentinel)
+
+
+def test_reset_project_output_refuses_descendant_link(tmp_path: Path) -> None:
+    root = tmp_path / "proj"
+    init_project(root, name="S22d 后代链接合成项目")
+    drawings = root / "analysis" / "drawings"
+    _sentinel(drawings)
+    outside = tmp_path / "outside"
+    sentinel = _sentinel(outside)
+    _make_dir_link(drawings / "inner-link", outside)
+    _assert_unsafe_cleanup(
+        lambda: reset_project_output_directory(root, "analysis/drawings")
+    )
+    _assert_sentinel_intact(sentinel)
