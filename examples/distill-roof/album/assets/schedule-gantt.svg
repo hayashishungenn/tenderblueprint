@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="296" viewBox="0 0 1200 296">
+<rect width="1200" height="296" fill="#ffffff"/>
+<text x="240" y="32" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="20" font-weight="bold" fill="#12304A">施工进度横道图</text>
+<text x="240" y="54" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="11" fill="#6B7785">横轴为第 N 个工作日；未含日历日期、节假日与资源平衡结果</text>
+<line x1="240" y1="68" x2="240" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="240" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">0</text>
+<line x1="354.5" y1="68" x2="354.5" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="354.5" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">1</text>
+<line x1="469" y1="68" x2="469" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="469" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">2</text>
+<line x1="583.5" y1="68" x2="583.5" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="583.5" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">3</text>
+<line x1="698" y1="68" x2="698" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="698" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">4</text>
+<line x1="812.5" y1="68" x2="812.5" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="812.5" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">5</text>
+<line x1="927" y1="68" x2="927" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="927" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">6</text>
+<line x1="1041.5" y1="68" x2="1041.5" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="1041.5" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">7</text>
+<line x1="1156" y1="68" x2="1156" y2="252" stroke="#E3E8EE" stroke-width="1"/>
+<text x="1156" y="62" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785" text-anchor="middle">8</text>
+<text x="230" y="93" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">基层检查</text>
+<rect x="240" y="80" width="229" height="20" rx="3" fill="#C0392B" opacity="0.9"/>
+<text x="244" y="94" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A1</text>
+<text x="230" y="121" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">节点处理</text>
+<rect x="469" y="108" width="114.5" height="20" rx="3" fill="#C0392B" opacity="0.9"/>
+<text x="473" y="122" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A2</text>
+<text x="230" y="149" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">卷材铺贴施工</text>
+<rect x="583.5" y="136" width="343.5" height="20" rx="3" fill="#C0392B" opacity="0.9"/>
+<text x="587.5" y="150" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A3</text>
+<text x="230" y="177" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">检查与修补</text>
+<rect x="927" y="164" width="114.5" height="20" rx="3" fill="#C0392B" opacity="0.9"/>
+<text x="931" y="178" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A4</text>
+<text x="230" y="205" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">成品保护</text>
+<rect x="1041.5" y="192" width="114.5" height="20" rx="3" fill="#C0392B" opacity="0.9"/>
+<text x="1045.5" y="206" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A5</text>
+<text x="230" y="233" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="12" fill="#12304A" text-anchor="end">交接移交</text>
+<polygon points="1213.25,220 1220.25,230 1213.25,240 1206.25,230" fill="#C0392B"/>
+<text x="1160" y="234" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#FFFFFF">A6</text>
+<text x="240" y="278" font-family="SimSun, Source Han Sans, Microsoft YaHei" font-size="10" fill="#6B7785">红色为关键活动；数据源：合成活动表经 CPM 计算</text>
+</svg>
