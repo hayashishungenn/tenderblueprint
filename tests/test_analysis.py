@@ -21,7 +21,14 @@ def make_analysis_project(tmp_path: Path, unaddressed: bool = True, open_conflic
     init_project(tmp_path, name="响应矩阵测试")
     write_json(
         tmp_path / "data" / "evidence.json",
-        [{"evidence_id": "ev-1", "source_id": "src-1", "locator": {"page": 1}}],
+        [
+            {
+                "evidence_id": "ev-1",
+                "source_id": "src-1",
+                "locator": {"page": 1},
+                "review_status": "verified",
+            }
+        ],
     )
     requirements = [
         {
@@ -258,6 +265,70 @@ def test_pdf_page_mapping(tmp_path) -> None:
     assert req_row["pdf_page"] == 3
     assert crit_row["pdf_page"] == 3
     assert crit_row["page_mapping"] == "chapter_index"
+
+
+def _set_evidence_review_status(project: Path, status: str | None) -> None:
+    path = project / "data" / "evidence.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if status is None:
+        data[0].pop("review_status", None)
+    else:
+        data[0]["review_status"] = status
+    write_json(path, data)
+
+
+def test_rejected_unique_evidence_does_not_cover(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    _set_evidence_review_status(project, "rejected")
+    report = build_response_matrix(project)
+    summary = report["summary"]
+    assert summary["mandatory_covered"] == 0
+    assert summary["criteria_covered"] == 0
+    assert summary["blockers"] is True
+    assert summary["evidence_rejected"] == 1
+    assert report["evidence_rejected"] == ["ev-1"]
+
+
+@pytest.mark.parametrize(
+    ("review_status", "covered"),
+    [
+        ("verified", True),
+        ("unreviewed", False),
+        ("needs_check", False),
+        (None, False),
+    ],
+)
+def test_evidence_review_status_gates_coverage(tmp_path, review_status, covered) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    _set_evidence_review_status(project, review_status)
+    report = build_response_matrix(project)
+    summary = report["summary"]
+    expected = 1 if covered else 0
+    assert summary["mandatory_covered"] == expected
+    assert summary["criteria_covered"] == expected
+    assert summary["evidence_verified"] == expected
+    assert summary["evidence_unreviewed"] == (1 if review_status == "unreviewed" else 0)
+    assert summary["evidence_needs_check"] == (1 if review_status == "needs_check" else 0)
+    assert summary["evidence_missing_status"] == (1 if review_status is None else 0)
+    assert summary["evidence_rejected"] == 0
+    if review_status == "unreviewed":
+        assert summary["evidence_unreviewed"] == 1
+        assert report["evidence_unreviewed"] == ["ev-1"]
+    if review_status == "needs_check":
+        assert report["evidence_needs_check"] == ["ev-1"]
+    if review_status is None:
+        assert report["evidence_missing_status"] == ["ev-1"]
+    if covered:
+        assert summary["blockers"] is False
+    else:
+        assert summary["blockers"] is True
+    req_row = next(r for r in report["rows"] if r["kind"] == "requirement")
+    crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    assert req_row["evidence_complete"] is covered
+    assert req_row["covered"] is covered
+    assert crit_row["evidence_complete"] is covered
+    assert crit_row["scoreable"] is covered
+    assert summary["criteria_without_evidence"] == (0 if covered else 1)
 
 
 def test_content_block_page_mapping(tmp_path) -> None:
