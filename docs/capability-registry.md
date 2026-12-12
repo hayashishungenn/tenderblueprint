@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 812 passed, 8 skipped（S22a–S22c 合并后实测，389.43s；8 项为 Windows 符号链接权限；历史快照 778/8、500/3 等为旧基线，不再作为当前数字）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 891 passed, 8 skipped（S22d/e、S23a/b 合并后实测，418.79s；8 项为 Windows 符号链接权限；历史快照 812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -16,7 +16,7 @@
 |---|---|---|
 | 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
 | 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入；`init` 生成空登记文件与 `data/samples/` 合成样例 |
-| Schema 与引用校验 | `validate` | 35 个已注册 JSON Schema，引用完整性、输入哈希校验；`schemas/distilled-source.schema.json` 已随包分发但未接入 `validate` 注册表（S22b） |
+| Schema 与引用校验 | `validate` | 35 个已注册 JSON Schema，引用完整性、输入哈希校验；`schemas/distilled-source.schema.json` 与 `schemas/distill-module.schema.json` 已随包分发但未接入 `validate` 注册表（S22b/S23a） |
 | 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引 |
 | 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | `analyze` | 强制与评分覆盖、冲突、待澄清、缺资料、清单单位与编码检查；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免） |
@@ -61,7 +61,11 @@
 | 交接验收记录（S21） | `docs/s21-acceptance.md`、`scripts/docs/check_capabilities.py` | 机械验收记录（非新增代码能力）：全量 778 passed, 8 skipped；能力清单检查 PASS（19 命令）；wheel（`tenderblueprint-0.1.0-py3-none-any.whl`，sha256 `21759479…93cb`）离线构建 + 仓外全新 venv 离线安装冒烟通过（`--help`/`doctor`/`init`/`validate`/`derive --list`，包内 schemas/templates/skills 可定位）；三案例×基线/变体 12 份草稿重新生成并逐份复核页数/manifest/sha256；分值型条款试点、OCR、人工签认、私有历史独立样本比对仍为待办（见 `docs/s21-acceptance.md`） |
 | 机器预筛与交付门禁（S07） | `review/machine-prescreen.json`、`quality/defects.py`、`evaluation/review.py`、`quality/export.py`（ADR-0042） | 预筛绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；机器通过不设 reviewed；正式导出仍要求逐页视觉审核与角色签审 |
 | 双模式页型规范（S19） | `skills/tenderblueprint/references/page-types.md`、`templates/document/components.typ`、`templates/visual/layouts.typ` | 12 类页型与三模式区分、20 组件与 31 版式映射、缺口清单；已实现长表续页、图题同页、图册目录页码、评审问题版式（合成编译验证）；标题孤行自动绑定、评分索引自动生成、A3 未实现，人工视觉签认待签认 |
-| 缓存清理与来源失效基线（S22a） | `workflow/state.py`、`requirements/matrix.py`、两个 E2E 物化脚本（Python API，无新增 CLI） | 显式缓存根可位于禁止根内，禁止根/输入根/主目录/链接逃逸仍拒绝；旧缓存以 `project-state.json` 迁移；E2E 暂存构建成功后发布，失败保留上一成功版本；证据来源删除/不可用 → `evidence_complete=false`、强制覆盖 0、稳定码 `evidence_source_missing`；`tests/test_s22a_baseline.py` 9 例；`data_link.py` 无 source_id 追溯结构，未改 |
+| 缓存清理与来源失效基线（S22a） | `workflow/state.py`、`requirements/matrix.py`、两个 E2E 物化脚本（Python API，无新增 CLI） | 缓存根模型、证据来源删除/不可用 → `evidence_complete=false`、强制覆盖 0、稳定码 `evidence_source_missing`；S22d/S22e 已进一步收紧豁免与发布原子性并补反例；`data_link.py` 无 source_id 追溯结构，未改 |
+| 发布与守卫加固（S22d） | `workflow/state.py`、三个 E2E 脚本 | 同父目录备份交换发布，失败恢复旧版并保留暂存；`cache_roots` 只认固定缓存根；旧缓存须通过 project-state schema 校验；`./input`/`INPUT`/`x/../input`/空路径拒绝；原始词法路径逐组件链接检查；`tests/test_cleanup_guard.py` 29 例、`tests/test_s22a_baseline.py` 17 例 |
+| 矩阵与提取器加固（S22e） | `requirements/matrix.py`、`distill/` 提取器、`ingest/sheets.py` | 矩阵成功后临时文件 + `os.replace`，坏输入保留上一版；评分项来源失效进 blockers；来源文件哈希核对 warning；256 MiB 上限、合并区限幅、XLSX 只读流式、PDF `extract_failed`/图片失败 flag、`source=` 直调全匹配校验；`tests/test_s22e_regressions.py` 8 例 |
+| 模块蒸馏与屋面防水试点（S23a） | `src/tenderblueprint/distill/modules.py`、`schemas/distill-module.schema.json`、`examples/distill-roof/`（ADR-0045） | 模块模型与状态流转、reusable 闸门、比较/绑定/残留/参数化加固；合成 A–D 生成 7 块屋面模块、涂料互斥分支与雨季模块；差异表与 A4 3 页文字型样稿仓外可编译；`tests/test_distill_modules.py` 31 例、`tests/test_s23_roof_pilot.py` 7 例 |
+| 四试点模块扩展（S23b） | `examples/distill-roof/` | 新增成品保护 5 块、质量通病 4 块与局修补/返工互斥分支、雨季扩写 6 块；工作区 7 模块；招标甲选屋面+成品保护、招标乙选涂料+雨季；D01/D02/D11 反例；A4 4 页样稿；`tests/test_s23_three_pilots.py` 7 例 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
 

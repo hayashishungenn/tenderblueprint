@@ -1,13 +1,13 @@
 # 开发状态
 
-2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22c 已合并：默认缓存与来源失效基线、四格式结构提取、两套仓外可编译最小 Typst 工程。语义蒸馏、四模块试点、自足内容包与断源盲验尚未开始。第三方项目仅静态核查。
+2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22e 与 S23a–S23b 已合并：缓存与发布守卫、四格式结构提取、两套最小 Typst 工程、屋面防水/成品保护/质量通病/雨季施工四试点与文字型样稿。自足内容包、图册型、按标组稿与断源盲验尚未开始。第三方项目仅静态核查。
 
-2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备文件级与段落/表格/图注结构定位、两套原生编译示例；语义选段、变量回填与变更保护仍待 S23 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
+2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备文件级与段落/表格/图注结构定位、模块蒸馏与四试点、两套原生编译示例；变量回填与变更保护仍待 S24 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
 
 - 更新时间：2026-12-12
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 812 passed, 8 skipped（S22a–S22c 合并后实测，pytest 389.43s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 891 passed, 8 skipped（S22d/e、S23a/b 合并后实测，pytest 418.79s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -151,6 +151,11 @@
 | S22b 结构提取 | 完成并合并 | 新增 `src/tenderblueprint/distill/`：来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）、统一结构块、DOCX/PDF/PPTX/XLSX 提取器与 `extract_structure` 分发；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式与缓存值；`tests/test_distill_structure.py` 20 例；ADR-0044；分支全量 798 passed, 8 skipped | 只做结构，不做语义蒸馏/归并/参数化（S23）；旧 Office 转换、压缩包解压、扫描件/图片 OCR 未实现；DOCX 页眉页脚、PPTX SmartArt/备注未解析；真实历史样本准确率未验证 |
 | S22c 最小模板工程 | 完成并合并 | `examples/template-document-min/`（A4，本机 6 页）与 `examples/template-visual-min/`（16:9，本机 7 页）复制到仓库外仅执行 `typst compile main.typ` 即可出 PDF；`tests/test_min_templates.py` 5 例（仓外复制编译、路径自包含、模板副本一致）；`docs/templates/minimal-examples.md` 登记接口、build 注入与缺口；修复 `tb-cover` 竖条遮挡标题；分支全量 783 passed, 8 skipped | 文字型页数断言为下限；无 SimSun 环境未实测，字体回退仅验证数组传参；A3、自动评分索引、述标备注、图表自动编号等未实现；示例模板副本需随仓库模板整文件同步 |
 
-合并后主分支全量 812 passed, 8 skipped（389.43s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
+| S22d 守卫与发布加固 | 完成并合并 | 三个 E2E 改同父目录备份交换发布，失败恢复旧版并保留暂存；`cache_roots` 只认固定缓存根，`dest.parent` 不再参与禁止根豁免；旧缓存须通过 `project-state.json` schema 校验；`reset_project_output_directory` 词法归一拒绝 `./input`/`INPUT`/`x/../input`/空路径；链接在原始词法路径逐组件检查；`tests/test_cleanup_guard.py` 29 例、`tests/test_s22a_baseline.py` 17 例；分支全量 838 passed, 8 skipped | 恢复步骤自身持续失败时旧版备份留在 `<dest>.bak-<uuid>` 待人工恢复；发布成功后备份删除失败可能留下 `.bak-` 目录；`--pipeline` 未单独以 CLI 运行（全量测试内已执行） |
+| S22e 矩阵与提取器加固 | 完成并合并 | 矩阵三件产物成功后临时文件 + `os.replace`，坏输入保留上一版；`criterion_evidence_source_missing` 改 error 并入 blockers；来源文件存在/哈希核对作为 warning 报告字段；`register_source` 256 MiB 上限、合并区面积限幅、XLSX 只读流式读取、PDF 单页 `extract_failed`/图片失败 flag；`source=` 直调须 path/sha256/source_id 全匹配；`tests/test_s22e_regressions.py` 8 例；分支全量 820 passed, 8 skipped | 三件产物逐个 replace 无法跨文件回滚；XLSX 依赖 openpyxl 私有 `WorkSheetParser`，大版本升级需适配；真实历史样本未验证 |
+| S23a 屋面防水试点 | 完成并合并 | 模块模型（reusable 闸门、比较/绑定/残留加固、白名单写出）+ `distill-module` schema；合成 A–D 语料经结构提取生成 `roof.waterproof` 7 块、涂料互斥分支 2 块、雨季 2 块；差异表 13 行；文字型样稿仓外编译 A4 3 页；`tests/test_distill_modules.py` 31 例、`tests/test_s23_roof_pilot.py` 7 例；分支全量 850 passed, 8 skipped | 全部合成样本；真实厚度/材料参数待项目依据；`dst-` 来源 ID 随 DOCX 时间戳漂移（测试只锁结构/正文）；样稿页数随字体回退 3–6 页 |
+| S23b 其余三试点 | 完成并合并 | 新增 `finish.protection` 5 块、`quality.defects` 4 块与局修补/返工互斥分支各 2 块、`seasonal.rainy` 扩写 6 块；工作区共 7 模块，招标甲选屋面+成品保护、招标乙选涂料分支+雨季；E 相反句不合并（D01）、雨季阈值待核（D02）、Typst 语法当文本（D11）；样稿仓外编译 A4 4 页；`tests/test_s23_three_pilots.py` 7 例、三试点聚焦 45 例；分支全量 857 passed, 8 skipped | 雨季阈值、质量通病处理方式须按当前项目依据确认，条件缺失时 fail-closed 不选入；真实历史样本与人工技术复核未做；第三笔提交曾因 TLS 失败，已补推 |
+
+合并后主分支全量 891 passed, 8 skipped（418.79s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
 
 
