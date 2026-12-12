@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "package_version": "1.0.0",
+  "package_kind": "private",
+  "release_dir": "releases/1.0.0",
+  "errors": [],
+  "warnings": [],
+  "modules": {
+    "finish.protection": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "quality.defects": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "quality.defects.local": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "quality.defects.rework": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "roof.waterproof": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "roof.waterproof.coating": {
+      "status": "reusable",
+      "version": "1.0.0"
+    },
+    "seasonal.rainy": {
+      "status": "reusable",
+      "version": "1.0.0"
+    }
+  },
+  "assets": {},
+  "available_module_ids": [
+    "finish.protection",
+    "quality.defects",
+    "quality.defects.local",
+    "quality.defects.rework",
+    "roof.waterproof",
+    "roof.waterproof.coating",
+    "seasonal.rainy"
+  ],
+  "revoked_module_ids": [],
+  "parent_version": null,
+  "created_at": "2026-12-12T00:00:00Z"
+}
