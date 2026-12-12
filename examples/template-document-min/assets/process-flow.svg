@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 本示例合成 SVG：只演示文内插图形态，非施工图，尺寸及做法待核实。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 940" font-family="Source Han Sans, Noto Sans SC, SimHei, sans-serif">
+  <rect x="0" y="0" width="800" height="940" fill="#FFFFFF"/>
+  <rect x="230" y="30" width="340" height="110" rx="10" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="400" y="80" text-anchor="middle" font-size="34" fill="#12304A">1 基层检查</text>
+  <text x="400" y="118" text-anchor="middle" font-size="22" fill="#5B6B7C">查平整与含水状态</text>
+  <line x1="400" y1="140" x2="400" y2="182" stroke="#2F6FB0" stroke-width="5"/>
+  <polygon points="385,182 415,182 400,206" fill="#2F6FB0"/>
+  <rect x="230" y="210" width="340" height="110" rx="10" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="400" y="260" text-anchor="middle" font-size="34" fill="#12304A">2 节点处理</text>
+  <text x="400" y="298" text-anchor="middle" font-size="22" fill="#5B6B7C">按图纸节点范围收口</text>
+  <line x1="400" y1="320" x2="400" y2="362" stroke="#2F6FB0" stroke-width="5"/>
+  <polygon points="385,362 415,362 400,386" fill="#2F6FB0"/>
+  <rect x="230" y="390" width="340" height="110" rx="10" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="400" y="440" text-anchor="middle" font-size="34" fill="#12304A">3 涂布施工</text>
+  <text x="400" y="478" text-anchor="middle" font-size="22" fill="#5B6B7C">分幅作业，搭接均匀</text>
+  <line x1="400" y1="500" x2="400" y2="542" stroke="#2F6FB0" stroke-width="5"/>
+  <polygon points="385,542 415,542 400,566" fill="#2F6FB0"/>
+  <rect x="230" y="570" width="340" height="110" rx="10" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="400" y="620" text-anchor="middle" font-size="34" fill="#12304A">4 过程检查</text>
+  <text x="400" y="658" text-anchor="middle" font-size="22" fill="#5B6B7C">逐项核对，异常标识</text>
+  <line x1="400" y1="680" x2="400" y2="722" stroke="#2F6FB0" stroke-width="5"/>
+  <polygon points="385,722 415,722 400,746" fill="#2F6FB0"/>
+  <rect x="230" y="750" width="340" height="110" rx="10" fill="#12304A"/>
+  <text x="400" y="800" text-anchor="middle" font-size="34" fill="#FFFFFF">5 成品保护</text>
+  <text x="400" y="838" text-anchor="middle" font-size="22" fill="#C9D6E3">保护期内禁止踩踏</text>
+  <text x="400" y="910" text-anchor="middle" font-size="20" fill="#5B6B7C">合成示意图 · 非施工图 · 尺寸及做法待核实</text>
+</svg>

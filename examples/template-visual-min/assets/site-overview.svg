@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 本示例合成 SVG：仅演示整页大图形态，非施工图，尺寸及站位待核实。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" font-family="Source Han Sans, Noto Sans SC, SimHei, sans-serif">
+  <rect x="0" y="0" width="1200" height="520" fill="#F4F6F8"/>
+  <rect x="30" y="30" width="1140" height="400" fill="#FFFFFF" stroke="#12304A" stroke-width="4"/>
+  <rect x="60" y="70" width="330" height="320" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="225" y="215" text-anchor="middle" font-size="36" fill="#12304A">A 区</text>
+  <text x="225" y="258" text-anchor="middle" font-size="24" fill="#5B6B7C">基层检查与修补</text>
+  <rect x="420" y="70" width="330" height="320" fill="#EEF4FA" stroke="#12304A" stroke-width="3"/>
+  <text x="585" y="215" text-anchor="middle" font-size="36" fill="#12304A">B 区</text>
+  <text x="585" y="258" text-anchor="middle" font-size="24" fill="#5B6B7C">节点处理与涂布</text>
+  <rect x="780" y="70" width="330" height="150" fill="#FDF1E7" stroke="#C25B3A" stroke-width="3"/>
+  <text x="945" y="135" text-anchor="middle" font-size="32" fill="#7A3E12">材料堆放（合成）</text>
+  <text x="945" y="175" text-anchor="middle" font-size="22" fill="#7A3E12">远离作业面与通道</text>
+  <rect x="780" y="245" width="330" height="145" fill="#F1F6F2" stroke="#1F3D2E" stroke-width="3"/>
+  <text x="945" y="310" text-anchor="middle" font-size="32" fill="#1F3D2E">成品保护区</text>
+  <text x="945" y="350" text-anchor="middle" font-size="22" fill="#1F3D2E">保护期内禁止踩踏</text>
+  <rect x="60" y="398" width="1050" height="14" fill="#D9E4EE"/>
+  <text x="600" y="470" text-anchor="middle" font-size="24" fill="#5B6B7C">运输通道（合成示意）</text>
+  <text x="600" y="505" text-anchor="middle" font-size="20" fill="#8FA6BA">合成示意图 · 非施工图 · 尺寸及站位待核实</text>
+</svg>

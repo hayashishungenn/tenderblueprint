@@ -21,11 +21,12 @@
   width: 100%, height: 100%, fill: tb-navy, inset: 0pt,
 )[
   #place(top + left, dx: 1.2cm, dy: 1.2cm)[#text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]]
+  // 竖条与标题须用 grid 分列定位：原 block + 负 v + h 的串联在 Typst 0.15.1 下
+  // 标题块回到行首，与竖条重叠遮挡首字（S22c 最小图册渲染实测，改大 h 间距无效）。
   #place(left + horizon, dx: 1.2cm)[
-    #block(width: 0.5cm, height: 2.4cm, fill: tb-accent)
-    #v(-2.4cm)
-    #h(0.9cm)
-    #block[
+    #grid(columns: (0.5cm, 1fr), gutter: 0.9cm)[
+      #block(width: 0.5cm, height: 2.4cm, fill: tb-accent)
+    ][
       #text(fill: white, size: 26pt, weight: "bold")[#tb-break-model(title)]
       #v(6pt)
       #text(fill: rgb("#C9D6E3"), size: 13pt)[#tb-break-model(subtitle)]
