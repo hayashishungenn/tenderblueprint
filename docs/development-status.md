@@ -110,7 +110,7 @@
 
 | 批次 | 状态 | 实测证据 | 未完成/限制 |
 |---|---|---|---|
-| S01 基线与 ADR | 完成并合并 | main CI run 48621255828 全绿（六组矩阵 + Windows compile/wheel + security）；当前全量 752 passed, 8 skipped | 8 skip 为 Windows 符号链接权限；macOS/Linux 只跑单元与矩阵测试，不做核心编译结论 |
+| S01 基线与 ADR | 完成并合并 | main CI run 48621255828 全绿（六组矩阵 + Windows compile/wheel + security）；当前全量 767 passed, 8 skipped | 8 skip 为 Windows 符号链接权限；macOS/Linux 只跑单元与矩阵测试，不做核心编译结论 |
 | S02 本地参考库 | 完成并合并 | 本机两个授权根 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；4 份代表样本精读，提炼通用结构/版式规则 | 真实路径/文件名/摘录/索引只在 `%LOCALAPPDATA%\TenderBlueprint`；ZIP 未解压、旧 .doc 未转换；真实云占位/加密样本待核 |
 | S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行；`run_tenderblueprint.py` 仓外定位；wheel 仓外 venv 安装、doctor 与资源定位通过；源/分发一致性测试 | Codex/Claude Code 原生发现未实测；Harness 目录规范按各产品实际为准 |
 | S04 规范与专业知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、通用施工组织/流水/工程图手册；暖通 HV-01～HV-10、房建/改造工作包、劳动力与平面手册 | 规范号/条号/数值未核实一律“待核实”；未复制规范全文；专业复核与真实项目适用性未验证 |
