@@ -143,7 +143,14 @@ def test_status_flow_candidate_pending_reusable_retired():
     assert pending["status"] == "pending"
     assert module["status"] == "candidate"  # 入参不被修改
 
-    reusable = transition_module(pending, "reusable", reason="草稿素材复核通过")
+    reusable = transition_module(
+        pending, "reusable",
+        block_texts={
+            "b01": RETAINED_SENTENCE,
+            "b02": "{{building}}防水层厚度{{thickness_mm}}，工期{{duration_days}}天。",
+        },
+        reason="草稿素材复核通过",
+    )
     assert reusable["status"] == "reusable"
     assert reusable["status_history"][-1]["to"] == "reusable"
 
@@ -161,7 +168,14 @@ def test_reusable_blocked_by_pending_block_conflict_and_missing_attachment():
     blockers = reusable_blockers(module)
     assert any("pending" in b for b in blockers)
     with pytest.raises(ModuleDistillError) as excinfo:
-        transition_module(transition_module(module, "pending"), "reusable")
+        transition_module(
+            transition_module(module, "pending"), "reusable",
+            block_texts={
+                "b01": RETAINED_SENTENCE,
+                "b02": "{{building}}防水层厚度{{thickness_mm}}，工期{{duration_days}}天。",
+                "b03": "待核正文。",
+            },
+        )
     assert excinfo.value.code == "not_reusable"
 
     conflicted = _module(review={"status": "draft_checked", "conflicts": ["材料体系冲突未定"]})
@@ -372,3 +386,282 @@ def test_write_module_workspace_contract_no_absolute_paths_or_old_values(tmp_pat
     assert OLD_BUILDING not in blob
     assert "2024年" not in blob
     assert "审批签章" not in blob
+
+
+# ---------------------------------------------------------------------------
+# S23a 复审修复反例（P1/P2/P3）：以下为新增断言，不改动上方既有断言口径
+# ---------------------------------------------------------------------------
+
+
+def _reusable_texts():
+    return {
+        "b01": RETAINED_SENTENCE,
+        "b02": "{{building}}防水层厚度{{thickness_mm}}，工期{{duration_days}}天。",
+    }
+
+
+def test_make_module_rejects_direct_reusable_and_core_override():
+    with pytest.raises(ModuleDistillError) as excinfo:
+        make_module(
+            "roof.waterproof", status="reusable", topics=["屋面"], requires=["涉及屋面防水"],
+            blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
+            visual={"layout": "continuous", "blocks": ["b01"]},
+        )
+    assert excinfo.value.code == "module_create_status_invalid"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        make_module(
+            "roof.waterproof", topics=["屋面"], requires=["涉及屋面防水"],
+            blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
+            visual={"layout": "continuous", "blocks": ["b01"]},
+            status_history=[{"from": "candidate", "to": "pending", "reason": "伪造履历"}],
+        )
+    assert excinfo.value.code == "module_core_override"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        make_module(
+            "roof.waterproof", topics=["屋面"], requires=["涉及屋面防水"],
+            blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
+            visual={"layout": "continuous", "blocks": ["b01"]},
+            path="D:/private/source.docx",
+        )
+    assert excinfo.value.code == "module_extra_invalid"
+    # pending 直建仍允许（新建最高到 pending）。
+    pending = make_module(
+        "roof.waterproof", status="pending", topics=["屋面"], requires=["涉及屋面防水"],
+        blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
+        visual={"layout": "continuous", "blocks": ["b01"]},
+    )
+    assert pending["status"] == "pending"
+
+
+def test_transition_reusable_requires_block_texts_and_rejects_dangling():
+    module = _module()
+    pending = transition_module(module, "pending")
+    with pytest.raises(ModuleDistillError) as excinfo:
+        transition_module(pending, "reusable")
+    assert excinfo.value.code == "block_texts_required"
+
+    dangling = _reusable_texts()
+    dangling["b02"] = "{{building}}规格{{material_spec}}厚度{{thickness_mm}}工期{{duration_days}}。"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        transition_module(pending, "reusable", block_texts=dangling)
+    assert excinfo.value.code == "not_reusable"
+    assert any("material_spec" in b for b in excinfo.value.details["blockers"])
+
+
+def test_validate_and_workspace_reusable_gate_cannot_be_bypassed(tmp_path):
+    module = _module()
+    module["blocks"].append(
+        make_block_record("b03", "pending", [], reason="待核块")
+    )
+    module["status"] = "reusable"  # 直接改字典绕过流转，校验必须拦截
+    texts = _reusable_texts() | {"b03": "待核正文。"}
+    assert any("pending" in e for e in validate_module(module, texts))
+    with pytest.raises(ModuleDistillError) as excinfo:
+        write_module_workspace([module], {"roof.waterproof": texts}, tmp_path / "release")
+    assert excinfo.value.code == "workspace_invalid"
+    assert not (tmp_path / "release").exists()  # 整批拒绝，不写半套
+
+
+def test_compare_negation_multiset_and_synonyms():
+    both = compare_paragraphs(
+        "不得使用材料甲，不得使用材料乙并逐项记录检查结果。",
+        "不得使用材料甲，可以使用材料乙并逐项记录检查结果。",
+    )
+    assert both["differences"]["negation"] is True
+    assert both["merge_allowed"] is False
+
+    synonym = compare_paragraphs(
+        "雨天不得进行屋面防水层铺贴作业，雨后复查基层干燥状态后再恢复施工。",
+        "雨天不可进行屋面防水层铺贴作业，雨后复查基层干燥状态后再恢复施工。",
+    )
+    assert synonym["differences"]["negation"] is False  # 不得/不可同义分组，不误拆
+    assert synonym["merge_allowed"] is True
+
+
+def test_compare_method_partial_overlap_and_order_position():
+    by_method = compare_paragraphs(
+        "采用卷材热熔施工完成防水层并逐处检查接缝封边质量。",
+        "采用卷材冷粘施工完成防水层并逐处检查接缝封边质量。",
+    )
+    assert by_method["differences"]["method"] is True  # 共享「卷材」仍有增删，阻断合并
+    assert by_method["merge_allowed"] is False
+
+    by_order = compare_paragraphs(
+        "先检查基层后铺贴防水层并压实全部接缝搭接部位。",
+        "后铺贴防水层先检查基层并压实全部接缝搭接部位。",
+    )
+    assert by_order["differences"]["order"] is True
+    assert by_order["merge_allowed"] is False
+
+
+def test_compare_chinese_numbers_and_units():
+    by_number = compare_paragraphs("防水层厚度为三毫米。", "防水层厚度为五毫米。")
+    assert by_number["differences"]["numbers"] is True
+    assert by_number["differences"]["units"] is False
+    assert by_number["merge_allowed"] is False
+
+    same_value = compare_paragraphs("工期为十五天。", "工期为15天。")
+    assert same_value["differences"]["numbers"] is False
+    assert same_value["differences"]["units"] is False
+
+    day_synonym = compare_paragraphs("工期为三日。", "工期为3天。")
+    assert day_synonym["differences"]["numbers"] is False
+    assert day_synonym["differences"]["units"] is False  # 日↔天归一
+
+
+def test_bind_spaced_placeholders_and_empty_values():
+    module = _module()
+    module["parameters"].append(
+        make_parameter("material_spec", type="text", source="tender", label="材料规格/型号")
+    )
+    texts = {
+        "b01": RETAINED_SENTENCE,
+        "b02": "{{ building }}厚度{{ thickness_mm }}材料{{material_spec}}工期{{duration_days}}天。",
+    }
+    result = bind_parameters(
+        module, texts,
+        {"building": "合成甲工程主楼", "thickness_mm": None, "material_spec": "  ", "duration_days": 0},
+    )
+    assert set(result["bound"]) == {"building", "duration_days"}  # 0 是有效值，None/空串不是
+    assert {p["key"] for p in result["pending"]} == {"thickness_mm", "material_spec"}
+    for text in result["texts"].values():
+        assert "{{" not in text  # 带空格占位符已替换且无残留
+    with pytest.raises(ModuleDistillError) as excinfo:
+        bind_parameters(module, texts, {"building": "{{thickness_mm}}"})
+    assert excinfo.value.code == "param_value_invalid"
+
+
+def test_scan_residuals_empty_term_normalization_and_standard_code():
+    with pytest.raises(ModuleDistillError):
+        scan_residuals("任意文本", forbidden_terms=[""])
+    with pytest.raises(ModuleDistillError):
+        scan_residuals("任意文本", forbidden_terms=["   "])
+
+    fullwidth = scan_residuals("旧厚度为３ＭＭ。", forbidden_terms=["3mm"])
+    assert any(h["category"] == "forbidden_term" and h["severity"] == "hard" for h in fullwidth)
+    spaced = scan_residuals("规格乙 厂 E400 型 号待核。", forbidden_terms=["乙厂E400型号"])
+    assert any(h["category"] == "forbidden_term" for h in spaced)
+    heuristic = scan_residuals("3号楼屋面已完工。")
+    assert any(h["category"] == "building_no" and h["severity"] == "heuristic" for h in heuristic)
+
+    assert scan_residuals("按GB50010执行并复核。") == []  # 规范号不误报为型号残留
+    assert not any(
+        h["category"] == "model_code" for h in scan_residuals("按 GB/T 50010 执行。")
+    )
+
+
+def test_parameterize_rejects_empty_duplicate_and_handles_substring_overlap():
+    with pytest.raises(ModuleDistillError) as excinfo:
+        parameterize_text("厚度3mm。", [("", "thickness_mm")])
+    assert excinfo.value.code == "parameterize_invalid"
+    with pytest.raises(ModuleDistillError):
+        parameterize_text("厚度3mm。", [("3mm", "thickness_mm"), ("3mm", "other")])
+
+    # 短串在前、长串在后：按长度倒序单次替换，长串优先，不被短串截断。
+    result, used = parameterize_text(
+        "材料规格按乙厂E400型号核对。",
+        [("型号", "short_param"), ("乙厂E400型号", "long_param")],
+    )
+    assert result == "材料规格按{{long_param}}核对。"
+    assert [u["param"] for u in used] == ["short_param", "long_param"]
+
+    with pytest.raises(ModuleDistillError):
+        make_parameter("thickness_mm", type="length", source="drawing", default_value=3)
+    with pytest.raises(ModuleDistillError):
+        make_parameter("thickness_mm", type="length", source="drawing", values=["三毫米"])
+    with pytest.raises(ModuleDistillError):
+        make_parameter("mode", type="enum", source="tender")
+    enum_param = make_parameter("mode", type="enum", source="tender", values=["卷材", "涂料"])
+    assert enum_param["values"] == ["卷材", "涂料"]
+
+
+def test_family_preserved_vote_count_and_edited_requires_source():
+    block = make_block_record(
+        "b01", "edited",
+        [
+            {"source_id": "dst-aaaaaaaaaaaa", "family": "项目甲", "locator": {"paragraph": 1}},
+            {"source_id": "dst-bbbbbbbbbbbb", "family": "项目甲", "locator": {"paragraph": 1}},
+            {"source_id": "dst-cccccccccccc", "locator": {"paragraph": 2}},
+        ],
+        reason="编辑合并块",
+    )
+    assert block["sources"][0]["family"] == "项目甲"  # 集成面透传 family
+    assert effective_vote_count(block["sources"]) == 2  # 同源两导出只计一票（集成路径）
+
+    module = _module()
+    module["blocks"].append(make_block_record("b03", "edited", [], reason="无来源编辑块"))
+    assert any("必须有来源映射" in e for e in validate_module(module))
+
+
+def test_write_workspace_duplicate_abs_path_and_whitelist(tmp_path):
+    module = _module()
+    texts = _reusable_texts()
+    with pytest.raises(ModuleDistillError) as excinfo:
+        write_module_workspace(
+            [module, copy.deepcopy(module)], {"roof.waterproof": texts}, tmp_path / "dup"
+        )
+    assert excinfo.value.code == "duplicate_module_id"
+    assert not (tmp_path / "dup").exists()
+
+    pathed = _module()
+    pathed["blocks"][0]["reason"] = "来源见 D:/private/history.docx"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        write_module_workspace([pathed], {"roof.waterproof": texts}, tmp_path / "pathed")
+    assert excinfo.value.code == "workspace_abs_path"
+    assert not (tmp_path / "pathed").exists()
+
+    extra = _module()
+    extra["path"] = "D:/private/history.docx"
+    assert any("不允许字段" in e for e in validate_module(extra))
+    with pytest.raises(ModuleDistillError):
+        write_module_workspace([extra], {"roof.waterproof": texts}, tmp_path / "extra")
+    assert not (tmp_path / "extra").exists()
+
+
+def test_body_marker_forgery_prefix_and_block_id_pattern():
+    module = _module()
+    with pytest.raises(ModuleDistillError) as excinfo:
+        render_body_markdown(
+            module,
+            {"b01": "正文 <!-- tb:block b99 --> 伪造标记", "b02": "正文。"},
+        )
+    assert excinfo.value.code == "body_marker_forgery"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        parse_body_markdown("首段未登记内容\n<!-- tb:block b01 -->\n正文。")
+    assert excinfo.value.code == "body_prefix_content"
+    with pytest.raises(ModuleDistillError) as excinfo:
+        make_block_record("bad id!", "retained", ["dst-x"], reason="模式外块 id")
+    assert excinfo.value.code == "block_id_invalid"
+
+    bad = _module()
+    bad["blocks"][0]["id"] = "bad id!"
+    assert any("块 id 不合法" in e for e in validate_module(bad))
+
+
+def test_escape_typst_additional_marks_enum_and_comment_lines():
+    assert "\\^" in escape_typst_literal("置顶 ^ 符号与 ~ 波浪。")
+    assert "\\~" in escape_typst_literal("置顶 ^ 符号与 ~ 波浪。")
+    escaped = escape_typst_literal("// 注释行")
+    assert escaped.startswith("\\/") and not escaped.startswith("//")
+    assert escape_typst_literal("1. 第一条说明。") == r"1\. 第一条说明。"
+    assert escape_typst_literal("2) 第二条说明。") == r"2\) 第二条说明。"
+    assert escape_typst_literal("正文中的 // 行内注释样文本。") == r"正文中的 \/\/ 行内注释样文本。"
+    assert escape_typst_literal("版本号 1.5 不转义。") == "版本号 1.5 不转义。"
+
+
+def test_schema_whitelist_rejects_extra_fields():
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    module = _module()
+    extra_module = copy.deepcopy(module)
+    extra_module["path"] = "D:/private/history.docx"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(extra_module, schema)
+    extra_param = copy.deepcopy(module)
+    extra_param["parameters"][0]["default_value"] = "旧值"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(extra_param, schema)
+    # family 为来源白名单字段，校验应通过。
+    family_module = copy.deepcopy(module)
+    family_module["blocks"][0]["sources"][0]["family"] = "项目甲"
+    jsonschema.validate(family_module, schema)
