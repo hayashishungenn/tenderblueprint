@@ -19,6 +19,10 @@
 
 全部合成数据；不冒充人工签认或正式交付；不编造规范号/数值；
 正文只引用 hvac-mechanical / renovation 分册编号与方法。
+
+S22a：默认输出只写仓库 .research-cache（或调用方显式 --project-dir）；
+构建在同级暂存目录完成，成功后经清理守卫发布到目标，失败保留上一个
+成功版本与手工文件，不清理用户目录；案例源目录 examples/<case> 只读。
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import json
 import re
 import shutil
 import sys
+import uuid
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -45,6 +50,7 @@ from tenderblueprint.typesetting.document import build_document  # noqa: E402
 from tenderblueprint.typesetting.visual import build_visual  # noqa: E402
 from tenderblueprint.workflow.state import (  # noqa: E402
     ProjectError,
+    guarded_rmtree,
     init_project,
     mark_owned_directory,
     reset_owned_directory,
@@ -666,14 +672,31 @@ def render_pages(brief: dict, docs: dict, variant: str, scoring: list[dict]) -> 
 # ---------------------------------------------------------------------------
 
 
+def _cleanup_roots(dest: Path, case_dir: Path) -> tuple[list[Path], list[Path]]:
+    """物化清理的允许/禁止根（缓存根模型：允许根可位于仓库禁止根内部）。
+
+    允许根显式包含默认缓存 ``.research-cache``、用户缓存与目标父目录
+    （调用方显式指定的 --project-dir）；禁止根为仓库根、案例源目录与
+    examples 根，守卫按 workflow.state._validate_cleanup_target 顺序判定。
+    """
+    allowed = [
+        ROOT / ".research-cache",
+        Path.home() / ".cache" / "tenderblueprint",
+        dest.resolve().parent,
+    ]
+    forbidden = [ROOT.resolve(), case_dir.resolve(), (ROOT / "examples").resolve()]
+    return allowed, forbidden
+
+
 def materialize(case: str, dest: Path) -> Path:
     case_dir = (ROOT / "examples" / case).resolve()
+    allowed, forbidden = _cleanup_roots(dest, case_dir)
     try:
         reset_owned_directory(
             dest,
-            allowed_roots=[ROOT / ".research-cache", Path.home() / ".cache" / "tenderblueprint", dest.resolve().parent],
+            allowed_roots=allowed,
             ownership="marker",
-            forbidden_roots=[ROOT.resolve(), case_dir, (ROOT / "examples").resolve()],
+            forbidden_roots=forbidden,
         )
     except ProjectError as exc:
         raise ValueError(f"[{exc.code}] {exc}") from exc
@@ -684,6 +707,58 @@ def materialize(case: str, dest: Path) -> Path:
     for src_name, dst_name in (("input.json", "flow-input.json"), ("expected.json", "flow-expected.json"), ("content-brief.json", "content-brief.json")):
         shutil.copyfile(case_dir / src_name, dest / "data" / dst_name)
     return dest
+
+
+def _discard_staging(staging: Path, case_dir: Path) -> None:
+    """失败后尽力清理暂存目录（守卫校验失败不删除任何内容，只吞清理错误）。"""
+    try:
+        allowed, forbidden = _cleanup_roots(staging, case_dir)
+        guarded_rmtree(
+            staging,
+            allowed_roots=allowed,
+            ownership="marker",
+            forbidden_roots=forbidden,
+        )
+    except Exception:
+        pass
+
+
+def _publish_staging(staging: Path, dest: Path, case_dir: Path) -> Path:
+    """发布暂存成功产物：先经守卫清理旧目标（须有归属证明），再同目录改名。
+
+    旧目标不存在时直接改名；旧目标无归属证明或越界时守卫拒绝，暂存与
+    旧目标均保持原样，由调用方清理暂存并上抛失败。
+    """
+    allowed, forbidden = _cleanup_roots(dest, case_dir)
+    dest_resolved = dest.expanduser().resolve()
+    if dest_resolved.exists() or dest_resolved.is_symlink():
+        try:
+            guarded_rmtree(
+                dest_resolved,
+                allowed_roots=allowed,
+                ownership="marker",
+                forbidden_roots=forbidden,
+            )
+        except ProjectError as exc:
+            raise ValueError(f"[{exc.code}] {exc}") from exc
+    dest_resolved.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(staging), str(dest_resolved))
+    return dest_resolved
+
+
+def _replace_path_strings(value: object, old: str, new: str) -> object:
+    """把摘要中以暂存路径为前缀的字符串改为发布路径（仅整串或路径前缀）。"""
+    if isinstance(value, str):
+        if value == old:
+            return new
+        if value.startswith(old) and len(value) > len(old) and value[len(old)] in "\\/":
+            return new + value[len(old) :]
+        return value
+    if isinstance(value, dict):
+        return {key: _replace_path_strings(item, old, new) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_replace_path_strings(item, old, new) for item in value]
+    return value
 
 
 def load_compiler_docs(project: Path) -> dict:
@@ -1386,7 +1461,8 @@ def run_pipeline(project: Path) -> dict:
     }
 
 
-def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
+def _run_slice_build(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
+    """在给定项目目录内完成物化/编译/校验并写 summary.json（由 run_slice 暂存发布）。"""
     if case not in CASES:
         raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
     case_dir = ROOT / "examples" / case
@@ -1491,6 +1567,36 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
     (project / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary
+
+
+def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
+    """暂存构建后发布：失败保留目标处上一个成功版本（S22a），不先删旧产物。
+
+    在目标同级目录建暂存目录完成 _run_slice_build；任一步失败时经守卫
+    清理暂存并上抛，目标原样保留。成功时先经守卫清理旧目标（须有归属
+    标记或 project-state.json），再把暂存改名发布，摘要路径随之改写。
+    """
+    if case not in CASES:
+        raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
+    case_dir = (ROOT / "examples" / case).resolve()
+    dest = Path(project_dir).expanduser().resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staging = dest.parent / f".{dest.name}.staging-{uuid.uuid4().hex[:12]}"
+    try:
+        summary = _run_slice_build(case, variant, staging, build=build, pipeline=pipeline)
+    except BaseException:
+        _discard_staging(staging, case_dir)
+        raise
+    try:
+        published = _publish_staging(staging, dest, case_dir)
+    except BaseException:
+        _discard_staging(staging, case_dir)
+        raise
+    summary = _replace_path_strings(summary, str(staging.resolve()), str(published))  # type: ignore[assignment]
+    (published / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return summary  # type: ignore[return-value]
 
 
 def main_entry(argv: list[str] | None = None) -> int:

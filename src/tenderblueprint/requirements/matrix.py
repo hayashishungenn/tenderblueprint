@@ -14,6 +14,15 @@ evidence_needs_check、evidence_missing_status、evidence_rejected（登记表�
 evidence_id 去重分列，报告顶层同名键为对应证据 ID 清单）。criteria_without_evidence
 保持原语义：evidence_complete 为假的评分项数（含无证据、未登记、未 verified）。
 
+证据来源绑定语义（S22a）：证据须同时通过 review_status 审核且其 source_id 仍在
+data/sources.json 登记、来源状态不为 missing/unparseable（与 S20 金标准追溯的
+missing_or_unusable 口径一致；status 缺失或 registered/verified 均视为可用）才
+计为合格。来源被删除或状态不可用时，引用证据记 evidence_complete=false，并新增
+稳定 issue 码 evidence_source_missing（评分项为 criterion_evidence_source_missing），
+证据 ID 分列 evidence_source_missing 清单；review_status 分列计数语义不变。
+强制项因此不能覆盖，进入 unaddressed。sources.json 同时纳入 input_sha256 绑定，
+来源登记变更后旧矩阵哈希失效。
+
 登记文件区分 missing / empty / ok；坏 JSON、错误结构、schema 错误直接失败，
 不再静默当作空数据。
 
@@ -44,6 +53,8 @@ COVERED_STATUS = {"addressed", "verified"}
 CONFLICT_OPEN = {"open", "blocked"}
 QUESTION_OPEN = {"open", "asked", "blocked"}
 SCOREABLE_STATUS = {"scored", "rechecked"}
+# 来源状态不可用口径与 S20 金标准追溯一致：登记缺失、missing、unparseable 均不可用。
+SOURCE_UNUSABLE_STATUS = {"missing", "unparseable"}
 
 
 def _file_sha256(path: Path) -> str | None:
@@ -85,6 +96,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         crit_reg = _reg(root, "criteria.json", "criterion")
         block_reg = _reg(root, "content_blocks.json", "content_block")
         evidence_reg = _reg(root, "evidence.json", "evidence")
+        source_reg = _reg(root, "sources.json", "source")
         conflict_reg = _reg(root, "conflicts.json", "conflict")
         question_reg = _reg(root, "open_questions.json", "open_question")
         missing_reg = _reg(root, "missing_data.json", "missing_data")
@@ -95,6 +107,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         criteria = crit_reg["items"]
         blocks = block_reg["items"]
         evidence = evidence_reg["items"]
+        sources = source_reg["items"]
         conflicts = conflict_reg["items"]
         questions = question_reg["items"]
         missing = missing_reg["items"]
@@ -133,6 +146,35 @@ def build_response_matrix(project_dir: Path) -> dict:
             + evidence_missing_status
             + evidence_rejected
         )
+        # 证据来源绑定（S22a）：source_id -> 登记状态集合（重复登记任一不可用即不可用）；
+        # 证据 ID -> 其 source_id 集合（同一 evidence_id 多条时任一来源不可用即不合格）。
+        source_status_by_id: dict[str, set] = {}
+        for entry in sources:
+            sid = entry.get("source_id")
+            if sid:
+                source_status_by_id.setdefault(str(sid), set()).add(entry.get("status"))
+
+        def _source_usable(source_id: object) -> bool:
+            if not source_id:
+                return False
+            statuses = source_status_by_id.get(str(source_id))
+            if not statuses:
+                return False
+            return not (statuses & SOURCE_UNUSABLE_STATUS)
+
+        evidence_source_by_id: dict[str, set[str]] = {}
+        for entry in evidence:
+            eid = entry.get("evidence_id")
+            if eid:
+                evidence_source_by_id.setdefault(str(eid), set()).add(
+                    str(entry.get("source_id") or "")
+                )
+        evidence_source_missing_ids = [
+            eid
+            for eid in sorted(evidence_source_by_id)
+            if any(not _source_usable(sid) for sid in evidence_source_by_id[eid])
+        ]
+        evidence_source_broken = set(evidence_source_missing_ids)
         page_sources: list[str] = []
         # 块 -> 全部页码：兼容 pages/pdf_pages 列表、page 单值/列表及同一
         # block_id 多条记录；章节 page-index 不再作为响应页来源（R06）。
@@ -222,23 +264,33 @@ def build_response_matrix(project_dir: Path) -> dict:
                         object_id=bid,
                     )
 
-        def evidence_check(ids: list[str]) -> tuple[bool, list[str], list[str]]:
-            """Return (合格与否, 未登记 ID, 已登记但未 verified 的 ID)。
+        def evidence_check(
+            ids: list[str],
+        ) -> tuple[bool, list[str], list[str], list[str]]:
+            """Return (合格与否, 未登记 ID, 已登记但未 verified 的 ID, 来源缺失/不可用 ID)。
 
-            只有全部引用证据均已登记且 review_status == "verified" 才合格；
-            rejected / unreviewed / needs_check / 缺状态均不合格。
+            只有全部引用证据均已登记、review_status == "verified" 且其 source_id
+            仍登记为可用来源才合格；rejected / unreviewed / needs_check / 缺状态
+            与来源删除/不可用均不合格（后者与 review_status 分列语义相互独立）。
             """
             if not ids:
-                return False, [], []
+                return False, [], [], []
             if evidence_reg["status"] != "ok":
-                return False, list(ids), []
+                return False, list(ids), [], []
             missing_ids = [eid for eid in ids if str(eid) not in evidence_status_by_id]
             unverified_ids = [
                 eid
                 for eid in ids
                 if str(eid) in evidence_status_by_id and str(eid) in evidence_not_verified
             ]
-            return not missing_ids and not unverified_ids, missing_ids, unverified_ids
+            source_broken_ids = [
+                eid
+                for eid in ids
+                if str(eid) in evidence_source_by_id
+                and str(eid) in evidence_source_broken
+            ]
+            ok = not missing_ids and not unverified_ids and not source_broken_ids
+            return ok, missing_ids, unverified_ids, source_broken_ids
 
         rows: list[dict] = []
         unaddressed: list[dict] = []
@@ -263,9 +315,12 @@ def build_response_matrix(project_dir: Path) -> dict:
             status = req.get("status")
             applicability = req.get("applicability")
             evidence_ids_req = req.get("evidence_ids") or []
-            evidence_ok, evidence_missing, evidence_unverified = evidence_check(
-                evidence_ids_req
-            )
+            (
+                evidence_ok,
+                evidence_missing,
+                evidence_unverified,
+                evidence_source_broken_ids,
+            ) = evidence_check(evidence_ids_req)
             if evidence_missing:
                 add_issue(
                     "evidence_reference_missing",
@@ -281,6 +336,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     f"{', '.join(evidence_unverified)}",
                     req_id=rid,
                     evidence_ids=evidence_unverified,
+                )
+            if evidence_source_broken_ids:
+                add_issue(
+                    "evidence_source_missing",
+                    "error" if bool(req.get("mandatory")) else "warning",
+                    f"要求 {rid} 的证据来源已删除或不可用（data/sources.json）: "
+                    f"{', '.join(evidence_source_broken_ids)}",
+                    req_id=rid,
+                    evidence_ids=evidence_source_broken_ids,
                 )
             response = bool(req_blocks.get(rid))
             substantive = status == "verified"
@@ -358,9 +422,12 @@ def build_response_matrix(project_dir: Path) -> dict:
             cid = str(crit.get("criterion_id") or "")
             status = crit.get("status")
             evidence_ids_crit = crit.get("evidence_ids") or []
-            evidence_ok, evidence_missing, evidence_unverified = evidence_check(
-                evidence_ids_crit
-            )
+            (
+                evidence_ok,
+                evidence_missing,
+                evidence_unverified,
+                evidence_source_broken_ids,
+            ) = evidence_check(evidence_ids_crit)
             if evidence_missing:
                 add_issue(
                     "criterion_evidence_missing",
@@ -376,6 +443,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     f"{', '.join(evidence_unverified)}",
                     criterion_id=cid,
                     evidence_ids=evidence_unverified,
+                )
+            if evidence_source_broken_ids:
+                add_issue(
+                    "criterion_evidence_source_missing",
+                    "warning",
+                    f"评分项 {cid} 的证据来源已删除或不可用（data/sources.json）: "
+                    f"{', '.join(evidence_source_broken_ids)}",
+                    criterion_id=cid,
+                    evidence_ids=evidence_source_broken_ids,
                 )
             response = bool(crit_blocks.get(cid))
             scoreable = response and evidence_ok and status in SCOREABLE_STATUS
@@ -483,6 +559,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "orphan_criterion_reference",
             "evidence_reference_missing",
             "evidence_not_verified",
+            "evidence_source_missing",
         }
         blockers = bool(
             unaddressed
@@ -500,6 +577,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "requirements.json",
                     "criteria.json",
                     "evidence.json",
+                    "sources.json",
                     "content_blocks.json",
                     "conflicts.json",
                     "open_questions.json",
@@ -513,6 +591,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "criteria": crit_reg["status"],
                 "content_blocks": block_reg["status"],
                 "evidence": evidence_reg["status"],
+                "sources": source_reg["status"],
                 "conflicts": conflict_reg["status"],
                 "open_questions": question_reg["status"],
                 "missing_data": missing_reg["status"],
@@ -541,6 +620,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "evidence_needs_check": len(evidence_needs_check),
                 "evidence_missing_status": len(evidence_missing_status),
                 "evidence_rejected": len(evidence_rejected),
+                "evidence_source_missing": len(evidence_source_missing_ids),
                 "unknown_applicability": len(unknown_applicability),
                 "unauthorized_waivers": len(unauthorized_waivers),
                 "open_conflicts": len(open_conflicts),
@@ -563,6 +643,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "evidence_needs_check": evidence_needs_check,
             "evidence_missing_status": evidence_missing_status,
             "evidence_rejected": evidence_rejected,
+            "evidence_source_missing": evidence_source_missing_ids,
             "unknown_applicability": unknown_applicability,
             "unauthorized_waivers": unauthorized_waivers,
             "open_conflicts": [c.get("conflict_id") for c in open_conflicts],

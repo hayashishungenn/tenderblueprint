@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,6 +20,20 @@ def write_json(path: Path, data: object) -> None:
 
 def make_analysis_project(tmp_path: Path, unaddressed: bool = True, open_conflict: bool = False) -> Path:
     init_project(tmp_path, name="响应矩阵测试")
+    # S22a 证据来源绑定：ev-1 引用的 src-1 须在 sources.json 登记为可用来源，
+    # 基线夹具才构成完整输入（断言不变，仅补齐登记）。
+    write_json(
+        tmp_path / "data" / "sources.json",
+        [
+            {
+                "source_id": "src-1",
+                "path": "input/tender.txt",
+                "type": "txt",
+                "sha256": hashlib.sha256(b"s22a-analysis-fixture").hexdigest(),
+                "status": "registered",
+            }
+        ],
+    )
     write_json(
         tmp_path / "data" / "evidence.json",
         [

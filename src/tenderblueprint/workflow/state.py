@@ -221,9 +221,12 @@ def safe_project_path(root: Path, relative: str) -> Path:
 # R01：递归清理守卫（归属标记 / 允许根 / 链接逃逸）
 # ---------------------------------------------------------------------------
 # 守卫原则：只清理「能验证归属」的已存在目录。E2E 物化输出由
-# mark_owned_directory 写入固定标记文件；项目固定子目录（analysis/xxx、
-# typesetting/xxx、deliverables/xxx）以项目根的 project-state.json 为归属证明，
-# 且目标解析后必须仍位于项目根内、任何中间组件不得指向根外。
+# mark_owned_directory 写入固定标记文件；标记引入前的旧物化输出以
+# project-state.json 为迁移归属证明（仍须通过允许根校验）；项目固定子目录
+# （analysis/xxx、typesetting/xxx、deliverables/xxx）以项目根的
+# project-state.json 为归属证明，且目标解析后必须仍位于项目根内、任何
+# 中间组件不得指向根外。显式允许根可位于禁止根内部（缓存根模型），
+# 但禁止根本身、其祖先与未显式允许的禁止根后代始终拒绝。
 # 拒绝时抛 ProjectError(code="unsafe_cleanup") 并点名目标，绝不静默跳过。
 
 
@@ -319,6 +322,18 @@ def _validate_cleanup_target(
 ) -> tuple[Path, Path, list[Path]]:
     """校验待清理目录：允许根包含、forbidden 排除、链接逃逸排除。
 
+    判定顺序（S22a 缓存根模型）：
+    1. 用户主目录：目标等于主目录或为主目录祖先时拒绝。
+    2. 禁止根：目标等于禁止根、或为其祖先（含包含禁止根的目录）时拒绝；
+       目标为禁止根后代时拒绝，但仅当某显式允许根本身严格位于该禁止根
+       内部、且目标是该允许根的真后代时豁免（合法缓存目录，如仓库根内
+       的 ``.research-cache``）。允许根等于禁止根、允许根为禁止根祖先、
+       或目标不在任何显式允许根内时均不豁免。
+    3. 允许根：目标等于允许根本身、或为允许根祖先时拒绝；目标不在任一
+       允许根内时拒绝（完全落在允许根之外）。
+    4. 链接逃逸：目标自身或中间组件为符号链接/junction 且解析后越出
+       匹配允许根时拒绝。
+
     返回 (resolved_target, resolved_allowed_root, link_components)。
     """
     if not allowed_roots:
@@ -336,15 +351,26 @@ def _validate_cleanup_target(
             {"target": str(resolved_target), "protected": str(home)},
         )
     for forbidden in forbidden_resolved:
-        if (
-            resolved_target == forbidden
-            or _is_within(forbidden, resolved_target)
-            or _is_within(resolved_target, forbidden)
-        ):
+        # 禁止根本身或其祖先（含包含禁止根的目录）一律拒绝：删除目标会连带禁止根。
+        if resolved_target == forbidden or _is_within(forbidden, resolved_target):
             raise _unsafe_cleanup(
                 f"拒绝清理受保护目录（禁止根）: {resolved_target}（受保护: {forbidden}）",
                 {"target": str(resolved_target), "protected": str(forbidden)},
             )
+        # 目标是禁止根后代：仅显式允许根严格位于该禁止根内部、且目标为其真后代时豁免。
+        if _is_within(resolved_target, forbidden):
+            exempt = any(
+                root_resolved != forbidden
+                and _is_within(root_resolved, forbidden)
+                and resolved_target != root_resolved
+                and _is_within(resolved_target, root_resolved)
+                for root_resolved in allowed_resolved
+            )
+            if not exempt:
+                raise _unsafe_cleanup(
+                    f"拒绝清理受保护目录（禁止根）: {resolved_target}（受保护: {forbidden}）",
+                    {"target": str(resolved_target), "protected": str(forbidden)},
+                )
 
     matched_root: Path | None = None
     for root_resolved in allowed_resolved:
@@ -431,7 +457,10 @@ def guarded_rmtree(
     """带守卫地递归删除目录：不存在返回 False，已存在且通过校验返回 True。
 
     ownership:
-    - ``"marker"``：目标根目录须含固定归属标记文件（E2E 物化输出）。
+    - ``"marker"``：目标根目录须含固定归属标记文件（E2E 物化输出）。旧缓存迁移：
+      无标记但含 ``project-state.json`` 的既有目录同样视为本工具生成的归属证明
+      （标记机制引入前的物化输出由 ``init_project`` 写入状态文件），仍须先通过
+      调用方显式允许根/禁止根/链接校验；两者皆无的任意目录仍拒绝。
     - ``"project_state"``：目标根目录须含 project-state.json（项目根校验后
       的固定子目录场景通常直接调 reset_project_output_directory）。
     校验失败抛 ProjectError(code="unsafe_cleanup")，哨兵/原目录保持不变。
@@ -447,8 +476,12 @@ def guarded_rmtree(
             {"target": str(resolved_target)},
         )
     if ownership == "marker":
-        owned = _has_ownership_marker(resolved_target)
-        proof = OWNERSHIP_MARKER_NAME
+        # 旧缓存迁移：标记缺失但含 project-state.json 的目录是本工具的既有物化证明；
+        # 无标记且无状态文件的任意目录仍拒绝（不整体关掉归属校验）。
+        owned = _has_ownership_marker(resolved_target) or _has_project_state(
+            resolved_target
+        )
+        proof = f"{OWNERSHIP_MARKER_NAME} 或 {STATE_FILENAME}"
     elif ownership == "project_state":
         owned = _has_project_state(resolved_target)
         proof = STATE_FILENAME
