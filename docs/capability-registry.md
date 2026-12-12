@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 939 passed, 9 skipped（S25 合并后实测，382.25s；9 项为 Windows 符号链接权限；历史快照 909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 957 passed, 9 skipped（S26 合并后实测，396.69s；9 项为 Windows 符号链接权限；历史快照 939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -69,6 +69,7 @@
 | 条件分支与图册编排（S24） | `src/tenderblueprint/distill/album.py`、`typesetting/album.py`、`examples/distill-roof/album/`（ADR-0046） | 16:9 页型规划（封面/目录/章节/工序/清单/表格/指标/整页大图）、`select_modules` 条件互斥、同一数据生成 CPM 横道与平面示意、文字型共用图；缺图视图/图位/影响页诊断，超限拆页或显式报错；招标甲 10 页、乙 9 页仓外编译；`tests/test_s24_album.py` 18 例 |
 | 自足内容包（S25a） | `src/tenderblueprint/distill/package.py`、`scripts/distill_package.py`（不注册 CLI，ADR-0047） | `releases/<版本>/` + `current.json`；构建原子发布、manifest 模块/资产哈希、公开包私有内容拒绝；目录/zip/tar 导入导出（路径穿越/链接/成员/体积限制）；撤销退出可用目录与依赖报告；回退应用累计撤销；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped |
 | 双模式组件手册（S25b） | `docs/components/document.md`、`visual.md`、`README.md` | 文字型 20 组件、图册型 31 版式逐项调用/字段/默认值/尺寸约束/示例/故障；62 个 `tb-*` 符号核对无缺失；仅文档，人工视觉签认未完成 |
+| 按标组稿入口（S26） | `src/tenderblueprint/distill/compose.py`、`catalog_coverage.py`（Python API，无新增 CLI，ADR-0048） | 任意 request（标题/章序/要求/条件/参数/模式/工作区或内容包）→ 选材/绑定/文字型章节与图册清单页；requirement→module/block/page coverage、pending、gaps；强制未响应阻断；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页/图册 13 页；`tests/test_s26_compose.py` 18 例 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
 
