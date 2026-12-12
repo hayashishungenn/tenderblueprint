@@ -22,6 +22,7 @@
 - Phase 13 IFC/STEP 与 Phase 14 BIM 协同：新增 `models/` IFC 源登记、层级、Pset/Qto、mesh、SVG、一致性、碰撞/净高/量算/版本差异/4D（ifcopenshell 0.9.0.post1 族、trimesh、python-fcl），`bim`/`cad`/`bim-coordination` optional extras；53 例测试。
 - Phase 15 点云与商业探针：新增 `pointcloud/` LAS/LAZ/PLY/PCD、scale/offset、密度、降采样、FPFH+ICP、缺口 SVG 与 `commercial_adapters.py` 只读探针；`pointcloud` extra；33 例测试；商业宿主未安装/未授权。
 - S28–S32 书籍 OCR 与蒸馏：S28 四根 42 件/18,822 页清册与路由、S29 Ollama PaddleOCR-VL 4/4 调试页、S30 合成方法卡、S31 按招标调用与双模式、S32 K01–K08 运行器；K01/K04/K07/K08 passed，K02/K03/K05/K06 pending；并行分支独立工作树并合入 main，main 全量 1181 passed, 13 skipped。
+- S27 断源盲验与综合验收：新增 `scripts/e2e/run_s27_acceptance.py`、`tests/test_s27_acceptance.py`、`docs/s27-acceptance.md`；A 盲验 35/35、B 断源 23/23、C 修订冲突 13/13、D 撤销回退 9/9、E 私有隔离 70/70，D01–D12 覆盖，H 人工项 0/3 pending；13 例测试；main 全量 1194 passed, 13 skipped；wheel 仓外安装 doctor exit 0。
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。

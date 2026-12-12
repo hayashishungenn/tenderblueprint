@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 1181 passed, 13 skipped（main 合并 Phase 11–15、S28–S32 后实测，333.73s；13 项为 Windows 符号链接权限与真实 OCR 标记；历史快照 957/9、939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 1194 passed, 13 skipped（S27 合并后实测，336.07s；13 项为 Windows 符号链接权限与真实 OCR 标记；历史快照 1181/13、957/9、939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -70,8 +70,8 @@
 | 自足内容包（S25a） | `src/tenderblueprint/distill/package.py`、`scripts/distill_package.py`（不注册 CLI，ADR-0047） | `releases/<版本>/` + `current.json`；构建原子发布、manifest 模块/资产哈希、公开包私有内容拒绝；目录/zip/tar 导入导出（路径穿越/链接/成员/体积限制）；撤销退出可用目录与依赖报告；回退应用累计撤销；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped |
 | 双模式组件手册（S25b） | `docs/components/document.md`、`visual.md`、`README.md` | 文字型 20 组件、图册型 31 版式逐项调用/字段/默认值/尺寸约束/示例/故障；62 个 `tb-*` 符号核对无缺失；仅文档，人工视觉签认未完成 |
 | 按标组稿入口（S26） | `src/tenderblueprint/distill/compose.py`、`catalog_coverage.py`（Python API，无新增 CLI，ADR-0048） | 任意 request（标题/章序/要求/条件/参数/模式/工作区或内容包）→ 选材/绑定/文字型章节与图册清单页；requirement→module/block/page coverage、pending、gaps；强制未响应阻断；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页/图册 13 页；`tests/test_s26_compose.py` 18 例 |
-| 原生可编辑格式（Phase 11） | `interchange/docx_native.py`、`pptx_native.py`、`dxf_native.py`（ADR-0049） | python-docx 1.2.0/python-pptx 1.0.2/ezdxf 1.4.5（MIT）；A4 DOCX、16:9 PPTX、mm DXF 生成与读回对账；MSPDI 依赖码修正为 FF=0/FS=1/SF=2/SS=3；`tests/test_native_formats.py` 14 例；目标软件打开 pending |
-| MPP/DWG 适配（Phase 12） | `interchange/mpp_adapter.py`、`dwg_adapter.py`（ADR-0050） | MPP 只读（MPXJ 16.12.0 + JPype1 1.8.1，`mpp` extra）；DWG→DXF 子进程（LibreDWG/ODA），DXF 审计，`measurement_allowed=false`；写回恒 `not_implemented`；`tests/test_commercial_formats.py` 29 passed, 3 skipped |
+| 断源盲验与综合验收（S27） | `scripts/e2e/run_s27_acceptance.py`、`tests/test_s27_acceptance.py`、`docs/s27-acceptance.md` | A 盲验 35/35、B 断源 23/23（隐藏原库）、C 修订冲突 13/13、D 撤销回退 9/9、E 私有隔离 70/70；D01–D12 覆盖；H 人工项 0/3 pending；13 例测试；wheel 仓外安装 doctor exit 0 |
+| 原生可编辑格式（Phase 11） | `interchange/docx_native.py`、`pptx_native.py`、`dxf_native.py`（ADR-0049） | python-docx 1.2.0/python-pptx 1.0.2/ezdxf 1.4.5（MIT）；A4 DOCX、16:9 PPTX、mm DXF 生成与读回对账；MSPDI 依赖码修正为 FF=0/FS=1/SF=2/SS=3；`tests/test_native_formats.py` 14 例；目标软件打开 pending || MPP/DWG 适配（Phase 12） | `interchange/mpp_adapter.py`、`dwg_adapter.py`（ADR-0050） | MPP 只读（MPXJ 16.12.0 + JPype1 1.8.1，`mpp` extra）；DWG→DXF 子进程（LibreDWG/ODA），DXF 审计，`measurement_allowed=false`；写回恒 `not_implemented`；`tests/test_commercial_formats.py` 29 passed, 3 skipped |
 | IFC/STEP 模型（Phase 13） | `src/tenderblueprint/models/`（ADR-0051） | IFC 源登记、空间层级、Pset/Qto、单位/世界坐标、mesh、draw SVG、二三维一致性；STEP 可选 OCP；`bim`/`cad` extra；`tests/test_ifc_model.py` 24 + `test_step_model.py` 5 例 |
 | BIM 协同与 4D（Phase 14） | `models/coordination.py`（ADR-0053） | 两专业对齐、ifcclash 碰撞/允许接触、净高射线、Qto/COUNT/mesh 量算、ifcdiff 差异、4D CPM 时间窗、BCF/SVG；`bim-coordination` extra；`tests/test_bim_coordination.py` 24 例 |
 | 点云与商业探针（Phase 15） | `pointcloud/`、`interchange/commercial_adapters.py`（ADR-0052） | LAS/LAZ 流式、scale/offset、PLY/PCD、密度、降采样、FPFH+ICP、缺口 SVG；Revit/SketchUp/3ds Max/Navisworks 只读探针；`pointcloud` extra；33 例测试 |

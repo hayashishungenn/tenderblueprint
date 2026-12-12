@@ -4,14 +4,14 @@
 
 2026-12-13 · [Phase 11–15](requirements/tenderblueprint-taskbook.md) 开放格式与商业格式适配已执行：DOCX/PPTX/DXF 原生输出、MPP 只读、DWG→DXF、IFC/STEP、BIM 协同、点云与商业探针均已实现可选切片；目标软件打开、MPP/DWG 写回、真实 IFC/DWG/点云样本仍未验证。第三方复用见 `docs/third-party.md`。
 
-2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S26 已合并：守卫与结构提取、四试点与文字型样稿、16:9 图册、自足内容包与组件手册、通用按标组稿入口。S27 断源盲验尚未开始。第三方项目仅静态核查。
+2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S27 已合并：守卫与结构提取、四试点与文字型样稿、16:9 图册、自足内容包与组件手册、通用按标组稿入口、断源盲验与修订冲突验收。S27 H 三项人工签认仍待办。第三方项目仅静态核查。
 
 2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备结构定位、模块蒸馏、四试点、双模式样稿、图册编排、自足内容包与按标组稿；断源盲验仍待 S27。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
 
 - 更新时间：2026-12-13
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 1181 passed, 13 skipped（main 合并 Phase 11–15、S28–S32 后实测，pytest 333.73s；13 项为 Windows 符号链接权限与真实 OCR 标记；下文 Phase 表内 500/3、778/8、812/8、891/8、909/8、939/9、957/9 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 1194 passed, 13 skipped（S27 合并后实测，pytest 336.07s；13 项为 Windows 符号链接权限与真实 OCR 标记；下文 Phase 表内 500/3、778/8、812/8、891/8、909/8、939/9、957/9、1181/13 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -166,6 +166,8 @@
 | S25b 组件手册 | 完成并合并 | `docs/components/document.md` 20 组件、`visual.md` 31 版式、`README.md` 索引；逐项调用/字段/默认值/尺寸约束/示例/故障；62 个 `tb-*` 符号核对无缺失，手册相对链接 0 缺失；相关渲染测试 12 passed | 仅文档；人工逐页视觉签认未完成；A3 与回退字体分页未验证；`typst-document.md`/`typst-visual.md` 部分旧状态待后续维护 |
 
 | S26 按标组稿 | 完成并合并 | 新增 `distill/compose.py` 与 `catalog_coverage.py`（Python API，无新增 CLI，ADR-0048）：任意项目 request（标题/章序/要求/条件/参数/模式/工作区或内容包）→ 选材 → 绑定 → 文字型章节与图册清单页；要求→模块/块/页 coverage、pending、gaps；强制未响应阻断完整响应；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页、图册 13 页仓外编译；`tests/test_s26_compose.py` 18 例；全量 957 passed, 9 skipped | 真实私有包未验证；要求到块为模块级映射，段级语义选段与招标自动抽取 request 未实现；图册整页工程图仍归 S24；无 Typst 时页码停留未编译状态 |
+
+| S27 断源盲验与综合验收 | 完成并合并 | `scripts/e2e/run_s27_acceptance.py` + `tests/test_s27_acceptance.py`：A 盲验 35/35（A4 3 页、16:9 8 页，原句/去重/旧值/页码/待核）、B 断源 23/23（隐藏原库，审计 open 0 次，双模式编译）、C 修订冲突 13/13（补遗换材料/删要求，人工段保留，差异表）、D 撤销回退 9/9（撤销后失效，回退不能重启）、E 私有隔离 70/70（五类注入拒绝）；13 例测试；全量 1194 passed, 13 skipped；wheel 928722 bytes 仓外安装 doctor exit 0 | H 三项人工（逐页视觉签认、专家复核、真实项目盲验）pending；compose 无三方合并入口（验收层演示）；D07/D08 图片视觉侧未覆盖；段级语义选段与自动抽取 request 未实现 |
 
 ## Phase 11–15 可选扩展（2026-12-13）
 
