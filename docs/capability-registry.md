@@ -26,7 +26,7 @@
 | 人员简历 | `resume` | JSON/Typst/PDF 简历；公开版（`deliverables/public/personnel`）与内部版分离 |
 | 样式导入 | `style-import` | 历史 DOCX/PPTX 基础样式与页面、字体样本映射为 Typst profile |
 | 文字型构建 | `build --mode document` | 配置化 A4 模板、5 套 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 支持域显式拒绝、结构对账与注入转义；T04 排版校准（宋体五号、1.25 倍行距、首行缩进 2 字符，PDF 几何检查 `typography_checks`） |
-| 图片型构建 | `build --mode visual` | 16:9 页面组装与校验、30 类版式组件、5 套主题 |
+| 图片型构建 | `build --mode visual` | 16:9 页面组装与校验、31 类版式组件（既有 30 类加 S19 评审问题版式）、5 套主题 |
 | 模拟评分 | `score` | 规则汇总（封顶、互斥、取最高、未知区间），严格解析与哈希绑定 |
 | 独立评审 | `review` | 分角色任务、P0/P1 闸门；视觉审核 v2（`--reviewer` 必填、`--synthetic` 正式导出拒绝、`--mode document|visual`） |
 | 暗标排查 | `anonymity` | 文本、元数据、注释、附件、书签与文件名身份信息排查 |
@@ -58,6 +58,7 @@
 | 数据驱动双模式正文（S06） | `scripts/e2e/run_content_slice.py`、`examples/flow-*/content-brief.json`、`references/content-authoring.md` | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日/峰值随动；synthetic/draft，不冒充正式交付 |
 | 同源数据链路与延期演练（S18） | `planning/data_link.py`（Python API）、`examples/flow-equipment-delay/` | 分区/工作包/活动/资源/图表/评分项统一映射（`data/ids.json`），正文/表格/进度/平面同源；设备到货推迟 2 工作日由总时差吸收（总工期 8 日不变）并逐项更新堆场占用、峰值与交接；缺尺寸平面只示意待核，旧日期/失效引用/未映射评分/未声明假设 fail-closed（`tests/test_data_link.py`） |
 | 机器预筛与交付门禁（S07） | `review/machine-prescreen.json`、`quality/defects.py`、`evaluation/review.py`、`quality/export.py`（ADR-0042） | 预筛绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；机器通过不设 reviewed；正式导出仍要求逐页视觉审核与角色签审 |
+| 双模式页型规范（S19） | `skills/tenderblueprint/references/page-types.md`、`templates/document/components.typ`、`templates/visual/layouts.typ` | 12 类页型与三模式区分、20 组件与 31 版式映射、缺口清单；已实现长表续页、图题同页、图册目录页码、评审问题版式（合成编译验证）；标题孤行自动绑定、评分索引自动生成、A3 未实现，人工视觉签认待签认 |
 
 ## 部分实现
 
@@ -66,7 +67,7 @@
 | 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
 | OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
 | 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI、T21 多日历、T22 RCPSP、T23 赶工、T24 XER 自往返、T25 AOA 正时距可用；班次/时区、RCPSP 与多日历联合、MPP、真实 MS Project/P6 复验、资源日历未实现 |
-| 排版深度 | 20 组件与 30 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；图表资产、跨页续表、目录页码映射未完成；旧 PPTX 母版与主题色深复刻、图片型多尺寸未实现 |
+| 排版深度 | 20 组件与 31 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；S19 已实现长表续页题行与重复表头、图题同页、图册目录页码（按 page-index 复核）与评审问题版式（见 `references/page-types.md`）；图表资产、标题孤行自动绑定、A3 等多尺寸未实现 |
 | 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 结构性检查、T26 机器预筛（空白页/边缘墨迹/文本越界/极小字/重复页）；重叠/叠印/字体替换、图片内文字与 Logo 排查、PDF/A 未实现 |
 | 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、窄版与 16:9 的 AntV 长文本验证未完成，不宣称生产适配器 |
 | 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；T08 合成机电暖通基准 A4 14 页、16:9 12 页（合成数据，未获真实授权）；真实授权工程章节与真实项目签认未完成 |

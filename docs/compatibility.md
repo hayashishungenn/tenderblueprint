@@ -140,7 +140,8 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - OCR 依赖本机 Tesseract/Poppler，未随项目分发；复杂表格结构还原与图纸几何提取未实现。
 - 招标要求语义抽取不在 Python 核心内：`req-import` 只接收 Agent/Harness 结构化候选并做字面证据校验；跨页评分表、补遗自动比对未实现。
 - 单日历/多日历日期映射、局部资源平衡、RCPSP、赶工、FS 正时距双代号图已实现；班次、时区、资源日历与 MPP 未实现（Phase 3 后续）。
-- 30 种图片型版式与 5 套主题已实现；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6）。
+- 30 种既有图片型版式、5 套主题及 S19 新增评审问题版式（共 31 种）已实现（见 `skills/tenderblueprint/references/page-types.md`）；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6），A3 禁止静默缩放单列需求。
+- 版式残余限制（S19）：长表续页题行与首页同文无续字；图册目录页码由调用方按构建 page-index 实际 PDF 页填入并复核，模板不自动回填；文字型图题手工编号，不提供自动交叉引用；标题孤行自动绑定未实现，须渲染逐页检查。
 - 历史 DOCX 基础样式可提取并映射为 Typst profile；复杂样式继承、编号、跨节与逐页视觉对照未实现（Phase 5）。
 - 视觉审核 v2 支持人工逐页回填 reviewed/rejected（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝），正式导出默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、真实工程专家签认、PDF/A 验证未实现（Phase 7/8）。
 - Markdown 仅支持域内结构，域外内容显式拒绝；构建后有结构对账与 Typst 注入转义。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。

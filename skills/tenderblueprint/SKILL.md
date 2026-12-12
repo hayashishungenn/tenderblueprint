@@ -31,7 +31,7 @@ metadata:
 | 只做劳动力与资源 | `references/workflow.md` | plan 资源汇总；derive 查 rcpsp 支持域 | 资源计划、峰值、直方图数据 |
 | 只做专项方案章节 | `references/tender-analysis.md` 与对应专业手册（落盘后按需） | analyze 核对评分响应，再走 build | 分章底稿与章节源文件，证据可追溯 |
 | 只做模拟评分 / 评审 | `references/scoring-review.md` | score、review、anonymity | 评分报告、评审任务、问题清单（P0–P3） |
-| 只做排版（已有底稿或内容块） | `references/typst-document.md` 或 `references/typst-visual.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
+| 只做排版（已有底稿或内容块） | `references/typst-document.md`、`references/typst-visual.md`、`references/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
 | 修改已有底稿 / 中断续作 | `references/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
 
 规范与专业工艺手册（standards-index、discipline-index 及 disciplines 分册）为后续批次落盘内容；落盘后按路由加载，落盘前遇到规范版本问题列入未核实事项，禁止凭记忆引用条文数值。
@@ -109,6 +109,7 @@ metadata:
 | `references/evidence-model.md` | 实体、ID、状态枚举、引用与版本规则 |
 | `references/typst-document.md` | 文字型排版规则与缺陷检查 |
 | `references/typst-visual.md` | 图文型版式、尺寸与逐页评审 |
+| `references/page-types.md` | 双模式页型规范（12 类）、组件映射、版式缺口与未实现规格 |
 | `references/scoring-review.md` | 评分汇总、整改分级、交付闸门 |
 | `references/infographic.md` | 信息图场景路由与当前限制 |
 | `references/spatial-modeling.md` | 可选三维能力的边界与契约 |
