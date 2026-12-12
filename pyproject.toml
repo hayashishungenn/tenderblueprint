@@ -65,6 +65,11 @@ all = [
   "pdfplumber>=0.11",
   "ortools>=9.10",
 ]
+pointcloud = [
+  "laspy==2.7.0",
+  "lazrs==0.9.0",
+  "open3d==0.20.0",
+]
 
 [project.scripts]
 tenderblueprint = "tenderblueprint.cli:main"
