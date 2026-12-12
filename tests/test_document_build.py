@@ -103,6 +103,8 @@ def test_build_document_pdf(tmp_path) -> None:
     assert (project / "build" / "document" / "page-index.json").is_file()
     assert report["block_page_index"][0]["block_id"] == "block-1"
     assert report["block_page_index"][0]["page"] >= 1
+    assert report["block_page_index"][0]["pages"] == report["block_page_index"][0]["pdf_pages"]
+    assert report["block_page_index"][0]["page"] == min(report["block_page_index"][0]["pages"])
     assert (project / "build" / "document" / "block-page-index.json").is_file()
     assert load_state(project)["stages"]["typesetting"]["status"] == "in_progress"
 

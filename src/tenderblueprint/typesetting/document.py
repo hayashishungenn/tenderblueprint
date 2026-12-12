@@ -2095,16 +2095,17 @@ def build_document(
                     except json.JSONDecodeError:
                         metadata_pages = []
         chapter_pages: dict[str, int] = {}
-        block_pages: dict[str, int] = {}
+        # 同一 block_id 可多次出现（跨页/多处引用），保留全部页码而非后写覆盖。
+        block_pages: dict[str, set[int]] = {}
         for record in metadata_pages:
             value = record.get("value") or {}
             page = record.get("page")
             if not isinstance(page, int):
                 continue
             if value.get("chapter_id"):
-                chapter_pages[str(value["chapter_id"])] = page
+                chapter_pages.setdefault(str(value["chapter_id"]), page)
             if value.get("block_id"):
-                block_pages[str(value["block_id"])] = page
+                block_pages.setdefault(str(value["block_id"]), set()).add(page)
 
         page_index = []
         for chapter in config["chapters"]:
@@ -2309,9 +2310,17 @@ def build_document(
             )
         blockers = any(i["severity"] == "error" for i in issues)
 
+        # pages/pdf_pages 为同一升序去重列表（全部出现页）；page 为最小页，
+        # 保留以兼容既有消费者（benchmark、旧报告读取方）。
         block_index = [
-            {"block_id": block_id, "page": page}
-            for block_id, page in sorted(block_pages.items())
+            {
+                "block_id": block_id,
+                "page": min(pages),
+                "pages": sorted(pages),
+                "pdf_pages": sorted(pages),
+            }
+            for block_id, pages in sorted(block_pages.items())
+            if pages
         ]
         report = {
             "generated_at": utc_now(),
@@ -2334,10 +2343,6 @@ def build_document(
         }
         atomic_write_json(root / "build" / "document" / "report.json", report)
         atomic_write_json(root / "build" / "document" / "page-index.json", page_index)
-        block_index = [
-            {"block_id": block_id, "page": page}
-            for block_id, page in sorted(block_pages.items())
-        ]
         atomic_write_json(
             root / "build" / "document" / "block-page-index.json", block_index
         )

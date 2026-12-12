@@ -16,6 +16,12 @@ evidence_id 去重分列，报告顶层同名键为对应证据 ID 清单）。c
 
 登记文件区分 missing / empty / ok；坏 JSON、错误结构、schema 错误直接失败，
 不再静默当作空数据。
+
+页码定位（S14 R06）：行输出 pdf_pages 为关联内容块在 block-page-index 中
+的全部页码（升序去重），pdf_page 为其最小页（兼容旧消费者），page_source
+仅 blocks / unavailable。无块页索引或块无页码时 pdf_page=None、
+pdf_pages=[]、page_source=unavailable；不再按章节起始页（chapter_index）
+或评分项 chapter_id 猜测响应页。
 """
 
 from __future__ import annotations
@@ -127,36 +133,45 @@ def build_response_matrix(project_dir: Path) -> dict:
             + evidence_missing_status
             + evidence_rejected
         )
-        page_map: dict[str, int] = {}
         page_sources: list[str] = []
-        block_page_map: dict[str, int] = {}
+        # 块 -> 全部页码：兼容 pages/pdf_pages 列表、page 单值/列表及同一
+        # block_id 多条记录；章节 page-index 不再作为响应页来源（R06）。
+        block_page_sets: dict[str, set[int]] = {}
         block_index_path = root / "build" / "document" / "block-page-index.json"
         if block_index_path.exists():
             try:
                 block_data = json.loads(block_index_path.read_text(encoding="utf-8"))
-                if isinstance(block_data, list):
-                    page_sources.append("build/document/block-page-index.json")
-                    for item in block_data:
-                        if item.get("block_id") and isinstance(item.get("page"), int):
-                            block_page_map[str(item["block_id"])] = item["page"]
             except json.JSONDecodeError:
-                pass
-        for rel in ("build/document/page-index.json", "build/visual/page-index.json"):
-            path = root / rel
-            if not path.exists():
-                continue
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(data, list):
-                continue
-            page_sources.append(rel)
-            for item in data:
-                key = item.get("chapter_id") or item.get("page_id")
-                page = item.get("start_page") or item.get("pdf_page")
-                if key and isinstance(page, int):
-                    page_map[str(key)] = page
+                block_data = None
+            if isinstance(block_data, list):
+                page_sources.append("build/document/block-page-index.json")
+                for item in block_data:
+                    if not isinstance(item, dict) or not item.get("block_id"):
+                        continue
+                    found: list[int] = []
+                    for key in ("pages", "pdf_pages", "page"):
+                        value = item.get(key)
+                        if isinstance(value, list):
+                            found.extend(
+                                page
+                                for page in value
+                                if isinstance(page, int) and not isinstance(page, bool)
+                            )
+                        elif isinstance(value, int) and not isinstance(value, bool):
+                            found.append(value)
+                    if found:
+                        block_page_sets.setdefault(str(item["block_id"]), set()).update(
+                            found
+                        )
+        block_page_map: dict[str, list[int]] = {
+            block_id: sorted(pages) for block_id, pages in block_page_sets.items() if pages
+        }
+
+        def block_pages_for(block_ids: list[str]) -> list[int]:
+            pages = sorted(
+                {page for bid in block_ids for page in block_page_map.get(bid, [])}
+            )
+            return pages
         req_ids = {r.get("req_id") for r in requirements}
         crit_ids = {c.get("criterion_id") for c in criteria}
 
@@ -309,12 +324,9 @@ def build_response_matrix(project_dir: Path) -> dict:
                         }
                     )
             block_ids = req_blocks.get(rid, [])
-            block_candidates = [block_page_map[b] for b in block_ids if b in block_page_map]
-            mapped_page = (
-                min(block_candidates)
-                if block_candidates
-                else page_map.get(str(req.get("target_section") or ""))
-            )
+            pdf_pages = block_pages_for(block_ids)
+            mapped_page = pdf_pages[0] if pdf_pages else None
+            page_source = "blocks" if pdf_pages else "unavailable"
             rows.append(
                 {
                     "kind": "requirement",
@@ -332,11 +344,9 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "content_blocks": req_blocks.get(rid, []),
                     "evidence_ids": evidence_ids_req,
                     "pdf_page": mapped_page,
-                    "page_mapping": (
-                        "content_block"
-                        if block_candidates
-                        else ("chapter_index" if mapped_page else "unavailable")
-                    ),
+                    "pdf_pages": pdf_pages,
+                    "page_source": page_source,
+                    "page_mapping": "content_block" if pdf_pages else "unavailable",
                     "notes": "",
                 }
             )
@@ -374,18 +384,12 @@ def build_response_matrix(project_dir: Path) -> dict:
                 criteria_covered += 1
             if not evidence_ok:
                 criteria_without_evidence.append(cid)
-            explicit_page = crit.get("pdf_page")
+            # 只认内容块页码（R06）：criteria 自带 pdf_page / chapter_id
+            # 不再作为响应页来源，避免手工或序号猜测冒充块定位。
             block_ids = crit_blocks.get(cid, [])
-            block_candidates = [block_page_map[b] for b in block_ids if b in block_page_map]
-            mapped_page = (
-                explicit_page
-                if explicit_page
-                else (
-                    min(block_candidates)
-                    if block_candidates
-                    else page_map.get(str(crit.get("chapter_id") or ""))
-                )
-            )
+            pdf_pages = block_pages_for(block_ids)
+            mapped_page = pdf_pages[0] if pdf_pages else None
+            page_source = "blocks" if pdf_pages else "unavailable"
             rows.append(
                 {
                     "kind": "criterion",
@@ -403,15 +407,9 @@ def build_response_matrix(project_dir: Path) -> dict:
                     "content_blocks": crit_blocks.get(cid, []),
                     "evidence_ids": evidence_ids_crit,
                     "pdf_page": mapped_page,
-                    "page_mapping": (
-                        "explicit"
-                        if explicit_page
-                        else (
-                            "content_block"
-                            if block_candidates
-                            else ("chapter_index" if mapped_page else "unavailable")
-                        )
-                    ),
+                    "pdf_pages": pdf_pages,
+                    "page_source": page_source,
+                    "page_mapping": "content_block" if pdf_pages else "unavailable",
                     "notes": (crit.get("rule_text") or "")[:160],
                 }
             )
@@ -554,7 +552,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "duplicate_boq_codes": len(duplicate_boq_codes),
                 "unit_dictionary": len(units),
                 "boq_unknown_units": len(boq_unknown_units),
-                "page_index_available": bool(page_map or block_page_map),
+                "page_index_available": bool(block_page_map),
                 "blockers": blockers,
             },
             "issues": issues,
@@ -616,6 +614,8 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         "content_blocks",
         "evidence_ids",
         "pdf_page",
+        "pdf_pages",
+        "page_source",
         "page_mapping",
         "notes",
     ]
@@ -626,4 +626,7 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
             record = dict(row)
             record["content_blocks"] = ";".join(row.get("content_blocks") or [])
             record["evidence_ids"] = ";".join(row.get("evidence_ids") or [])
+            record["pdf_pages"] = ";".join(
+                str(page) for page in (row.get("pdf_pages") or [])
+            )
             writer.writerow({key: record.get(key) for key in fields})

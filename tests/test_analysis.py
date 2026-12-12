@@ -259,12 +259,17 @@ def test_pdf_page_mapping(tmp_path) -> None:
         [{"chapter_id": "ch1", "title": "工程概况", "start_page": 3}],
     )
     report = build_response_matrix(project)
-    assert report["summary"]["page_index_available"] is True
+    # R06：只有章节起始页索引（page-index）时不得猜响应页；无块页索引即 unavailable。
+    assert report["summary"]["page_index_available"] is False
     req_row = next(r for r in report["rows"] if r["kind"] == "requirement")
     crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
-    assert req_row["pdf_page"] == 3
-    assert crit_row["pdf_page"] == 3
-    assert crit_row["page_mapping"] == "chapter_index"
+    assert req_row["pdf_page"] is None
+    assert req_row["pdf_pages"] == []
+    assert req_row["page_source"] == "unavailable"
+    assert crit_row["pdf_page"] is None
+    assert crit_row["pdf_pages"] == []
+    assert crit_row["page_source"] == "unavailable"
+    assert crit_row["page_mapping"] == "unavailable"
 
 
 def _set_evidence_review_status(project: Path, status: str | None) -> None:
@@ -340,4 +345,76 @@ def test_content_block_page_mapping(tmp_path) -> None:
     report = build_response_matrix(project)
     crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
     assert crit_row["pdf_page"] == 7
+    assert crit_row["pdf_pages"] == [7]
+    assert crit_row["page_source"] == "blocks"
     assert crit_row["page_mapping"] == "content_block"
+
+
+def test_multi_block_multi_page_pages_retained(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    write_json(
+        project / "data" / "content_blocks.json",
+        [
+            {
+                "block_id": "block-1",
+                "chapter": "第1章",
+                "requirement_ids": ["req-1"],
+                "criterion_ids": ["crit-1"],
+                "status": "reviewed",
+            },
+            {
+                "block_id": "block-2",
+                "chapter": "第5章",
+                "requirement_ids": [],
+                "criterion_ids": ["crit-1"],
+                "status": "reviewed",
+            },
+        ],
+    )
+    # 新格式 pages 列表（含重复/乱序）与旧单值 page 混合，矩阵须升序去重保留全部。
+    write_json(
+        project / "build" / "document" / "block-page-index.json",
+        [
+            {"block_id": "block-2", "page": 9},
+            {"block_id": "block-1", "page": 3, "pages": [3, 3]},
+        ],
+    )
+    report = build_response_matrix(project)
+    crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    assert crit_row["pdf_pages"] == [3, 9]
+    assert crit_row["pdf_page"] == 3
+    assert crit_row["page_source"] == "blocks"
+    req_row = next(r for r in report["rows"] if r["kind"] == "requirement")
+    assert req_row["pdf_pages"] == [3]
+    assert req_row["pdf_page"] == 3
+    assert req_row["page_source"] == "blocks"
+
+
+def test_block_index_removed_pages_unavailable_no_chapter_fallback(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    # 章节起始页存在也不可用作响应页回退。
+    write_json(
+        project / "build" / "document" / "page-index.json",
+        [{"chapter_id": "ch1", "title": "工程概况", "start_page": 5}],
+    )
+    crit_path = project / "data" / "criteria.json"
+    crits = json.loads(crit_path.read_text(encoding="utf-8"))
+    crits[0]["chapter_id"] = "ch1"
+    crits[0]["pdf_page"] = 5
+    write_json(crit_path, crits)
+    index_path = project / "build" / "document" / "block-page-index.json"
+    write_json(index_path, [{"block_id": "block-1", "page": 7}])
+    first = build_response_matrix(project)
+    first_row = next(r for r in first["rows"] if r["kind"] == "criterion")
+    assert first_row["pdf_pages"] == [7]
+    assert first_row["page_source"] == "blocks"
+
+    index_path.rename(project / "build" / "document" / "block-page-index.json.bak")
+    report = build_response_matrix(project)
+    crit_row = next(r for r in report["rows"] if r["kind"] == "criterion")
+    req_row = next(r for r in report["rows"] if r["kind"] == "requirement")
+    for row in (crit_row, req_row):
+        assert row["pdf_page"] is None
+        assert row["pdf_pages"] == []
+        assert row["page_source"] == "unavailable"
+        assert row["page_mapping"] == "unavailable"

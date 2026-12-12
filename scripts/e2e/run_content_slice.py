@@ -797,19 +797,97 @@ def write_content_blocks(project: Path, brief: dict, chapters: dict[str, str]) -
     return blocks
 
 
+def _mapped_chapter_ids(project: Path, brief: dict, item: dict) -> list[str]:
+    """按实际映射求评分项所在章节（不按评分项枚举序号猜测）。
+
+    来源按可信度级联（与正文生成一致，避免多来源口径不一时混杂）：
+    1. 已生成的 data/content_blocks.json 中 criterion_ids 关联块的 chapter
+       （write_content_blocks 按 responds_in 生成的实际块关系）；
+    2. scoring_item.responds_in 中的“第N章”（N 按 brief.chapters 顺序定位）；
+    3. brief.chapters[].scoring_ids 显式登记（仅前两者均无映射时兜底）。
+    返回按 brief 章节顺序排列的章节 id（去重）；无任何来源时为空列表。
+    """
+    criterion_id = str(item.get("id") or "")
+    ordered: list[str] = []
+    for chapter in brief.get("chapters") or []:
+        cid = chapter.get("id")
+        if cid and str(cid) not in ordered:
+            ordered.append(str(cid))
+
+    def by_chapter_number(number: int) -> str | None:
+        if 1 <= number <= len(ordered):
+            return ordered[number - 1]
+        return None
+
+    def ordered_unique(values: list[str]) -> list[str]:
+        result = [cid for cid in ordered if cid in values]
+        result.extend(value for value in values if value not in result)
+        return result
+
+    # 1) 实际内容块关系。
+    from_blocks: list[str] = []
+    blocks_path = project / "data" / "content_blocks.json"
+    if criterion_id and blocks_path.is_file():
+        try:
+            raw = json.loads(blocks_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raw = None
+        blocks = raw.get("items") if isinstance(raw, dict) else raw
+        if isinstance(blocks, list):
+            for block in blocks:
+                if not isinstance(block, dict):
+                    continue
+                if criterion_id not in {str(s) for s in (block.get("criterion_ids") or [])}:
+                    continue
+                chapter_value = str(block.get("chapter") or "")
+                if chapter_value in ordered:
+                    translated = chapter_value
+                else:
+                    match = re.fullmatch(r"ch(\d+)", chapter_value) or re.search(
+                        r"第\s*(\d+)\s*章", chapter_value
+                    )
+                    by_number = by_chapter_number(int(match.group(1))) if match else None
+                    translated = by_number or chapter_value
+                if translated and translated not in from_blocks:
+                    from_blocks.append(translated)
+    if from_blocks:
+        return ordered_unique(from_blocks)
+
+    # 2) responds_in 声明的章节。
+    from_responds: list[str] = []
+    for match in re.finditer(r"第\s*(\d+)\s*章", str(item.get("responds_in") or "")):
+        value = by_chapter_number(int(match.group(1)))
+        if value and value not in from_responds:
+            from_responds.append(value)
+    if from_responds:
+        return ordered_unique(from_responds)
+
+    # 3) brief 章节 scoring_ids 显式登记。
+    from_chapters = [
+        str(chapter.get("id"))
+        for chapter in brief.get("chapters") or []
+        if chapter.get("id")
+        and criterion_id in {str(s) for s in (chapter.get("scoring_ids") or [])}
+    ]
+    return ordered_unique(from_chapters)
+
+
 def write_scoring_inputs(project: Path, brief: dict) -> dict:
     """把 brief 评分项写成未知区间自评，供 score/review/draft 使用。
 
     不使用虚构自评分：每项 score_low=0、score_high=权重、status=unknown，
     score 报告只能给出保守下界 0 / 乐观上界 100 / 确定值 0，避免把合成
-    自评当真实评委得分。
+    自评当真实评委得分。chapter_id 由 _mapped_chapter_ids 按实际块/章节
+    映射确定（多章时取第一个并完整登记 chapter_ids）；无法映射时置空并
+    标记 location_status=unlocated，禁止按评分序号猜章节（S14 R06）。
     """
     items = brief.get("scoring_items") or []
     if not items:
         raise ValueError("content-brief 缺少 scoring_items，无法生成评分输入")
     criteria = []
-    for index, item in enumerate(items, 1):
+    for item in items:
         weight = float(item["weight"])
+        chapter_ids = _mapped_chapter_ids(project, brief, item)
         criteria.append({
             "criterion_id": str(item["id"]),
             "rule_text": f"{item['name']}（合成草稿，未知区间，待真实评审）",
@@ -818,7 +896,10 @@ def write_scoring_inputs(project: Path, brief: dict) -> dict:
             "score_low": 0,
             "score_high": weight,
             "status": "unknown",
-            "chapter_id": f"ch{index}",
+            "chapter_id": chapter_ids[0] if chapter_ids else "",
+            "chapter_ids": chapter_ids,
+            "responds_in": str(item.get("responds_in") or ""),
+            "location_status": "located" if chapter_ids else "unlocated",
             "evidence_ids": [],
         })
     (project / "data" / "criteria.json").write_text(

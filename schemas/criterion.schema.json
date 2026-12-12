@@ -17,6 +17,8 @@
     "is_summary": { "type": "boolean" },
     "evidence_ids": { "type": "array", "items": { "type": "string" } },
     "chapter_id": { "type": "string" },
+    "chapter_ids": { "type": "array", "items": { "type": "string" } },
+    "location_status": { "enum": ["located", "unlocated"] },
     "pdf_page": { "type": ["integer", "string"] },
     "pdf_region": { "type": "string" },
     "score_low": { "type": ["number", "null"], "minimum": 0 },

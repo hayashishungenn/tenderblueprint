@@ -159,7 +159,115 @@ def test_full_draft_pipeline(tmp_path) -> None:
     )
     assert {b["block_id"] for b in blocks} == {b["block_id"] for b in block_pages}
     assert all(isinstance(b["page"], int) and b["page"] >= 1 for b in block_pages)
+    # R06：每块同时保留全部页码列表（pages/pdf_pages）且 page 为最小页。
+    assert all(
+        b.get("pages") == b.get("pdf_pages")
+        and b["pages"]
+        and b["page"] == min(b["pages"])
+        and b["pages"] == sorted(set(b["pages"]))
+        for b in block_pages
+    )
     matrix = json.loads((project / "analysis" / "response-matrix.json").read_text(encoding="utf-8"))
+    for row in matrix["rows"]:
+        if row["kind"] != "criterion":
+            continue
+        linked = [b["block_id"] for b in blocks if row["id"] in (b.get("criterion_ids") or [])]
+        page_by_block = {b["block_id"]: b.get("pages") or [b["page"]] for b in block_pages}
+        expected_pages = sorted({p for bid in linked for p in page_by_block.get(bid, [])})
+        assert row["pdf_pages"] == expected_pages, row
+        assert row["pdf_page"] == (expected_pages[0] if expected_pages else None), row
+        assert row["page_source"] == ("blocks" if expected_pages else "unavailable"), row
     # 合成草稿没有真实证据/评分：矩阵必须显式报告 4 项无证据，不得假装已覆盖。
     assert matrix["summary"]["criteria_without_evidence"] == 4
     assert matrix["summary"]["criteria_covered"] == 0
+
+
+def _synthetic_disordered_brief() -> dict:
+    return {
+        "chapters": [
+            {"id": "ch1", "title": "一", "scoring_ids": []},
+            {"id": "ch2", "title": "二", "scoring_ids": []},
+            {"id": "ch3", "title": "三", "scoring_ids": []},
+            {"id": "ch4", "title": "四", "scoring_ids": []},
+            {"id": "ch5", "title": "五", "scoring_ids": []},
+        ],
+        "scoring_items": [
+            # 乱序：第一项不应得到 ch1（旧按枚举序号猜章节）。
+            {"id": "SC-02", "name": "进度", "weight": 40, "responds_in": "文字型第5章", "evidence": "x"},
+            {"id": "SC-01", "name": "组织", "weight": 40, "responds_in": "文字型第2章、第3章", "evidence": "y"},
+            {"id": "SC-99", "name": "无映射", "weight": 20, "responds_in": "", "evidence": "z"},
+        ],
+    }
+
+
+def test_scoring_inputs_chapter_from_mapping_not_enumeration(tmp_path) -> None:
+    module = _load_script()
+    from tenderblueprint.workflow.state import init_project
+
+    project = tmp_path / "proj"
+    init_project(project, name="评分映射测试")
+    (project / "data" / "content_blocks.json").write_text(
+        json.dumps(
+            [
+                {"block_id": "blk-sched", "chapter": "ch5", "criterion_ids": ["SC-02"], "status": "draft"},
+                {"block_id": "blk-org-1", "chapter": "ch2", "criterion_ids": ["SC-01"], "status": "draft"},
+                {"block_id": "blk-org-2", "chapter": "ch3", "criterion_ids": ["SC-01"], "status": "draft"},
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    module.write_scoring_inputs(project, _synthetic_disordered_brief())
+    criteria = json.loads((project / "data" / "criteria.json").read_text(encoding="utf-8"))
+    by_id = {c["criterion_id"]: c for c in criteria}
+    assert [c["criterion_id"] for c in criteria] == ["SC-02", "SC-01", "SC-99"]
+    assert by_id["SC-02"]["chapter_id"] == "ch5"
+    assert by_id["SC-02"]["chapter_ids"] == ["ch5"]
+    assert by_id["SC-02"]["location_status"] == "located"
+    assert by_id["SC-01"]["chapter_id"] == "ch2"
+    assert by_id["SC-01"]["chapter_ids"] == ["ch2", "ch3"]
+    assert by_id["SC-99"]["chapter_id"] == ""
+    assert by_id["SC-99"]["chapter_ids"] == []
+    assert by_id["SC-99"]["location_status"] == "unlocated"
+
+
+def test_scoring_inputs_matrix_multi_page_complete(tmp_path) -> None:
+    module = _load_script()
+    from tenderblueprint.requirements.matrix import build_response_matrix
+    from tenderblueprint.workflow.state import init_project
+
+    project = tmp_path / "proj2"
+    init_project(project, name="矩阵多页测试")
+    (project / "data" / "content_blocks.json").write_text(
+        json.dumps(
+            [
+                {"block_id": "blk-sched", "chapter": "ch5", "criterion_ids": ["SC-02"], "status": "draft"},
+                {"block_id": "blk-org-1", "chapter": "ch2", "criterion_ids": ["SC-01"], "status": "draft"},
+                {"block_id": "blk-org-2", "chapter": "ch3", "criterion_ids": ["SC-01"], "status": "draft"},
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    module.write_scoring_inputs(project, _synthetic_disordered_brief())
+    (project / "build" / "document").mkdir(parents=True, exist_ok=True)
+    (project / "build" / "document" / "block-page-index.json").write_text(
+        json.dumps(
+            [
+                {"block_id": "blk-org-2", "page": 9, "pages": [9]},
+                {"block_id": "blk-org-1", "page": 3, "pages": [3]},
+                {"block_id": "blk-sched", "page": 12, "pages": [12]},
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    report = build_response_matrix(project)
+    rows = {r["id"]: r for r in report["rows"] if r["kind"] == "criterion"}
+    assert rows["SC-01"]["pdf_pages"] == [3, 9]
+    assert rows["SC-01"]["pdf_page"] == 3
+    assert rows["SC-01"]["page_source"] == "blocks"
+    assert rows["SC-02"]["pdf_pages"] == [12]
+    assert rows["SC-99"]["pdf_pages"] == []
+    assert rows["SC-99"]["pdf_page"] is None
+    assert rows["SC-99"]["page_source"] == "unavailable"
