@@ -473,3 +473,108 @@ def test_pdf_corrupt_is_explicit(tmp_path) -> None:
     result = extract_pdf(bad, root=tmp_path)
     assert result["status"] == "unparseable"
     assert result["blocks"] == []
+
+
+# ---------------- PPTX ----------------
+
+from tenderblueprint.distill.pptx import extract_pptx  # noqa: E402
+
+
+def make_pptx(path: Path) -> Path:
+    pptx_mod = pytest.importorskip("pptx")
+    from pptx.util import Cm
+
+    prs = pptx_mod.Presentation()
+    prs.slide_width = Cm(33.867)
+    prs.slide_height = Cm(19.05)
+    blank = prs.slide_layouts[6]
+
+    slide1 = prs.slides.add_slide(blank)
+    title_box = slide1.shapes.add_textbox(Cm(1), Cm(0.5), Cm(20), Cm(1.5))
+    title_box.text_frame.text = "屋面防水施工图册"
+    # 用标题占位需 layout 支持；blank 布局以文本框作页标题记录测试。
+    body = slide1.shapes.add_textbox(Cm(1), Cm(2.5), Cm(15), Cm(2))
+    body.text_frame.text = "基层处理应满足含水率要求。"
+    png = write_tiny_png(path.parent / "tiny-slide.png")
+    picture = slide1.shapes.add_picture(str(png), Cm(2), Cm(5), width=Cm(8), height=Cm(4))
+    caption = slide1.shapes.add_textbox(Cm(2), Cm(9.2), Cm(8), Cm(1))
+    caption.text_frame.text = "图 1 屋面防水节点示意图"
+    frame = slide1.shapes.add_table(2, 2, Cm(18), Cm(5), Cm(12), Cm(3))
+    frame.table.cell(0, 0).text = "检查项"
+    frame.table.cell(0, 1).text = "要求"
+    frame.table.cell(1, 0).text = "搭接宽度"
+    frame.table.cell(1, 1).text = "满足设计"
+
+    slide2 = prs.slides.add_slide(blank)
+    slide2.shapes.add_picture(str(png), Cm(0), Cm(0), width=Cm(33.867), height=Cm(19.05))
+
+    prs.save(str(path))
+    return path, picture.shape_id
+
+
+def test_pptx_structure(tmp_path) -> None:
+    target, picture_id = make_pptx(tmp_path / "述标演示合成.pptx")
+    before = sha256_of(target)
+    result = extract_pptx(target, root=tmp_path)
+    assert sha256_of(target) == before
+    assert result["status"] == "ok"
+    json.dumps(result)
+
+    summary = result["summary"]
+    assert summary["slides"] == 2
+    assert summary["canvas_cm"]["width"] == pytest.approx(33.87, abs=0.02)
+    assert summary["canvas_cm"]["height"] == pytest.approx(19.05, abs=0.02)
+    assert summary["document_role_hint"] == "presentation"
+    assert summary["whole_page_image_slides"] == [2]
+    assert summary["images"] == 2
+    assert summary["tables"] == 1
+
+    blocks = result["blocks"]
+    s1 = [b for b in blocks if b["locator"].get("slide") == 1]
+    assert any(b["kind"] == "paragraph" and "基层处理" in b["text"] for b in s1)
+    images1 = [b for b in s1 if b["kind"] == "image"]
+    assert len(images1) == 1
+    assert images1[0]["content_type"] == "image/png"
+    assert images1[0]["locator"]["bbox_cm"]["left"] == pytest.approx(2.0, abs=0.05)
+    assert "whole_page_image_pending" not in images1[0]["flags"]
+
+    captions = [b for b in s1 if b["kind"] == "caption"]
+    assert len(captions) == 1
+    assert "图 1 屋面防水节点示意图" in captions[0]["text"]
+    assert captions[0]["related_picture_shape_id"] == picture_id
+
+    rows = [b for b in s1 if b["kind"] == "table_row"]
+    assert len(rows) == 2
+    assert rows[0]["cells"][0]["text"] == "检查项"
+    assert rows[1]["cells"][1]["text"] == "满足设计"
+
+    s2_images = [b for b in blocks if b["locator"].get("slide") == 2 and b["kind"] == "image"]
+    assert len(s2_images) == 1
+    assert "whole_page_image_pending" in s2_images[0]["flags"]
+
+    roles = {r["slide"]: r["hint"] for r in summary["slide_roles"]}
+    assert roles[2] == "album_page"
+
+
+def test_pptx_title_placeholder_becomes_heading(tmp_path) -> None:
+    pptx_mod = pytest.importorskip("pptx")
+    prs = pptx_mod.Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "进度计划横道图"
+    target = tmp_path / "titled.pptx"
+    prs.save(str(target))
+    result = extract_pptx(target, root=tmp_path)
+    headings = kinds(result["blocks"], "heading")
+    assert len(headings) == 1
+    assert headings[0]["text"] == "进度计划横道图"
+    assert headings[0]["locator"]["slide"] == 1
+    assert result["summary"]["slide_roles"][0]["hint"] == "presentation_page"
+
+
+def test_pptx_corrupt_is_explicit(tmp_path) -> None:
+    pytest.importorskip("pptx")
+    bad = tmp_path / "bad.pptx"
+    bad.write_bytes(b"PK not a real pptx")
+    result = extract_pptx(bad, root=tmp_path)
+    assert result["status"] == "unparseable"
+    assert result["blocks"] == []
