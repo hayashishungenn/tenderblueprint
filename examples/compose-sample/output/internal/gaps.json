@@ -1,0 +1,46 @@
+{
+  "format": "tenderblueprint-composition-gaps",
+  "format_version": "1.0",
+  "count": 2,
+  "mandatory_gap_req_ids": [
+    "REQ-STEEL"
+  ],
+  "mandatory_partial_req_ids": [
+    "REQ-ROOF"
+  ],
+  "gaps": [
+    {
+      "req_id": "REQ-ROOF",
+      "theme": "屋面防水",
+      "text": "屋面防水施工与节点处理，逐处检查管道根部、变形缝与阴阳角封边质量",
+      "mandatory": true,
+      "category": "MAND",
+      "criterion_id": "CR-ROOF",
+      "criteria_refs": [
+        "CR-ROOF"
+      ],
+      "code": "missing_figure",
+      "reason": "要求指定图表尚未取得：屋面节点大样图，不得以示意冒充已核实工程图",
+      "needed_materials": [
+        "已核实图表：屋面节点大样图（含图位与标注依据）"
+      ],
+      "next_step": "取得并核对标注后按预留图号补入；未补入前该要求只记部分响应"
+    },
+    {
+      "req_id": "REQ-STEEL",
+      "theme": "钢结构",
+      "text": "钢结构安装：构件进场验收、吊装就位与连接检查（本演示无对应模块样本）",
+      "mandatory": true,
+      "category": "",
+      "criterion_id": "",
+      "criteria_refs": [],
+      "code": "no_matching_module",
+      "reason": "无条件适用且主题匹配的可复用模块",
+      "needed_materials": [
+        "「钢结构」的可复用模块正文（部位/准备条件、做法、检查、异常处置、交接）",
+        "该模块的适用条件（requires/excludes）与参数依据登记"
+      ],
+      "next_step": "从授权历史资料蒸馏该主题模块并复核为 reusable 后重跑组稿；本轮只记缺口，不生成正文或空标题"
+    }
+  ]
+}

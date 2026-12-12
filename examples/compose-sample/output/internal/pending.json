@@ -1,0 +1,57 @@
+{
+  "format": "tenderblueprint-composition-pending",
+  "format_version": "1.0",
+  "count": 3,
+  "parameters": [
+    {
+      "key": "thickness_mm",
+      "label": "防水层厚度",
+      "type": "length",
+      "unit": "mm",
+      "source": "drawing",
+      "needed_from": "drawing",
+      "missing": "pending",
+      "module_id": "roof.waterproof",
+      "blocks": [
+        "roof.waterproof/b02"
+      ],
+      "affected_req_ids": [
+        "REQ-ROOF",
+        "REQ-PROTECT"
+      ]
+    },
+    {
+      "key": "material_spec",
+      "label": "材料规格",
+      "type": "text",
+      "unit": "",
+      "source": "tender",
+      "needed_from": "tender",
+      "missing": "pending",
+      "module_id": "roof.waterproof",
+      "blocks": [
+        "roof.waterproof/b02"
+      ],
+      "affected_req_ids": [
+        "REQ-ROOF",
+        "REQ-PROTECT"
+      ]
+    },
+    {
+      "key": "rainfall_threshold_mm",
+      "label": "雨季停工降雨量阈值",
+      "type": "length",
+      "unit": "mm",
+      "source": "standard",
+      "needed_from": "standard",
+      "missing": "pending",
+      "module_id": "seasonal.rainy",
+      "blocks": [
+        "seasonal.rainy/b02"
+      ],
+      "affected_req_ids": [
+        "REQ-RAIN"
+      ]
+    }
+  ]
+}
