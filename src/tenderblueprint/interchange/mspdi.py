@@ -51,8 +51,19 @@ LAG_FORMAT_DAYS = 7
 
 SUPPORTED_DEPENDENCY_TYPES = ("FS", "SS", "FF", "SF")
 
-# MSPDI PredecessorLink/Type 数值码：0=FF，1=FS，2=SS，3=SF。
-DEPENDENCY_TYPE_CODES: dict[str, int] = {"FF": 0, "FS": 1, "SS": 2, "SF": 3}
+# MSPDI PredecessorLink/Type 数值码：0=FF，1=FS，2=SF，3=SS。
+# 裁决记录（Phase 11，见 docs/adr/0049-native-editable-formats.md）：
+# 原实现写为 SS=2、SF=3，与以下两路证据冲突，本批已修正为 SF=2、SS=3：
+# 1) MPXJ（github.com/joniles/mpxj）的 RelationType 枚举数值码
+#    （FF=0、FS=1、SF=2、SS=3），该库按 MSPDI 规范读写 Type 字段；
+# 2) kindoflost/mspdi（MIT，github.com/kindoflost/mspdi）的依赖类型映射
+#    同样为 SF=2、SS=3（仅复用设计与取值语义，不引入其运行时代码）。
+# 兼容影响：以旧映射导出的文件，其 SS/SF 关系在真实 MS Project 中会被
+# 读反（SS 读成 SF、SF 读成 SS）；FS/FF 码未变不受影响。本模块自往返
+# （写方读方共用同一映射）不受影响，外部互通以新码为准。
+# 边界：真实 MS Project 打开复验仍为 pending（target_software_verification），
+# 本裁决只保证与上述公开实现一致，不宣称目标软件互通已验证。
+DEPENDENCY_TYPE_CODES: dict[str, int] = {"FF": 0, "FS": 1, "SF": 2, "SS": 3}
 _CODE_TO_DEPENDENCY_TYPE = {code: name for name, code in DEPENDENCY_TYPE_CODES.items()}
 
 RESOURCE_KINDS = ("labor", "equipment", "material", "management")
