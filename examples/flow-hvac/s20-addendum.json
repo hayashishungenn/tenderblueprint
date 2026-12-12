@@ -1,0 +1,44 @@
+{
+  "schema": "s20-addendum/1",
+  "case_id": "flow-hvac",
+  "synthetic": true,
+  "source": {
+    "source_id": "src-s20-hvac",
+    "path": "input/s20-hvac-synthetic-tender.txt",
+    "type": "txt",
+    "page_count": 2,
+    "pages": [
+      {
+        "page": 1,
+        "text": "合成补遗来源第1页：设备运输窗口与试压安排须按补遗调整后执行，旧版运输通道描述作废，停检记录须随成果移交并附复核结论。"
+      },
+      {
+        "page": 2,
+        "text": "合成补遗来源第2页：删除旧版临时堆场条款，不再要求提交旧版临时堆场平面，新增到货复核要求须在开工前完成。"
+      }
+    ]
+  },
+  "entries": [
+    {
+      "action": "replace",
+      "base_requirement_id": "S20-HV-M03",
+      "locator": {
+        "page": 1,
+        "clause": "补遗S20-1"
+      },
+      "excerpt": "停检记录须随成果移交并附复核结论",
+      "new_text": "前置成果未达到交接条件时后继工作包不得开工，停检记录须随成果移交并附复核结论",
+      "category": "MAND",
+      "mandatory": true
+    },
+    {
+      "action": "delete",
+      "supersedes": "S20-HV-D02",
+      "locator": {
+        "page": 2,
+        "clause": "补遗S20-2"
+      },
+      "excerpt": "删除旧版临时堆场条款，不再要求提交旧版临时堆场平面"
+    }
+  ]
+}
