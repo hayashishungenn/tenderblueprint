@@ -20,9 +20,11 @@
 全部合成数据；不冒充人工签认或正式交付；不编造规范号/数值；
 正文只引用 hvac-mechanical / renovation 分册编号与方法。
 
-S22a：默认输出只写仓库 .research-cache（或调用方显式 --project-dir）；
-构建在同级暂存目录完成，成功后经清理守卫发布到目标，失败保留上一个
-成功版本与手工文件，不清理用户目录；案例源目录 examples/<case> 只读。
+S22a/S22d：默认输出只写仓库 .research-cache（或调用方显式 --project-dir）；
+构建在同级暂存目录完成，摘要在发布前按最终目标路径生成，成功后经
+备份+交换原子发布到目标，失败恢复并保留上一个成功版本与手工文件，
+保留暂存副本，不清理用户目录；案例源目录 examples/<case> 只读，
+任何指向仓库内 examples 等禁止根的 --project-dir 都被守卫拒绝。
 """
 
 from __future__ import annotations
@@ -50,6 +52,12 @@ from tenderblueprint.typesetting.document import build_document  # noqa: E402
 from tenderblueprint.typesetting.visual import build_visual  # noqa: E402
 from tenderblueprint.workflow.state import (  # noqa: E402
     ProjectError,
+    _has_ownership_marker,
+    _has_project_state,
+    _is_link_component,
+    _lexical_absolute_no_resolve,
+    _validate_cleanup_target,
+    atomic_write_json,
     guarded_rmtree,
     init_project,
     mark_owned_directory,
@@ -672,12 +680,20 @@ def render_pages(brief: dict, docs: dict, variant: str, scoring: list[dict]) -> 
 # ---------------------------------------------------------------------------
 
 
+def _cache_roots() -> list[Path]:
+    """显式声明的固定缓存根：禁止根豁免只认这里（不认目标父目录）。"""
+    return [ROOT / ".research-cache", Path.home() / ".cache" / "tenderblueprint"]
+
+
 def _cleanup_roots(dest: Path, case_dir: Path) -> tuple[list[Path], list[Path]]:
     """物化清理的允许/禁止根（缓存根模型：允许根可位于仓库禁止根内部）。
 
     允许根显式包含默认缓存 ``.research-cache``、用户缓存与目标父目录
-    （调用方显式指定的 --project-dir）；禁止根为仓库根、案例源目录与
-    examples 根，守卫按 workflow.state._validate_cleanup_target 顺序判定。
+    （调用方显式指定的 --project-dir，供仓库外输出使用）；禁止根为
+    仓库根、案例源目录与 examples 根。S22d 起目标父目录只作 allowed，
+    不参与禁止根豁免——禁止根豁免只认 _cache_roots() 中的固定缓存根，
+    故 ``--project-dir examples/flow-hvac/sub`` 即使父目录在 allowed
+    内、目录里有标记或有效状态，也会被守卫拒绝。
     """
     allowed = [
         ROOT / ".research-cache",
@@ -697,6 +713,7 @@ def materialize(case: str, dest: Path) -> Path:
             allowed_roots=allowed,
             ownership="marker",
             forbidden_roots=forbidden,
+            cache_roots=_cache_roots(),
         )
     except ProjectError as exc:
         raise ValueError(f"[{exc.code}] {exc}") from exc
@@ -710,7 +727,12 @@ def materialize(case: str, dest: Path) -> Path:
 
 
 def _discard_staging(staging: Path, case_dir: Path) -> None:
-    """失败后尽力清理暂存目录（守卫校验失败不删除任何内容，只吞清理错误）。"""
+    """失败后尽力清理暂存目录（守卫校验失败不删除任何内容，只吞清理错误）。
+
+    只用于构建阶段失败（暂存尚不是完整发布副本）时清理半成品；发布
+    阶段失败不得调用本函数——暂存是新版唯一副本，删掉会同时丢失
+    新版与可重试的现场（S22d P1-1）。
+    """
     try:
         allowed, forbidden = _cleanup_roots(staging, case_dir)
         guarded_rmtree(
@@ -718,47 +740,91 @@ def _discard_staging(staging: Path, case_dir: Path) -> None:
             allowed_roots=allowed,
             ownership="marker",
             forbidden_roots=forbidden,
+            cache_roots=_cache_roots(),
         )
     except Exception:
         pass
 
 
 def _publish_staging(staging: Path, dest: Path, case_dir: Path) -> Path:
-    """发布暂存成功产物：先经守卫清理旧目标（须有归属证明），再同目录改名。
+    """原子发布暂存成功产物（S22d）：同父目录备份 + 交换，失败恢复旧版。
 
-    旧目标不存在时直接改名；旧目标无归属证明或越界时守卫拒绝，暂存与
-    旧目标均保持原样，由调用方清理暂存并上抛失败。
+    顺序：先校验目标位置与旧目标的归属证明（守卫校验，不过不删任何
+    内容）；旧目标存在时先改名为 ``<dest>.bak-<uuid>``，再把暂存改名
+    为目标；成功后经守卫删除备份。任一步失败都尝试把备份改名回目标、
+    保留暂存不删除（暂存是新版副本，调用方不得再清理它），上抛原异常。
+    因此 move/摘要等后续失败不会同时丢旧版与新版，手工文件随旧版
+    完整恢复（D09）。摘要在发布前已按最终目标路径写进暂存，本函数
+    不做任何发布后字符串改写。
     """
     allowed, forbidden = _cleanup_roots(dest, case_dir)
+    cache_roots = _cache_roots()
+    lexical_dest = _lexical_absolute_no_resolve(dest)
     dest_resolved = dest.expanduser().resolve()
-    if dest_resolved.exists() or dest_resolved.is_symlink():
+    # 校验目标落点（位置/禁止根/逐组件链接）；旧目标另须有归属证明且
+    # 内部不得藏有链接，与 guarded_rmtree 删除前的判定一致。
+    try:
+        _validate_cleanup_target(
+            lexical_dest, allowed, forbidden_roots=forbidden, cache_roots=cache_roots
+        )
+    except ProjectError as exc:
+        raise ValueError(f"[{exc.code}] {exc}") from exc
+    dest_exists = lexical_dest.exists() or lexical_dest.is_symlink()
+    if dest_exists:
+        if _is_link_component(lexical_dest) or dest_resolved.is_file():
+            raise ValueError(
+                f"[unsafe_cleanup] 拒绝发布覆盖非目录/链接目标: {dest_resolved}"
+            )
+        if not (_has_ownership_marker(dest_resolved) or _has_project_state(dest_resolved)):
+            raise ValueError(
+                f"[unsafe_cleanup] 拒绝发布覆盖无归属证明的旧目标: {dest_resolved}"
+                f"（缺 {'.tenderblueprint-owned'} 或有效 project-state.json）"
+            )
+        for child in dest_resolved.rglob("*"):
+            if _is_link_component(child):
+                raise ValueError(
+                    f"[unsafe_cleanup] 拒绝发布覆盖含符号链接/junction 的旧目标: {dest_resolved}（链接: {child}）"
+                )
+    dest_resolved.parent.mkdir(parents=True, exist_ok=True)
+    staging_resolved = staging.expanduser().resolve()
+    backup = dest_resolved.parent / f"{dest_resolved.name}.bak-{uuid.uuid4().hex[:12]}"
+    moved_old = False
+    try:
+        if dest_exists:
+            shutil.move(str(dest_resolved), str(backup))
+            moved_old = True
+        shutil.move(str(staging_resolved), str(dest_resolved))
+    except BaseException:
+        # 恢复旧版：备份还在且目标缺失（或目标是未完成的半成品）时
+        # 把备份改名回目标；暂存原样保留不删除。
+        if moved_old and backup.exists():
+            if dest_resolved.exists() or dest_resolved.is_symlink():
+                if _is_link_component(dest_resolved):
+                    dest_resolved.unlink()
+                elif dest_resolved.is_dir():
+                    shutil.rmtree(dest_resolved, ignore_errors=True)
+                else:
+                    dest_resolved.unlink(missing_ok=True)
+            try:
+                shutil.move(str(backup), str(dest_resolved))
+            except Exception:
+                pass  # 恢复失败时备份仍在同目录，旧版副本不丢失
+        raise
+    if moved_old and backup.exists():
         try:
             guarded_rmtree(
-                dest_resolved,
+                backup,
                 allowed_roots=allowed,
                 ownership="marker",
                 forbidden_roots=forbidden,
+                cache_roots=cache_roots,
             )
-        except ProjectError as exc:
-            raise ValueError(f"[{exc.code}] {exc}") from exc
-    dest_resolved.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(staging), str(dest_resolved))
+        except Exception:
+            # 发布已成功：备份是本进程刚改名的旧版副本，用标准库删除
+            # 收尾（其内部链接已在发布前校验过）；失败只留下同目录备份，
+            # 不回滚已发布的新版。
+            shutil.rmtree(backup, ignore_errors=True)
     return dest_resolved
-
-
-def _replace_path_strings(value: object, old: str, new: str) -> object:
-    """把摘要中以暂存路径为前缀的字符串改为发布路径（仅整串或路径前缀）。"""
-    if isinstance(value, str):
-        if value == old:
-            return new
-        if value.startswith(old) and len(value) > len(old) and value[len(old)] in "\\/":
-            return new + value[len(old) :]
-        return value
-    if isinstance(value, dict):
-        return {key: _replace_path_strings(item, old, new) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_replace_path_strings(item, old, new) for item in value]
-    return value
 
 
 def load_compiler_docs(project: Path) -> dict:
@@ -1461,8 +1527,13 @@ def run_pipeline(project: Path) -> dict:
     }
 
 
-def _run_slice_build(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
-    """在给定项目目录内完成物化/编译/校验并写 summary.json（由 run_slice 暂存发布）。"""
+def _run_slice_build(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False, final_dest: Path | None = None) -> dict:
+    """在给定项目目录内完成物化/编译/校验并写 summary.json（由 run_slice 暂存发布）。
+
+    ``project_dir`` 是暂存目录（文件实际写入处）；``final_dest`` 是发布
+    后的最终目标路径，只用于生成摘要中的绝对路径字段——摘要在发布前
+    按最终路径写进暂存，发布后不做字符串改写（S22d P2-3）。
+    """
     if case not in CASES:
         raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
     case_dir = ROOT / "examples" / case
@@ -1554,8 +1625,12 @@ def _run_slice_build(case: str, variant: str, project_dir: Path, build: bool = T
         pipeline_result = run_pipeline(project)
 
     summary = verify(project, brief, docs, variant, scoring, build, pipeline=pipeline)
+    # 最终摘要路径一律按发布后的目标生成（发布前写进暂存，不事后改字串）。
+    published_project = (
+        final_dest.expanduser().resolve() if final_dest is not None else project
+    )
     summary.update({
-        "case": case, "variant": variant, "bid_mode": bid_mode, "project": str(project),
+        "case": case, "variant": variant, "bid_mode": bid_mode, "project": str(published_project),
         "brief": "data/content-brief.json",
         "scoring_inputs": scoring_inputs,
         "content_blocks": len(content_blocks),
@@ -1563,18 +1638,24 @@ def _run_slice_build(case: str, variant: str, project_dir: Path, build: bool = T
         "formal_export": "not_run（合成草稿，无人工逐页视觉签认，不冒充正式交付）",
     })
     if pipeline_result is not None:
+        # 管线在暂存内执行，其返回的清单绝对路径按最终目标重新生成。
+        pipeline_result = dict(pipeline_result)
+        pipeline_result["draft_manifest"] = str(
+            published_project / "deliverables" / "draft" / "manifest.json"
+        )
         summary["pipeline"] = pipeline_result
-    (project / "summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(project / "summary.json", summary)
     return summary
 
 
 def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pipeline: bool = False) -> dict:
-    """暂存构建后发布：失败保留目标处上一个成功版本（S22a），不先删旧产物。
+    """暂存构建后原子发布：失败保留目标处上一个成功版本（S22a/S22d）。
 
-    在目标同级目录建暂存目录完成 _run_slice_build；任一步失败时经守卫
-    清理暂存并上抛，目标原样保留。成功时先经守卫清理旧目标（须有归属
-    标记或 project-state.json），再把暂存改名发布，摘要路径随之改写。
+    在目标同级目录建暂存目录完成 _run_slice_build（摘要在此按最终
+    目标路径生成并原子写入暂存）；构建失败时经守卫清理半成品暂存
+    并上抛，目标原样保留。发布经 _publish_staging 同目录备份+交换：
+    发布失败恢复旧版且保留暂存副本（不得在此清理暂存——那会把新版
+    唯一副本删掉），上抛失败由调用方查看暂存现场或重试。
     """
     if case not in CASES:
         raise ValueError(f"未知案例 {case!r}，须为 {CASES}")
@@ -1583,20 +1664,16 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
     dest.parent.mkdir(parents=True, exist_ok=True)
     staging = dest.parent / f".{dest.name}.staging-{uuid.uuid4().hex[:12]}"
     try:
-        summary = _run_slice_build(case, variant, staging, build=build, pipeline=pipeline)
+        summary = _run_slice_build(
+            case, variant, staging, build=build, pipeline=pipeline, final_dest=dest
+        )
     except BaseException:
         _discard_staging(staging, case_dir)
         raise
-    try:
-        published = _publish_staging(staging, dest, case_dir)
-    except BaseException:
-        _discard_staging(staging, case_dir)
-        raise
-    summary = _replace_path_strings(summary, str(staging.resolve()), str(published))  # type: ignore[assignment]
-    (published / "summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    return summary  # type: ignore[return-value]
+    # 发布失败不再清理暂存：_publish_staging 已恢复旧版，暂存是新版
+    # 唯一副本，保留它供检查/重试（构建失败的半成品此前已在上分支清理）。
+    _publish_staging(staging, dest, case_dir)
+    return summary
 
 
 def main_entry(argv: list[str] | None = None) -> int:
