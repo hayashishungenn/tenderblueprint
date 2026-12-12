@@ -50,6 +50,89 @@
       ]
     },
     {
+      "module_id": "finish.protection",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "成品保护",
+        "已完成产品保护"
+      ],
+      "requires": [
+        "要求成品保护",
+        "存在后续交叉作业"
+      ],
+      "excludes": [
+        "仅供货"
+      ],
+      "parameter_keys": [
+        "zone"
+      ],
+      "block_count": 5
+    },
+    {
+      "module_id": "quality.defects",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "质量通病",
+        "质量检查"
+      ],
+      "requires": [
+        "存在质量通病检查要求"
+      ],
+      "excludes": [
+        "仅供货"
+      ],
+      "parameter_keys": [],
+      "block_count": 4
+    },
+    {
+      "module_id": "quality.defects.local",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "质量通病",
+        "局部修补"
+      ],
+      "requires": [
+        "质量通病处理条件明确",
+        "缺陷处理方式为局部修补"
+      ],
+      "excludes": [
+        "缺陷处理方式为返工重做",
+        "仅供货"
+      ],
+      "parameter_keys": [],
+      "block_count": 2,
+      "branch_of": "quality.defects",
+      "mutually_exclusive_with": [
+        "quality.defects.rework"
+      ]
+    },
+    {
+      "module_id": "quality.defects.rework",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "质量通病",
+        "返工重做"
+      ],
+      "requires": [
+        "质量通病处理条件明确",
+        "缺陷处理方式为返工重做"
+      ],
+      "excludes": [
+        "缺陷处理方式为局部修补",
+        "仅供货"
+      ],
+      "parameter_keys": [],
+      "block_count": 2,
+      "branch_of": "quality.defects",
+      "mutually_exclusive_with": [
+        "quality.defects.local"
+      ]
+    },
+    {
       "module_id": "seasonal.rainy",
       "version": "1.0.0",
       "status": "reusable",
@@ -61,8 +144,10 @@
         "雨季施工条件"
       ],
       "excludes": [],
-      "parameter_keys": [],
-      "block_count": 2
+      "parameter_keys": [
+        "rainfall_threshold_mm"
+      ],
+      "block_count": 6
     }
   ]
 }

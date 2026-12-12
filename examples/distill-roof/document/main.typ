@@ -26,3 +26,5 @@
 )
 
 #include "chapters/01-roof-waterproof.typ"
+
+#include "chapters/02-finish-protection.typ"

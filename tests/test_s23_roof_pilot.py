@@ -199,7 +199,9 @@ def test_distill_dedup_branch_rain_and_selection(pilot):
     assert branch.get("mutually_exclusive_with") == ["roof.waterproof"]
 
     selection_a = select_modules(result["modules"], result["tender_a"]["conditions"])
-    assert selection_a["selected"] == ["roof.waterproof"]
+    # S23b：招标甲登记「要求成品保护」条件，成品保护模块一并选入；
+    # 其余三试点金标准（屋面去重、涂料互斥、雨季隔离）保持不变。
+    assert selection_a["selected"] == ["roof.waterproof", "finish.protection"]
     assert selection_a["conflicts"] == []
     selection_b = select_modules(result["modules"], result["tender_b"]["conditions"])
     assert set(selection_b["selected"]) == {"roof.waterproof.coating", "seasonal.rainy"}
@@ -265,7 +267,9 @@ def test_workspace_and_diff_table_sanitized(pilot):
 
     catalog = json.loads((expected_dir / "catalog.json").read_text(encoding="utf-8"))
     assert {m["module_id"] for m in catalog["modules"]} == {
-        "roof.waterproof", "roof.waterproof.coating", "seasonal.rainy"
+        "roof.waterproof", "roof.waterproof.coating", "finish.protection",
+        "quality.defects", "quality.defects.local", "quality.defects.rework",
+        "seasonal.rainy",
     }
     provenance = json.loads((expected_dir / "provenance.json").read_text(encoding="utf-8"))
     assert all("path" not in s for s in provenance["sources"])
@@ -307,7 +311,9 @@ def test_committed_outputs_sanitized_consistent_and_self_contained(pilot):
     _assert_sanitized(blob, [REPO_ROOT])
     catalog = json.loads((EXPECTED_DIR / "catalog.json").read_text(encoding="utf-8"))
     assert {m["module_id"] for m in catalog["modules"]} == {
-        "roof.waterproof", "roof.waterproof.coating", "seasonal.rainy"
+        "roof.waterproof", "roof.waterproof.coating", "finish.protection",
+        "quality.defects", "quality.defects.local", "quality.defects.rework",
+        "seasonal.rainy",
     }
     assert all(m["status"] == "reusable" for m in catalog["modules"])
     assert (EXPECTED_DIR / "difference-table.md").is_file()
