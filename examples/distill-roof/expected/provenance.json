@@ -1,0 +1,155 @@
+{
+  "synthetic": true,
+  "note": "合成历史语料匿名来源；只带来源 ID、哈希与段落定位，不含源文件路径",
+  "sources": [
+    {
+      "source_key": "A",
+      "source_id": "dst-c502ac3ced89",
+      "sha256": "c502ac3ced89423362a49985fa27ff75ce809b6b174b78e5e82f8342ba647f21",
+      "format": "docx",
+      "paragraphs": 8
+    },
+    {
+      "source_key": "B",
+      "source_id": "dst-1ccf428b07e7",
+      "sha256": "1ccf428b07e79632e29e95e54b35b653c3ac2ff48d15a249372c470c71cdeeb8",
+      "format": "docx",
+      "paragraphs": 6
+    },
+    {
+      "source_key": "C",
+      "source_id": "dst-995cfb80f3a2",
+      "sha256": "995cfb80f3a224fb770ab3af87c0b88b3b44cb9ef27c514aaf308b52f64c1c8b",
+      "format": "docx",
+      "paragraphs": 3
+    },
+    {
+      "source_key": "D",
+      "source_id": "dst-7e06e7fe61b8",
+      "sha256": "7e06e7fe61b8669e630daad32b504657146db2f8345149214b956efc0be7e090",
+      "format": "docx",
+      "paragraphs": 3
+    }
+  ],
+  "decisions": [
+    {
+      "block_id": "b01",
+      "module_id": "roof.waterproof",
+      "decision": "保留一次",
+      "reason": "A/B 基层段完全重复，B 重复段只保留一次，来源合并登记",
+      "source_ids": [
+        "dst-c502ac3ced89",
+        "dst-1ccf428b07e7"
+      ]
+    },
+    {
+      "block_id": "b01（B重复段）",
+      "module_id": "roof.waterproof",
+      "decision": "舍弃重复",
+      "reason": "B 与 A 基层段规范化哈希相同，不另存副本",
+      "source_ids": [
+        "dst-1ccf428b07e7"
+      ]
+    },
+    {
+      "block_id": "b02",
+      "module_id": "roof.waterproof",
+      "decision": "参数化保留",
+      "reason": "旧楼号、旧厚度、旧材料规格改为参数；厚度与材料规格缺本次输入时进待核清单",
+      "source_ids": [
+        "dst-c502ac3ced89"
+      ]
+    },
+    {
+      "block_id": "b03",
+      "module_id": "roof.waterproof",
+      "decision": "并入",
+      "reason": "B 独有节点检查，按施工顺序并入主模块",
+      "source_ids": [
+        "dst-1ccf428b07e7"
+      ]
+    },
+    {
+      "block_id": "b04",
+      "module_id": "roof.waterproof",
+      "decision": "保留",
+      "reason": "B 独有交接记录原句保留",
+      "source_ids": [
+        "dst-1ccf428b07e7"
+      ]
+    },
+    {
+      "block_id": "b05",
+      "module_id": "roof.waterproof",
+      "decision": "保留",
+      "reason": "A 成品保护原句保留",
+      "source_ids": [
+        "dst-c502ac3ced89"
+      ]
+    },
+    {
+      "block_id": "b06",
+      "module_id": "roof.waterproof",
+      "decision": "参数化并入",
+      "reason": "B 独有归档要求并入，旧部位名改为作业区域参数",
+      "source_ids": [
+        "dst-1ccf428b07e7"
+      ]
+    },
+    {
+      "block_id": "b07",
+      "module_id": "roof.waterproof",
+      "decision": "保留",
+      "reason": "含 Typst 语法字符的历史文本，模块正文原样保存，样稿生成时转义（D11）",
+      "source_ids": [
+        "dst-c502ac3ced89"
+      ]
+    },
+    {
+      "block_id": "a-schedule",
+      "module_id": "—",
+      "decision": "舍弃（历史项目事实）",
+      "reason": "含旧工期与进度承诺的历史进度句整体舍弃，不做默认值",
+      "source_ids": [
+        "dst-c502ac3ced89"
+      ]
+    },
+    {
+      "block_id": "b01",
+      "module_id": "roof.waterproof.coating",
+      "decision": "另存条件分支",
+      "reason": "另一材料体系与卷材主工法互斥，另存条件分支，不得拼入主模块",
+      "source_ids": [
+        "dst-995cfb80f3a2"
+      ]
+    },
+    {
+      "block_id": "b02",
+      "module_id": "roof.waterproof.coating",
+      "decision": "另存条件分支",
+      "reason": "涂料固化与检查要求随互斥分支保存",
+      "source_ids": [
+        "dst-995cfb80f3a2"
+      ]
+    },
+    {
+      "block_id": "b01",
+      "module_id": "seasonal.rainy",
+      "decision": "另存季节模块（未混入屋面）",
+      "reason": "雨季条件内容另存季节模块，招标甲无雨季条件时不进入样稿",
+      "source_ids": [
+        "dst-7e06e7fe61b8"
+      ]
+    },
+    {
+      "block_id": "b02",
+      "module_id": "seasonal.rainy",
+      "decision": "另存季节模块（未混入屋面）",
+      "reason": "雨季停工与防潮要求随季节模块保存",
+      "source_ids": [
+        "dst-7e06e7fe61b8"
+      ]
+    }
+  ],
+  "catalog_version": "1.0.0"
+}

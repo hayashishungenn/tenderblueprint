@@ -1,0 +1,79 @@
+{
+  "module_id": "seasonal.rainy",
+  "version": "1.0.0",
+  "status": "reusable",
+  "topics": [
+    "雨季施工",
+    "季节措施"
+  ],
+  "requires": [
+    "雨季施工条件"
+  ],
+  "excludes": [],
+  "parameters": [],
+  "blocks": [
+    {
+      "id": "b01",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-7e06e7fe61b8",
+          "locator": {
+            "paragraph": 2,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 2,
+        "style": "Normal"
+      },
+      "reason": "D 为雨季条件内容，另存季节模块，不混入屋面主模块"
+    },
+    {
+      "id": "b02",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-7e06e7fe61b8",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 3,
+        "style": "Normal"
+      },
+      "reason": "D 雨季停工与材料存放要求随季节模块保存"
+    }
+  ],
+  "visual": {
+    "layout": "continuous",
+    "blocks": [
+      "b01",
+      "b02"
+    ]
+  },
+  "review": {
+    "status": "draft_checked",
+    "checks": {},
+    "conflicts": [],
+    "missing_attachments": [],
+    "draft_material_only": true,
+    "note": ""
+  },
+  "status_history": [
+    {
+      "from": "candidate",
+      "to": "pending",
+      "reason": "合成试点：进入待核复核"
+    },
+    {
+      "from": "pending",
+      "to": "reusable",
+      "reason": "合成试点：校验与来源映射复核通过，仅作草稿素材"
+    }
+  ]
+}
