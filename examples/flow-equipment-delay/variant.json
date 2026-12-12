@@ -1,0 +1,9 @@
+{
+  "case_id": "flow-equipment-delay",
+  "description": "设备进场延期演练：A区设备到货节点推迟 2 个工作日（经 std 日历换算为日期），B区到货日期不变。重排卸货、搬运、就位与调试并核对堆场占用、运输设备、班组峰值与分区交接；到货日由 Python 按日历计算，不手填日期字符串冒充换算。",
+  "gate_work_package_id": "ARR-ZA",
+  "gated_work_package_id": "UNL-ZA",
+  "material_work_package_id": "UNL-ZA",
+  "material_name": "冷水机组",
+  "delay_workdays": 2
+}

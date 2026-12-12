@@ -1,0 +1,35 @@
+{
+  "case_id": "flow-equipment-delay",
+  "dimension_status": "missing",
+  "calibrated": false,
+  "coordinate_system": null,
+  "note": "缺场地尺寸：本文件只登记分区、临时堆场与运输路线的逻辑关系，不含坐标与尺寸。阶段平面图只作示意并列待核项，不生成精确几何、不编造面积或净距。",
+  "zones": [
+    {
+      "segment_id": "ZA",
+      "yard_id": "YARD-ZA",
+      "label": "A区临时堆场（位置/尺寸待核）",
+      "unload_work_package_id": "UNL-ZA",
+      "move_work_package_id": "MOV-ZA"
+    },
+    {
+      "segment_id": "ZB",
+      "yard_id": "YARD-ZB",
+      "label": "B区临时堆场（位置/尺寸待核）",
+      "unload_work_package_id": "UNL-ZB",
+      "move_work_package_id": "MOV-ZB"
+    }
+  ],
+  "route": {
+    "route_id": "ROUTE-01",
+    "label": "场外道路至堆场至机房运输路线（走向示意，宽度待核）",
+    "width_m": null
+  },
+  "pending_items": [
+    "场地边界坐标与坐标系（calibrated 底图）",
+    "临时堆场 YARD-ZA/YARD-ZB 尺寸、围挡位置与承压条件",
+    "运输路线宽度、转弯半径与门洞净高",
+    "设备外形尺寸、吊点位置与吊装半径",
+    "堆场至机房就位点的临时支承与通道复测记录"
+  ]
+}

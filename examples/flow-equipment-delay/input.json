@@ -1,0 +1,759 @@
+{
+  "case_id": "flow-equipment-delay",
+  "title": "设备进场延期合成演练：双区卸货—搬运—就位—调试同源链路（合成数据）",
+  "contract": {
+    "start_date": "2026-12-14",
+    "deadline_date": "2026-12-31"
+  },
+  "default_calendar_id": "std",
+  "calendars": [
+    {
+      "calendar_id": "std",
+      "name": "标准工作日（合成）：周一至周五，12-25 合成停工",
+      "workweek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "holidays": [
+        {
+          "date": "2026-12-25",
+          "name": "合成停工日"
+        }
+      ],
+      "extra_workdays": []
+    }
+  ],
+  "units": [
+    {
+      "unit_id": "u-m",
+      "symbol": "m",
+      "dimension": "length",
+      "base_unit": "m",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-unit",
+      "symbol": "台",
+      "dimension": "count",
+      "base_unit": "台",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-set",
+      "symbol": "套",
+      "dimension": "count",
+      "base_unit": "套",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-sys",
+      "symbol": "系统",
+      "dimension": "count",
+      "base_unit": "系统",
+      "factor_to_base": 1
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "ZA",
+      "name": "A区",
+      "location": "A区设备机房区域（合成）"
+    },
+    {
+      "segment_id": "ZB",
+      "name": "B区",
+      "location": "B区设备机房区域（合成）"
+    }
+  ],
+  "flow_processes": [
+    {
+      "process_id": "pipe",
+      "name": "管道预制"
+    },
+    {
+      "process_id": "place",
+      "name": "设备就位找正"
+    },
+    {
+      "process_id": "commission",
+      "name": "系统调试"
+    }
+  ],
+  "boq_items": [
+    {
+      "item_id": "BOQ-PIP-ZA",
+      "code": "SYN-PIP-ZA",
+      "description": "A区管道预制",
+      "quantity": 180,
+      "unit": "m",
+      "discipline": "MECH",
+      "area": "ZA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PIP-ZB",
+      "code": "SYN-PIP-ZB",
+      "description": "B区管道预制",
+      "quantity": 180,
+      "unit": "m",
+      "discipline": "MECH",
+      "area": "ZB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-UNL-ZA",
+      "code": "SYN-UNL-ZA",
+      "description": "A区设备卸货",
+      "quantity": 2,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-UNL-ZB",
+      "code": "SYN-UNL-ZB",
+      "description": "B区设备卸货",
+      "quantity": 1,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-MOV-ZA",
+      "code": "SYN-MOV-ZA",
+      "description": "A区设备搬运",
+      "quantity": 2,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-MOV-ZB",
+      "code": "SYN-MOV-ZB",
+      "description": "B区设备搬运",
+      "quantity": 1,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PLC-ZA",
+      "code": "SYN-PLC-ZA",
+      "description": "A区设备就位找正",
+      "quantity": 2,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-PLC-ZB",
+      "code": "SYN-PLC-ZB",
+      "description": "B区设备就位找正",
+      "quantity": 1,
+      "unit": "台",
+      "discipline": "MECH",
+      "area": "ZB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-COM-ZA",
+      "code": "SYN-COM-ZA",
+      "description": "A区系统调试",
+      "quantity": 1,
+      "unit": "系统",
+      "discipline": "MECH",
+      "area": "ZA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-COM-ZB",
+      "code": "SYN-COM-ZB",
+      "description": "B区系统调试",
+      "quantity": 1,
+      "unit": "系统",
+      "discipline": "MECH",
+      "area": "ZB",
+      "notes": "合成案例清单项，非真实招标清单"
+    }
+  ],
+  "work_packages": [
+    {
+      "work_package_id": "ARR-ZA",
+      "name": "A区设备到货（合成里程碑）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "predecessors": [],
+      "deliverable": "A区设备到货签收记录",
+      "completion_condition": "到货节点确认（合成登记，真实到货日待核实）",
+      "check_point": "",
+      "milestone": true
+    },
+    {
+      "work_package_id": "ARR-ZB",
+      "name": "B区设备到货（合成里程碑）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "predecessors": [],
+      "deliverable": "B区设备到货签收记录",
+      "completion_condition": "到货节点确认（合成登记，真实到货日待核实）",
+      "check_point": "",
+      "milestone": true
+    },
+    {
+      "work_package_id": "PIP-ZA",
+      "name": "A区管道预制",
+      "segment_id": "ZA",
+      "process_id": "pipe",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PIP-ZA",
+      "crew": {
+        "crew_id": "pipe-crew",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：管道预制工效，区间见 optimistic/conservative",
+        "assumption_id": "A-EQ-P01",
+        "optimistic_value": 25,
+        "conservative_value": 16
+      },
+      "predecessors": [],
+      "deliverable": "A区预制管段与接口定位标记",
+      "completion_condition": "预制段接口位置与就位条件确认后移交",
+      "check_point": "接口定位复核（合成口径）"
+    },
+    {
+      "work_package_id": "PIP-ZB",
+      "name": "B区管道预制",
+      "segment_id": "ZB",
+      "process_id": "pipe",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PIP-ZB",
+      "crew": {
+        "crew_id": "pipe-crew",
+        "members": [
+          {
+            "trade": "管工",
+            "headcount_per_shift": 3
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "m/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：管道预制工效，区间见 optimistic/conservative",
+        "assumption_id": "A-EQ-P01",
+        "optimistic_value": 25,
+        "conservative_value": 16
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PIP-ZA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "B区预制管段与接口定位标记",
+      "completion_condition": "预制段接口位置与就位条件确认后移交",
+      "check_point": "接口定位复核（合成口径）"
+    },
+    {
+      "work_package_id": "UNL-ZA",
+      "name": "A区设备卸货",
+      "segment_id": "ZA",
+      "process_id": "unload",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-UNL-ZA",
+      "crew": {
+        "crew_id": "transport-crew",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "搬运工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 2,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家吊装配合口径：2 台/班组工日，吊点参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "ARR-ZA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备到货签收后方可卸货",
+          "check_point": "到货外观与数量清点（合成口径）"
+        }
+      ],
+      "deliverable": "A区设备卸至临时堆场并完成清点",
+      "completion_condition": "设备落位堆场、吊具解绑后移交搬运",
+      "check_point": "堆场落位复测（合成口径）",
+      "machinery": [
+        {
+          "name": "吊装机具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "冷水机组",
+          "quantity": 2,
+          "unit": "台",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记，厂家到货日待核实（假设 A-EQ-D01）"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "UNL-ZB",
+      "name": "B区设备卸货",
+      "segment_id": "ZB",
+      "process_id": "unload",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-UNL-ZB",
+      "crew": {
+        "crew_id": "transport-crew",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "搬运工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 2,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家吊装配合口径：2 台/班组工日，吊点参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "ARR-ZB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备到货签收后方可卸货",
+          "check_point": "到货外观与数量清点（合成口径）"
+        },
+        {
+          "work_package_id": "MOV-ZA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "B区设备卸至临时堆场并完成清点",
+      "completion_condition": "设备落位堆场、吊具解绑后移交搬运",
+      "check_point": "堆场落位复测（合成口径）",
+      "machinery": [
+        {
+          "name": "吊装机具",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ],
+      "materials": [
+        {
+          "name": "空调箱设备",
+          "quantity": 1,
+          "unit": "台",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记，厂家到货日待核实（假设 A-EQ-D01）"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "MOV-ZA",
+      "name": "A区设备搬运",
+      "segment_id": "ZA",
+      "process_id": "move",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-MOV-ZA",
+      "crew": {
+        "crew_id": "transport-crew",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "搬运工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 2,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家搬运配合口径：2 台/班组工日，路径参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "UNL-ZA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "卸货落位移交",
+          "check_point": "搬运路径与支承确认（合成口径）"
+        }
+      ],
+      "deliverable": "A区设备运至机房门口并临时稳定",
+      "completion_condition": "设备到达就位点邻域、临时支承确认后移交就位",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "叉车",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "MOV-ZB",
+      "name": "B区设备搬运",
+      "segment_id": "ZB",
+      "process_id": "move",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-MOV-ZB",
+      "crew": {
+        "crew_id": "transport-crew",
+        "members": [
+          {
+            "trade": "起重司索/信号",
+            "headcount_per_shift": 2
+          },
+          {
+            "trade": "搬运工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 2,
+        "unit": "台/工日",
+        "basis": "crew_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家搬运配合口径：2 台/班组工日，路径参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "UNL-ZB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "卸货落位移交",
+          "check_point": "搬运路径与支承确认（合成口径）"
+        }
+      ],
+      "deliverable": "B区设备运至机房门口并临时稳定",
+      "completion_condition": "设备到达就位点邻域、临时支承确认后移交就位",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "叉车",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ],
+      "flow_excluded": true
+    },
+    {
+      "work_package_id": "PLC-ZA",
+      "name": "A区设备就位找正",
+      "segment_id": "ZA",
+      "process_id": "place",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PLC-ZA",
+      "crew": {
+        "crew_id": "equip-crew",
+        "members": [
+          {
+            "trade": "安装工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家安装配合口径，找正参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "MOV-ZA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备运抵就位点移交",
+          "check_point": "基础交接与复测"
+        },
+        {
+          "work_package_id": "PIP-ZA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "配管段移交"
+        }
+      ],
+      "deliverable": "A区设备找正固定与管口定位",
+      "completion_condition": "基础复测合格、就位找正合格后移交调试",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "液压就位工具",
+          "quantity": 1,
+          "unit": "套",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "PLC-ZB",
+      "name": "B区设备就位找正",
+      "segment_id": "ZB",
+      "process_id": "place",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-PLC-ZB",
+      "crew": {
+        "crew_id": "equip-crew",
+        "members": [
+          {
+            "trade": "安装工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "台/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家安装配合口径，找正参数待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "MOV-ZB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "设备运抵就位点移交",
+          "check_point": "基础交接与复测"
+        },
+        {
+          "work_package_id": "PIP-ZB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "配管段移交"
+        },
+        {
+          "work_package_id": "PLC-ZA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "B区设备找正固定与管口定位",
+      "completion_condition": "基础复测合格、就位找正合格后移交调试",
+      "check_point": "",
+      "machinery": [
+        {
+          "name": "液压就位工具",
+          "quantity": 1,
+          "unit": "套",
+          "output_per_shift": 2,
+          "output_unit": "台/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "COM-ZA",
+      "name": "A区系统调试",
+      "segment_id": "ZA",
+      "process_id": "commission",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-COM-ZA",
+      "crew": {
+        "crew_id": "comm-crew",
+        "members": [
+          {
+            "trade": "调试工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "系统/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家调试配合口径，判定值待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PLC-ZA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "就位找正完成移交",
+          "check_point": "单机前条件逐项复核"
+        }
+      ],
+      "deliverable": "A区单机与联合调试记录、缺陷清单",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "COM-ZB",
+      "name": "B区系统调试",
+      "segment_id": "ZB",
+      "process_id": "commission",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-COM-ZB",
+      "crew": {
+        "crew_id": "comm-crew",
+        "members": [
+          {
+            "trade": "调试工",
+            "headcount_per_shift": 2
+          }
+        ]
+      },
+      "productivity": {
+        "value": 1,
+        "unit": "系统/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家调试配合口径，判定值待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "PLC-ZB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "就位找正完成移交",
+          "check_point": "单机前条件逐项复核"
+        },
+        {
+          "work_package_id": "COM-ZA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "B区单机与联合调试记录、缺陷清单",
+      "completion_condition": "",
+      "check_point": ""
+    },
+    {
+      "work_package_id": "MILE-COMPLETE",
+      "name": "调试完成里程碑（合成）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "MECH",
+      "calendar_id": "std",
+      "predecessors": [
+        {
+          "work_package_id": "COM-ZA",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "COM-ZB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "双区调试完成记录汇总",
+      "completion_condition": "两区调试记录与未闭环缺陷清单登记齐备",
+      "check_point": "",
+      "milestone": true,
+      "deadline_date": "2026-12-31"
+    }
+  ],
+  "resource_limits": [
+    {
+      "limit_id": "LAB-ALL",
+      "resource_kind": "labor",
+      "max_quantity": 12,
+      "unit": "人"
+    },
+    {
+      "limit_id": "EQ-ALL",
+      "resource_kind": "equipment",
+      "max_quantity": 2,
+      "unit": "台"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-EQ-P01",
+      "text": "管道预制生产率 20 m/人·工日（乐观 25 / 保守 16）为合成假设（D 类），真实编制须以定额/企业实绩回填并给风险区间"
+    },
+    {
+      "assumption_id": "A-EQ-D01",
+      "text": "设备到货日期为合成登记（基线 2026-12-14），厂家真实到货日待核实；延期变体仅推迟 A 区到货 2 个工作日，B 区到货日期不变"
+    }
+  ],
+  "unknowns": [
+    {
+      "unknown_id": "U-EQ-01",
+      "text": "场地边界坐标、临时堆场尺寸与运输路线宽度待核实，缺尺寸时平面只给示意与待核项"
+    },
+    {
+      "unknown_id": "U-EQ-02",
+      "text": "设备外形尺寸、吊点与找正判定数值待核实，不填示例值冒充厂家参数"
+    }
+  ]
+}
