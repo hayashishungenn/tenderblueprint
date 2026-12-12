@@ -3,6 +3,10 @@
   "layout": "continuous",
   "blocks": [
     "b01",
-    "b02"
+    "b02",
+    "b03",
+    "b04",
+    "b05",
+    "b06"
   ]
 }

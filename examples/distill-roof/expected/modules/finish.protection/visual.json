@@ -1,0 +1,11 @@
+{
+  "module_id": "finish.protection",
+  "layout": "continuous",
+  "blocks": [
+    "b01",
+    "b02",
+    "b03",
+    "b04",
+    "b05"
+  ]
+}

@@ -10,32 +10,25 @@
     "雨季施工条件"
   ],
   "excludes": [],
-  "parameters": [],
+  "parameters": [
+    {
+      "key": "rainfall_threshold_mm",
+      "label": "雨季停工降雨量阈值",
+      "type": "length",
+      "source": "standard",
+      "missing": "pending",
+      "required": true,
+      "unit": "mm",
+      "description": "无本次项目依据时保持待核，不得沿用历史阈值"
+    }
+  ],
   "blocks": [
     {
       "id": "b01",
       "origin": "retained",
       "sources": [
         {
-          "source_id": "dst-7e06e7fe61b8",
-          "locator": {
-            "paragraph": 2,
-            "style": "Normal"
-          }
-        }
-      ],
-      "locator": {
-        "paragraph": 2,
-        "style": "Normal"
-      },
-      "reason": "D 为雨季条件内容，另存季节模块，不混入屋面主模块"
-    },
-    {
-      "id": "b02",
-      "origin": "retained",
-      "sources": [
-        {
-          "source_id": "dst-7e06e7fe61b8",
+          "source_id": "dst-2ecb128f9f3e",
           "locator": {
             "paragraph": 3,
             "style": "Normal"
@@ -46,14 +39,122 @@
         "paragraph": 3,
         "style": "Normal"
       },
-      "reason": "D 雨季停工与材料存放要求随季节模块保存"
+      "reason": "G 雨季常态准备另存季节模块，不混入屋面主模块"
+    },
+    {
+      "id": "b02",
+      "origin": "parameterized",
+      "sources": [
+        {
+          "source_id": "dst-2ecb128f9f3e",
+          "locator": {
+            "paragraph": 4,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 4,
+        "style": "Normal"
+      },
+      "reason": "G 无依据旧降雨阈值改为待核参数，暴雨预警等触发条件以本次项目依据为准"
+    },
+    {
+      "id": "b03",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-dd7727fbd9e9",
+          "locator": {
+            "paragraph": 2,
+            "style": "Normal"
+          }
+        },
+        {
+          "source_id": "dst-2ecb128f9f3e",
+          "locator": {
+            "paragraph": 6,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 2,
+        "style": "Normal"
+      },
+      "reason": "D/G 遮盖排水与雨后复查句完全重复，去重保留一次并合并两源"
+    },
+    {
+      "id": "b04",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-dd7727fbd9e9",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        },
+        {
+          "source_id": "dst-2ecb128f9f3e",
+          "locator": {
+            "paragraph": 7,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 3,
+        "style": "Normal"
+      },
+      "reason": "D/G 雷雨大风停工与材料防潮句完全重复，去重保留一次并合并两源"
+    },
+    {
+      "id": "b05",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-2ecb128f9f3e",
+          "locator": {
+            "paragraph": 9,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 9,
+        "style": "Normal"
+      },
+      "reason": "G 雨后复查、恢复条件与记录要求随季节模块保存"
+    },
+    {
+      "id": "b06",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-2ecb128f9f3e",
+          "locator": {
+            "paragraph": 10,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 10,
+        "style": "Normal"
+      },
+      "reason": "G 雨季值守交接与按日记录要求随季节模块保存"
     }
   ],
   "visual": {
     "layout": "continuous",
     "blocks": [
       "b01",
-      "b02"
+      "b02",
+      "b03",
+      "b04",
+      "b05",
+      "b06"
     ]
   },
   "review": {

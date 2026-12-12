@@ -1,0 +1,155 @@
+{
+  "module_id": "finish.protection",
+  "version": "1.0.0",
+  "status": "reusable",
+  "topics": [
+    "成品保护",
+    "已完成产品保护"
+  ],
+  "requires": [
+    "要求成品保护",
+    "存在后续交叉作业"
+  ],
+  "excludes": [
+    "仅供货"
+  ],
+  "parameters": [
+    {
+      "key": "zone",
+      "label": "作业区域",
+      "type": "text",
+      "source": "drawing",
+      "missing": "pending",
+      "required": true
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b01",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-861a2885343a",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 3,
+        "style": "Normal"
+      },
+      "reason": "E 成品保护对象与覆盖、封闭、限行措施原句保留"
+    },
+    {
+      "id": "b02",
+      "origin": "merged",
+      "sources": [
+        {
+          "source_id": "dst-eb5126654a5b",
+          "locator": {
+            "paragraph": 6,
+            "style": "Normal"
+          }
+        },
+        {
+          "source_id": "dst-861a2885343a",
+          "locator": {
+            "paragraph": 4,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 6,
+        "style": "Normal"
+      },
+      "reason": "A/E 成品保护禁止踩踏句规范化哈希相同，去重保留一次并合并两源；组稿时与屋面章节只叙述一次"
+    },
+    {
+      "id": "b03",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-861a2885343a",
+          "locator": {
+            "paragraph": 7,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 7,
+        "style": "Normal"
+      },
+      "reason": "E 巡查检查与损伤标识原句保留"
+    },
+    {
+      "id": "b04",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-861a2885343a",
+          "locator": {
+            "paragraph": 8,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 8,
+        "style": "Normal"
+      },
+      "reason": "E 损伤修复与复查后通行、移交要求原句保留"
+    },
+    {
+      "id": "b05",
+      "origin": "parameterized",
+      "sources": [
+        {
+          "source_id": "dst-861a2885343a",
+          "locator": {
+            "paragraph": 9,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 9,
+        "style": "Normal"
+      },
+      "reason": "E 旧部位名改为作业区域参数，巡查、修复与移交记录按作业面归档"
+    }
+  ],
+  "visual": {
+    "layout": "continuous",
+    "blocks": [
+      "b01",
+      "b02",
+      "b03",
+      "b04",
+      "b05"
+    ]
+  },
+  "review": {
+    "status": "draft_checked",
+    "checks": {},
+    "conflicts": [],
+    "missing_attachments": [],
+    "draft_material_only": true,
+    "note": ""
+  },
+  "status_history": [
+    {
+      "from": "candidate",
+      "to": "pending",
+      "reason": "合成试点：进入待核复核"
+    },
+    {
+      "from": "pending",
+      "to": "reusable",
+      "reason": "合成试点：校验与来源映射复核通过，仅作草稿素材"
+    }
+  ]
+}
