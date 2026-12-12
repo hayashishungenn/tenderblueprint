@@ -45,6 +45,27 @@ def _parse_date(value: str | None) -> date | None:
         return None
 
 
+LONG_TERM_EXPIRY_VALUES = frozenset({"长期有效", "长期", "永久"})
+
+
+def _cert_status(cert: dict, base: date) -> str:
+    expiry_raw = cert.get("expiry")
+    expiry_text = str(expiry_raw).strip() if isinstance(expiry_raw, str) else expiry_raw
+    if isinstance(expiry_text, str) and expiry_text in LONG_TERM_EXPIRY_VALUES:
+        basis = cert.get("validity_basis")
+        if isinstance(basis, str) and basis.strip():
+            return "valid"
+        return "unknown"
+    if not expiry_raw or (isinstance(expiry_raw, str) and not expiry_raw.strip()):
+        return "unknown"
+    expiry = _parse_date(expiry_raw)  # type: ignore[arg-type]
+    if expiry is None:
+        return "invalid_date"
+    if expiry < base:
+        return "expired"
+    return "valid"
+
+
 def _items(root: Path, filename: str) -> list[dict]:
     path = root / "data" / filename
     if not path.exists():
@@ -111,15 +132,7 @@ def build_personnel_plan(
             ]
             cert_states = []
             for cert in person.get("certificates") or []:
-                expiry = _parse_date(cert.get("expiry"))
-                if not cert.get("expiry"):
-                    status = "unknown"
-                elif expiry is None:
-                    status = "invalid_date"
-                elif expiry < base:
-                    status = "expired"
-                else:
-                    status = "valid"
+                status = _cert_status(cert, base)
                 cert_evidence = cert.get("evidence_id")
                 if cert_evidence and cert_evidence not in evidence_ids:
                     evidence_missing.append(cert_evidence)
@@ -128,6 +141,7 @@ def build_personnel_plan(
                         "name": cert.get("name"),
                         "number": cert.get("number"),
                         "expiry": cert.get("expiry"),
+                        "validity_basis": cert.get("validity_basis"),
                         "status": status,
                     }
                 )
@@ -202,7 +216,16 @@ def build_personnel_plan(
                         for c in st["certificates"]
                     )
                 ]
-                if not missing and not expired_required and not st["evidence_missing"]:
+                unverified_required = [
+                    name
+                    for name in required_certs
+                    if not any(
+                        _cert_match(name, str(c.get("name") or ""))
+                        and c.get("status") == "valid"
+                        for c in st["certificates"]
+                    )
+                ]
+                if not missing and not unverified_required and not st["evidence_missing"]:
                     valid.append(pid)
                 else:
                     invalid.append(
@@ -210,6 +233,7 @@ def build_personnel_plan(
                             "person_id": pid,
                             "missing_certificates": missing,
                             "expired_certificates": expired_required,
+                            "unverified_certificates": unverified_required,
                             "evidence_missing": st["evidence_missing"],
                         }
                     )

@@ -55,6 +55,7 @@
           "issuer": { "type": "string" },
           "issued_at": { "type": "string" },
           "expiry": { "type": "string" },
+          "validity_basis": { "type": "string" },
           "evidence_id": { "type": "string" }
         }
       }

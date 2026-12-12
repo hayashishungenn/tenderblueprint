@@ -8,7 +8,11 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
-from tenderblueprint.requirements.personnel import PersonnelError, build_personnel_plan
+from tenderblueprint.requirements.personnel import (
+    PersonnelError,
+    _cert_status,
+    build_personnel_plan,
+)
 from tenderblueprint.workflow.state import init_project, load_state
 
 
@@ -17,7 +21,12 @@ def write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def make_project(tmp_path: Path, expiry: str = "2027-06-30", evidence: str = "ev-1") -> Path:
+def make_project(
+    tmp_path: Path,
+    expiry: str | None = "2027-06-30",
+    evidence: str = "ev-1",
+    validity_basis: str | None = None,
+) -> Path:
     init_project(tmp_path, name="人员测试")
     write_json(
         tmp_path / "data" / "evidence.json",
@@ -35,6 +44,15 @@ def make_project(tmp_path: Path, expiry: str = "2027-06-30", evidence: str = "ev
             }
         ],
     )
+    certificate: dict = {
+        "name": "一级建造师",
+        "number": "XXXX",
+        "evidence_id": evidence,
+    }
+    if expiry is not None:
+        certificate["expiry"] = expiry
+    if validity_basis is not None:
+        certificate["validity_basis"] = validity_basis
     write_json(
         tmp_path / "data" / "persons.json",
         [
@@ -43,14 +61,7 @@ def make_project(tmp_path: Path, expiry: str = "2027-06-30", evidence: str = "ev
                 "name": "张三",
                 "role": "项目经理",
                 "position_id": "pos-pm",
-                "certificates": [
-                    {
-                        "name": "一级建造师",
-                        "number": "XXXX",
-                        "expiry": expiry,
-                        "evidence_id": evidence,
-                    }
-                ],
+                "certificates": [certificate],
                 "evidence_ids": [evidence],
             }
         ],
@@ -80,6 +91,59 @@ def test_expired_certificate_blocks(tmp_path) -> None:
     codes = {i["code"] for i in report["issues"]}
     assert "certificate_expired" in codes and "position_gap" in codes
     assert load_state(project)["stages"]["planning"]["status"] == "needs_review"
+
+
+@pytest.mark.parametrize(
+    "expiry,validity_basis,expected_valid,expected_status",
+    [
+        (None, None, 0, "unknown"),
+        ("", None, 0, "unknown"),
+        ("not-a-date", None, 0, "invalid_date"),
+        ("2025-01-01", None, 0, "expired"),
+        ("2027-06-30", None, 1, "valid"),
+        ("长期有效", None, 0, "unknown"),
+        ("长期有效", "", 0, "unknown"),
+        ("长期有效", "   ", 0, "unknown"),
+        ("长期", None, 0, "unknown"),
+        ("永久", None, 0, "unknown"),
+        ("长期有效", "发证机关证明长期有效", 1, "valid"),
+        ("长期", "发证规定长期有效", 1, "valid"),
+        ("永久", "发证规定永久有效", 1, "valid"),
+    ],
+)
+def test_certificate_expiry_qualification(
+    tmp_path, expiry, validity_basis, expected_valid, expected_status
+) -> None:
+    from datetime import date
+
+    cert: dict = {}
+    if expiry is not None:
+        cert["expiry"] = expiry
+    if validity_basis is not None:
+        cert["validity_basis"] = validity_basis
+    assert _cert_status(cert, date(2026, 12, 31)) == expected_status
+
+    project = make_project(tmp_path, expiry=expiry, validity_basis=validity_basis)
+    report = build_personnel_plan(project, base_date="2026-12-31")
+    row = report["rows"][0]
+    assert row["valid"] == expected_valid
+    assert row["gap"] == 1 - expected_valid
+    assert report["blockers"] is (expected_valid == 0)
+    codes = {i["code"] for i in report["issues"]}
+    if expected_valid == 0:
+        assert "position_gap" in codes
+        assert row["invalid_persons"][0]["unverified_certificates"] == ["一级建造师"]
+        if expected_status == "expired":
+            assert "certificate_expired" in codes
+        else:
+            assert "certificate_expiry_unknown" in codes
+            warning = next(
+                i for i in report["issues"] if i["code"] == "certificate_expiry_unknown"
+            )
+            assert warning["severity"] == "warning"
+    else:
+        assert row["valid_persons"] == ["p-1"]
+        assert "position_gap" not in codes
 
 
 def test_missing_evidence_blocks(tmp_path) -> None:

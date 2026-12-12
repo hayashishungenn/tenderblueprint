@@ -14,7 +14,7 @@
 | Activity | `data/activities.json` | id、duration_days、predecessors、calendar_id、milestone |
 | ResourceAssignment | `data/resource_assignments.json` | assignment_id、activity_id、resource_kind、quantity、start_day/end_day |
 | LayoutFeature | `data/layout_features.json` | feature_id、kind、geometry、coordinate_system、calibrated、stage |
-| Person | `data/persons.json` | person_id、role、certificates（有效期/证据）、availability、sensitive |
+| Person | `data/persons.json` | person_id、role、certificates（name/number/expiry/validity_basis/evidence_id；expiry 为“长期有效/长期/永久”时须有非空 validity_basis 才可判为有效）、availability、sensitive |
 | Procedure | `data/procedures.json` | procedure_id、region、matter、applicability、authority、responsible_party、official_source_url、checked_at |
 | ContentBlock | `data/content_blocks.json` | block_id、chapter、requirement_ids、criterion_ids、fact_ids、status、output_location |
 | Issue | `data/issues.json` | issue_id、priority、description、evidence、criterion_id、status、recheck_result |
