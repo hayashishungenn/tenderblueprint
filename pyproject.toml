@@ -72,6 +72,13 @@ mpp = [
   "mpxj==16.12.0",
   "JPype1==1.8.1",
 ]
+# 点云可选依赖（Phase 15）：laspy BSD-2-Clause、lazrs MIT、open3d MIT；
+# 仅可选，默认依赖不变。详见 docs/adr/0052-pointcloud-commercial-adapters.md。
+pointcloud = [
+  "laspy==2.7.0",
+  "lazrs==0.9.0",
+  "open3d==0.20.0",
+]
 
 [project.scripts]
 tenderblueprint = "tenderblueprint.cli:main"

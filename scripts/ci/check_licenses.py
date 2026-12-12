@@ -35,6 +35,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "iniconfig": "MIT",
     "jsonschema": "MIT",
     "jsonschema-specifications": "MIT",
+    "jpype1": "Apache-2.0",  # Phase 12 mpp extra 桥接（可选依赖）
     "lxml": "BSD-3-Clause",
     "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
     "openpyxl": "MIT",
@@ -93,6 +94,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "lazy-importer": "Apache-2.0",
     "markupsafe": "BSD-3-Clause",
     "matplotlib-inline": "BSD-3-Clause",
+    "mpxj": "LGPL-2.0-or-later",  # Phase 12 mpp extra；仅可选，不随核心分发
     "narwhals": "MIT",
     "nbformat": "BSD-3-Clause",
     "nest-asyncio": "BSD-3-Clause",
