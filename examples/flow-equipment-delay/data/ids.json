@@ -1,0 +1,338 @@
+{
+  "schema": "data-link-ids/1",
+  "case_id": "flow-equipment-delay",
+  "version": "baseline-v1",
+  "note": "分区/工作包/活动/资源/图表/评分项统一映射：正文、图表、进度与平面引用同一 ID。活动 ID 与工作包 ID 在当前编译器中一一对应（compile_work_package_plan 以 work_package_id 作为 activity id），映射在此显式登记，编译器变更时须同步改此处并重新校验。",
+  "segments": [
+    {
+      "segment_id": "ZA",
+      "name": "A区",
+      "yard_id": "YARD-ZA"
+    },
+    {
+      "segment_id": "ZB",
+      "name": "B区",
+      "yard_id": "YARD-ZB"
+    }
+  ],
+  "work_packages": [
+    {
+      "work_package_id": "ARR-ZA",
+      "activity_id": "ARR-ZA",
+      "segment_id": "",
+      "process_id": "",
+      "boq_item_id": ""
+    },
+    {
+      "work_package_id": "ARR-ZB",
+      "activity_id": "ARR-ZB",
+      "segment_id": "",
+      "process_id": "",
+      "boq_item_id": ""
+    },
+    {
+      "work_package_id": "PIP-ZA",
+      "activity_id": "PIP-ZA",
+      "segment_id": "ZA",
+      "process_id": "pipe",
+      "boq_item_id": "BOQ-PIP-ZA"
+    },
+    {
+      "work_package_id": "PIP-ZB",
+      "activity_id": "PIP-ZB",
+      "segment_id": "ZB",
+      "process_id": "pipe",
+      "boq_item_id": "BOQ-PIP-ZB"
+    },
+    {
+      "work_package_id": "UNL-ZA",
+      "activity_id": "UNL-ZA",
+      "segment_id": "ZA",
+      "process_id": "unload",
+      "boq_item_id": "BOQ-UNL-ZA"
+    },
+    {
+      "work_package_id": "UNL-ZB",
+      "activity_id": "UNL-ZB",
+      "segment_id": "ZB",
+      "process_id": "unload",
+      "boq_item_id": "BOQ-UNL-ZB"
+    },
+    {
+      "work_package_id": "MOV-ZA",
+      "activity_id": "MOV-ZA",
+      "segment_id": "ZA",
+      "process_id": "move",
+      "boq_item_id": "BOQ-MOV-ZA"
+    },
+    {
+      "work_package_id": "MOV-ZB",
+      "activity_id": "MOV-ZB",
+      "segment_id": "ZB",
+      "process_id": "move",
+      "boq_item_id": "BOQ-MOV-ZB"
+    },
+    {
+      "work_package_id": "PLC-ZA",
+      "activity_id": "PLC-ZA",
+      "segment_id": "ZA",
+      "process_id": "place",
+      "boq_item_id": "BOQ-PLC-ZA"
+    },
+    {
+      "work_package_id": "PLC-ZB",
+      "activity_id": "PLC-ZB",
+      "segment_id": "ZB",
+      "process_id": "place",
+      "boq_item_id": "BOQ-PLC-ZB"
+    },
+    {
+      "work_package_id": "COM-ZA",
+      "activity_id": "COM-ZA",
+      "segment_id": "ZA",
+      "process_id": "commission",
+      "boq_item_id": "BOQ-COM-ZA"
+    },
+    {
+      "work_package_id": "COM-ZB",
+      "activity_id": "COM-ZB",
+      "segment_id": "ZB",
+      "process_id": "commission",
+      "boq_item_id": "BOQ-COM-ZB"
+    },
+    {
+      "work_package_id": "MILE-COMPLETE",
+      "activity_id": "MILE-COMPLETE",
+      "segment_id": "",
+      "process_id": "",
+      "boq_item_id": ""
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "CREW-PIPE",
+      "kind": "labor",
+      "crew_id": "pipe-crew",
+      "label": "管道预制班组"
+    },
+    {
+      "resource_id": "CREW-TRANS",
+      "kind": "labor",
+      "crew_id": "transport-crew",
+      "label": "运输班组（卸货/搬运）"
+    },
+    {
+      "resource_id": "CREW-EQUIP",
+      "kind": "labor",
+      "crew_id": "equip-crew",
+      "label": "设备安装班组"
+    },
+    {
+      "resource_id": "CREW-COMM",
+      "kind": "labor",
+      "crew_id": "comm-crew",
+      "label": "系统调试班组"
+    },
+    {
+      "resource_id": "EQ-HOIST",
+      "kind": "equipment",
+      "name": "吊装机具",
+      "label": "吊装机具"
+    },
+    {
+      "resource_id": "EQ-FORK",
+      "kind": "equipment",
+      "name": "叉车",
+      "label": "叉车"
+    },
+    {
+      "resource_id": "EQ-PLACE",
+      "kind": "equipment",
+      "name": "液压就位工具",
+      "label": "液压就位工具"
+    }
+  ],
+  "figures": [
+    {
+      "figure_id": "FIG-01",
+      "title": "分区流水表",
+      "kind": "zone_flow",
+      "source": "variant compile: plans/flow.json segments/processes",
+      "unit": "工作日（日期 ISO）",
+      "body_ref": "第2章 施工部署与流水组织",
+      "activity_ids": [
+        "PIP-ZA",
+        "PIP-ZB",
+        "PLC-ZA",
+        "PLC-ZB",
+        "COM-ZA",
+        "COM-ZB"
+      ]
+    },
+    {
+      "figure_id": "FIG-02",
+      "title": "工序交接表",
+      "kind": "handover",
+      "source": "variant compile: plans/handover.json edges",
+      "unit": "工作日（日期 ISO）",
+      "body_ref": "第4章 工序交接与停检点",
+      "activity_ids": [
+        "UNL-ZA",
+        "MOV-ZA",
+        "UNL-ZB",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB",
+        "COM-ZA",
+        "COM-ZB"
+      ]
+    },
+    {
+      "figure_id": "FIG-03",
+      "title": "劳动力曲线",
+      "kind": "labor_curve",
+      "source": "variant compile: plans/labor.json daily_totals/peaks",
+      "unit": "人/日",
+      "body_ref": "第6章 劳动力与资源计划",
+      "activity_ids": [
+        "PIP-ZA",
+        "PIP-ZB",
+        "UNL-ZA",
+        "UNL-ZB",
+        "MOV-ZA",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB",
+        "COM-ZA",
+        "COM-ZB"
+      ]
+    },
+    {
+      "figure_id": "FIG-04",
+      "title": "设备使用表",
+      "kind": "equipment_usage",
+      "source": "variant compile: plans/labor.json machinery + schedule dates",
+      "unit": "台班",
+      "body_ref": "第6章 劳动力与资源计划",
+      "activity_ids": [
+        "UNL-ZA",
+        "UNL-ZB",
+        "MOV-ZA",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB"
+      ]
+    },
+    {
+      "figure_id": "FIG-05",
+      "title": "进度图（横道图/单代号网络图）",
+      "kind": "schedule",
+      "source": "variant compile: flow draw_data.schedule 经 graphics.schedule 渲染",
+      "unit": "工作日",
+      "body_ref": "第5章 进度计划与关键路径",
+      "activity_ids": [
+        "ARR-ZA",
+        "ARR-ZB",
+        "PIP-ZA",
+        "PIP-ZB",
+        "UNL-ZA",
+        "UNL-ZB",
+        "MOV-ZA",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB",
+        "COM-ZA",
+        "COM-ZB",
+        "MILE-COMPLETE"
+      ]
+    },
+    {
+      "figure_id": "FIG-06",
+      "title": "阶段平面图",
+      "kind": "site_plan",
+      "source": "data/site.json（缺尺寸时示意；给尺寸时经 engineering.geometry 复核）",
+      "unit": "米（待核）",
+      "body_ref": "第7章 施工平面与临时设施",
+      "activity_ids": [
+        "ARR-ZA",
+        "ARR-ZB",
+        "UNL-ZA",
+        "UNL-ZB",
+        "MOV-ZA",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB"
+      ]
+    },
+    {
+      "figure_id": "FIG-07",
+      "title": "差异报告（基线 vs 延期变体）",
+      "kind": "diff_report",
+      "source": "baseline 与 variant 两次编译结果逐活动比对",
+      "unit": "工作日/人",
+      "body_ref": "第8章 评分响应与待核事项",
+      "activity_ids": [
+        "UNL-ZA",
+        "MOV-ZA",
+        "UNL-ZB",
+        "MOV-ZB",
+        "PLC-ZA",
+        "PLC-ZB",
+        "COM-ZA",
+        "COM-ZB",
+        "MILE-COMPLETE"
+      ]
+    }
+  ],
+  "scoring_items": [
+    {
+      "scoring_id": "SC-01",
+      "name": "施工组织与设备进场安排",
+      "weight": 30,
+      "figure_ids": [
+        "FIG-01",
+        "FIG-06"
+      ],
+      "body_ref": "第2章 施工部署与流水组织；第7章 施工平面与临时设施"
+    },
+    {
+      "scoring_id": "SC-02",
+      "name": "进度计划与资源保障",
+      "weight": 25,
+      "figure_ids": [
+        "FIG-03",
+        "FIG-04",
+        "FIG-05"
+      ],
+      "body_ref": "第5章 进度计划与关键路径；第6章 劳动力与资源计划"
+    },
+    {
+      "scoring_id": "SC-03",
+      "name": "质量控制与安全文明",
+      "weight": 25,
+      "figure_ids": [
+        "FIG-02"
+      ],
+      "body_ref": "第4章 工序交接与停检点"
+    },
+    {
+      "scoring_id": "SC-04",
+      "name": "验收移交与响应完整性",
+      "weight": 20,
+      "figure_ids": [
+        "FIG-07"
+      ],
+      "body_ref": "第8章 评分响应与待核事项"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-EQ-P01",
+      "text": "管道预制生产率 20 m/人·工日（乐观 25 / 保守 16）为合成假设（D 类），真实编制须以定额/企业实绩回填并给风险区间"
+    },
+    {
+      "assumption_id": "A-EQ-D01",
+      "text": "设备到货日期为合成登记（基线 2026-12-14），厂家真实到货日待核实；延期变体仅推迟 A 区到货 2 个工作日，B 区到货日期不变"
+    }
+  ]
+}

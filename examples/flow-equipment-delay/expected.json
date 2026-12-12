@@ -1,0 +1,51 @@
+{
+  "baseline": {
+    "durations": {
+      "PIP-ZA": 3,
+      "PIP-ZB": 3,
+      "UNL-ZA": 1,
+      "UNL-ZB": 1,
+      "MOV-ZA": 1,
+      "MOV-ZB": 1,
+      "PLC-ZA": 1,
+      "PLC-ZB": 1,
+      "COM-ZA": 1,
+      "COM-ZB": 1
+    },
+    "project_duration_workdays": 8,
+    "project_start_date": "2026-12-14",
+    "project_finish_date": "2026-12-23",
+    "equipment_arrival_date": "2026-12-14",
+    "unload_za_start": "2026-12-14",
+    "yard_zb_workdays": 4,
+    "labor_peak": 11,
+    "man_days_nominal_total": 41,
+    "scheduled_person_days_total": 50
+  },
+  "variant": {
+    "equipment_arrival_date": "2026-12-16",
+    "unload_za_start": "2026-12-16",
+    "project_start_date": "2026-12-14",
+    "project_finish_date": "2026-12-23",
+    "labor_peak": 11,
+    "yard_za_end": "2026-12-17",
+    "yard_zb_end": "2026-12-21",
+    "start_shifts": {
+      "UNL-ZA": 2,
+      "MOV-ZA": 2,
+      "UNL-ZB": 2,
+      "MOV-ZB": 2,
+      "PLC-ZA": 1,
+      "COM-ZA": 1
+    },
+    "unchanged_activities": [
+      "ARR-ZA",
+      "ARR-ZB",
+      "PIP-ZA",
+      "PIP-ZB",
+      "PLC-ZB",
+      "COM-ZB",
+      "MILE-COMPLETE"
+    ]
+  }
+}
