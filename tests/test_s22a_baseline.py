@@ -75,14 +75,16 @@ def test_allowed_cache_inside_forbidden_root_resets(tmp_path: Path) -> None:
     allowed = repo / ".research-cache"
     target = allowed / "content-slice" / "flow-hvac-a" / "project"
     first = reset_owned_directory(
-        target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo]
+        target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo],
+        cache_roots=[allowed],
     )
     assert first.is_dir()
     assert (first / ".tenderblueprint-owned").is_file()
     _sentinel(first)
     # 二次运行幂等：已标记目录可重置，哨兵随旧产物清除，标记重建。
     again = reset_owned_directory(
-        target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo]
+        target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo],
+        cache_roots=[allowed],
     )
     assert again == first
     assert not (again / "sentinel.txt").exists()
@@ -102,6 +104,7 @@ def test_forbidden_root_rejection_surfaces_preserve_sentinels(tmp_path: Path) ->
             allowed_roots=[allowed],
             ownership="marker",
             forbidden_roots=[repo],
+            cache_roots=[allowed],
         )
     )
     _assert_sentinel_intact(outside_allowed)
@@ -110,14 +113,16 @@ def test_forbidden_root_rejection_surfaces_preserve_sentinels(tmp_path: Path) ->
     repo_sentinel = _sentinel(repo)
     _assert_unsafe_cleanup(
         lambda: guarded_rmtree(
-            repo, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo]
+            repo, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo],
+            cache_roots=[allowed],
         )
     )
     _assert_sentinel_intact(repo_sentinel)
     allowed_sentinel = _sentinel(allowed)
     _assert_unsafe_cleanup(
         lambda: guarded_rmtree(
-            allowed, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo]
+            allowed, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo],
+            cache_roots=[allowed],
         )
     )
     _assert_sentinel_intact(allowed_sentinel)
@@ -126,18 +131,20 @@ def test_forbidden_root_rejection_surfaces_preserve_sentinels(tmp_path: Path) ->
     ancestor_sentinel = _sentinel(tmp_path)
     _assert_unsafe_cleanup(
         lambda: guarded_rmtree(
-            tmp_path, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo]
+            tmp_path, allowed_roots=[allowed], ownership="marker", forbidden_roots=[repo],
+            cache_roots=[allowed],
         )
     )
     _assert_sentinel_intact(ancestor_sentinel)
 
-    # 允许根等于禁止根时不豁免：禁止根后代仍拒绝。
+    # 允许根等于禁止根时不豁免：禁止根后代仍拒绝（缓存根须严格位于禁止根内）。
     equal_target = allowed / "proj"
     equal_sentinel = _sentinel(equal_target)
     mark_owned_directory(equal_target)
     _assert_unsafe_cleanup(
         lambda: guarded_rmtree(
-            equal_target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[allowed]
+            equal_target, allowed_roots=[allowed], ownership="marker", forbidden_roots=[allowed],
+            cache_roots=[allowed],
         )
     )
     _assert_sentinel_intact(equal_sentinel)
