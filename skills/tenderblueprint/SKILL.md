@@ -26,6 +26,7 @@ metadata:
 |---|---|---|---|
 | 完整技术标（文字型 / 图文型 / 双模式） | `references/workflow.md`、`references/reference-library.md` | 先查 doctor 与 derive 能力，再按 tool-usage 选命令 | PDF、可编辑 Typst 源、响应矩阵、内部评分、问题清单、未核实事项 |
 | 新项目按标组稿（读标后选历史模块成稿） | `references/content-authoring.md` §6、`references/reference-library.md` §9、`docs/composition-entry.md` | Python API `distill.compose.compose`（不注册 CLI，勿虚构子命令）；示例 `examples/compose-sample/build_example.py` | 文字型/图册型 Typst 源、`internal/coverage.json`/`pending.json`/`gaps.json`、42 类覆盖报告；强制缺口不标完整响应 |
+| 书籍卡片按招标调用（S31） | `references/book-cards.md`、`docs/book-skill.md` | Python API `distill.book_skill`（无新 CLI，勿虚构子命令） | 同源 A4/16:9 草稿、私有包、证据/缺口/冲突内部表 |
 | 只做招标解析（读标、评分、废标风险） | `references/tender-analysis.md`、`references/evidence-model.md` | ingest、req-import、analyze | 要求登记、响应矩阵、覆盖诊断、冲突与待澄清清单 |
 | 只做施工平面 | `references/workflow.md`（扁平手册落盘后读对应平面手册） | draw 的平面输出与几何检查 | 平面图、几何检查报告；未标定只出概念方案 |
 | 只做进度计划 | `references/workflow.md` | plan、draw；derive 查 rcpsp / crashing 支持域 | 计划、关键路径、横道与网络图 |
