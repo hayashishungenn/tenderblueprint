@@ -1,0 +1,132 @@
+{
+  "schema": "s20-golden/1",
+  "case_id": "flow-building-renovation",
+  "synthetic": true,
+  "bid_mode_expected": "anonymous",
+  "requirements": [
+    {
+      "id": "S20-RN-M01",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "计划完成日期不得晚于合同截止日期，总工期须以工作日口径在正文与图册一致列明",
+      "chapters": [
+        "ch1",
+        "ch5"
+      ],
+      "keywords": [
+        "合同截止日期为",
+        "总工期"
+      ]
+    },
+    {
+      "id": "S20-RN-M02",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "施工须按1层、2层、3层分段流水组织，同一班组跨层转场不得双重占用",
+      "chapters": [
+        "ch2",
+        "ch3"
+      ],
+      "keywords": [
+        "1 层",
+        "2 层",
+        "3 层"
+      ]
+    },
+    {
+      "id": "S20-RN-M03",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "隐蔽验收未通过不得封闭，前置成果未达到交接条件时后继工作包不得开工",
+      "chapters": [
+        "ch4",
+        "ch7"
+      ],
+      "keywords": [
+        "工序交接矩阵",
+        "检查点"
+      ]
+    },
+    {
+      "id": "S20-RN-D01",
+      "kind": "disqualify",
+      "category": "DISQ",
+      "text": "不得以未核实规范数值或经验限值替代已登记判定依据，待核实事项须显式标注",
+      "chapters": [
+        "ch7",
+        "ch8"
+      ],
+      "keywords": [
+        "待核实"
+      ]
+    },
+    {
+      "id": "S20-RN-D02",
+      "kind": "disqualify",
+      "category": "DISQ",
+      "text": "不得以合成草稿冒充正式交付文件，未经人工逐页视觉签认不得正式导出",
+      "chapters": [
+        "ch1",
+        "ch8"
+      ],
+      "keywords": [
+        "草稿文件不作为正式投标文件",
+        "未经人工逐页视觉签认"
+      ]
+    }
+  ],
+  "scoring": [
+    {
+      "id": "SC-01",
+      "chapters": [
+        "ch2",
+        "ch3"
+      ]
+    },
+    {
+      "id": "SC-02",
+      "chapters": [
+        "ch5",
+        "ch6"
+      ]
+    },
+    {
+      "id": "SC-03",
+      "chapters": [
+        "ch4",
+        "ch7"
+      ]
+    },
+    {
+      "id": "SC-04",
+      "chapters": [
+        "ch1",
+        "ch8"
+      ]
+    }
+  ],
+  "consistency": {
+    "segments": [
+      {
+        "segment_id": "F1",
+        "name": "1 层"
+      },
+      {
+        "segment_id": "F2",
+        "name": "2 层"
+      },
+      {
+        "segment_id": "F3",
+        "name": "3 层"
+      }
+    ],
+    "expected_a": {
+      "finish_date": "2026-12-30",
+      "deadline_date": "2026-12-31",
+      "duration_workdays": 13,
+      "labor_peak": 7,
+      "scheduled_person_days": 66,
+      "man_days_nominal": 50.9331
+    }
+  }
+}

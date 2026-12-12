@@ -1,0 +1,127 @@
+{
+  "schema": "s20-golden/1",
+  "case_id": "flow-hvac",
+  "synthetic": true,
+  "bid_mode_expected": "bright",
+  "requirements": [
+    {
+      "id": "S20-HV-M01",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "计划完成日期不得晚于合同截止日期，总工期须以工作日口径在正文与图册一致列明",
+      "chapters": [
+        "ch1",
+        "ch5"
+      ],
+      "keywords": [
+        "合同截止日期为",
+        "总工期"
+      ]
+    },
+    {
+      "id": "S20-HV-M02",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "施工须按一区、二区分段流水组织，同一班组跨段转场不得双重占用",
+      "chapters": [
+        "ch2",
+        "ch3"
+      ],
+      "keywords": [
+        "一区",
+        "二区"
+      ]
+    },
+    {
+      "id": "S20-HV-M03",
+      "kind": "mandatory",
+      "category": "MAND",
+      "text": "前置成果未达到交接条件时后继工作包不得开工，停检记录须随成果移交",
+      "chapters": [
+        "ch4",
+        "ch7"
+      ],
+      "keywords": [
+        "工序交接矩阵",
+        "检查点"
+      ]
+    },
+    {
+      "id": "S20-HV-D01",
+      "kind": "disqualify",
+      "category": "DISQ",
+      "text": "不得以未核实规范数值或经验限值替代已登记判定依据，待核实事项须显式标注",
+      "chapters": [
+        "ch7",
+        "ch8"
+      ],
+      "keywords": [
+        "待核实"
+      ]
+    },
+    {
+      "id": "S20-HV-D02",
+      "kind": "disqualify",
+      "category": "DISQ",
+      "text": "不得以合成草稿冒充正式交付文件，未经人工逐页视觉签认不得正式导出",
+      "chapters": [
+        "ch1",
+        "ch8"
+      ],
+      "keywords": [
+        "草稿文件不作为正式投标文件",
+        "未经人工逐页视觉签认"
+      ]
+    }
+  ],
+  "scoring": [
+    {
+      "id": "SC-01",
+      "chapters": [
+        "ch2",
+        "ch3"
+      ]
+    },
+    {
+      "id": "SC-02",
+      "chapters": [
+        "ch5",
+        "ch6"
+      ]
+    },
+    {
+      "id": "SC-03",
+      "chapters": [
+        "ch4",
+        "ch7"
+      ]
+    },
+    {
+      "id": "SC-04",
+      "chapters": [
+        "ch1",
+        "ch8"
+      ]
+    }
+  ],
+  "consistency": {
+    "segments": [
+      {
+        "segment_id": "Z1",
+        "name": "一区"
+      },
+      {
+        "segment_id": "Z2",
+        "name": "二区"
+      }
+    ],
+    "expected_a": {
+      "finish_date": "2026-12-31",
+      "deadline_date": "2026-12-31",
+      "duration_workdays": 12,
+      "labor_peak": 13,
+      "scheduled_person_days": 74,
+      "man_days_nominal": 59
+    }
+  }
+}

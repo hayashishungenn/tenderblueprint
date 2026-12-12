@@ -1,0 +1,160 @@
+{
+  "schema": "s20-qualification-commercial/1",
+  "case_id": "flow-building-general",
+  "synthetic": true,
+  "base_date": "2026-12-14",
+  "source_id": "src-s20-general",
+  "personnel_requirements": [
+    {
+      "position_id": "pos-s20-pm",
+      "title": "项目经理（合成）",
+      "headcount": 1,
+      "required_certificates": [
+        "建造师证书（合成）"
+      ],
+      "reports_to": ""
+    },
+    {
+      "position_id": "pos-s20-ce",
+      "title": "施工员（合成）",
+      "headcount": 1,
+      "required_certificates": [
+        "施工员证书（合成）"
+      ],
+      "reports_to": ""
+    },
+    {
+      "position_id": "pos-s20-safety",
+      "title": "安全员（合成）",
+      "headcount": 1,
+      "required_certificates": [
+        "安全员证书（合成）"
+      ],
+      "reports_to": ""
+    }
+  ],
+  "persons": [
+    {
+      "person_id": "p-s20-g01",
+      "name": "合成人员甲",
+      "role": "项目经理（合成）",
+      "position_id": "pos-s20-pm",
+      "certificates": [
+        {
+          "name": "建造师证书（合成）",
+          "number": "SYN-CERT-G01",
+          "expiry": "2028-12-31",
+          "evidence_id": "ev-s20-g01"
+        }
+      ],
+      "evidence_ids": [
+        "ev-s20-g01"
+      ]
+    },
+    {
+      "person_id": "p-s20-g02",
+      "name": "合成人员乙",
+      "role": "施工员（合成）",
+      "position_id": "pos-s20-ce",
+      "certificates": [
+        {
+          "name": "施工员证书（合成）",
+          "number": "SYN-CERT-G02",
+          "expiry": "2028-06-30",
+          "evidence_id": "ev-s20-g02"
+        }
+      ],
+      "evidence_ids": [
+        "ev-s20-g02"
+      ]
+    },
+    {
+      "person_id": "p-s20-g03",
+      "name": "合成人员丙",
+      "role": "安全员（合成）",
+      "position_id": "pos-s20-safety",
+      "certificates": [
+        {
+          "name": "安全员证书（合成）",
+          "number": "SYN-CERT-G03",
+          "expiry": "2027-12-31",
+          "evidence_id": "ev-s20-g03"
+        }
+      ],
+      "evidence_ids": [
+        "ev-s20-g03"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev-s20-g01",
+      "source_id": "src-s20-general",
+      "locator": {
+        "page": 1
+      },
+      "review_status": "verified"
+    },
+    {
+      "evidence_id": "ev-s20-g02",
+      "source_id": "src-s20-general",
+      "locator": {
+        "page": 1
+      },
+      "review_status": "verified"
+    },
+    {
+      "evidence_id": "ev-s20-g03",
+      "source_id": "src-s20-general",
+      "locator": {
+        "page": 1
+      },
+      "review_status": "verified"
+    }
+  ],
+  "commercial_checklist": [
+    {
+      "item_id": "QC-C01",
+      "category": "qualification",
+      "document_type": "营业执照类证明（合成占位，不含真实主体信息）",
+      "required": true,
+      "status": "synthetic_present",
+      "validity_basis": "合成样例，仅核对登记结构与状态字段"
+    },
+    {
+      "item_id": "QC-C02",
+      "category": "qualification",
+      "document_type": "资质证书类证明（合成占位）",
+      "required": true,
+      "status": "synthetic_present",
+      "validity_basis": "合成样例，仅核对登记结构与状态字段"
+    },
+    {
+      "item_id": "QC-C03",
+      "category": "commercial",
+      "document_type": "税务登记类证明（合成占位）",
+      "required": true,
+      "status": "synthetic_present",
+      "validity_basis": "合成样例，仅核对登记结构与状态字段"
+    },
+    {
+      "item_id": "QC-C04",
+      "category": "commercial",
+      "document_type": "银行资信类证明（合成缺件演示）",
+      "required": true,
+      "status": "synthetic_missing",
+      "validity_basis": "合成缺件演示，核对表必须显式列示缺项，不得静默通过"
+    },
+    {
+      "item_id": "QC-C05",
+      "category": "commercial",
+      "document_type": "业绩证明类资料（合成占位，不含真实项目信息）",
+      "required": false,
+      "status": "synthetic_present",
+      "validity_basis": "合成样例，仅核对登记结构与状态字段"
+    }
+  ],
+  "expected_missing": [
+    "QC-C04"
+  ]
+}
