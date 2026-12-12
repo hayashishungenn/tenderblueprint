@@ -43,12 +43,13 @@ NEEDS_BUILD = pytest.mark.skipif(
 
 
 def test_briefs_are_synthetic_and_complete() -> None:
-    for case in ("flow-hvac", "flow-building-renovation"):
+    for case in ("flow-hvac", "flow-building-renovation", "flow-building-general"):
         brief = json.loads(
             (ROOT / "examples" / case / "content-brief.json").read_text(encoding="utf-8")
         )
         assert brief["synthetic"] is True and brief["draft"] is True
         assert brief["formal_delivery"] is False
+        assert brief["bid_mode"] in ("bright", "anonymous"), case
         assert brief["chapters"] and brief["pages"]
         assert brief["scoring_items"], case
         total = sum(item["weight"] for item in brief["scoring_items"])
@@ -393,7 +394,9 @@ def test_verify_pipeline_itemwise_all_cases(tmp_path, case, variant) -> None:
     assert all(summary["pipeline_artifacts"]["present"].values())
 
 
-@pytest.mark.parametrize("case", ("flow-hvac", "flow-building-renovation"))
+@pytest.mark.parametrize(
+    "case", ("flow-hvac", "flow-building-renovation", "flow-building-general")
+)
 def test_variant_ab_differences_only_in_specified_fields(tmp_path, case) -> None:
     module = _load_script()
     base = module.run_slice(case, "a", tmp_path / "a", build=False)

@@ -50,7 +50,7 @@ from tenderblueprint.workflow.state import (  # noqa: E402
     reset_owned_directory,
 )
 
-CASES = ("flow-hvac", "flow-building-renovation")
+CASES = ("flow-hvac", "flow-building-renovation", "flow-building-general")
 DEFAULT_DEST_BASE = ROOT / ".research-cache" / "content-slice"
 FABRICATED_STD_RE = re.compile(r"\b(?:GB|GB/T|JGJ|CJJ|DL|SH|HG)\s*[- ]?\d", re.I)
 
@@ -1392,6 +1392,8 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
     case_dir = ROOT / "examples" / case
     brief = json.loads((case_dir / "content-brief.json").read_text(encoding="utf-8"))
     assert brief.get("case_id") == case and brief.get("synthetic") is True
+    bid_mode = brief.get("bid_mode", "bright")
+    assert bid_mode in ("bright", "anonymous"), f"content-brief bid_mode 非法: {bid_mode!r}"
     payload = json.loads((case_dir / "input.json").read_text(encoding="utf-8"))
     if variant == "b":
         payload = apply_variant_ops(payload, brief.get("variants", {}).get("b", {}).get("payload_ops", []))
@@ -1421,7 +1423,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         "subtitle": brief.get("subtitle", ""),
         "tenderer": "",
         "date": brief.get("date_label", ""),
-        "bid_mode": "bright",
+        "bid_mode": bid_mode,
         "style_profile": "traditional",
         "strict_format": True,
         "font_body": "SimSun",
@@ -1444,7 +1446,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         "title": brief.get("title", case),
         "subtitle": brief.get("subtitle", ""),
         "theme": "engineering",
-        "bid_mode": "bright",
+        "bid_mode": bid_mode,
         "width_cm": 33.867,
         "height_cm": 19.05,
         "margin_cm": 1.2,
@@ -1477,7 +1479,7 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
 
     summary = verify(project, brief, docs, variant, scoring, build, pipeline=pipeline)
     summary.update({
-        "case": case, "variant": variant, "project": str(project),
+        "case": case, "variant": variant, "bid_mode": bid_mode, "project": str(project),
         "brief": "data/content-brief.json",
         "scoring_inputs": scoring_inputs,
         "content_blocks": len(content_blocks),

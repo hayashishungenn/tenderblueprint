@@ -1,0 +1,288 @@
+{
+  "schema": "content-brief/1",
+  "case_id": "flow-building-general",
+  "synthetic": true,
+  "draft": true,
+  "formal_delivery": false,
+  "title": "房建总包合成案例技术标",
+  "subtitle": "数据驱动双模式正文切片（合成草稿）",
+  "date_label": "合成草稿",
+  "discipline_ref": "skills/tenderblueprint/references/disciplines/building.md",
+  "method_refs": [
+    "B-16 阶段组织卡",
+    "B-17 总包专业交接矩阵",
+    "房建分册第3章基础工程",
+    "房建分册第4至6章主体结构",
+    "房建分册第7章砌筑工程",
+    "房建分册第12章装饰装修工程"
+  ],
+  "method_ref_note": "上述 B 编号为专业分册（building.md）内编号，非官方标准编号；结构规格、强度等级、间距与判定数值均为待核实项，正文只引用方法与交接口径，不填规范号与经验数值。",
+  "process_method_map": {
+    "foundation": "房建分册第3章基础工程与 B-15 地下防水配合口径（合成口径，节点参数待核实）",
+    "structure": "房建分册第4至6章主体结构与 B-14 高大模板判定口径（合成口径，参数待核实）",
+    "masonry": "房建分册第7章砌筑工程与隐蔽验收口径",
+    "fitout": "房建分册第12章装饰装修工程与成品保护口径",
+    "services": "B-17 总包专业交接矩阵之机电预埋与末端移交口径（接口参数待核实）"
+  },
+  "scoring_items": [
+    {
+      "id": "SC-01",
+      "name": "施工组织与分区流水",
+      "weight": 30,
+      "responds_in": "文字型第2章、第3章；图册第2、3、4页",
+      "evidence": "三施工区划分、流水类型与步距、工作包工程量与班组均由编译结果生成"
+    },
+    {
+      "id": "SC-02",
+      "name": "进度计划与资源保障",
+      "weight": 25,
+      "responds_in": "文字型第5章、第6章；图册第6、7、8页",
+      "evidence": "排程日期、关键路径、逐日劳动力与峰值由同一编译结果导出"
+    },
+    {
+      "id": "SC-03",
+      "name": "质量控制与总包协调",
+      "weight": 25,
+      "responds_in": "文字型第4章、第7章；图册第5、9、10页",
+      "evidence": "工序交接检查点、停检口径与专业穿插条件逐项登记，未核实数值明确标注待核实"
+    },
+    {
+      "id": "SC-04",
+      "name": "验收移交与响应完整性",
+      "weight": 20,
+      "responds_in": "文字型第1章、第8章；图册第1、11、12页",
+      "evidence": "分段验收与里程碑日期、假设与未知事项台账完整列示"
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch1",
+      "kind": "overview",
+      "title": "工程概况与编制依据",
+      "scoring_ids": [
+        "SC-01",
+        "SC-04"
+      ],
+      "lead": "我方按一号楼、二号楼、附属楼三个施工区的顺序组织总包施工，先把施工区划分、可用日历窗口与合同节点交代清楚，再逐项展开各工作包。文中工程量、日期与人数全部由本次计划编译结果生成；规范条文定位与判定数值尚未核实处均显式标注待核实，不以经验值填充。"
+    },
+    {
+      "id": "ch2",
+      "kind": "flow",
+      "title": "施工部署与流水组织",
+      "scoring_ids": [
+        "SC-01"
+      ],
+      "lead": "流水组织服从工作面释放顺序：同一班组跨区转场由显式前置关系保证，不允许双重占用；垂直运输与混凝土泵送涉及高峰冲突，脱离流水矩阵的风险在资源章节逐项核对，不套用统一节拍掩盖唯一设备约束。施工区之间的步距按首区排程开始时间差记录，作为后续专业进场的控制依据。"
+    },
+    {
+      "id": "ch3",
+      "kind": "quantities",
+      "title": "分段工程量与工作包计划",
+      "scoring_ids": [
+        "SC-01",
+        "SC-02"
+      ],
+      "lead": "每个工作包按施工区与专业过程逐项列明工程量、班组构成、生产率来源与工期取整口径。工期由工程量除以生产率、再按班组每工作日人次取整得到，取整差额保留在排程人日中，不摊薄人数。下列各包的成果、完成条件与检查点与交接矩阵同源引用，改量或改班组后须整章重新编译。"
+    },
+    {
+      "id": "ch4",
+      "kind": "handover",
+      "title": "工序交接与停检点",
+      "scoring_ids": [
+        "SC-01",
+        "SC-03"
+      ],
+      "lead": "工序交接以完成条件与检查点为准入条件：前置成果未达到移交条件，后继专业不得开工。基础验收、隐蔽验收与分系统调试前均设置停检口径，检查记录随成果一并移交；排程给出的交接日期仅为计划时间，正式签认栏位保留，不冒充已签认交接。总包与专业分包的穿插窗口在本矩阵逐项锁定。"
+    },
+    {
+      "id": "ch5",
+      "kind": "schedule",
+      "title": "进度计划与关键路径",
+      "scoring_ids": [
+        "SC-02"
+      ],
+      "lead": "进度计划采用单日历排程：三个施工区共用合成标准日历，跨区转场与段内工序均由工作包前置关系锁定。关键路径以零总时差活动链识别，工期延误的报告口径以完成日与合同截止日的差值、工作日口径逐项列明，不以自然日混算替代。"
+    },
+    {
+      "id": "ch6",
+      "kind": "labor",
+      "title": "劳动力与资源计划",
+      "scoring_ids": [
+        "SC-02"
+      ],
+      "lead": "劳动力按工作包班组逐日汇总，峰值日人数与资源限额逐项核对；垂直运输与泵送设备在高峰日叠加校核，不作为产量摊薄对象。机械台班产量不足或材料到货晚于开工时，编译结果以不可行状态阻断并指出具体工作包，须调整班组、产量或到货安排后重新编译。"
+    },
+    {
+      "id": "ch7",
+      "kind": "quality_safety",
+      "title": "质量、安全与验收移交",
+      "scoring_ids": [
+        "SC-03",
+        "SC-04"
+      ],
+      "lead": "质量控制落实到每道交接的检查点与验收记录，总包协调落实到专业穿插、垂直运输与工作面移交。跨专业结论不由单一专业工作包代为下达，接口条件与待核事项在分段验收前逐项确认，未闭环缺陷登记在册后移交。"
+    },
+    {
+      "id": "ch8",
+      "kind": "scoring",
+      "title": "评分响应与待核事项",
+      "scoring_ids": [
+        "SC-01",
+        "SC-02",
+        "SC-03",
+        "SC-04"
+      ],
+      "lead": "本章按评分项逐项登记分值、响应位置与证据口径，分值与权重以编制简况为准，改权重须同步更新本章与图册评分页。假设与未知事项单列台账：假设给出风险口径，未知事项注明核实责任与关闭条件，不把假设档写成已确认承诺。"
+    }
+  ],
+  "pages": [
+    {
+      "id": "p01",
+      "kind": "cover_metrics",
+      "title": "项目概况与关键指标",
+      "scoring_ids": [
+        "SC-04"
+      ]
+    },
+    {
+      "id": "p02",
+      "kind": "segments_flow",
+      "title": "施工段划分与流水类型",
+      "scoring_ids": [
+        "SC-01"
+      ]
+    },
+    {
+      "id": "p03",
+      "kind": "beats",
+      "title": "流水节拍与步距",
+      "scoring_ids": [
+        "SC-01"
+      ]
+    },
+    {
+      "id": "p04",
+      "kind": "quantities",
+      "title": "分段工程量与班组",
+      "scoring_ids": [
+        "SC-01"
+      ]
+    },
+    {
+      "id": "p05",
+      "kind": "handover",
+      "title": "工序交接矩阵",
+      "scoring_ids": [
+        "SC-03"
+      ]
+    },
+    {
+      "id": "p06",
+      "kind": "schedule",
+      "title": "进度计划与关键路径",
+      "scoring_ids": [
+        "SC-02"
+      ]
+    },
+    {
+      "id": "p07",
+      "kind": "labor_peak",
+      "title": "劳动力峰值与逐日计划",
+      "scoring_ids": [
+        "SC-02"
+      ]
+    },
+    {
+      "id": "p08",
+      "kind": "labor_trades",
+      "title": "分工种与机械资源",
+      "scoring_ids": [
+        "SC-02"
+      ]
+    },
+    {
+      "id": "p09",
+      "kind": "quality",
+      "title": "质量控制与停检点",
+      "scoring_ids": [
+        "SC-03"
+      ]
+    },
+    {
+      "id": "p10",
+      "kind": "safety",
+      "title": "安全文明与在用限制",
+      "scoring_ids": [
+        "SC-03"
+      ]
+    },
+    {
+      "id": "p11",
+      "kind": "acceptance",
+      "title": "验收移交与里程碑",
+      "scoring_ids": [
+        "SC-04"
+      ]
+    },
+    {
+      "id": "p12",
+      "kind": "scoring",
+      "title": "评分响应与待核事项",
+      "scoring_ids": [
+        "SC-01",
+        "SC-02",
+        "SC-03",
+        "SC-04"
+      ]
+    }
+  ],
+  "variants": {
+    "b": {
+      "note": "变体复核说明：本变体调整了一号楼基础工程量、附属楼装饰工程量，并同步登记到货与资源限额及合同节点；正文、图册与计划文件已按调整后的编译结果整体重编，历史数值不在本版重列，变化口径以重新编译的计划数据为准。",
+      "payload_ops": [
+        {
+          "op": "boq_quantity",
+          "item_id": "BOQ-FDN-GA",
+          "value": 360
+        },
+        {
+          "op": "material_quantity",
+          "work_package_id": "FDN-GA",
+          "material_index": 0,
+          "value": 360
+        },
+        {
+          "op": "boq_quantity",
+          "item_id": "BOQ-FIT-GC",
+          "value": 240
+        },
+        {
+          "op": "material_quantity",
+          "work_package_id": "FIT-GC",
+          "material_index": 0,
+          "value": 240
+        },
+        {
+          "op": "machinery",
+          "work_package_id": "FIT-GC",
+          "index": 0,
+          "output_per_shift": 80
+        },
+        {
+          "op": "resource_limit",
+          "limit_id": "LAB-ALL",
+          "value": 22
+        },
+        {
+          "op": "deadline",
+          "value": "2027-01-23"
+        }
+      ],
+      "scoring_overrides": {
+        "SC-01": 25,
+        "SC-02": 30
+      }
+    }
+  },
+  "bid_mode": "bright"
+}

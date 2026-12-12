@@ -1,0 +1,65 @@
+{
+  "durations": {
+    "FDN-GA": 2,
+    "FDN-GB": 2,
+    "FDN-GC": 2,
+    "STR-GA": 2,
+    "STR-GB": 2,
+    "STR-GC": 2,
+    "MAS-GA": 2,
+    "MAS-GB": 2,
+    "MAS-GC": 2,
+    "FIT-GA": 2,
+    "FIT-GB": 2,
+    "FIT-GC": 2,
+    "SVC-GA": 2,
+    "SVC-GB": 2,
+    "SVC-GC": 2,
+    "ACC-GA": 0,
+    "ACC-GB": 0,
+    "ACC-GC": 0,
+    "M-FINAL": 0
+  },
+  "man_days_nominal_total": 130,
+  "scheduled_person_days_total": 150,
+  "labor_peak": 16,
+  "project_finish_date": "2026-12-31",
+  "project_duration_workdays": 14,
+  "flow_type": "equal_beat",
+  "critical_include": [
+    "FDN-GA",
+    "SVC-GC",
+    "M-FINAL"
+  ],
+  "critical_exclude": [],
+  "critical_exact": [
+    "FDN-GA",
+    "FDN-GB",
+    "FDN-GC",
+    "STR-GA",
+    "MAS-GA",
+    "FIT-GA",
+    "STR-GB",
+    "MAS-GB",
+    "FIT-GB",
+    "STR-GC",
+    "MAS-GC",
+    "FIT-GC",
+    "SVC-GA",
+    "SVC-GB",
+    "SVC-GC",
+    "ACC-GC",
+    "M-FINAL"
+  ],
+  "steps": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "segment_transfers": {
+    "GA": "2026-12-24",
+    "GB": "2026-12-29",
+    "GC": "2026-12-31"
+  }
+}
