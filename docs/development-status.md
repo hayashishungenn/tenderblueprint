@@ -1,13 +1,13 @@
 # 开发状态
 
-2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22e 与 S23a–S23b 已合并：缓存与发布守卫、四格式结构提取、两套最小 Typst 工程、屋面防水/成品保护/质量通病/雨季施工四试点与文字型样稿。自足内容包、图册型、按标组稿与断源盲验尚未开始。第三方项目仅静态核查。
+2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22e、S23a–S23b、S24 已合并：缓存与发布守卫、四格式结构提取、两套最小 Typst 工程、四试点、文字型样稿与 16:9 图册。自足内容包、按标组稿与断源盲验尚未开始。第三方项目仅静态核查。
 
-2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备文件级与段落/表格/图注结构定位、模块蒸馏与四试点、两套原生编译示例；变量回填与变更保护仍待 S24 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
+2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备结构定位、模块蒸馏、四试点、双模式样稿与图册编排；自足内容包与按标组稿仍待 S25 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
 
 - 更新时间：2026-12-12
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 891 passed, 8 skipped（S22d/e、S23a/b 合并后实测，pytest 418.79s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 909 passed, 8 skipped（S24 合并后实测，pytest 355.43s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8、891/8 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -156,6 +156,8 @@
 | S23a 屋面防水试点 | 完成并合并 | 模块模型（reusable 闸门、比较/绑定/残留加固、白名单写出）+ `distill-module` schema；合成 A–D 语料经结构提取生成 `roof.waterproof` 7 块、涂料互斥分支 2 块、雨季 2 块；差异表 13 行；文字型样稿仓外编译 A4 3 页；`tests/test_distill_modules.py` 31 例、`tests/test_s23_roof_pilot.py` 7 例；分支全量 850 passed, 8 skipped | 全部合成样本；真实厚度/材料参数待项目依据；`dst-` 来源 ID 随 DOCX 时间戳漂移（测试只锁结构/正文）；样稿页数随字体回退 3–6 页 |
 | S23b 其余三试点 | 完成并合并 | 新增 `finish.protection` 5 块、`quality.defects` 4 块与局修补/返工互斥分支各 2 块、`seasonal.rainy` 扩写 6 块；工作区共 7 模块，招标甲选屋面+成品保护、招标乙选涂料分支+雨季；E 相反句不合并（D01）、雨季阈值待核（D02）、Typst 语法当文本（D11）；样稿仓外编译 A4 4 页；`tests/test_s23_three_pilots.py` 7 例、三试点聚焦 45 例；分支全量 857 passed, 8 skipped | 雨季阈值、质量通病处理方式须按当前项目依据确认，条件缺失时 fail-closed 不选入；真实历史样本与人工技术复核未做；第三笔提交曾因 TLS 失败，已补推 |
 
-合并后主分支全量 891 passed, 8 skipped（418.79s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
+| S24 条件分支与图册型 | 完成并合并 | 新增 `distill/album.py` 与 `typesetting/album.py`（Python API，无新增 CLI，ADR-0046）：`select_modules` 选材、`bind_parameters` 绑定、按 `visual.blocks` 规划 16:9 页型；合成进度 CPM 横道与平面示意由同一数据生成，图册整页展示、文字型共用；卷材/涂料、局修补/返工互斥与双条件冲突 fail-closed；缺图诊断含视图/图位/标注/影响页；超限拆页或显式报错；`examples/distill-roof/album/` 招标甲 10 页、乙 9 页；`tests/test_s24_album.py` 18 例；全量 909 passed, 8 skipped | 节点大样与雨季排水图未取得，仅文字页并登记图位；平面示意无比例/尺寸，待项目资料；网络图同源数据可生成但 16:9 可读性未单独验收；人工逐页视觉签认与专家复核未做；字体为回退列表，正式工程须逐页复核 |
+
+合并后主分支全量 909 passed, 8 skipped（355.43s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
 
 

@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 891 passed, 8 skipped（S22d/e、S23a/b 合并后实测，418.79s；8 项为 Windows 符号链接权限；历史快照 812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 909 passed, 8 skipped（S24 合并后实测，355.43s；8 项为 Windows 符号链接权限；历史快照 891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -66,6 +66,7 @@
 | 矩阵与提取器加固（S22e） | `requirements/matrix.py`、`distill/` 提取器、`ingest/sheets.py` | 矩阵成功后临时文件 + `os.replace`，坏输入保留上一版；评分项来源失效进 blockers；来源文件哈希核对 warning；256 MiB 上限、合并区限幅、XLSX 只读流式、PDF `extract_failed`/图片失败 flag、`source=` 直调全匹配校验；`tests/test_s22e_regressions.py` 8 例 |
 | 模块蒸馏与屋面防水试点（S23a） | `src/tenderblueprint/distill/modules.py`、`schemas/distill-module.schema.json`、`examples/distill-roof/`（ADR-0045） | 模块模型与状态流转、reusable 闸门、比较/绑定/残留/参数化加固；合成 A–D 生成 7 块屋面模块、涂料互斥分支与雨季模块；差异表与 A4 3 页文字型样稿仓外可编译；`tests/test_distill_modules.py` 31 例、`tests/test_s23_roof_pilot.py` 7 例 |
 | 四试点模块扩展（S23b） | `examples/distill-roof/` | 新增成品保护 5 块、质量通病 4 块与局修补/返工互斥分支、雨季扩写 6 块；工作区 7 模块；招标甲选屋面+成品保护、招标乙选涂料+雨季；D01/D02/D11 反例；A4 4 页样稿；`tests/test_s23_three_pilots.py` 7 例 |
+| 条件分支与图册编排（S24） | `src/tenderblueprint/distill/album.py`、`typesetting/album.py`、`examples/distill-roof/album/`（ADR-0046） | 16:9 页型规划（封面/目录/章节/工序/清单/表格/指标/整页大图）、`select_modules` 条件互斥、同一数据生成 CPM 横道与平面示意、文字型共用图；缺图视图/图位/影响页诊断，超限拆页或显式报错；招标甲 10 页、乙 9 页仓外编译；`tests/test_s24_album.py` 18 例 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
 
