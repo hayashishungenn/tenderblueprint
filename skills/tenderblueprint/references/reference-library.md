@@ -124,3 +124,29 @@ Python API（`tenderblueprint.reflib`）：`load_config`、`save_config`、`scan
 - 图片仅魔数与可选尺寸，无 OCR；扫描件 PDF 标可读但无文本层，精读须本机开页确认。
 - 分类与版本提示为文件名启发，可能误判；近重复按主干名分组，需人工甄别版本先后。
 - Windows 符号链接创建需开发者模式/管理员：合成逃逸测试在该环境以目录联接覆盖同路径，未创建链接时该用例跳过（见 `tests/test_reflib.py`）。
+
+## 9. 按标组稿与内容包衔接（S26）
+
+历史段落精读后先蒸馏为模块工作区（`distill.modules`），再按 S25 做成
+自足内容包；新项目组稿不直连三个资料根，只读工作区或内容包：
+
+- **组稿入口**：`tenderblueprint.distill.compose.compose(request, out_dir)`
+  （纯 Python API，未注册 CLI；示例
+  `examples/compose-sample/build_example.py`）。请求结构见
+  `docs/composition-entry.md`：读标产出的要求清单（`req_id`/原文/页码/
+  强制/评分关联/所需图表/响应深度）、适用条件、项目事实参数、模式
+  （`document`/`visual`/`both`）、指定章名与顺序及页限。
+- **选材口径**：条件筛选只用 `reusable` 且正文非空模块；内容包来源
+  只取目录 `available_module_ids`（撤销隔离），期望包类型与实际不符
+  直接拒绝，公共样例不得填充真实项目。参数用本次资料绑定，缺失进
+  `internal/pending.json`（受影响块、所需依据类型），不继承旧值。
+- **缺口处理**：无匹配模块/仅标题响应只记 `internal/gaps.json`
+  （要求 ID、主题、缺什么资料如「某工序完整正文+检查表」、建议
+  下一步如蒸馏并复核为 reusable 后重跑），不编造正文、不生成空
+  标题章；强制缺口使 `coverage.json` 的 `complete=false`。
+- **与既有链路关系**：参考库 `reflib` 仍只做文件级定位与精读导航；
+  组稿在模块层选段，绑定后可再走 `build`/`analyze` 审核闸门。正式
+  交付不因组稿完成而自动通过，签认与逐页审核另行处理。
+- **覆盖盘点**：`distill.catalog_coverage.coverage_from_workspace`
+  按任务书 42 单元清单逐类报告 available/pending/no_sample（单元
+  口径与类别口径分开）；无样本类如实列缺口，不生成空模块凑数。

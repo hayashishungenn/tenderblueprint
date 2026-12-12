@@ -49,3 +49,36 @@
 - 专项方案常见闭环：工程概况（含周边条件）→ 编制依据 → 设计/构造与计算 → 施工准备与布置 → 施工顺序 → 工艺与操作要点 → 质量验收 → 安全风险 → 环境文明 → 应急 → 计算书/附图。
 - 章节篇幅按评分权重与专业复杂度分配，不按章均分；表格承担参数、检验批与交接条件，跨页续表必须重复表头。
 - 按本次招标要求和工程条件选材，授权历史资料中适用的通用段落可在本机私有工程直接沿用，按工序融合互补内容。项目名称、企业、人员、业绩、参数、承诺和规范版本须用本项目依据核实，详见 reference-library.md。
+
+## 6. 按标组稿入口（S26，`distill.compose`）
+
+新项目只需把读标结果整理为 composition request（招标基本信息、明暗标/
+版面/页限、指定章名与顺序、要求清单 `req_id`/原文/页码/强制/评分关联/
+所需图表/响应深度、项目事实参数、适用条件、模式、工作区或内容包路径，
+字段与别名见 `docs/composition-entry.md`），调用纯 Python API
+`tenderblueprint.distill.compose.compose(request, out_dir)` 即可：
+
+- **一次选材绑定、两模式共用**：按条件 `select_modules`（只用
+  `reusable` 且正文非空模块；内容包只取 `available_module_ids`）选材，
+  `bind_parameters` 用本次参数绑定一次（缺失进 `pending`，正文以
+  【待核：…】标记，不填旧值），再由同一批 bound blocks 生成文字型
+  章节（`#tb-block("模块/块")` 锚点）与图册 checklist 页（不重写正文）。
+  相同正文只完整呈现一次，归属规则与 S24 图册一致。
+- **顺序任意**：章名与顺序以 request 的 `chapters` 为准，未指定时按
+  要求首次出现分组；章节序号只是文件命名，不参与选材，入口不依赖
+  案例名或固定章节数。调换顺序重编译后页码自动重定位（D06）。
+- **缺口不编造**：无匹配模块、仅标题深度只写
+  `internal/gaps.json`（要求 ID、主题、缺什么资料、建议下一步），
+  不生成正文或空标题章；缺指定图表记 `partial`。强制要求未响应时
+  `complete=false`、`blocked=true`，见 `internal/coverage.json`
+  （要求 → 模块/块/页）。
+- **页码回填**：`compose(..., compile_pdf=True)` 或
+  `compile_and_backfill(out_dir)` 编译后以 Typst metadata/`#tb-block`
+  机制回填实际页码（无 typst 时显式报错，不伪造页码）。
+- **未注册 CLI**：主命令 `tenderblueprint` 无组稿子命令，勿虚构；
+  以 Python API 与示例脚本 `examples/compose-sample/build_example.py`
+  为准。组稿产物是草稿素材，正式交付仍走 `build`/`analyze`/
+  `review`/`export` 闸门（见 `docs/composition-entry.md` 文末关系）。
+- **42 类覆盖**：`distill.catalog_coverage` 以任务书 42 单元为固定
+  清单分单元/类别两口径报可用率；无样本标 `no_sample`，不以空模块
+  或占位正文凑数（当前合成口径 4/42，见 §9 与示例报告）。
