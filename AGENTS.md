@@ -34,7 +34,7 @@
 
 | 批次 | 状态 | 证据与限制 |
 |---|---|---|
-| S01 架构收口与基线 | 完成并合并 | ADR-0043、`docs/architecture/skills-first-migration.md`；CI 9/9 全绿（run 48621255828：六组矩阵 + Windows compile/wheel + security）；Windows compile 真实构建、Noto Serif/Sans SC 与 Poppler 固定版本、字体字族/Identity-H 匹配、`font_found=False` → unverified；当前全量 767 passed, 8 skipped（8 项为 Windows 符号链接权限） |
+| S01 架构收口与基线 | 完成并合并 | ADR-0043、`docs/architecture/skills-first-migration.md`；CI 9/9 全绿（run 48621255828：六组矩阵 + Windows compile/wheel + security）；Windows compile 真实构建、Noto Serif/Sans SC 与 Poppler 固定版本、字体字族/Identity-H 匹配、`font_found=False` → unverified；当前全量 778 passed, 8 skipped（8 项为 Windows 符号链接权限） |
 | S02 本地参考库 | 完成并合并 | `src/tenderblueprint/reflib/`、`scripts/reflib.py`、`references/reference-library.md`；本机两个授权根共 250 条索引（222 可读、26 旧 .doc 不支持、1 损坏、1 格式不允许）；真实路径/文件名/摘录只存 `%LOCALAPPDATA%\TenderBlueprint`，未入 Git |
 | S03 主 Skill 与安装契约 | 完成并合并 | `SKILL.md` 123 行、任务路由与工具解析；`tool-usage.md`、`reference-library.md`、`run_tenderblueprint.py`；wheel 仓外安装、`resource_root`/`skill_root` 源与分发一致；安装/卸载保留用户修改 |
 | S04a 规范与暖通知识 | 完成并合并 | `standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`disciplines/hvac-mechanical.md`（HV-01～HV-10，17 字段/包）；规范号/数值未核实一律标待核实 |
@@ -50,6 +50,7 @@
 | S17 将历史方法写入专业手册 | 完成（首批三专业） | 合并 A/C 提炼写入 14 条工作包（房建 B-13～B-17、改造 R-11～R-14、机电 HV-11～HV-15）；每条含 17 字段、适用前提/禁用条件/必填变量/失败表现/检查方法、变参例与条件缺失反例；9 条两族及以上支持、5 条单例待验证；`discipline-index.md` 更新 BLDG/DECO 已建状态与覆盖编号；全量 752 passed, 8 skipped | 5 条单例待第二个独立项目族验证；规范号/数值未核实；钢结构、幕墙、铝模、盘扣等未入选；同章一致性冲突尚未回写正文检查 |
 | S18 同源数据链路与设备延期演练 | 完成并合并 | `planning/data_link.py` 与 `examples/flow-equipment-delay/`：分区/工作包/活动/资源/图表/评分项 ID 映射、设备到货延期重排、堆场占用、差异报告与旧日期/失效引用校验；A 区推迟 2 工作日、总工期 8 日不变（总时差 2 日吸收），B 区堆场 4→6 日、峰值 11 人日期迁移；缺尺寸只出示意与待核；`tests/test_data_link.py` 13 例含 5 类负例；全量 765 passed, 8 skipped | 合成单日历；正文摘录未接入 S06 双模式管线；精确几何仅合成矩形验证 |
 | S19 双模式成稿与版式复用 | 完成（合成范围，人工签认待） | `references/page-types.md` 12 类页型（文字型 A4 / 图片型 16:9 / 述标演示稿）与 20 组件、31 版式映射；实现长表续页与重复表头、图题同页、图册目录页码、每页评审问题块 4 项缺口；合成双模式 Typst 编译与两轮渲染检查；机器预筛图册 0 问题、文字型 0 error/2 warning 且 `manual_review_required=true`；全量 767 passed, 8 skipped | 标题孤行绑定、评分索引自动生成、述标备注、图表总目录、A3 等未实现；续页题行无续字、图题手工编号；人工逐页视觉签认待签认；DOCX 样本未逐页渲染 |
+| S20 独立样本验证与反例 | 完成（合成范围） | 新增总包案例 `examples/flow-building-general/`；三案例×基线/变体双模式 12 份草稿（A4 13–14 页、16:9 各 12 页）；`s20-golden.json` 强制/否决/评分逐项追溯、评分无证据显式列示；总包资格商务核对、机电补遗 replace/delete 真实校验、改造暗标 `bid_mode`；一致性注入定位、补遗/证据驳回/来源删除/PDF 改动哈希失效、暗标六位置植入、缺签认导出 fail-closed；`tests/test_s20_acceptance.py` 10 例；全量 778 passed, 8 skipped | 合成评分无真实证据；商务清单为合成占位；图片内文字待审；私有历史预留样本封面级比对未入仓，S21 单列 |
 
 未变：真实项目、专家签认、人工逐页审核、MPP/DWG、真实 MS Project/P6、PDF/A、OCR 补遗/表格、班次/时区、商业软件与三维扩展仍按用户 2026-12-10 决定冻结，代码保持显式限制。
 
