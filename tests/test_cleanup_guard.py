@@ -17,6 +17,7 @@ from tenderblueprint.workflow.state import (
     OWNERSHIP_MARKER_NAME,
     ProjectError,
     guarded_rmtree,
+    init_project,
     mark_owned_directory,
     reset_owned_directory,
     reset_project_output_directory,
@@ -173,9 +174,9 @@ def test_project_mode_requires_state_file_then_recognizes_fixed_subdir(
         lambda: reset_project_output_directory(root, "analysis/drawings")
     )
     _assert_sentinel_intact(sentinel)
-    # 项目状态文件是固定的归属证明；写入后固定子目录可被重置。
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "project-state.json").write_text("{}\n", encoding="utf-8")
+    # 项目状态文件是固定的归属证明；但须通过 schema 校验（"{}" 不算证明，
+    # 见 S22d 用例）。此处用 init_project 写入有效状态后可重置固定子目录。
+    init_project(root, name="清理守卫合成项目")
     result = reset_project_output_directory(root, "analysis/drawings")
     assert result == subdir.resolve()
     assert result.is_dir()
@@ -230,11 +231,86 @@ def test_guarded_rmtree_refuses_descendant_link_escape(tmp_path: Path) -> None:
 
 def test_reset_project_output_refuses_escaping_intermediate_link(tmp_path: Path) -> None:
     root = tmp_path / "proj"
-    root.mkdir(parents=True)
-    (root / "project-state.json").write_text("{}\n", encoding="utf-8")
+    init_project(root, name="清理守卫链接合成项目")
     outside = tmp_path / "outside"
     sentinel = _sentinel(outside / "drawings")
+    # init_project 已创建 analysis 目录，改成 junction 前先移除该空目录。
+    import shutil as _shutil
+
+    _shutil.rmtree(root / "analysis")
     _make_dir_link(root / "analysis", outside)
+    _assert_unsafe_cleanup(
+        lambda: reset_project_output_directory(root, "analysis/drawings")
+    )
+    _assert_sentinel_intact(sentinel)
+
+
+# ---------------------------------------------------------------------------
+# S22d：输入根词法绕过、无效状态证明、链接目标本身
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "relative",
+    ["./input", "INPUT", "x/../input", "", ".", "..", "input", "Input/sub", r"input\sub", "./INPUT"],
+)
+def test_reset_project_output_refuses_input_bypasses(tmp_path: Path, relative: str) -> None:
+    root = tmp_path / "proj"
+    init_project(root, name="S22d 输入绕过合成项目")
+    sentinel = _sentinel(root / "input")
+    sub_sentinel = _sentinel(root / "input" / "sub")
+    _assert_unsafe_cleanup(lambda: reset_project_output_directory(root, relative))
+    _assert_sentinel_intact(sentinel)
+    _assert_sentinel_intact(sub_sentinel)
+
+
+@pytest.mark.parametrize(
+    "state_text",
+    ["", "坏 JSON 不是对象\n", "{}\n", '{"schema_version": "1.0.0"}\n'],
+)
+def test_guarded_rmtree_refuses_invalid_project_state_proof(tmp_path: Path, state_text: str) -> None:
+    allowed = tmp_path / "cache"
+    target = allowed / "proj"
+    sentinel = _sentinel(target)
+    (target / "project-state.json").write_text(state_text, encoding="utf-8")
+    _assert_unsafe_cleanup(
+        lambda: guarded_rmtree(target, allowed_roots=[allowed], ownership="marker")
+    )
+    _assert_sentinel_intact(sentinel)
+    _assert_unsafe_cleanup(
+        lambda: guarded_rmtree(target, allowed_roots=[allowed], ownership="project_state")
+    )
+    _assert_sentinel_intact(sentinel)
+    # reset_project_output_directory 同样不把无效状态当作项目归属证明。
+    _assert_unsafe_cleanup(
+        lambda: reset_project_output_directory(target, "analysis/drawings")
+    )
+    _assert_sentinel_intact(sentinel)
+
+
+def test_guarded_rmtree_refuses_link_target_pointing_inside_allowed(tmp_path: Path) -> None:
+    # 目标自身是 junction（即使解析后落在允许根内也不跟随删除）。
+    allowed = tmp_path / "out"
+    real = allowed / "real"
+    sentinel = _sentinel(real)
+    link = allowed / "linkdir"
+    _make_dir_link(link, real)
+    _assert_unsafe_cleanup(
+        lambda: guarded_rmtree(link, allowed_roots=[allowed], ownership="marker")
+    )
+    _assert_sentinel_intact(sentinel)
+    _assert_unsafe_cleanup(
+        lambda: reset_owned_directory(link, allowed_roots=[allowed], ownership="marker")
+    )
+    _assert_sentinel_intact(sentinel)
+
+
+def test_reset_project_output_refuses_link_target_itself(tmp_path: Path) -> None:
+    root = tmp_path / "proj"
+    init_project(root, name="S22d 链接目标合成项目")
+    outside = tmp_path / "outside"
+    sentinel = _sentinel(outside)
+    _make_dir_link(root / "analysis" / "drawings", outside)
     _assert_unsafe_cleanup(
         lambda: reset_project_output_directory(root, "analysis/drawings")
     )

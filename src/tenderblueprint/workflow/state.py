@@ -222,11 +222,15 @@ def safe_project_path(root: Path, relative: str) -> Path:
 # ---------------------------------------------------------------------------
 # 守卫原则：只清理「能验证归属」的已存在目录。E2E 物化输出由
 # mark_owned_directory 写入固定标记文件；标记引入前的旧物化输出以
-# project-state.json 为迁移归属证明（仍须通过允许根校验）；项目固定子目录
+# 通过 schema 校验的 project-state.json 为迁移归属证明（空文件/坏 JSON/
+# 缺必填字段不算证明，仍须通过允许根校验）；项目固定子目录
 # （analysis/xxx、typesetting/xxx、deliverables/xxx）以项目根的
-# project-state.json 为归属证明，且目标解析后必须仍位于项目根内、任何
-# 中间组件不得指向根外。显式允许根可位于禁止根内部（缓存根模型），
-# 但禁止根本身、其祖先与未显式允许的禁止根后代始终拒绝。
+# 有效 project-state.json 为归属证明，且目标解析后必须仍位于项目根内。
+# 禁止根豁免只认显式声明的固定缓存根（cache_roots）：目标严格位于缓存根
+# 内、且缓存根严格位于禁止根内时才豁免；普通 allowed 根（包括调用方给出
+# 的目标父目录）不得参与豁免。禁止根本身、其祖先与未豁免的禁止根后代
+# 始终拒绝。链接在原始词法路径上逐组件判定：目标自身是符号链接/junction
+# 直接拒绝，匹配根以下的任何链接组件一律拒绝且不跟随删除。
 # 拒绝时抛 ProjectError(code="unsafe_cleanup") 并点名目标，绝不静默跳过。
 
 
@@ -265,6 +269,20 @@ def _lexical_absolute(path: Path) -> Path:
     except (OSError, RuntimeError):
         absolute = (Path.cwd() / expanded) if not expanded.is_absolute() else expanded
     return absolute
+
+
+def _lexical_absolute_no_resolve(path: Path) -> Path:
+    """绝对化但不解析符号链接/junction，保留原始词法组件（含 ``..``）。
+
+    链接判定必须在这条原始路径上逐组件进行：先 resolve() 再查链接时
+    链接组件已被解析掉，等于查不到。``Path`` 构造仍会折叠 ``.`` 与
+    冗余分隔符，但 ``..`` 组件被保留，因而
+    ``allowed/link/../proj`` 的 ``link`` 组件仍可被逐个检查到。
+    """
+    expanded = path.expanduser()
+    if not expanded.is_absolute():
+        expanded = Path.cwd() / expanded
+    return expanded
 
 
 def _is_link_component(path: Path) -> bool:
@@ -319,28 +337,36 @@ def _validate_cleanup_target(
     target: Path,
     allowed_roots: list[Path] | tuple[Path, ...],
     forbidden_roots: list[Path] | tuple[Path, ...] = (),
+    cache_roots: list[Path] | tuple[Path, ...] = (),
 ) -> tuple[Path, Path, list[Path]]:
     """校验待清理目录：允许根包含、forbidden 排除、链接逃逸排除。
 
-    判定顺序（S22a 缓存根模型）：
+    判定顺序（S22d 缓存根模型）：
     1. 用户主目录：目标等于主目录或为主目录祖先时拒绝。
     2. 禁止根：目标等于禁止根、或为其祖先（含包含禁止根的目录）时拒绝；
-       目标为禁止根后代时拒绝，但仅当某显式允许根本身严格位于该禁止根
-       内部、且目标是该允许根的真后代时豁免（合法缓存目录，如仓库根内
-       的 ``.research-cache``）。允许根等于禁止根、允许根为禁止根祖先、
-       或目标不在任何显式允许根内时均不豁免。
+       目标为禁止根后代时拒绝，但仅当该禁止根内存在一个显式声明的
+       固定缓存根（``cache_roots``）、缓存根本身严格位于禁止根内部、
+       且目标是该缓存根的真后代时豁免（合法缓存目录，如仓库根内的
+       ``.research-cache``）。普通 ``allowed_roots``（包括目标父目录）
+       不参与豁免：把目标父目录列入允许根不能借此删除禁止根后代。
+       缓存根等于禁止根、为禁止根祖先、或目标不在任何缓存根内时
+       均不豁免。
     3. 允许根：目标等于允许根本身、或为允许根祖先时拒绝；目标不在任一
        允许根内时拒绝（完全落在允许根之外）。
-    4. 链接逃逸：目标自身或中间组件为符号链接/junction 且解析后越出
-       匹配允许根时拒绝。
+    4. 链接：在原始词法路径上逐组件检查符号链接/junction。目标自身
+       是链接/junction 直接拒绝（不跟随删除）；匹配根以下的任何链接
+       组件一律拒绝。词法路径与解析根不一致时回退到逐组件解析判定：
+       任一链接组件解析后越出匹配根仍拒绝。
 
     返回 (resolved_target, resolved_allowed_root, link_components)。
+    link_components 为原始词法路径上发现的链接组件（校验通过时为空）。
     """
     if not allowed_roots:
         raise _unsafe_cleanup(f"拒绝清理（未声明允许输出根）: {target}")
     resolved_target = _lexical_absolute(target)
     allowed_resolved = [_lexical_absolute(root) for root in allowed_roots]
     forbidden_resolved = [_lexical_absolute(root) for root in forbidden_roots]
+    cache_resolved = [_lexical_absolute(root) for root in cache_roots]
 
     # 用户主目录：目标等于主目录或包含主目录（祖先）时拒绝；主目录的后代
     # （如系统临时目录、.research-cache）不因此拒绝，仍须通过允许根与归属校验。
@@ -357,14 +383,22 @@ def _validate_cleanup_target(
                 f"拒绝清理受保护目录（禁止根）: {resolved_target}（受保护: {forbidden}）",
                 {"target": str(resolved_target), "protected": str(forbidden)},
             )
-        # 目标是禁止根后代：仅显式允许根严格位于该禁止根内部、且目标为其真后代时豁免。
+        # 目标是禁止根后代：仅显式声明的固定缓存根严格位于该禁止根内部、
+        # 且目标是该缓存根的真后代时豁免。allowed_roots 不参与豁免——
+        # 否则 ``--project-dir examples/flow-hvac/sub`` 把父目录列入允许根
+        # 即可删除禁止根内的源目录。
         if _is_within(resolved_target, forbidden):
             exempt = any(
-                root_resolved != forbidden
-                and _is_within(root_resolved, forbidden)
-                and resolved_target != root_resolved
-                and _is_within(resolved_target, root_resolved)
-                for root_resolved in allowed_resolved
+                _is_within(cache_resolved_root, forbidden)
+                and cache_resolved_root != forbidden
+                and resolved_target != cache_resolved_root
+                and _is_within(resolved_target, cache_resolved_root)
+                and any(
+                    resolved_target != allowed_root
+                    and _is_within(resolved_target, allowed_root)
+                    for allowed_root in allowed_resolved
+                )
+                for cache_resolved_root in cache_resolved
             )
             if not exempt:
                 raise _unsafe_cleanup(
@@ -395,25 +429,79 @@ def _validate_cleanup_target(
             {"target": str(resolved_target), "allowed_root": str(allowed_resolved[0])},
         )
 
-    # 链接逃逸：目标自身或中间组件为符号链接/junction 且解析后越出匹配根。
-    components = _existing_link_components(resolved_target)
-    for component in components:
+    # 链接判定：在原始词法路径上逐组件检查（不得先 resolve 再查——
+    # 解析后的路径上链接组件已消失）。目标自身是链接/junction 直接
+    # 拒绝，不跟随解析后的路径删除；匹配根以下的任何链接组件一律拒绝。
+    lexical_target = _lexical_absolute_no_resolve(target)
+    if _is_link_component(lexical_target):
         try:
-            component_resolved = component.resolve()
+            lexical_resolved = lexical_target.resolve()
         except (OSError, RuntimeError):
-            component_resolved = component
-        if component_resolved == matched_root or _is_within(
-            component_resolved, matched_root
-        ):
-            continue
+            lexical_resolved = lexical_target
         raise _unsafe_cleanup(
-            f"拒绝清理经符号链接/junction 越出允许根的目录: {resolved_target}（链接组件: {component} → {component_resolved}）",
+            f"拒绝清理符号链接/junction 目标本身: {lexical_target}（链接组件: {lexical_target} → {lexical_resolved}）",
             {
                 "target": str(resolved_target),
-                "link": str(component),
-                "link_target": str(component_resolved),
+                "link": str(lexical_target),
+                "link_target": str(lexical_resolved),
             },
         )
+    lexical_allowed = [
+        _lexical_absolute_no_resolve(root) for root in allowed_roots
+    ]
+    lexical_matched: Path | None = None
+    for lexical_root in lexical_allowed:
+        if _is_within(lexical_target, lexical_root):
+            lexical_matched = lexical_root
+            break
+    components: list[Path] = []
+    if lexical_matched is not None:
+        # 收集匹配根以下（不含根本身）的词法组件，逐个查链接。
+        below: list[Path] = []
+        current = lexical_target
+        while current != lexical_matched:
+            below.append(current)
+            parent = current.parent
+            if parent == current:
+                break
+            current = parent
+        for component in below:
+            if _is_link_component(component):
+                components.append(component)
+        if components:
+            first = components[0]
+            try:
+                first_resolved = first.resolve()
+            except (OSError, RuntimeError):
+                first_resolved = first
+            raise _unsafe_cleanup(
+                f"拒绝清理含符号链接/junction 组件的目录: {lexical_target}（链接组件: {first} → {first_resolved}）",
+                {
+                    "target": str(resolved_target),
+                    "link": str(first),
+                    "link_target": str(first_resolved),
+                },
+            )
+    else:
+        # 词法根与解析根不一致（匹配根的祖先本身含链接别名等情形）：
+        # 在词法路径上逐组件查链接，任一组件解析后越出匹配根即拒绝。
+        for component in _existing_link_components(lexical_target):
+            try:
+                component_resolved = component.resolve()
+            except (OSError, RuntimeError):
+                component_resolved = component
+            if component_resolved == matched_root or _is_within(
+                component_resolved, matched_root
+            ):
+                continue
+            raise _unsafe_cleanup(
+                f"拒绝清理经符号链接/junction 越出允许根的目录: {lexical_target}（链接组件: {component} → {component_resolved}）",
+                {
+                    "target": str(resolved_target),
+                    "link": str(component),
+                    "link_target": str(component_resolved),
+                },
+            )
     return resolved_target, matched_root, components
 
 
@@ -428,11 +516,24 @@ def _has_ownership_marker(target: Path) -> bool:
 
 
 def _has_project_state(target: Path) -> bool:
+    """归属证明须是可读且通过 schema 校验的 project-state.json。
+
+    只看文件存在不够：空文件、坏 JSON、缺必填字段的 ``{}`` 都不能
+    证明目录由本工具生成。复用 load_state 校验（其解析根会跟随
+    祖先链接，但本函数只在允许根/禁止根/逐组件链接校验之后调用，
+    链接目标在调用点已被拒绝）。
+    """
     state_path = target / STATE_FILENAME
     try:
-        return state_path.is_file() and not state_path.is_symlink()
+        if state_path.is_symlink() or not state_path.is_file():
+            return False
     except OSError:
         return False
+    try:
+        load_state(target)
+    except Exception:
+        return False
+    return True
 
 
 def mark_owned_directory(target: Path) -> Path:
@@ -453,20 +554,28 @@ def guarded_rmtree(
     allowed_roots: list[Path] | tuple[Path, ...],
     ownership: str = "marker",
     forbidden_roots: list[Path] | tuple[Path, ...] = (),
+    cache_roots: list[Path] | tuple[Path, ...] = (),
 ) -> bool:
     """带守卫地递归删除目录：不存在返回 False，已存在且通过校验返回 True。
 
     ownership:
     - ``"marker"``：目标根目录须含固定归属标记文件（E2E 物化输出）。旧缓存迁移：
-      无标记但含 ``project-state.json`` 的既有目录同样视为本工具生成的归属证明
-      （标记机制引入前的物化输出由 ``init_project`` 写入状态文件），仍须先通过
-      调用方显式允许根/禁止根/链接校验；两者皆无的任意目录仍拒绝。
-    - ``"project_state"``：目标根目录须含 project-state.json（项目根校验后
-      的固定子目录场景通常直接调 reset_project_output_directory）。
+      无标记但含通过 schema 校验的 ``project-state.json`` 的既有目录同样
+      视为本工具生成的归属证明（标记机制引入前的物化输出由
+      ``init_project`` 写入状态文件），仍须先通过调用方显式允许根/禁止根/
+      固定缓存根/逐组件链接校验；两者皆无的任意目录仍拒绝。
+    - ``"project_state"``：目标根目录须含通过 schema 校验的
+      project-state.json（项目根校验后的固定子目录场景通常直接调
+      reset_project_output_directory）。
     校验失败抛 ProjectError(code="unsafe_cleanup")，哨兵/原目录保持不变。
+    禁止根豁免只认 ``cache_roots`` 中显式声明的固定缓存根（默认空，
+    即无豁免），普通 allowed 根不参与豁免。
     """
     resolved_target, _matched, _components = _validate_cleanup_target(
-        target, allowed_roots, forbidden_roots=forbidden_roots
+        target,
+        allowed_roots,
+        forbidden_roots=forbidden_roots,
+        cache_roots=cache_roots,
     )
     if not resolved_target.exists():
         return False
@@ -495,9 +604,8 @@ def guarded_rmtree(
             f"拒绝清理无归属证明的目录（缺 {proof}）: {resolved_target}",
             {"target": str(resolved_target), "proof": proof},
         )
-    # 目录内不得藏有指向允许范围外的链接（shutil.rmtree 本身不跟随，
-    # 但显式拒绝能避免后续代码误把该树当作可信输出遍历）。
-    allowed_resolved = [_lexical_absolute(root) for root in allowed_roots]
+    # 目录内不得藏有任何符号链接/junction（即使解析后落在允许根内，
+    # 也可能指向归属目录之外的其他输出；显式拒绝避免误删链接目标）。
     for child in resolved_target.rglob("*"):
         try:
             is_link = _is_link_component(child)
@@ -509,13 +617,8 @@ def guarded_rmtree(
             child_resolved = child.resolve()
         except (OSError, RuntimeError):
             child_resolved = child
-        if any(
-            child_resolved == root or _is_within(child_resolved, root)
-            for root in allowed_resolved
-        ):
-            continue
         raise _unsafe_cleanup(
-            f"拒绝清理含越界链接的目录: {resolved_target}（链接: {child} → {child_resolved}）",
+            f"拒绝清理含符号链接/junction 的目录: {resolved_target}（链接: {child} → {child_resolved}）",
             {
                 "target": str(resolved_target),
                 "link": str(child),
@@ -531,16 +634,22 @@ def reset_owned_directory(
     allowed_roots: list[Path] | tuple[Path, ...],
     ownership: str = "marker",
     forbidden_roots: list[Path] | tuple[Path, ...] = (),
+    cache_roots: list[Path] | tuple[Path, ...] = (),
 ) -> Path:
     """校验后清理已归属输出并重建为空目录，最后重新写入归属标记。
 
     目标不存在时直接创建并标记；已存在时必须通过归属证明校验，
     无标记的既有目录直接拒绝（不创建、不删除、抛 unsafe_cleanup）。
+    禁止根豁免只认 ``cache_roots``（默认空即无豁免），透传给内层守卫。
     """
     resolved_target, _matched, _components = _validate_cleanup_target(
-        target, allowed_roots, forbidden_roots=forbidden_roots
+        target,
+        allowed_roots,
+        forbidden_roots=forbidden_roots,
+        cache_roots=cache_roots,
     )
-    if resolved_target.is_symlink() or resolved_target.is_file():
+    lexical_target = _lexical_absolute_no_resolve(target)
+    if _is_link_component(lexical_target) or resolved_target.is_file():
         raise _unsafe_cleanup(
             f"拒绝覆盖非目录目标: {resolved_target}",
             {"target": str(resolved_target)},
@@ -551,17 +660,49 @@ def reset_owned_directory(
             allowed_roots=[_matched],
             ownership=ownership,
             forbidden_roots=forbidden_roots,
+            cache_roots=cache_roots,
         )
     resolved_target.mkdir(parents=True, exist_ok=True)
     return mark_owned_directory(resolved_target)
 
 
+def _lexical_normalize_relative(relative: str) -> list[str]:
+    """词法归一相对路径：反斜杠当分隔符，折叠 ``.``/``..``，大小写保留原样。
+
+    返回归一后的组件栈；``..`` 越过起点、空路径等非法情形返回空列表
+    的调用方须结合原文拒绝（本函数只做归一，不抛错）。
+    组件的 ``..`` 处理：栈非空时弹出栈顶；栈为空时记为越界标记，
+    使首段检查与空检查失败、由调用方拒绝。
+    """
+    parts: list[str] = []
+    escaped = False
+    for part in re.split(r"[\\/]+", relative):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+            else:
+                escaped = True
+            continue
+        parts.append(part)
+    if escaped:
+        # 越界标记：空栈使调用方按无效相对路径拒绝。
+        return []
+    return parts
+
+
 def reset_project_output_directory(root: Path, relative: str) -> Path:
     """重置项目根内的固定输出子目录（analysis/xxx、typesetting/xxx 等）。
 
-    守卫：项目根须含 project-state.json（归属证明）；相对路径经
-    safe_project_path 限制在项目根内；解析后仍须位于项目根内且中间组件
-    不得指向根外；input/ 为输入根，直接拒绝。成功时返回已清空的目录（已创建）。
+    守卫：项目根须含通过 schema 校验的 project-state.json（归属证明）；
+    相对路径先词法归一（处理 ``.``/``..``/反斜杠/大小写折叠），拒绝空、
+    ``.``、``..`` 与首段为 input（不区分大小写）的路径——故
+    ``./input``、``INPUT``、``x/../input``、空串均拒绝；再经
+    safe_project_path 限制在项目根内，并确认解析后位于项目根内且不
+    在 root/input 下；链接在原始词法路径上逐组件检查，根以下的
+    符号链接/junction 组件一律拒绝且不跟随删除。成功时返回已清空
+    的目录（已创建）。
     """
     resolved_root = _lexical_absolute(root)
     if not _has_project_state(resolved_root):
@@ -569,11 +710,11 @@ def reset_project_output_directory(root: Path, relative: str) -> Path:
             f"拒绝在无项目状态（{STATE_FILENAME}）的根下重置输出目录: {resolved_root}（{relative}）",
             {"target": str(resolved_root / relative), "proof": STATE_FILENAME},
         )
-    normalized = relative.replace("\\", "/").strip("/")
-    if normalized.split("/")[0] == "input" or normalized == "input":
+    parts = _lexical_normalize_relative(relative)
+    if not parts or parts[0].casefold() == "input":
         raise _unsafe_cleanup(
-            f"拒绝清理项目输入根: {resolved_root / relative}",
-            {"target": str(resolved_root / relative)},
+            f"拒绝清理项目输入根或无效相对路径: {resolved_root / relative}（归一组件: {parts}）",
+            {"target": str(resolved_root / relative), "normalized": "/".join(parts)},
         )
     try:
         target = safe_project_path(resolved_root, relative)
@@ -582,9 +723,26 @@ def reset_project_output_directory(root: Path, relative: str) -> Path:
             f"拒绝清理越出项目根的输出（{exc.code}）: {resolved_root / relative}（{exc}）",
             {"target": str(resolved_root / relative), "reason": exc.code},
         ) from exc
-    # safe_project_path 已保证解析后在根内；再逐组件检查链接逃逸。
-    current = target
-    while True:
+    # safe_project_path 已保证解析后在根内；再确认不在根内 input 下
+    # （大小写不敏感地比较解析后路径）。
+    input_root = resolved_root / "input"
+    if target == input_root or _is_within(target, input_root):
+        raise _unsafe_cleanup(
+            f"拒绝清理项目输入根: {target}（输入根: {input_root}）",
+            {"target": str(target), "protected": str(input_root)},
+        )
+    if target == resolved_root or not _is_within(target, resolved_root):
+        raise _unsafe_cleanup(
+            f"拒绝清理项目根自身或根外输出: {target}（项目根: {resolved_root}）",
+            {"target": str(target), "protected": str(resolved_root)},
+        )
+    # 链接判定：在原始词法路径（未解析的项目根 + 归一组件）上逐组件
+    # 检查；根以下任一组件是符号链接/junction 即拒绝，不跟随删除。
+    # 不能对 safe_project_path 的解析结果查链接（组件已被解析掉）。
+    lexical_root = _lexical_absolute_no_resolve(root)
+    lexical_target = lexical_root.joinpath(*parts)
+    current = lexical_target
+    while current != lexical_root:
         try:
             is_link = _is_link_component(current)
         except OSError:
@@ -594,17 +752,14 @@ def reset_project_output_directory(root: Path, relative: str) -> Path:
                 resolved_component = current.resolve()
             except (OSError, RuntimeError):
                 resolved_component = current
-            if not _is_within(resolved_component, resolved_root):
-                raise _unsafe_cleanup(
-                    f"拒绝清理经符号链接/junction 越出项目根的输出: {target}（链接: {current} → {resolved_component}）",
-                    {
-                        "target": str(target),
-                        "link": str(current),
-                        "link_target": str(resolved_component),
-                    },
-                )
-        if current == resolved_root:
-            break
+            raise _unsafe_cleanup(
+                f"拒绝清理含符号链接/junction 组件的输出: {lexical_target}（链接: {current} → {resolved_component}）",
+                {
+                    "target": str(target),
+                    "link": str(current),
+                    "link_target": str(resolved_component),
+                },
+            )
         parent = current.parent
         if parent == current:
             break
@@ -615,6 +770,10 @@ def reset_project_output_directory(root: Path, relative: str) -> Path:
                 f"拒绝递归清理非目录目标: {target}",
                 {"target": str(target)},
             )
+        # 删除前再以词法目标确认不是链接（与上面逐组件检查互补）；
+        # 通过后对解析目标递归删除，rmtree 不跟随其内部链接，
+        # 但内部链接已在 guarded 语义外——此处仅删除已校验的固定
+        # 子目录树，目标自身与中间组件均已确认非链接。
         shutil.rmtree(target)
     target.mkdir(parents=True, exist_ok=True)
     return target
@@ -633,14 +792,19 @@ def guarded_rmtree_quiet(
     并把原因写到返回 False 的调用方日志（见 export._cleanup_quiet）。
     """
     resolved_target = _lexical_absolute(target)
+    # 链接检查必须在原始词法路径上进行（先 resolve 再查等于查不到）：
+    # 目标自身是链接/junction 时直接放弃清理，不跟随删除。
+    lexical_target = _lexical_absolute_no_resolve(target)
+    if _is_link_component(lexical_target):
+        return False
     resolved_roots = [_lexical_absolute(root) for root in allowed_roots]
     if not any(_is_within(resolved_target, root) for root in resolved_roots):
         return False
-    if resolved_target.is_symlink() or resolved_target.is_file():
+    if resolved_target.is_file():
         return False
     if not resolved_target.exists():
         return False
-    components = _existing_link_components(resolved_target)
+    components = _existing_link_components(lexical_target)
     for component in components:
         try:
             component_resolved = component.resolve()
