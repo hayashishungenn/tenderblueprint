@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import io
 import json
 import re
@@ -567,7 +568,13 @@ def render_pages(brief: dict, docs: dict, variant: str, scoring: list[dict]) -> 
             cards = ", ".join(f'tb-card([{esc(v)}], [{esc(k)}])' for v, k in metrics)
             L += f"#grid(columns: (1fr, 1fr, 1fr, 1fr), gutter: 8pt, {cards})\n\n"
             seg_text = "；".join(f"{s.get('name')}（{s.get('segment_id')}）" for s in segments)
-            L += esc(f"施工段：{seg_text}。合同截止 {deadline.get('deadline_date')}；本页指标与文字型第1章同源，全部为合成草稿数据。") + "\n"
+            unit_totals: dict[str, float] = {}
+            for wp in packages:
+                if wp.get("milestone") or wp.get("quantity") is None:
+                    continue
+                unit_totals[wp.get("unit")] = unit_totals.get(wp.get("unit"), 0) + float(wp["quantity"])
+            unit_text = "；".join(f"{k} 合计 {fmt_num(v)} {k}" for k, v in sorted(unit_totals.items()))
+            L += esc(f"施工段：{seg_text}。合同截止 {deadline.get('deadline_date')}；按单位汇总工程量：{unit_text}。汇总只按相同量纲相加，与文字型第3章同源；本页指标与文字型第1章同源，全部为合成草稿数据。") + "\n"
         elif kind == "segments_flow":
             flow_label = (flow.get("flow_type_labels") or {}).get(flow.get("flow_type"), flow.get("flow_type"))
             L += esc(f"流水类型：{flow_label}。施工段顺序即流水段序，各段timeline由排程开始与完成日期界定。") + "\n\n"
@@ -708,27 +715,395 @@ def key_numbers(docs: dict, scoring: list[dict]) -> dict:
     }
 
 
+def _sub_typ_text(project: Path, sub: str) -> str:
+    d = project / sub
+    if not d.is_dir():
+        return ""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(d.glob("*.typ")))
+
+
 def _all_typ_text(project: Path) -> str:
-    parts = []
-    for sub in ("chapters", "pages"):
-        d = project / sub
-        if d.is_dir():
-            for p in sorted(d.glob("*.typ")):
-                parts.append(p.read_text(encoding="utf-8"))
-    return "\n".join(parts)
+    return "\n".join(_sub_typ_text(project, sub) for sub in ("chapters", "pages"))
 
 
-def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[dict], build: bool) -> dict:
+def _num_eq(actual: object, expected: float) -> bool:
+    try:
+        return abs(float(actual) - float(expected)) < 1e-9  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+
+
+def _load_json_from(path: Path, label: str):
+    assert path.is_file(), f"{label} 缺失: {path}"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise AssertionError(f"{label} JSON 解析失败: {path}: {exc}") from exc
+
+
+def _registry_items(data: object, label: str) -> list:
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return data["items"]
+    raise AssertionError(f"{label} 必须是数组或 items 数组，实际 {type(data).__name__}: {path_hint(data)}")
+
+
+def path_hint(data: object) -> str:
+    return repr(data)[:120]
+
+
+def _block_entry_pages(entry: dict) -> list[int]:
+    pages: list[int] = []
+    for key in ("pages", "pdf_pages", "page"):
+        value = entry.get(key)
+        if isinstance(value, list):
+            pages.extend(p for p in value if isinstance(p, int) and not isinstance(p, bool))
+        elif isinstance(value, int) and not isinstance(value, bool):
+            pages.append(value)
+    return sorted(set(pages))
+
+
+def _verify_response_matrix(project: Path, scoring: list[dict]) -> dict:
+    """矩阵行页码逐项与 block-page-index 对齐（S14 R05/R06）。"""
+    matrix = _load_json_from(
+        project / "analysis" / "response-matrix.json", "analysis/response-matrix.json"
+    )
+    assert isinstance(matrix, dict), "analysis/response-matrix.json 必须是对象"
+    block_index = _load_json_from(
+        project / "build" / "document" / "block-page-index.json",
+        "build/document/block-page-index.json",
+    )
+    assert isinstance(block_index, list), "build/document/block-page-index.json 必须是数组"
+    page_by_block: dict[str, list[int]] = {}
+    for entry in block_index:
+        assert isinstance(entry, dict) and entry.get("block_id"), (
+            f"build/document/block-page-index.json 条目缺少 block_id: {entry!r}"
+        )
+        pages = _block_entry_pages(entry)
+        if pages:
+            merged = sorted(set(page_by_block.get(str(entry["block_id"]), [])) | set(pages))
+            page_by_block[str(entry["block_id"])] = merged
+    blocks = _registry_items(
+        _load_json_from(project / "data" / "content_blocks.json", "data/content_blocks.json"),
+        "data/content_blocks.json",
+    )
+    linked_req: dict[str, list[str]] = {}
+    linked_crit: dict[str, list[str]] = {}
+    for block in blocks:
+        assert isinstance(block, dict) and block.get("block_id"), (
+            f"data/content_blocks.json 条目缺少 block_id: {block!r}"
+        )
+        for rid in block.get("requirement_ids") or []:
+            linked_req.setdefault(str(rid), []).append(str(block["block_id"]))
+        for cid in block.get("criterion_ids") or []:
+            linked_crit.setdefault(str(cid), []).append(str(block["block_id"]))
+    requirements = _registry_items(
+        _load_json_from(project / "data" / "requirements.json", "data/requirements.json"),
+        "data/requirements.json",
+    )
+    rows = matrix.get("rows")
+    assert isinstance(rows, list), "analysis/response-matrix.json 字段 rows 必须是数组"
+    summary = matrix.get("summary")
+    assert isinstance(summary, dict), "analysis/response-matrix.json 缺少 summary 对象"
+    weight_by_id = {str(s["id"]): s["weight"] for s in scoring}
+    crit_rows = [r for r in rows if r.get("kind") == "criterion"]
+    req_rows = [r for r in rows if r.get("kind") == "requirement"]
+    assert len(crit_rows) == len(scoring), (
+        f"analysis/response-matrix.json 评分行数 {len(crit_rows)} 与评分项数 {len(scoring)} 不一致"
+    )
+    assert len(req_rows) == len(requirements), (
+        f"analysis/response-matrix.json 要求行数 {len(req_rows)} 与 data/requirements.json 项数 {len(requirements)} 不一致"
+    )
+    seen_crit: set[str] = set()
+    for row in rows:
+        kind = row.get("kind")
+        assert kind in ("requirement", "criterion"), (
+            f"analysis/response-matrix.json 行 kind 异常: {kind!r}（{row.get('id')!r}）"
+        )
+        row_id = str(row.get("id") or "")
+        linked = (linked_req if kind == "requirement" else linked_crit).get(row_id, [])
+        assert set(row.get("content_blocks") or []) == set(linked), (
+            f"analysis/response-matrix.json 行 {kind} {row_id} 字段 content_blocks="
+            f"{row.get('content_blocks')} 与 data/content_blocks.json 关联 {linked} 不一致"
+        )
+        expected_pages = sorted({p for bid in linked for p in page_by_block.get(bid, [])})
+        assert row.get("pdf_pages") == expected_pages, (
+            f"analysis/response-matrix.json 行 {kind} {row_id} 字段 pdf_pages={row.get('pdf_pages')} "
+            f"与 build/document/block-page-index.json 派生页码 {expected_pages} 不一致"
+        )
+        expected_page = expected_pages[0] if expected_pages else None
+        assert row.get("pdf_page") == expected_page, (
+            f"analysis/response-matrix.json 行 {kind} {row_id} 字段 pdf_page={row.get('pdf_page')} "
+            f"与期望最小页 {expected_page} 不一致"
+        )
+        expected_source = "blocks" if expected_pages else "unavailable"
+        assert row.get("page_source") == expected_source, (
+            f"analysis/response-matrix.json 行 {kind} {row_id} 字段 page_source={row.get('page_source')} "
+            f"与期望 {expected_source} 不一致"
+        )
+        assert row.get("page_mapping") == ("content_block" if expected_pages else "unavailable"), (
+            f"analysis/response-matrix.json 行 {kind} {row_id} 字段 page_mapping={row.get('page_mapping')} 与期望不一致"
+        )
+        if kind == "criterion":
+            assert row_id not in seen_crit, f"analysis/response-matrix.json 评分行重复: {row_id}"
+            seen_crit.add(row_id)
+            assert row_id in weight_by_id, f"analysis/response-matrix.json 含未知评分项行: {row_id}"
+            assert _num_eq(row.get("max_score"), float(weight_by_id[row_id])), (
+                f"analysis/response-matrix.json 行 criterion {row_id} 字段 max_score={row.get('max_score')} "
+                f"与有效权重 {weight_by_id[row_id]} 不一致"
+            )
+    assert summary.get("requirements") == len(req_rows), (
+        f"analysis/response-matrix.json summary.requirements={summary.get('requirements')} 与要求行数 {len(req_rows)} 不一致"
+    )
+    assert summary.get("criteria") == len(crit_rows), (
+        f"analysis/response-matrix.json summary.criteria={summary.get('criteria')} 与评分行数 {len(crit_rows)} 不一致"
+    )
+    assert summary.get("content_blocks") == len(blocks), (
+        f"analysis/response-matrix.json summary.content_blocks={summary.get('content_blocks')} 与块数 {len(blocks)} 不一致"
+    )
+    assert summary.get("page_index_available") == bool(page_by_block), (
+        f"analysis/response-matrix.json summary.page_index_available={summary.get('page_index_available')} "
+        f"与 block-page-index 是否非空 {bool(page_by_block)} 不一致"
+    )
+    expected_covered = sum(1 for r in crit_rows if r.get("scoreable"))
+    assert summary.get("criteria_covered") == expected_covered, (
+        f"analysis/response-matrix.json summary.criteria_covered={summary.get('criteria_covered')} 与行 scoreable 计数 {expected_covered} 不一致"
+    )
+    no_evidence = {str(r.get("id")) for r in crit_rows if not r.get("evidence_complete")}
+    assert set(matrix.get("criteria_without_evidence") or []) == no_evidence, (
+        f"analysis/response-matrix.json 字段 criteria_without_evidence={matrix.get('criteria_without_evidence')} "
+        f"与行 evidence_complete 派生 {sorted(no_evidence)} 不一致"
+    )
+    assert summary.get("criteria_without_evidence") == len(no_evidence), (
+        f"analysis/response-matrix.json summary.criteria_without_evidence={summary.get('criteria_without_evidence')} 与派生计数 {len(no_evidence)} 不一致"
+    )
+    return matrix
+
+
+def _verify_scoring_report(
+    project: Path, scoring: list[dict], criteria_by_id: dict, rules: dict
+) -> dict:
+    """评分报告逐项与 criteria.json、scoring_rules.json、有效权重对齐（R05）。"""
+    report = _load_json_from(
+        project / "review" / "scoring-report.json", "review/scoring-report.json"
+    )
+    assert isinstance(report, dict), "review/scoring-report.json 必须是对象"
+    total_weight = sum(float(s["weight"]) for s in scoring)
+    assert report.get("criteria_count") == len(scoring), (
+        f"review/scoring-report.json 字段 criteria_count={report.get('criteria_count')} 与评分项数 {len(scoring)} 不一致"
+    )
+    assert _num_eq(report.get("total_max"), total_weight), (
+        f"review/scoring-report.json 字段 total_max={report.get('total_max')} 与有效权重合计 {total_weight} 不一致"
+    )
+    assert _num_eq(report.get("declared_total"), total_weight), (
+        f"review/scoring-report.json 字段 declared_total={report.get('declared_total')} 与有效权重合计 {total_weight} 不一致"
+    )
+    assert _num_eq(rules.get("declared_total"), total_weight), (
+        f"data/scoring_rules.json 字段 declared_total={rules.get('declared_total')} 与有效权重合计 {total_weight} 不一致"
+    )
+    expected_low = sum(
+        float(c.get("score_low")) if c.get("score_low") is not None else 0.0
+        for c in criteria_by_id.values()
+    )
+    expected_high = sum(
+        float(c.get("score_high")) if c.get("score_high") is not None else float(c.get("max_score") or 0)
+        for c in criteria_by_id.values()
+    )
+    assert _num_eq(report.get("certain_score"), expected_low), (
+        f"review/scoring-report.json 字段 certain_score={report.get('certain_score')} 与 data/criteria.json score_low 合计 {expected_low} 不一致"
+    )
+    assert _num_eq(report.get("conservative_low"), expected_low), (
+        f"review/scoring-report.json 字段 conservative_low={report.get('conservative_low')} 与 data/criteria.json score_low 合计 {expected_low} 不一致"
+    )
+    assert _num_eq(report.get("optimistic_high"), expected_high), (
+        f"review/scoring-report.json 字段 optimistic_high={report.get('optimistic_high')} 与 data/criteria.json score_high 合计 {expected_high} 不一致"
+    )
+    assert _num_eq(report.get("coverage"), 1.0), (
+        f"review/scoring-report.json 字段 coverage={report.get('coverage')} 与期望 1.0（全部评分项区间已知）不一致"
+    )
+    assert report.get("unknown_ids") == [], (
+        f"review/scoring-report.json 字段 unknown_ids={report.get('unknown_ids')} 与期望 [] 不一致"
+    )
+    detail = report.get("criteria")
+    assert isinstance(detail, dict), "review/scoring-report.json 字段 criteria 必须是对象"
+    for s in scoring:
+        sid = str(s["id"])
+        entry = detail.get(sid)
+        assert isinstance(entry, dict), f"review/scoring-report.json 字段 criteria.{sid} 缺失"
+        crit = criteria_by_id[sid]
+        assert _num_eq(entry.get("max_score"), float(s["weight"])), (
+            f"review/scoring-report.json 字段 criteria.{sid}.max_score={entry.get('max_score')} 与有效权重 {s['weight']} 不一致"
+        )
+        assert _num_eq(entry.get("score_low"), float(crit.get("score_low") or 0)), (
+            f"review/scoring-report.json 字段 criteria.{sid}.score_low={entry.get('score_low')} 与 data/criteria.json score_low={crit.get('score_low')} 不一致"
+        )
+        assert _num_eq(entry.get("score_high"), float(crit.get("score_high") or 0)), (
+            f"review/scoring-report.json 字段 criteria.{sid}.score_high={entry.get('score_high')} 与 data/criteria.json score_high={crit.get('score_high')} 不一致"
+        )
+    blocker_issues = [
+        i for i in (report.get("issues") or []) if isinstance(i, dict) and i.get("severity") == "blocker"
+    ]
+    assert not blocker_issues, (
+        f"review/scoring-report.json 字段 issues 含 blocker: {blocker_issues}"
+    )
+    assert report.get("blockers") is False, (
+        f"review/scoring-report.json 字段 blockers={report.get('blockers')} 与期望 False 不一致"
+    )
+    return report
+
+
+def _verify_review_plan(project: Path, matrix: dict | None, present: dict[str, bool]) -> dict:
+    """复核报告摘要与响应矩阵 blockers、产物哈希逐项对齐（R05）。"""
+    review = _load_json_from(project / "review" / "review-plan.json", "review/review-plan.json")
+    assert isinstance(review, dict), "review/review-plan.json 必须是对象"
+    if matrix is not None:
+        matrix_blockers = (matrix.get("summary") or {}).get("blockers")
+        assert review.get("blockers") == matrix_blockers, (
+            f"review/review-plan.json 字段 blockers={review.get('blockers')} 与 "
+            f"analysis/response-matrix.json summary.blockers={matrix_blockers} 不一致"
+        )
+    artifacts = review.get("artifacts") or {}
+    rel_by_name = {
+        "response_matrix": "analysis/response-matrix.json",
+        "scoring_report": "review/scoring-report.json",
+    }
+    for name, rel in rel_by_name.items():
+        assert artifacts.get(name) == present.get(name, False), (
+            f"review/review-plan.json 字段 artifacts.{name}={artifacts.get(name)} 与产物 {rel} 是否存在 {present.get(name, False)} 不一致"
+        )
+    hashes = review.get("artifact_sha256") or {}
+    for name, rel in rel_by_name.items():
+        if not present.get(name):
+            continue
+        recorded = hashes.get(name)
+        if not recorded:
+            continue
+        actual = hashlib.sha256((project / rel).read_bytes()).hexdigest()
+        assert recorded == actual, (
+            f"review/review-plan.json 字段 artifact_sha256.{name}={recorded} 与 {rel} 实际 SHA-256 {actual} 不一致（产物已变更，须重跑 review）"
+        )
+    return review
+
+
+def verify(
+    project: Path,
+    brief: dict,
+    docs: dict,
+    variant: str,
+    scoring: list[dict],
+    build: bool,
+    pipeline: bool = False,
+) -> dict:
+    """逐项比对正文、图册、评分输入、矩阵与报告（S14 R05）。
+
+    pipeline=False 时为结构校验：正文/图册分源文本、criteria.json 与
+    scoring_rules.json 必查；管线产物（矩阵/评分/复核报告）存在时一并
+    逐项比对。pipeline=True 时三份管线产物缺失直接失败（不得跳过）。
+    run_slice 在 pipeline 模式下先跑管线再调用本函数。
+    """
     kn = key_numbers(docs, scoring)
-    typ_text = _all_typ_text(project)
-    assert not FABRICATED_STD_RE.search(typ_text), "生成正文含疑似编造的标准号（GB/JGJ 等）"
+    doc_text = _sub_typ_text(project, "chapters")
+    vis_text = _sub_typ_text(project, "pages")
     brief_text = json.dumps(brief, ensure_ascii=False)
     assert not FABRICATED_STD_RE.search(brief_text), "content-brief 含疑似编造的标准号"
-    for needle in (str(kn["finish_date"]), fmt_num(kn["labor_peak"])):
-        assert needle in typ_text, f"正文/图册缺关键数字 {needle}"
+    sources = (
+        ("正文 chapters/*.typ", doc_text),
+        ("图册 pages/*.typ", vis_text),
+    )
+    for label, text in sources:
+        assert text.strip(), f"{label} 无源文件（为空）"
+        assert not FABRICATED_STD_RE.search(text), f"{label} 含疑似编造的标准号"
+    # 1) key_numbers 全部数值分别出现在正文与图册源文本（不得合并抽查）。
+    needles: list[tuple[str, str]] = []
+    for field in ("start_date", "deadline_date", "finish_date", "labor_peak_date"):
+        value = kn.get(field)
+        if value not in (None, ""):
+            needles.append((f"key_numbers.{field}", str(value)))
+    for field in (
+        "duration_workdays",
+        "labor_peak",
+        "scheduled_person_days",
+        "man_days_nominal",
+    ):
+        value = kn.get(field)
+        if value is not None:
+            needles.append((f"key_numbers.{field}", fmt_num(value)))
+    for unit, value in sorted((kn.get("quantities_by_unit") or {}).items()):
+        needles.append((f"key_numbers.quantities_by_unit[{unit}]", fmt_num(value)))
+    for pid in sorted(kn.get("packages") or {}):
+        pkg = kn["packages"][pid] or {}
+        if pkg.get("quantity") is not None:
+            needles.append((f"key_numbers.packages[{pid}].quantity", fmt_num(pkg["quantity"])))
+        if pkg.get("duration_days") is not None:
+            needles.append((f"key_numbers.packages[{pid}].duration_days", fmt_num(pkg["duration_days"])))
+    for field, needle in needles:
+        for label, text in sources:
+            assert needle in text, f"{label} 缺少数值字段 {field}={needle}"
     for s in scoring:
-        assert s["id"] in typ_text and s["name"] in typ_text, f"评分项 {s['id']} 未响应"
-        assert f"{fmt_num(s['weight'])} 分" in typ_text, f"评分项 {s['id']} 分值未注入"
+        for label, text in sources:
+            assert s["id"] in text, f"{label} 缺少评分项编号字段 scoring[{s['id']}].id"
+            assert s["name"] in text, f"{label} 缺少评分项名称字段 scoring[{s['id']}].name={s['name']}"
+            assert f"{fmt_num(s['weight'])} 分" in text, (
+                f"{label} 评分项 {s['id']} 字段 weight={fmt_num(s['weight'])} 的分值未注入"
+            )
+    # 2) 评分输入逐项等于 effective_scoring（b 变参覆盖后的有效权重）。
+    criteria_items = _registry_items(
+        _load_json_from(project / "data" / "criteria.json", "data/criteria.json"),
+        "data/criteria.json",
+    )
+    assert len(criteria_items) == len(scoring), (
+        f"data/criteria.json 项数 {len(criteria_items)} 与评分项数 {len(scoring)} 不一致"
+    )
+    criteria_by_id: dict[str, dict] = {}
+    for entry in criteria_items:
+        assert isinstance(entry, dict), f"data/criteria.json 条目必须是对象: {entry!r}"
+        cid = str(entry.get("criterion_id") or "")
+        assert cid, f"data/criteria.json 条目缺少 criterion_id: {entry!r}"
+        assert cid not in criteria_by_id, f"data/criteria.json 评分项重复: {cid}"
+        criteria_by_id[cid] = entry
+    expected_ids = {str(s["id"]) for s in scoring}
+    assert set(criteria_by_id) == expected_ids, (
+        f"data/criteria.json 评分项集合 {sorted(criteria_by_id)} 与有效评分项 {sorted(expected_ids)} 不一致"
+    )
+    rules = _load_json_from(project / "data" / "scoring_rules.json", "data/scoring_rules.json")
+    assert isinstance(rules, dict), "data/scoring_rules.json 必须是对象"
+    total_weight = sum(float(s["weight"]) for s in scoring)
+    assert _num_eq(rules.get("declared_total"), total_weight), (
+        f"data/scoring_rules.json 字段 declared_total={rules.get('declared_total')} 与有效权重合计 {total_weight} 不一致"
+    )
+    assert rules.get("precision") == 2, (
+        f"data/scoring_rules.json 字段 precision={rules.get('precision')} 与期望 2 不一致"
+    )
+    for s in scoring:
+        sid = str(s["id"])
+        crit = criteria_by_id[sid]
+        weight = float(s["weight"])
+        assert _num_eq(crit.get("max_score"), weight), (
+            f"data/criteria.json 评分项 {sid} 字段 max_score={crit.get('max_score')} 与 effective_scoring（变参 {variant}）权重 {weight} 不一致"
+        )
+        assert _num_eq(crit.get("score_low"), 0.0), (
+            f"data/criteria.json 评分项 {sid} 字段 score_low={crit.get('score_low')} 与期望 0 不一致"
+        )
+        assert _num_eq(crit.get("score_high"), weight), (
+            f"data/criteria.json 评分项 {sid} 字段 score_high={crit.get('score_high')} 与有效权重 {weight} 不一致"
+        )
+        assert crit.get("status") == "unknown", (
+            f"data/criteria.json 评分项 {sid} 字段 status={crit.get('status')} 与期望 unknown 不一致"
+        )
+        assert str(s["name"]) in str(crit.get("rule_text") or ""), (
+            f"data/criteria.json 评分项 {sid} 字段 rule_text 未登记评分项名称 {s['name']}: {crit.get('rule_text')}"
+        )
+        mapped = _mapped_chapter_ids(project, brief, s)
+        assert crit.get("chapter_ids") == mapped, (
+            f"data/criteria.json 评分项 {sid} 字段 chapter_ids={crit.get('chapter_ids')} 与实际块/responds_in 映射 {mapped} 不一致"
+        )
+        assert crit.get("chapter_id") == (mapped[0] if mapped else ""), (
+            f"data/criteria.json 评分项 {sid} 字段 chapter_id={crit.get('chapter_id')} 与映射首章 {(mapped[0] if mapped else '')} 不一致"
+        )
+        assert crit.get("location_status") == ("located" if mapped else "unlocated"), (
+            f"data/criteria.json 评分项 {sid} 字段 location_status={crit.get('location_status')} 与映射 {mapped} 不一致"
+        )
     if variant == "a":
         expected_path = project / "data" / "flow-expected.json"
         if expected_path.is_file():
@@ -751,6 +1126,13 @@ def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[d
         assert vis_report["pages"] == len(brief.get("pages", [])), "图册单页溢出或缺页"
         w, h = vis_report["page_size_pt"]
         assert abs(w - 960.0) < 1.0 and abs(h - 540.0) < 1.0, vis_report["page_size_pt"]
+        block_index_file = _load_json_from(
+            project / "build" / "document" / "block-page-index.json",
+            "build/document/block-page-index.json",
+        )
+        assert block_index_file == doc_report.get("block_page_index"), (
+            "build/document/report.json 字段 block_page_index 与 build/document/block-page-index.json 内容不一致"
+        )
         result["document"] = {
             "pages": doc_report["pages"], "page_size_pt": doc_report["page_size_pt"],
             "text_chars": doc_report["text_chars"], "pdf": doc_report.get("pdf"),
@@ -766,6 +1148,34 @@ def verify(project: Path, brief: dict, docs: dict, variant: str, scoring: list[d
         }
         assert all(e.get("start_page") for e in doc_report.get("page_index", [])), doc_report.get("page_index")
         assert all(e.get("title_found") for e in vis_report.get("page_index", [])), vis_report.get("page_index")
+    # 3) 管线产物：pipeline=True 缺失直接失败；存在时逐项比对（不得跳过）。
+    artifact_rels = {
+        "response_matrix": "analysis/response-matrix.json",
+        "scoring_report": "review/scoring-report.json",
+        "review_plan": "review/review-plan.json",
+    }
+    present = {name: (project / rel).is_file() for name, rel in artifact_rels.items()}
+    if pipeline:
+        for name, rel in artifact_rels.items():
+            assert present[name], (
+                f"管线产物缺失: {rel}（pipeline=True 须先跑 analyze/score/review 再校验）"
+            )
+    matrix_data = (
+        _verify_response_matrix(project, scoring) if present["response_matrix"] else None
+    )
+    if present["scoring_report"]:
+        _verify_scoring_report(project, scoring, criteria_by_id, rules)
+    if present["review_plan"]:
+        _verify_review_plan(project, matrix_data, present)
+    result["pipeline_artifacts"] = {
+        "required": bool(pipeline),
+        "present": {rel: present[name] for name, rel in artifact_rels.items()},
+    }
+    if matrix_data is not None:
+        result["matrix"] = {
+            "blockers": (matrix_data.get("summary") or {}).get("blockers"),
+            "page_index_available": (matrix_data.get("summary") or {}).get("page_index_available"),
+        }
     return result
 
 
@@ -872,16 +1282,20 @@ def _mapped_chapter_ids(project: Path, brief: dict, item: dict) -> list[str]:
     return ordered_unique(from_chapters)
 
 
-def write_scoring_inputs(project: Path, brief: dict) -> dict:
-    """把 brief 评分项写成未知区间自评，供 score/review/draft 使用。
+def write_scoring_inputs(
+    project: Path, brief: dict, scoring_items: list[dict] | None = None
+) -> dict:
+    """把评分项写成未知区间自评，供 score/review/draft 使用。
 
-    不使用虚构自评分：每项 score_low=0、score_high=权重、status=unknown，
-    score 报告只能给出保守下界 0 / 乐观上界 100 / 确定值 0，避免把合成
-    自评当真实评委得分。chapter_id 由 _mapped_chapter_ids 按实际块/章节
-    映射确定（多章时取第一个并完整登记 chapter_ids）；无法映射时置空并
-    标记 location_status=unlocated，禁止按评分序号猜章节（S14 R06）。
+    scoring_items 缺省时用 brief.scoring_items；run_slice 传入
+    effective_scoring 结果（S14 R05），使 b 变参权重覆盖后的有效权重
+    与正文/图册一致。不使用虚构自评分：每项 score_low=0、score_high=权重、
+    status=unknown，score 报告只能给出保守下界 0 / 乐观上界 100 / 确定值 0，
+    避免把合成自评当真实评委得分。chapter_id 由 _mapped_chapter_ids 按
+    实际块/章节映射确定（多章时取第一个并完整登记 chapter_ids）；无法
+    映射时置空并标记 location_status=unlocated，禁止按评分序号猜章节（R06）。
     """
-    items = brief.get("scoring_items") or []
+    items = scoring_items if scoring_items is not None else brief.get("scoring_items") or []
     if not items:
         raise ValueError("content-brief 缺少 scoring_items，无法生成评分输入")
     criteria = []
@@ -1035,13 +1449,22 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         json.dumps(doc_config, ensure_ascii=False, indent=2), encoding="utf-8")
     (project / "data" / "visual_config.json").write_text(
         json.dumps(vis_config, ensure_ascii=False, indent=2), encoding="utf-8")
-    scoring_inputs = write_scoring_inputs(project, brief)
+    # R05：评分输入必须用变参覆盖后的有效权重，与正文/图册一致。
+    scoring_inputs = write_scoring_inputs(project, brief, scoring)
 
     if build:
         build_document(project)
         build_visual(project)
 
-    summary = verify(project, brief, docs, variant, scoring, build)
+    # R05：verify 的矩阵/评分/复核比对需要管线产物，故 pipeline 模式先跑
+    # analyze/score/review/export 再校验；失败不跳过、不后置到校验之后。
+    pipeline_result = None
+    if pipeline:
+        if not build:
+            raise ValueError("--pipeline 需要 build（不能与 --no-build 同用）")
+        pipeline_result = run_pipeline(project)
+
+    summary = verify(project, brief, docs, variant, scoring, build, pipeline=pipeline)
     summary.update({
         "case": case, "variant": variant, "project": str(project),
         "brief": "data/content-brief.json",
@@ -1050,10 +1473,8 @@ def run_slice(case: str, variant: str, project_dir: Path, build: bool = True, pi
         "four_piece": ["analysis/work-packages.json", "plans/flow.json", "plans/handover.json", "plans/labor.json"],
         "formal_export": "not_run（合成草稿，无人工逐页视觉签认，不冒充正式交付）",
     })
-    if pipeline:
-        if not build:
-            raise ValueError("--pipeline 需要 build（不能与 --no-build 同用）")
-        summary["pipeline"] = run_pipeline(project)
+    if pipeline_result is not None:
+        summary["pipeline"] = pipeline_result
     (project / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary

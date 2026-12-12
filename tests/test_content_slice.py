@@ -271,3 +271,184 @@ def test_scoring_inputs_matrix_multi_page_complete(tmp_path) -> None:
     assert rows["SC-99"]["pdf_pages"] == []
     assert rows["SC-99"]["pdf_page"] is None
     assert rows["SC-99"]["page_source"] == "unavailable"
+
+
+@pytest.mark.parametrize(
+    ("case", "variant"),
+    [
+        (case, variant)
+        for case in ("flow-hvac", "flow-building-renovation")
+        for variant in ("a", "b")
+    ],
+)
+@NEEDS_BUILD
+def test_verify_pipeline_itemwise_all_cases(tmp_path, case, variant) -> None:
+    module = _load_script()
+    summary = module.run_slice(case, variant, tmp_path / "p", build=True, pipeline=True)
+    project = Path(summary["project"])
+    brief = json.loads((project / "data" / "content-brief.json").read_text(encoding="utf-8"))
+    scoring = module.effective_scoring(brief, variant)
+    kn = summary["key_numbers"]
+
+    # 正文与图册分别包含关键数值（不得合并后抽查）。
+    doc_text = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted((project / "chapters").glob("*.typ"))
+    )
+    vis_text = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted((project / "pages").glob("*.typ"))
+    )
+    for needle in (
+        str(kn["finish_date"]),
+        str(kn["deadline_date"]),
+        module.fmt_num(kn["labor_peak"]),
+        module.fmt_num(kn["scheduled_person_days"]),
+        module.fmt_num(kn["man_days_nominal"]),
+        module.fmt_num(kn["duration_workdays"]),
+    ):
+        assert needle in doc_text, f"正文缺 {needle}"
+        assert needle in vis_text, f"图册缺 {needle}"
+
+    # 评分输入逐项等于变参后的有效权重。
+    criteria = json.loads((project / "data" / "criteria.json").read_text(encoding="utf-8"))
+    assert [c["criterion_id"] for c in criteria] == [s["id"] for s in scoring]
+    for crit, item in zip(criteria, scoring, strict=True):
+        assert float(crit["max_score"]) == float(item["weight"]), crit
+        assert float(crit["score_low"]) == 0.0, crit
+        assert float(crit["score_high"]) == float(item["weight"]), crit
+        assert crit["status"] == "unknown", crit
+    rules = json.loads((project / "data" / "scoring_rules.json").read_text(encoding="utf-8"))
+    assert float(rules["declared_total"]) == sum(float(s["weight"]) for s in scoring) == 100.0
+
+    # 响应矩阵行页码与 block-page-index 逐项一致，多页保留全部。
+    blocks = json.loads((project / "data" / "content_blocks.json").read_text(encoding="utf-8"))
+    block_index = json.loads(
+        (project / "build" / "document" / "block-page-index.json").read_text(encoding="utf-8")
+    )
+    page_by_block = {
+        e["block_id"]: sorted(set(e.get("pages") or e.get("pdf_pages") or [e["page"]]))
+        for e in block_index
+    }
+    matrix = json.loads((project / "analysis" / "response-matrix.json").read_text(encoding="utf-8"))
+    weight_by_id = {s["id"]: s["weight"] for s in scoring}
+    for row in matrix["rows"]:
+        if row["kind"] != "criterion":
+            continue
+        linked = [
+            b["block_id"] for b in blocks if row["id"] in (b.get("criterion_ids") or [])
+        ]
+        expected_pages = sorted({p for bid in linked for p in page_by_block.get(bid, [])})
+        assert row["pdf_pages"] == expected_pages, row
+        assert row["pdf_page"] == (expected_pages[0] if expected_pages else None), row
+        assert row["page_source"] == ("blocks" if expected_pages else "unavailable"), row
+        assert float(row["max_score"]) == float(weight_by_id[row["id"]]), row
+
+    # 评分报告与 criteria.json / scoring_rules.json 一致；复核与矩阵 blockers 一致。
+    scoring_report = json.loads(
+        (project / "review" / "scoring-report.json").read_text(encoding="utf-8")
+    )
+    assert float(scoring_report["total_max"]) == 100.0
+    assert float(scoring_report["declared_total"]) == float(rules["declared_total"])
+    assert float(scoring_report["certain_score"]) == 0.0
+    assert float(scoring_report["conservative_low"]) == 0.0
+    assert float(scoring_report["optimistic_high"]) == 100.0
+    for item in scoring:
+        detail = scoring_report["criteria"][item["id"]]
+        assert float(detail["max_score"]) == float(item["weight"]), detail
+        assert float(detail["score_low"]) == 0.0, detail
+        assert float(detail["score_high"]) == float(item["weight"]), detail
+    review = json.loads((project / "review" / "review-plan.json").read_text(encoding="utf-8"))
+    assert review["blockers"] == matrix["summary"]["blockers"]
+    assert [s["exit"] for s in summary["pipeline"]["steps"]] == [0, 0, 0, 0]
+    assert summary["pipeline_artifacts"]["required"] is True
+    assert all(summary["pipeline_artifacts"]["present"].values())
+
+
+@pytest.mark.parametrize("case", ("flow-hvac", "flow-building-renovation"))
+def test_variant_ab_differences_only_in_specified_fields(tmp_path, case) -> None:
+    module = _load_script()
+    base = module.run_slice(case, "a", tmp_path / "a", build=False)
+    variant = module.run_slice(case, "b", tmp_path / "b", build=False)
+    brief = json.loads(
+        (ROOT / "examples" / case / "content-brief.json").read_text(encoding="utf-8")
+    )
+    overrides = brief["variants"]["b"].get("scoring_overrides") or {}
+    assert [s["id"] for s in base["scoring"]] == [s["id"] for s in variant["scoring"]]
+    assert [s["name"] for s in base["scoring"]] == [s["name"] for s in variant["scoring"]]
+    effective_a = {s["id"]: s["weight"] for s in module.effective_scoring(brief, "a")}
+    effective_b = {s["id"]: s["weight"] for s in module.effective_scoring(brief, "b")}
+    for item_a, item_b in zip(base["scoring"], variant["scoring"], strict=True):
+        assert item_a["weight"] == effective_a[item_a["id"]], item_a
+        assert item_b["weight"] == effective_b[item_b["id"]], item_b
+        if item_a["id"] not in overrides:
+            assert item_a["weight"] == item_b["weight"], (item_a, item_b)
+
+    kn_a, kn_b = base["key_numbers"], variant["key_numbers"]
+    assert kn_a["start_date"] == kn_b["start_date"]
+    assert kn_a["finish_date"] != kn_b["finish_date"]
+    # 仅变参 payload_ops 直接命中的工作包允许数量/工期变化（BOQ 项经清单映射）。
+    payload = json.loads(
+        (ROOT / "examples" / case / "input.json").read_text(encoding="utf-8")
+    )
+    boq_to_wp = {
+        wp.get("boq_item_id"): wp.get("work_package_id")
+        for wp in payload.get("work_packages", [])
+        if wp.get("boq_item_id")
+    }
+    allowed_wp: set[str] = set()
+    for op in brief["variants"]["b"].get("payload_ops") or []:
+        if op.get("work_package_id"):
+            allowed_wp.add(str(op["work_package_id"]))
+        if op.get("item_id") in boq_to_wp:
+            allowed_wp.add(str(boq_to_wp[op["item_id"]]))
+    assert set(kn_a["packages"]) == set(kn_b["packages"])
+    for pid, pkg_a in kn_a["packages"].items():
+        pkg_b = kn_b["packages"][pid]
+        assert pkg_a["unit"] == pkg_b["unit"], pid
+        if pid not in allowed_wp:
+            assert pkg_a["quantity"] == pkg_b["quantity"], (case, pid, pkg_a, pkg_b)
+            assert pkg_a["duration_days"] == pkg_b["duration_days"], (case, pid, pkg_a, pkg_b)
+    allowed_units = {
+        kn_a["packages"][pid]["unit"] for pid in allowed_wp if pid in kn_a["packages"]
+    }
+    for unit, value in kn_a["quantities_by_unit"].items():
+        if unit not in allowed_units:
+            assert kn_b["quantities_by_unit"][unit] == value, (case, unit)
+
+
+@NEEDS_BUILD
+def test_verify_detects_tampered_weight_and_matrix_pages(tmp_path) -> None:
+    module = _load_script()
+    summary = module.run_slice(
+        "flow-hvac", "a", tmp_path / "p", build=True, pipeline=True
+    )
+    project = Path(summary["project"])
+    brief = json.loads((project / "data" / "content-brief.json").read_text(encoding="utf-8"))
+    docs = module.load_compiler_docs(project)
+    scoring = module.effective_scoring(brief, "a")
+    # 未篡改时（含管线产物）校验通过。
+    module.verify(project, brief, docs, "a", scoring, True, pipeline=True)
+
+    crit_path = project / "data" / "criteria.json"
+    crit_original = crit_path.read_bytes()
+    crit_data = json.loads(crit_original.decode("utf-8"))
+    crit_data[0]["max_score"] = float(crit_data[0]["max_score"]) + 1
+    crit_path.write_text(json.dumps(crit_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with pytest.raises(AssertionError, match=r"criteria\.json.*SC-01.*max_score"):
+        module.verify(project, brief, docs, "a", scoring, True, pipeline=True)
+    crit_path.write_bytes(crit_original)
+
+    matrix_path = project / "analysis" / "response-matrix.json"
+    matrix_original = matrix_path.read_bytes()
+    matrix_data = json.loads(matrix_original.decode("utf-8"))
+    row = next(
+        r for r in matrix_data["rows"] if r["kind"] == "criterion" and r["id"] == "SC-01"
+    )
+    row["pdf_pages"] = [*row["pdf_pages"], 999]
+    matrix_path.write_text(
+        json.dumps(matrix_data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    with pytest.raises(AssertionError, match=r"response-matrix\.json.*SC-01.*pdf_pages"):
+        # 旧六参数签名也应自动比对已存在的管线产物。
+        module.verify(project, brief, docs, "a", scoring, True)
+    matrix_path.write_bytes(matrix_original)
+    module.verify(project, brief, docs, "a", scoring, True, pipeline=True)
