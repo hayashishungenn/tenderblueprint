@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tenderblueprint.local/schemas/distill-module.schema.json",
   "title": "Distill Module",
-  "description": "单模块语义蒸馏模块元数据（S23a，ADR-0045）。正文存同目录 body.md 的 tb:block 块，meta.json 只登记条件、参数、来源匿名映射与状态；参数禁止 default（旧值不得作默认）。本 schema 只供直接校验，暂不注册进 validate 注册表。",
+  "description": "单模块语义蒸馏模块元数据（S23a，ADR-0045 修订）。正文存同目录 body.md 的 tb:block 块，meta.json 只登记条件、参数、来源匿名映射与状态；参数禁止 default（旧值不得作默认）。关键对象 additionalProperties:false 白名单。本 schema 只供直接校验，暂不注册进 validate 注册表。",
   "type": "object",
-  "additionalProperties": true,
+  "additionalProperties": false,
   "required": ["module_id", "version", "status", "topics", "requires", "excludes", "parameters", "blocks", "visual", "review"],
   "properties": {
     "module_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$" },
@@ -17,7 +17,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": true,
+        "additionalProperties": false,
         "not": { "required": ["default"] },
         "required": ["key", "type", "source", "missing"],
         "properties": {
@@ -28,7 +28,7 @@
           "missing": { "enum": ["pending", "exclude", "block"] },
           "unit": { "type": "string" },
           "required": { "type": "boolean" },
-          "values": { "type": "array" },
+          "values": { "type": "array", "items": {} },
           "description": { "type": "string" }
         }
       }
@@ -37,20 +37,21 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": ["id", "origin", "sources", "locator", "reason"],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$" },
           "origin": { "enum": ["retained", "parameterized", "merged", "edited", "pending"] },
           "sources": {
             "type": "array",
             "items": {
               "type": "object",
-              "additionalProperties": true,
+              "additionalProperties": false,
               "required": ["source_id"],
               "properties": {
                 "source_id": { "type": "string", "minLength": 1 },
-                "locator": { "type": "object" }
+                "locator": { "type": "object" },
+                "family": { "type": "string", "minLength": 1 }
               }
             }
           },
@@ -61,7 +62,7 @@
     },
     "visual": {
       "type": "object",
-      "additionalProperties": true,
+      "additionalProperties": false,
       "required": ["layout", "blocks"],
       "properties": {
         "layout": { "type": "string", "minLength": 1 },
@@ -70,7 +71,7 @@
     },
     "review": {
       "type": "object",
-      "additionalProperties": true,
+      "additionalProperties": false,
       "required": ["status"],
       "properties": {
         "status": { "enum": ["unreviewed", "draft_checked", "reviewed"] },
@@ -81,7 +82,19 @@
         "note": { "type": "string" }
       }
     },
-    "status_history": { "type": "array" },
+    "status_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "reason"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
     "branch_of": { "type": "string" },
     "mutually_exclusive_with": { "type": "array", "items": { "type": "string" } }
   }

@@ -23,6 +23,11 @@ import copy
 import hashlib
 import json
 import re
+import shutil
+import tempfile
+import uuid
+from collections import Counter
+from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -78,8 +83,46 @@ _RESIDUAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("building_no", re.compile(r"第?\d+号楼")),
     ("year", re.compile(r"(?:19|20)\d{2}年")),
     ("approval_or_seal", re.compile(r"审批|签章|盖章")),
-    ("duration_promise", re.compile(r"工期\s*\d+\s*天|\d+\s*天内完成")),
+    ("duration_promise", re.compile(r"工期\d+天|\d+天内完成")),
     ("model_code", re.compile(r"[A-Za-z]{1,4}\d{3,}")),
+)
+# 规范号类代码（GB50010 等）不是型号残留，model_code 启发式单独过滤。
+_STANDARD_CODE_PREFIXES = ("gb", "jgj", "cjjs", "cjj", "dl", "sh", "hg", "jtg", "jt", "tb", "cecs", "jts")
+
+# 白名单键集（与 schemas/distill-module.schema.json 的 additionalProperties:false 对齐）。
+_MODULE_KEYS = {
+    "module_id", "version", "status", "topics", "requires", "excludes",
+    "parameters", "blocks", "visual", "review", "status_history",
+    "branch_of", "mutually_exclusive_with",
+}
+_MODULE_CORE_KEYS = _MODULE_KEYS - {"branch_of", "mutually_exclusive_with"}
+_MODULE_EXTRA_KEYS = {"branch_of", "mutually_exclusive_with"}
+_PARAM_KEYS = {"key", "label", "type", "source", "missing", "unit", "required", "values", "description"}
+_BLOCK_KEYS = {"id", "origin", "sources", "locator", "reason"}
+_SOURCE_KEYS = {"source_id", "locator", "family"}
+_VISUAL_KEYS = {"layout", "blocks"}
+_REVIEW_KEYS = {"status", "checks", "conflicts", "missing_attachments", "draft_material_only", "note"}
+_STATUS_HISTORY_KEYS = {"from", "to", "reason"}
+_SOURCE_REQUIRED_ORIGINS = ("retained", "parameterized", "merged", "edited")
+_BLOCK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]*$")
+_PARAM_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_ABS_PATH_RE = re.compile(r"[A-Za-z]:[\\/]|\\\\[^\s\"']+|/(?:Users|home|private|var/folders)/")
+
+# 否定词同义分组：组内互为同义（计数按组合并），组间区分；比较按组多重集计数，
+# 不再按「在场集合」判断（不得…不得… vs 不得…可以… 必须判差异）。
+_NEGATION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("prohibit", ("不得", "禁止", "严禁", "不可", "不能", "不应")),
+    ("not_needed", ("无需",)),
+    ("not_yet", ("未",)),
+)
+# compare 数字/单位归一：中文数词、毫米/厘米、日↔天等同义单位统一后逐位比较。
+_CN_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10000}
+_UNIT_CANONICAL: tuple[tuple[str, str], ...] = (
+    ("平方米", "m2"), ("毫米", "mm"), ("厘米", "cm"), ("千米", "km"),
+    ("小时", "小时"), ("分钟", "分钟"), ("MPa", "MPa"), ("kN", "kN"), ("kg", "kg"),
+    ("m2", "m2"), ("㎡", "m2"), ("mm", "mm"), ("cm", "cm"),
+    ("天", "天"), ("日", "天"),
 )
 
 
@@ -120,12 +163,119 @@ def find_parameters(text: str) -> list[str]:
     return seen
 
 
+def _parse_chinese_number(run: str) -> int | None:
+    """解析中文数词串（十五=15、二十五=25、一百二十=120）；无法解析返回 None。"""
+    if not run or any(ch not in _CN_DIGITS and ch not in _CN_UNITS for ch in run):
+        return None
+    total = 0
+    pending: int | None = None
+    for ch in run:
+        if ch in _CN_DIGITS:
+            pending = _CN_DIGITS[ch]
+        else:
+            unit = _CN_UNITS[ch]
+            total += (pending if pending is not None else 1) * unit
+            pending = None
+    if pending is not None:
+        total += pending
+    return total
+
+
+def _canonical_numbers_units(text: str) -> tuple[list[str], set[str]]:
+    """把文本中的数字与单位归一为可比对形式（仅用于 compare，不改写正文）。
+
+    全角数字转半角；中文数词与阿拉伯数字统一为数值字符串；单位按
+    ``毫米→mm、厘米→cm、日→天、㎡→m2`` 等同义归一。返回
+    (数值序列, 单位集合），「三毫米」与「3mm」归一后相同。
+    """
+    translated = text.translate(
+        {0xFF10 + i: chr(ord("0") + i) for i in range(10)} | {0xFF0E: "."}
+    )
+    units_sorted = sorted(_UNIT_CANONICAL, key=lambda kv: -len(kv[0]))
+
+    def _unit_at(pos: int) -> tuple[str, int] | None:
+        for raw, canon in units_sorted:
+            if translated.startswith(raw, pos):
+                return canon, len(raw)
+        return None
+
+    def _format_number(raw: str) -> str:
+        if "." in raw:
+            value = float(raw)
+            return str(int(value)) if value == int(value) else repr(value)
+        return str(int(raw))
+
+    numbers: list[str] = []
+    units: set[str] = set()
+    idx = 0
+    while idx < len(translated):
+        ch = translated[idx]
+        if ch.isdigit():
+            match = _NUMBER_RE.match(translated, idx)
+            assert match is not None
+            numbers.append(_format_number(match.group(0)))
+            idx = match.end()
+            hit = _unit_at(idx)
+            if hit:
+                units.add(hit[0])
+                idx += hit[1]
+            continue
+        if ch in _CN_DIGITS or ch in _CN_UNITS:
+            end = idx
+            while end < len(translated) and (translated[end] in _CN_DIGITS or translated[end] in _CN_UNITS):
+                end += 1
+            value = _parse_chinese_number(translated[idx:end])
+            if value is not None:
+                numbers.append(str(value))
+            idx = end
+            hit = _unit_at(idx)
+            if hit:
+                units.add(hit[0])
+                idx += hit[1]
+            continue
+        hit = _unit_at(idx)
+        if hit:
+            units.add(hit[0])
+            idx += hit[1]
+            continue
+        idx += 1
+    return numbers, units
+
+
+def _order_sequence(text: str) -> list[str]:
+    """顺序词在文本中出现的相对位置序列（长词优先，避免「首先」被拆成先+行）。"""
+    tokens = sorted(ORDER_TOKENS, key=lambda t: -len(t))
+    sequence: list[str] = []
+    idx = 0
+    while idx < len(text):
+        for token in tokens:
+            if text.startswith(token, idx):
+                sequence.append(token)
+                idx += len(token)
+                break
+        else:
+            idx += 1
+    return sequence
+
+
+def _negation_counts(text: str) -> Counter:
+    """否定词同义分组计数（多重集）：「不得…不得…」与「不得…可以…」计数不同。"""
+    counts: Counter = Counter()
+    for group, tokens in _NEGATION_GROUPS:
+        total = sum(text.count(token) for token in tokens)
+        if total:
+            counts[group] += total
+    return counts
+
+
 def compare_paragraphs(left: str, right: str, *, similarity_threshold: float = 0.8) -> dict:
     """逐项比较两段文本，输出是否允许合并（任务书 4.2 第 2 条）。
 
     - 全文规范化哈希相同 → exact_equal，可直接去重合并；
-    - 相似度只用于找候选；出现否定词、数值、单位、先后顺序或工法（材料
-      体系）差异时 ``merge_allowed=False``，禁止仅凭相似度合并；
+    - 相似度只用于找候选；否定词按同义分组的多重集计数、数值与单位按
+      中文数词/同义单位归一后逐位比较、顺序按顺序词相对位置序列、工法
+      词集合出现任一增删（对称差非空）——任一类有差异时
+      ``merge_allowed=False``，禁止仅凭相似度合并；
     - 无上述风险差异且相似度达阈值 → merge_allowed=True（仍须在差异表
       中记录选用理由，由调用方决定底稿与互补段）。
     """
@@ -136,15 +286,15 @@ def compare_paragraphs(left: str, right: str, *, similarity_threshold: float = 0
     def _present(tokens: tuple[str, ...], text: str) -> list[str]:
         return [t for t in tokens if t in text]
 
-    neg_diff = _present(NEGATION_TOKENS, a) != _present(NEGATION_TOKENS, b)
-    num_diff = _NUMBER_RE.findall(a) != _NUMBER_RE.findall(b)
-    unit_diff = sorted(set(_UNIT_RE.findall(a))) != sorted(set(_UNIT_RE.findall(b)))
+    neg_diff = _negation_counts(a) != _negation_counts(b)
+    numbers_a, units_a = _canonical_numbers_units(a)
+    numbers_b, units_b = _canonical_numbers_units(b)
+    num_diff = numbers_a != numbers_b
+    unit_diff = units_a != units_b
     method_a = set(_present(METHOD_TERMS, a))
     method_b = set(_present(METHOD_TERMS, b))
-    method_diff = bool(method_a and method_b and method_a.isdisjoint(method_b))
-    order_diff = _present(ORDER_TOKENS, a) != _present(ORDER_TOKENS, b) and (
-        "先" in a or "后" in a or "先" in b or "后" in b
-    )
+    method_diff = method_a != method_b  # 对称差非空：共享部分词不放行，增删任一工法词即阻断
+    order_diff = _order_sequence(a) != _order_sequence(b)
     differences = {
         "negation": neg_diff,
         "numbers": num_diff,
@@ -190,6 +340,37 @@ def effective_vote_count(sources: list) -> int:
     return len(keys)
 
 
+def _validate_param_values(key: str, param_type: str, values) -> list[str]:
+    """校验参数 values 与声明类型匹配，返回错误列表（空表示通过）。"""
+    if values is None:
+        if param_type == "enum":
+            return [f"参数 {key} type=enum 必须登记 values 枚举"]
+        return []
+    if not isinstance(values, list) or not values:
+        return [f"参数 {key} values 须为非空列表"]
+    errors: list[str] = []
+    for value in values:
+        if param_type in ("number", "length", "duration"):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                errors.append(f"参数 {key} values 应为数值（type={param_type}）: {value!r}")
+            elif param_type in ("length", "duration") and float(value) < 0:
+                errors.append(f"参数 {key} values 不得为负数（type={param_type}）: {value!r}")
+        elif param_type == "date":
+            parsed_ok = False
+            if isinstance(value, str):
+                try:
+                    datetime.strptime(value, "%Y-%m-%d")
+                    parsed_ok = True
+                except ValueError:
+                    parsed_ok = False
+            if not parsed_ok:
+                errors.append(f"参数 {key} values 应为 YYYY-MM-DD 日期字符串: {value!r}")
+        else:  # text / enum
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"参数 {key} values 应为非空字符串（type={param_type}）: {value!r}")
+    return errors
+
+
 def make_parameter(
     key: str,
     *,
@@ -201,14 +382,27 @@ def make_parameter(
     required: bool = True,
     values: list | None = None,
     description: str = "",
+    **extra: object,
 ) -> dict:
-    """构造有类型参数登记。旧值不得作默认值：显式拒绝 ``default``。"""
+    """构造有类型参数登记。白名单键：``default/default_value/fallback`` 等
+    任何额外键一律拒绝，旧值不得藏在默认值或 values 首项中冒充枚举。"""
+    if extra:
+        raise ModuleDistillError(
+            "param_key_invalid",
+            f"参数 {key} 出现不允许字段: {', '.join(sorted(extra))}（旧值不得作默认值）",
+            {"key": key, "fields": sorted(extra)},
+        )
+    if not _PARAM_KEY_RE.match(key or ""):
+        raise ModuleDistillError("param_key_invalid", f"参数 key 不合法: {key!r}")
     if type not in PARAM_TYPES:
         raise ModuleDistillError("param_type_invalid", f"未知参数类型: {type}", {"key": key})
     if source not in PARAM_SOURCES:
         raise ModuleDistillError("param_source_invalid", f"未知参数来源类型: {source}", {"key": key})
     if missing not in MISSING_ACTIONS:
         raise ModuleDistillError("param_missing_invalid", f"未知缺失处理: {missing}", {"key": key})
+    value_errors = _validate_param_values(key, type, values)
+    if value_errors:
+        raise ModuleDistillError("param_values_invalid", "; ".join(value_errors), {"key": key})
     param: dict = {
         "key": key,
         "label": label or key,
@@ -230,7 +424,19 @@ def _normalize_source(item) -> dict:
     if isinstance(item, str):
         return {"source_id": item, "locator": {}}
     if isinstance(item, dict) and item.get("source_id"):
-        return {"source_id": str(item["source_id"]), "locator": dict(item.get("locator") or {})}
+        # family（同源项目族）必须透传：同一来源多导出件在 effective_vote_count
+        # 中只计一票（任务书 4.2 第 3 条），丢弃 family 会导致集成面多计票。
+        normalized: dict = {"source_id": str(item["source_id"]), "locator": dict(item.get("locator") or {})}
+        unknown = set(item) - _SOURCE_KEYS
+        if unknown:
+            raise ModuleDistillError(
+                "block_source_invalid",
+                f"来源项出现不允许字段: {', '.join(sorted(unknown))}",
+                {"fields": sorted(unknown)},
+            )
+        if item.get("family"):
+            normalized["family"] = str(item["family"])
+        return normalized
     raise ModuleDistillError("block_source_invalid", f"来源项须为匿名 ID 字符串或含 source_id 的字典: {item!r}")
 
 
@@ -243,6 +449,8 @@ def make_block_record(
     locator: dict | None = None,
 ) -> dict:
     """构造模块内容块登记（不含正文，正文在 body.md 同 ID 块中）。"""
+    if not _BLOCK_ID_RE.match(block_id or ""):
+        raise ModuleDistillError("block_id_invalid", f"块 id 不合法: {block_id!r}", {"block_id": block_id})
     if origin not in BLOCK_ORIGINS:
         raise ModuleDistillError("block_origin_invalid", f"未知块 origin: {origin}", {"block_id": block_id})
     normalized = [_normalize_source(s) for s in sources]
@@ -270,9 +478,35 @@ def make_module(
     review: dict | None = None,
     **extra: object,
 ) -> dict:
-    """构造模块模型并做结构校验（结构错误直接抛错，不产出半成品）。"""
+    """构造模块模型并做结构校验（结构错误直接抛错，不产出半成品）。
+
+    新建模块最高只能到 ``pending``：禁止直接以 ``reusable/retired`` 构造
+    （``reusable`` 必须经 ``transition_module`` 带正文校验进入）；
+    ``extra`` 只允许分支声明键（``branch_of/mutually_exclusive_with``），
+    任何覆盖核心字段（status/review/module_id/version 等）或未知键均拒绝。
+    """
     if status not in MODULE_STATUSES:
         raise ModuleDistillError("module_status_invalid", f"未知模块状态: {status}", {"module_id": module_id})
+    if status not in ("candidate", "pending"):
+        raise ModuleDistillError(
+            "module_create_status_invalid",
+            f"新建模块最高只能到 pending，不得直接构造为 {status}（reusable 须经状态流转闸门）",
+            {"module_id": module_id, "status": status},
+        )
+    core_override = set(extra) & _MODULE_CORE_KEYS
+    if core_override:
+        raise ModuleDistillError(
+            "module_core_override",
+            f"extra 不得覆盖核心字段: {', '.join(sorted(core_override))}",
+            {"module_id": module_id, "fields": sorted(core_override)},
+        )
+    unknown_extra = set(extra) - _MODULE_EXTRA_KEYS
+    if unknown_extra:
+        raise ModuleDistillError(
+            "module_extra_invalid",
+            f"模块出现不允许字段: {', '.join(sorted(unknown_extra))}",
+            {"module_id": module_id, "fields": sorted(unknown_extra)},
+        )
     review_doc = {
         "status": "unreviewed",
         "checks": {},
@@ -307,11 +541,12 @@ def make_module(
     return module
 
 
-def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> list[str]:
-    """模块结构校验，返回错误列表（空列表表示通过）。
+def _validate_module_core(module: dict, block_texts: dict[str, str] | None = None) -> list[str]:
+    """模块结构校验本体（白名单键集＋占位符一致性），不含 reusable 阻断项。
 
-    ``default`` 字段在参数上出现即报错（旧值不得作默认）；给出
+    ``default`` 等不允许字段在参数上出现即报错（旧值不得作默认）；给出
     ``block_texts`` 时额外核对占位符与参数登记一一对应、块 ID 集合一致。
+    ``validate_module`` 在本体之上对 ``reusable`` 模块自动附加阻断项。
     """
     errors: list[str] = []
     module_id = str(module.get("module_id") or "")
@@ -323,6 +558,8 @@ def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> 
         errors.append(f"status 不合法: {module.get('status')!r}")
     if not module.get("topics"):
         errors.append("topics 不能为空（目录登记须有专业/工序主题）")
+    for unknown_key in sorted(set(module) - _MODULE_KEYS):
+        errors.append(f"模块出现不允许字段: {unknown_key}")
 
     param_keys: list[str] = []
     for param in module.get("parameters") or []:
@@ -333,10 +570,17 @@ def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> 
         if key in param_keys:
             errors.append(f"参数 key 重复: {key}")
         param_keys.append(key)
-        if "default" in param:
-            errors.append(f"参数 {key} 出现 default 字段：旧值不得作默认值，缺失时按 missing={param.get('missing')} 处理")
+        if not _PARAM_KEY_RE.match(key):
+            errors.append(f"参数 key 不合法: {key!r}")
+        for unknown_key in sorted(set(param) - _PARAM_KEYS):
+            if unknown_key == "default":
+                errors.append(f"参数 {key} 出现 default 字段：旧值不得作默认值，缺失时按 missing={param.get('missing')} 处理")
+            else:
+                errors.append(f"参数 {key} 出现不允许字段: {unknown_key}")
         if param.get("type") not in PARAM_TYPES:
             errors.append(f"参数 {key} type 不合法: {param.get('type')!r}")
+        elif "values" in param:
+            errors.extend(_validate_param_values(key, str(param.get("type")), param.get("values")))
         if param.get("source") not in PARAM_SOURCES:
             errors.append(f"参数 {key} source 不合法: {param.get('source')!r}")
         if param.get("missing") not in MISSING_ACTIONS:
@@ -351,25 +595,39 @@ def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> 
         if bid in block_ids:
             errors.append(f"块 id 重复: {bid}")
         block_ids.append(bid)
+        if not _BLOCK_ID_RE.match(bid):
+            errors.append(f"块 id 不合法: {bid!r}")
+        for unknown_key in sorted(set(block) - _BLOCK_KEYS):
+            errors.append(f"块 {bid} 出现不允许字段: {unknown_key}")
         if block.get("origin") not in BLOCK_ORIGINS:
             errors.append(f"块 {bid} origin 不合法: {block.get('origin')!r}")
-        if block.get("origin") in ("retained", "parameterized", "merged") and not block.get("sources"):
+        if block.get("origin") in _SOURCE_REQUIRED_ORIGINS and not block.get("sources"):
             errors.append(f"块 {bid} origin={block.get('origin')} 必须有来源映射")
         for src in block.get("sources") or []:
             if not isinstance(src, dict) or not src.get("source_id"):
                 errors.append(f"块 {bid} 来源项缺少匿名 source_id: {src!r}")
+            elif set(src) - _SOURCE_KEYS:
+                errors.append(f"块 {bid} 来源项出现不允许字段: {', '.join(sorted(set(src) - _SOURCE_KEYS))}")
         if not str(block.get("reason") or "").strip():
             errors.append(f"块 {bid} 缺少选用/舍弃理由（reason）")
         if not isinstance(block.get("locator"), dict):
             errors.append(f"块 {bid} locator 须为字典（页/段定位）")
 
     visual = module.get("visual") or {}
+    for unknown_key in sorted(set(visual) - _VISUAL_KEYS):
+        errors.append(f"visual 出现不允许字段: {unknown_key}")
     for ref in visual.get("blocks") or []:
         if ref not in block_ids:
             errors.append(f"visual.blocks 引用不存在的块: {ref}")
     review = module.get("review") or {}
+    for unknown_key in sorted(set(review) - _REVIEW_KEYS):
+        errors.append(f"review 出现不允许字段: {unknown_key}")
     if review.get("status") not in REVIEW_STATUSES:
         errors.append(f"review.status 不合法: {review.get('status')!r}")
+    for entry in module.get("status_history") or []:
+        if isinstance(entry, dict):
+            for unknown_key in sorted(set(entry) - _STATUS_HISTORY_KEYS):
+                errors.append(f"status_history 项出现不允许字段: {unknown_key}")
 
     if block_texts is not None:
         if set(block_texts) != set(block_ids):
@@ -387,9 +645,9 @@ def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> 
     return errors
 
 
-def reusable_blockers(module: dict, block_texts: dict[str, str] | None = None) -> list[str]:
-    """进入 reusable 的阻断项：校验失败、pending 块、条件冲突、附件缺失、未复核。"""
-    blockers = list(validate_module(module, block_texts))
+def _reusable_blocker_checks(module: dict) -> list[str]:
+    """reusable 专属阻断项本体（不调用 validate，避免递归）。"""
+    blockers: list[str] = []
     for block in module.get("blocks") or []:
         if block.get("origin") == "pending":
             blockers.append(f"块 {block.get('id')} origin=pending（内容待核）不得进入 reusable")
@@ -405,8 +663,40 @@ def reusable_blockers(module: dict, block_texts: dict[str, str] | None = None) -
     return blockers
 
 
-def transition_module(module: dict, target: str, *, review_updates: dict | None = None, reason: str = "") -> dict:
-    """状态流转并返回新模块（不修改入参）。非法流转或 reusable 阻断抛错。"""
+def validate_module(module: dict, block_texts: dict[str, str] | None = None) -> list[str]:
+    """模块结构校验，返回错误列表（空列表表示通过）。
+
+    在结构本体之上：``status=reusable`` 时自动附加 reusable 阻断项
+    （pending 块、未复核、冲突、附件缺失、无条件登记；给出
+    ``block_texts`` 时还含占位符一致性），使任何直接构造的 reusable
+    模块在校验/写出阶段都无法绕过闸门。
+    """
+    errors = _validate_module_core(module, block_texts)
+    if module.get("status") == "reusable":
+        errors.extend(_reusable_blocker_checks(module))
+    return errors
+
+
+def reusable_blockers(module: dict, block_texts: dict[str, str] | None = None) -> list[str]:
+    """进入 reusable 的阻断项：结构校验失败、pending 块、条件冲突、附件缺失、未复核。"""
+    return _validate_module_core(module, block_texts) + _reusable_blocker_checks(module)
+
+
+def transition_module(
+    module: dict,
+    target: str,
+    *,
+    review_updates: dict | None = None,
+    reason: str = "",
+    block_texts: dict[str, str] | None = None,
+) -> dict:
+    """状态流转并返回新模块（不修改入参）。非法流转或 reusable 阻断抛错。
+
+    进入 ``reusable`` 必须显式提供 ``block_texts``（正文全集），否则抛
+    ``block_texts_required``；阻断检查把 ``block_texts`` 传入校验，
+    占位符↔参数登记、块集合一致性不再可绕过。状态合法性先于该检查，
+    故 candidate→reusable 仍报 ``transition_invalid``。
+    """
     current = str(module.get("status") or "")
     if target not in MODULE_STATUSES:
         raise ModuleDistillError("module_status_invalid", f"未知模块状态: {target}")
@@ -420,7 +710,13 @@ def transition_module(module: dict, target: str, *, review_updates: dict | None 
     if review_updates:
         updated.setdefault("review", {}).update(review_updates)
     if target == "reusable":
-        blockers = reusable_blockers(updated)
+        if block_texts is None:
+            raise ModuleDistillError(
+                "block_texts_required",
+                f"模块 {updated.get('module_id')} 进入 reusable 必须提供 block_texts 以核对占位符与参数登记",
+                {"module_id": updated.get("module_id")},
+            )
+        blockers = reusable_blockers(updated, block_texts)
         if blockers:
             raise ModuleDistillError(
                 "not_reusable",
@@ -434,24 +730,67 @@ def transition_module(module: dict, target: str, *, review_updates: dict | None 
     return updated
 
 
+def _residual_normalize(value: str) -> str:
+    """残留扫描归一化：全角 ASCII 转半角、标点/空白归一、大小写折叠、去空白。
+
+    大小写/全半角/空白差异不构成绕过；返回串同时用于启发式与硬词匹配，
+    命中 ``index`` 为归一化串中的位置。
+    """
+    translated = value.translate(
+        {0xFF01 + i: chr(0x21 + i) for i in range(0x5E)} | {0x3000: " "}
+    )
+    return re.sub(r"\s+", "", normalize_text(translated).casefold())
+
+
+def _is_standard_code(term: str) -> bool:
+    folded = term.casefold()
+    return bool(re.match(r"^(?:gb|jgj|cjj|dl|sh|hg)\d", folded)) or folded.startswith(
+        ("gb/", "gbt", "cecs", "jts", "jtg")
+    )
+
+
 def scan_residuals(text: str, forbidden_terms: list[str] | None = None) -> list[dict]:
     """扫描历史残留线索：楼号/年份/审批签章/工期承诺/型号编号 + 显式旧值词。
 
-    返回 ``[{term, category, index}]``；启发式类别只是线索，显式旧值词
-    （金标准禁止出现的旧楼号、旧厚度、旧工期、品牌型号等）逐项命中。
+    返回 ``[{term, category, severity, index}]``：启发式类别
+    （``severity="heuristic"``）只是线索，显式旧值词（``forbidden_term``，
+    ``severity="hard"``）逐项命中。比较前统一全角→半角、大小写折叠并
+    去除空白，空/空白禁止词直接抛错（防死循环与静默绕过）；规范号类
+    代码（GB50010 等）不作 ``model_code`` 启发式命中。
     """
+    terms = list(forbidden_terms or [])
+    for term in terms:
+        if not isinstance(term, str) or not term.strip():
+            raise ModuleDistillError(
+                "forbidden_term_invalid",
+                f"禁止词不得为空: {term!r}",
+                {"term": term},
+            )
+    haystack = _residual_normalize(text)
     hits: list[dict] = []
     for category, pattern in _RESIDUAL_PATTERNS:
-        for match in pattern.finditer(text):
-            hits.append({"term": match.group(0), "category": category, "index": match.start()})
-    for term in forbidden_terms or []:
+        for match in pattern.finditer(haystack):
+            term = match.group(0)
+            if category == "model_code":
+                context = haystack[max(0, match.start() - 5):match.start()]
+                if _is_standard_code(term) or context.endswith(("gb/", "gbt/")):
+                    continue
+            hits.append(
+                {"term": term, "category": category, "severity": "heuristic", "index": match.start()}
+            )
+    seen_needles: set[str] = set()
+    for term in terms:
+        needle = _residual_normalize(term)
+        if not needle or needle in seen_needles:
+            continue
+        seen_needles.add(needle)
         start = 0
         while True:
-            idx = text.find(term, start)
+            idx = haystack.find(needle, start)
             if idx < 0:
                 break
-            hits.append({"term": term, "category": "forbidden_term", "index": idx})
-            start = idx + len(term)
+            hits.append({"term": term, "category": "forbidden_term", "severity": "hard", "index": idx})
+            start = idx + len(needle)
     hits.sort(key=lambda h: h["index"])
     return hits
 
@@ -459,21 +798,48 @@ def scan_residuals(text: str, forbidden_terms: list[str] | None = None) -> list[
 def parameterize_text(text: str, replacements) -> tuple[str, list[dict]]:
     """把旧专有值替换为 ``{{param}}`` 占位，返回 (新文本, 替换记录)。
 
-    ``replacements`` 为 ``旧值→参数key`` 映射或 ``(旧值, key)`` 序列；
-    旧值须实际出现在原文中，未命中即报错（防止静默漏清残留）。
+    ``replacements`` 为 ``旧值→参数key`` 映射或 ``(旧值, key)`` 序列。
+    空旧值、重复旧值、占位符形态旧值一律拒绝；全部旧值先在原文中核对
+    存在（未命中即报错，防静默漏清残留），再按长度倒序做单次同时替换，
+    互为子串的旧值不依赖替换顺序、已插入占位符不会被二次匹配。
     """
-    items = replacements.items() if isinstance(replacements, dict) else list(replacements)
-    result = text
-    used: list[dict] = []
+    raw_items = replacements.items() if isinstance(replacements, dict) else list(replacements)
+    items: list[tuple[str, str]] = []
+    seen_old: set[str] = set()
+    for old, key in raw_items:
+        if not isinstance(old, str) or not old.strip() or "{{" in old or "}}" in old:
+            raise ModuleDistillError(
+                "parameterize_invalid",
+                f"待参数化的旧值不合法: {old!r}",
+                {"old": old, "param": key},
+            )
+        if not isinstance(key, str) or not _PARAM_KEY_RE.match(key or ""):
+            raise ModuleDistillError(
+                "parameterize_invalid",
+                f"参数 key 不合法: {key!r}",
+                {"old": old, "param": key},
+            )
+        if old in seen_old:
+            raise ModuleDistillError(
+                "parameterize_invalid",
+                f"待参数化的旧值重复: {old!r}",
+                {"old": old, "param": key},
+            )
+        seen_old.add(old)
+        items.append((old, key))
     for old, key in items:
-        if old not in result:
+        if old not in text:
             raise ModuleDistillError(
                 "parameterize_miss",
                 f"待参数化的旧值未在原文中找到: {old!r}",
                 {"old": old, "param": key},
             )
-        result = result.replace(old, "{{" + key + "}}")
-        used.append({"old": old, "param": key})
+    if not items:
+        return text, []
+    by_old = dict(items)
+    pattern = re.compile("|".join(re.escape(old) for old, _ in sorted(items, key=lambda kv: -len(kv[0]))))
+    result = pattern.sub(lambda m: "{{" + by_old[m.group(0)] + "}}", text)
+    used = [{"old": old, "param": key} for old, key in items]
     return result, used
 
 
@@ -489,6 +855,14 @@ def bind_parameters(module: dict, block_texts: dict[str, str], values: dict) -> 
     params = {p["key"]: p for p in module.get("parameters") or []}
     bound: dict[str, object] = {}
     unknown = sorted(set(values) - set(params))
+
+    def _is_missing(key: str) -> bool:
+        # None / 空白串不算已绑定：按缺失处理走待核/排除/阻断，禁止静默绑定。
+        if key not in values:
+            return True
+        value = values[key]
+        return value is None or (isinstance(value, str) and not value.strip())
+
     texts: dict[str, str] = {}
     pending: list[dict] = []
     excluded: list[str] = []
@@ -496,7 +870,7 @@ def bind_parameters(module: dict, block_texts: dict[str, str], values: dict) -> 
     for block_id, text in block_texts.items():
         keys = find_parameters(text)
         exclude_block = any(
-            k in params and k not in values and params[k].get("missing") == "exclude" and params[k].get("required", True)
+            k in params and _is_missing(k) and params[k].get("missing") == "exclude" and params[k].get("required", True)
             for k in keys
         )
         if exclude_block:
@@ -511,9 +885,25 @@ def bind_parameters(module: dict, block_texts: dict[str, str], values: dict) -> 
                     f"正文占位符 {{{{{key}}}}} 无参数登记（块 {block_id}）",
                     {"param": key, "block_id": block_id},
                 )
-            if key in values:
-                out = out.replace("{{" + key + "}}", str(values[key]))
-                bound[key] = values[key]
+            # 占位符允许空格形态 {{ key }}：按正则替换并核对替换次数。
+            pattern = re.compile(r"\{\{\s*" + re.escape(key) + r"\s*\}\}")
+            expected_count = len(pattern.findall(out))
+            if not _is_missing(key):
+                raw_value = values[key]
+                if isinstance(raw_value, str) and _PARAM_RE.search(raw_value):
+                    raise ModuleDistillError(
+                        "param_value_invalid",
+                        f"参数 {key} 的绑定值含占位符，拒绝绑定（块 {block_id}）",
+                        {"param": key, "block_id": block_id},
+                    )
+                out, replaced = pattern.subn(str(raw_value), out)
+                if replaced != expected_count:
+                    raise ModuleDistillError(
+                        "param_replace_failed",
+                        f"参数 {key} 替换次数不一致（块 {block_id}）: 期望 {expected_count}，实际 {replaced}",
+                        {"param": key, "block_id": block_id},
+                    )
+                bound[key] = raw_value
             elif param.get("missing") == "block":
                 raise ModuleDistillError(
                     "param_missing_block",
@@ -522,7 +912,13 @@ def bind_parameters(module: dict, block_texts: dict[str, str], values: dict) -> 
                 )
             else:
                 label = str(param.get("label") or key)
-                out = out.replace("{{" + key + "}}", f"【待核：{label}】")
+                out, replaced = pattern.subn(f"【待核：{label}】", out)
+                if replaced != expected_count:
+                    raise ModuleDistillError(
+                        "param_replace_failed",
+                        f"参数 {key} 待核替换次数不一致（块 {block_id}）: 期望 {expected_count}，实际 {replaced}",
+                        {"param": key, "block_id": block_id},
+                    )
                 entry = pending_by_key.get(key)
                 if entry is None:
                     entry = {
@@ -538,6 +934,12 @@ def bind_parameters(module: dict, block_texts: dict[str, str], values: dict) -> 
                     pending_by_key[key] = entry
                     pending.append(entry)
                 entry["blocks"].append(block_id)
+        if _PARAM_RE.search(out):
+            raise ModuleDistillError(
+                "param_residual",
+                f"绑定后仍有残留占位符（块 {block_id}）: {find_parameters(out)}",
+                {"block_id": block_id, "params": find_parameters(out)},
+            )
         texts[block_id] = out
     return {
         "texts": texts,
@@ -595,38 +997,66 @@ def escape_typst_literal(text: str) -> str:
 
     反斜杠先行；``$`` 用 ``\\u{24}`` 输出字面美元符（实测
     ``\\$x`` 会被 Typst 误读为数学定界，见 ADR-0045）；
-    ``# @ * _ ` [ ] < > { }`` 逐字反斜杠转义；行首 ``- + = /``
-    转义以避免被解析为列表/标题标记。换行折为段内空格由调用方控制。
+    ``# @ * _ ` [ ] < > { } ^ ~`` 逐字反斜杠转义；行内 ``//`` 整段转义
+    避免被解析为注释；行首（允许前导空白）``- + = /`` 与数字枚举
+    ``1.``/``1)`` 转义以避免被解析为列表/标题标记。
+    换行折为段内空格由调用方控制。
     """
+    enum_re = re.compile(r"^(\s*\d+)([.)])(?=\s|$)")
     out_lines: list[str] = []
     for line in text.splitlines() or [""]:
         escaped = line.replace("\\", "\\\\")
-        for ch in "#@*_`[]<>{}":
+        for ch in "#@*_`[]<>{}^~":
             escaped = escaped.replace(ch, "\\" + ch)
         # $ 的 \\u{24} 须最后写入，否则其花括号会被上一步转义破坏
         escaped = escaped.replace("$", "\\u{24}")
-        if escaped[:1] in ("-", "+", "=", "/"):
-            escaped = "\\" + escaped
+        # 行内 // 一律转义为字面斜杠（Typst markup 中 // 起注释）。
+        escaped = escaped.replace("//", "\\/\\/")
+        stripped = escaped.lstrip()
+        indent = escaped[:len(escaped) - len(stripped)]
+        if stripped[:1] in ("-", "+", "=", "/"):
+            escaped = indent + "\\" + stripped
+        else:
+            escaped = enum_re.sub(r"\1\\\2", escaped, count=1)
         out_lines.append(escaped)
     return "\n".join(out_lines)
 
 
 def render_body_markdown(module: dict, block_texts: dict[str, str]) -> str:
-    """渲染工作区 body.md：稳定块标记 + 纯文本块（不做 Typst 转义写入）。"""
+    """渲染工作区 body.md：稳定块标记 + 纯文本块（不做 Typst 转义写入）。
+
+    块文本若含 ``<!-- tb:block`` 字样即拒绝写入（会伪造块标记、破坏
+    round-trip）；写出方另做渲染→解析一致性校验（见 write_module_workspace）。
+    """
     parts: list[str] = []
     for block in module.get("blocks") or []:
         bid = block["id"]
         if bid not in block_texts:
             raise ModuleDistillError("block_text_missing", f"块 {bid} 缺少正文文本", {"block_id": bid})
+        if "<!-- tb:block" in block_texts[bid]:
+            raise ModuleDistillError(
+                "body_marker_forgery",
+                f"块 {bid} 正文含 tb:block 块标记字样，拒绝写入以防伪造标记",
+                {"block_id": bid},
+            )
         parts.append(f"<!-- tb:block {bid} -->\n{block_texts[bid].strip()}")
     return "\n\n".join(parts) + ("\n" if parts else "")
 
 
 def parse_body_markdown(text: str) -> dict[str, str]:
-    """解析 body.md 块标记，返回保序 ``{block_id: text}``；重复 ID 报错。"""
+    """解析 body.md 块标记，返回保序 ``{block_id: text}``；重复 ID 报错。
+
+    首个标记之前的非空内容视为未登记首段，直接报错（禁止静默丢弃）。
+    """
     matches = list(_BLOCK_MARKER_RE.finditer(text))
     if not matches and text.strip():
         raise ModuleDistillError("body_marker_missing", "body.md 未找到任何 tb:block 块标记")
+    if matches and text[:matches[0].start()].strip():
+        raise ModuleDistillError(
+            "body_prefix_content",
+            "body.md 首个块标记之前存在未登记内容，拒绝静默丢弃",
+            {"prefix": text[:matches[0].start()].strip()[:80]},
+        )
     result: dict[str, str] = {}
     for idx, match in enumerate(matches):
         bid = match.group(1)
@@ -655,6 +1085,59 @@ def _catalog_entry(module: dict) -> dict:
     return entry
 
 
+def _ordered_subset(data: dict, keys: tuple[str, ...]) -> dict:
+    return {key: copy.deepcopy(data[key]) for key in keys if key in data}
+
+
+def _serialize_module(module: dict) -> dict:
+    """白名单序列化：meta.json 只写 schema 字段，任意 extra 字段不落盘。"""
+    visual_raw = module.get("visual") or {}
+    visual = {
+        "layout": visual_raw.get("layout", "continuous"),
+        "blocks": list(visual_raw.get("blocks") or []),
+    }
+    doc: dict = {
+        "module_id": module.get("module_id"),
+        "version": module.get("version"),
+        "status": module.get("status"),
+        "topics": list(module.get("topics") or []),
+        "requires": list(module.get("requires") or []),
+        "excludes": list(module.get("excludes") or []),
+        "parameters": [
+            _ordered_subset(p, ("key", "label", "type", "source", "missing", "required", "unit", "values", "description"))
+            if isinstance(p, dict) else copy.deepcopy(p)
+            for p in module.get("parameters") or []
+        ],
+        "blocks": [
+            {
+                **_ordered_subset(
+                    b, ("id", "origin")
+                ),
+                "sources": [
+                    _ordered_subset(s, ("source_id", "locator", "family")) if isinstance(s, dict) else copy.deepcopy(s)
+                    for s in b.get("sources") or []
+                ],
+                "locator": copy.deepcopy(b.get("locator") or {}),
+                "reason": b.get("reason", ""),
+            } if isinstance(b, dict) else copy.deepcopy(b)
+            for b in module.get("blocks") or []
+        ],
+        "visual": visual,
+        "review": _ordered_subset(
+            module.get("review") or {},
+            ("status", "checks", "conflicts", "missing_attachments", "draft_material_only", "note"),
+        ),
+        "status_history": [
+            _ordered_subset(e, ("from", "to", "reason")) if isinstance(e, dict) else copy.deepcopy(e)
+            for e in module.get("status_history") or []
+        ],
+    }
+    for optional in ("branch_of", "mutually_exclusive_with"):
+        if module.get(optional) is not None:
+            doc[optional] = copy.deepcopy(module[optional])
+    return doc
+
+
 def write_module_workspace(
     modules: list[dict],
     block_texts_by_module: dict[str, dict[str, str]],
@@ -662,50 +1145,129 @@ def write_module_workspace(
     *,
     provenance: dict | None = None,
     catalog_version: str = "1.0.0",
+    forbidden_terms: list[str] | None = None,
 ) -> dict:
     """写发布目录契约：modules/<id>/{meta,body,visual} + provenance.json + catalog.json。
 
-    只写匿名来源与定位；写入前逐模块校验（含正文占位符一致性），任一
-    模块校验失败整批拒绝，不写半套目录。
+    只写匿名来源与定位。写出前成套预检：重复 module_id 直接报错；
+    逐模块校验（含 reusable 阻断与正文占位符一致性）、body.md
+    round-trip、全部块的残留扫描（硬禁止词＋启发式）、全体产物文本的
+    绝对路径形正则与硬禁止词扫描——任一失败整批拒绝且不触碰目标目录。
+    全部内容先在内存构建，再写入同级临时目录成套构建后整体 rename
+    发布（旧目录暂存备份，发布失败自动恢复）。
     """
-    root = Path(out_root)
+    root = Path(out_root).expanduser().resolve()
+    if not root.name:
+        raise ModuleDistillError("workspace_invalid", f"工作区输出路径不合法: {out_root!r}")
+    seen_ids: set[str] = set()
     for module in modules:
-        texts = block_texts_by_module.get(str(module.get("module_id")), {})
-        errors = validate_module(module, texts)
-        if errors:
+        mid = str(module.get("module_id") or "")
+        if mid in seen_ids:
             raise ModuleDistillError(
-                "workspace_invalid",
-                f"模块 {module.get('module_id')} 校验失败，拒绝写入工作区: {'; '.join(errors)}",
-                {"module_id": module.get("module_id"), "errors": errors},
+                "duplicate_module_id",
+                f"模块 id 重复，拒绝写出工作区: {mid}",
+                {"module_id": mid},
             )
-    modules_dir = root / "modules"
-    modules_dir.mkdir(parents=True, exist_ok=True)
+        seen_ids.add(mid)
+
+    contents: dict[str, str] = {}
     catalog_modules = []
     for module in modules:
         mid = str(module["module_id"])
-        module_dir = modules_dir / mid
-        module_dir.mkdir(parents=True, exist_ok=True)
         texts = block_texts_by_module.get(mid, {})
-        (module_dir / "meta.json").write_text(
-            json.dumps(module, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-        )
-        (module_dir / "body.md").write_text(
-            render_body_markdown(module, texts), encoding="utf-8", newline="\n"
-        )
-        visual_doc = {"module_id": mid, **dict(module.get("visual") or {})}
-        (module_dir / "visual.json").write_text(
-            json.dumps(visual_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-        )
+        errors = validate_module(module, texts)
+        for blocker in reusable_blockers(module, texts):
+            if blocker not in errors:
+                errors.append(blocker)
+        if errors:
+            raise ModuleDistillError(
+                "workspace_invalid",
+                f"模块 {mid} 校验失败，拒绝写入工作区: {'; '.join(errors)}",
+                {"module_id": mid, "errors": errors},
+            )
+        for block_id, block_text in texts.items():
+            hits = scan_residuals(block_text, forbidden_terms=forbidden_terms)
+            if hits:
+                raise ModuleDistillError(
+                    "workspace_residual",
+                    f"模块 {mid} 块 {block_id} 含历史残留，拒绝写入工作区: {hits}",
+                    {"module_id": mid, "block_id": block_id, "hits": hits},
+                )
+        rendered_body = render_body_markdown(module, texts)
+        parsed_body = parse_body_markdown(rendered_body)
+        expected_body = {
+            str(b.get("id")): texts[str(b.get("id"))].strip()
+            for b in module.get("blocks") or []
+        }
+        if parsed_body != expected_body:
+            raise ModuleDistillError(
+                "workspace_invalid",
+                f"模块 {mid} body.md round-trip 不一致，拒绝写入工作区",
+                {"module_id": mid},
+            )
+        serialized = _serialize_module(module)
+        contents[f"modules/{mid}/meta.json"] = json.dumps(serialized, ensure_ascii=False, indent=2) + "\n"
+        contents[f"modules/{mid}/body.md"] = rendered_body
+        visual_doc = {"module_id": mid, **serialized["visual"]}
+        contents[f"modules/{mid}/visual.json"] = json.dumps(visual_doc, ensure_ascii=False, indent=2) + "\n"
         catalog_modules.append(_catalog_entry(module))
+
     provenance_doc = dict(provenance or {})
     provenance_doc.setdefault("catalog_version", catalog_version)
-    (root / "provenance.json").write_text(
-        json.dumps(provenance_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    contents["provenance.json"] = json.dumps(provenance_doc, ensure_ascii=False, indent=2) + "\n"
     catalog = {"catalog_version": catalog_version, "modules": catalog_modules}
-    (root / "catalog.json").write_text(
-        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    contents["catalog.json"] = json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
+
+    for relative, content in contents.items():
+        if _ABS_PATH_RE.search(content):
+            raise ModuleDistillError(
+                "workspace_abs_path",
+                f"工作区产物含绝对路径形文本，拒绝写入: {relative}",
+                {"file": relative},
+            )
+        if forbidden_terms:
+            hard_hits = [
+                h for h in scan_residuals(content, forbidden_terms=forbidden_terms)
+                if h.get("severity") == "hard"
+            ]
+            if hard_hits:
+                raise ModuleDistillError(
+                    "workspace_residual",
+                    f"工作区产物含硬禁止词，拒绝写入: {relative} ({hard_hits})",
+                    {"file": relative, "hits": hard_hits},
+                )
+
+    parent = root.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".{root.name}.tmp-", dir=str(parent)))
+    try:
+        for relative, content in contents.items():
+            target = tmp_dir / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8", newline="\n")
+    except BaseException:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+
+    backup: Path | None = None
+    try:
+        if root.exists():
+            if not root.is_dir():
+                raise ModuleDistillError(
+                    "workspace_invalid",
+                    f"工作区输出路径已存在且不是目录: {root.name}",
+                    {"module_id": None},
+                )
+            backup = parent / f".{root.name}.old-{uuid.uuid4().hex[:12]}"
+            root.rename(backup)
+        tmp_dir.rename(root)
+    except BaseException:
+        if backup is not None and backup.exists() and not root.exists():
+            backup.rename(root)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
     return catalog
 
 
