@@ -136,3 +136,29 @@ typst compile main.typ
 - 无 typst 或无可用中文字体时，试点测试的仓外编译用例显式 skip。
 - 生成选项：`--source-dir/--expected-dir/--document-dir` 可改输出
   位置（测试使用临时目录，不覆盖本目录已提交产物）。
+
+## 图册型样稿（S24，album/，与文字型同源）
+
+`album/` 用同一 `expected/` 工作区（7 模块）＋合成招标甲条件生成
+16:9 图册（10 页：封面、目录自动页码、章节页、卷材工序拆解、节点
+检查清单、交接与记录清单、成品保护检查清单、进度与待核指标、
+进度横道整页大图、平面示意整页大图）。选材、参数绑定与去重归属与
+`document/` 同口径（同一 `block_id` 完整正文只呈现一次）；条件分支
+互斥（卷材/涂料、局部修补/返工）同时命中时 fail-closed 拒绝生成；
+节点大样等已核实工程图缺失逐项登记于 `album-report.json` 的
+`missing_figures`，平面示意只作示意、尺寸待核。进度横道由合成活动
+表经 CPM 计算生成（总工期 8 工作日），图注写数据来源、单位与日期
+口径。生成与验收：
+
+```text
+uv run --all-extras python examples/distill-roof/build_album.py
+uv run --all-extras pytest -o addopts="" tests/test_s24_album.py -q
+# 把 album/ 复制到仓库外临时目录后，在该目录执行：
+typst compile main.typ
+```
+
+本机（Typst 0.15.1）仓外编译实测 10 页、每页 960×540pt，目录页码与
+实际物理页一致。决策与页型映射见 `docs/adr/0046-visual-album-composition.md`；
+已知缺口见 `album/README.md`（节点大样未取得、平面尺寸待核、人工
+逐页签认待补）。图册置于本目录而非独立 `distill-album/`，是为了与
+`expected/`、`document/` 同居并直接对照同一工作区与项目条件。
