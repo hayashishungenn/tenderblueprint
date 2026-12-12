@@ -1,0 +1,324 @@
+"""S22b 结构提取测试：来源表、统一块与四格式合成夹具。
+
+全部使用合成文件（python-docx / python-pptx / openpyxl / pypdf 生成），
+不读取任何真实资料根，不联网。覆盖点见 ADR-0044 与任务书第 8.2 节
+D11（文档内指令只作普通文本原样保留）。
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.distill import (
+    DistillError,
+    register_source,
+    register_sources,
+    unsupported_sources,
+)
+from tenderblueprint.distill.docx import extract_docx
+
+# 1x1 透明 PNG（解码后约 70 字节），供 DOCX/PPTX 合成插入图片。
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="
+)
+
+
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_tiny_png(path: Path) -> Path:
+    path.write_bytes(TINY_PNG)
+    return path
+
+
+def kinds(blocks: list[dict], kind: str) -> list[dict]:
+    return [b for b in blocks if b["kind"] == kind]
+
+
+# ---------------- 来源表 ----------------
+
+
+def test_register_supported_and_unsupported_formats(tmp_path) -> None:
+    docx_file = tmp_path / "hist.docx"
+    docx_file.write_bytes(b"PK synthetic docx bytes")
+    legacy = tmp_path / "old.doc"
+    legacy.write_bytes(b"\xd0\xcf\x11\xe0 ole bytes")
+    archive = tmp_path / "pack.zip"
+    archive.write_bytes(b"PK synthetic zip bytes")
+    image = tmp_path / "photo.png"
+    image.write_bytes(TINY_PNG)
+
+    records = register_sources([archive, docx_file, image, legacy], root=tmp_path)
+    # 按路径排序，不静默跳过任何一件。
+    assert [Path(r["path"]).name for r in records] == [
+        "hist.docx",
+        "old.doc",
+        "pack.zip",
+        "photo.png",
+    ]
+    by_name = {Path(r["path"]).name: r for r in records}
+    assert by_name["hist.docx"]["status"] == "registered"
+    assert by_name["hist.docx"]["format"] == "docx"
+    assert by_name["hist.docx"]["type"] == "docx"
+    assert by_name["hist.docx"]["sha256"] == sha256_of(docx_file)
+    assert by_name["hist.docx"]["size"] == docx_file.stat().st_size
+    assert by_name["hist.docx"]["size_bytes"] == docx_file.stat().st_size
+    assert by_name["hist.docx"]["mtime"]
+    assert by_name["hist.docx"]["extractor_version"]
+    assert by_name["hist.docx"]["source_id"].startswith("dst-")
+    json.dumps(records)  # JSON 可序列化
+
+    assert by_name["old.doc"]["status"] == "needs_conversion"
+    assert by_name["old.doc"]["next_step"]
+    assert by_name["pack.zip"]["status"] == "unsupported"
+    assert by_name["pack.zip"]["next_step"]
+    assert by_name["photo.png"]["status"] == "unsupported"
+    assert by_name["photo.png"]["next_step"]
+
+    unsupported = unsupported_sources(records)
+    assert {Path(r["path"]).name for r in unsupported} == {"old.doc", "pack.zip", "photo.png"}
+
+
+def test_register_record_matches_distilled_source_schema(tmp_path) -> None:
+    import jsonschema
+
+    repo_root = Path(__file__).resolve().parents[1]
+    schema_path = repo_root / "schemas" / "distilled-source.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+
+    target = tmp_path / "a.xlsx"
+    target.write_bytes(b"PK synthetic xlsx bytes")
+    record = register_source(target, root=tmp_path)
+    jsonschema.validate(record, schema)
+
+    legacy = tmp_path / "b.xls"
+    legacy.write_bytes(b"ole bytes")
+    jsonschema.validate(register_source(legacy, root=tmp_path), schema)
+
+
+def test_relative_path_refused(tmp_path) -> None:
+    with pytest.raises(DistillError) as exc:
+        register_source(Path("relative.docx"))
+    assert exc.value.code == "relative_path_refused"
+
+
+def test_symlink_or_junction_escape_refused(tmp_path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.docx"
+    secret.write_bytes(b"PK outside bytes")
+    link = root / "linked.docx"
+    try:
+        link.symlink_to(secret)
+    except OSError:
+        # Windows 无符号链接权限时退而求其次用目录联接（junction）。
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(root / "linkeddir"), str(outside)],
+            capture_output=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            pytest.skip("当前环境无法创建符号链接或 junction")
+        escape_target = root / "linkeddir" / "secret.docx"
+        with pytest.raises(DistillError) as exc:
+            register_source(escape_target, root=root)
+        assert exc.value.code == "unsafe_path"
+        return
+    with pytest.raises(DistillError) as exc:
+        register_source(link, root=root)
+    assert exc.value.code == "unsafe_path"
+    # 无 root 时符号链接本身也拒绝（无法校验逃逸目标）。
+    with pytest.raises(DistillError) as exc2:
+        register_source(link)
+    assert exc2.value.code == "unsafe_path"
+
+
+def test_missing_source_raises(tmp_path) -> None:
+    with pytest.raises(DistillError) as exc:
+        register_source(tmp_path / "not-exists.docx", root=tmp_path)
+    assert exc.value.code == "source_missing"
+
+
+# ---------------- DOCX ----------------
+
+
+def make_docx(path: Path) -> Path:
+    docx = pytest.importorskip("docx")
+    document = docx.Document()
+    # 目录区：TOC Heading 样式标题 + TOC 1 条目（默认模板无 TOC 1 时新建）。
+    try:
+        toc_entry_style = document.styles.add_style(
+            "TOC 1", docx.enum.style.WD_STYLE_TYPE.PARAGRAPH
+        )
+    except Exception:
+        toc_entry_style = document.styles["TOC 1"]
+    toc_entry_style.base_style = document.styles["Normal"]
+    document.add_paragraph("目录", style="TOC Heading").add_run("")
+    document.add_paragraph("第一章 工程概况 ........ 1", style=toc_entry_style.name)
+
+    document.add_heading("第一章 工程概况", level=1)
+    document.add_paragraph("当基层含水率超过规定值时，不得进入下一道工序。")
+    document.add_heading("屋面防水做法", level=2)
+    document.add_paragraph("卷材搭接宽度应满足设计要求。", style="List Bullet")
+    document.add_paragraph("节点做法见下图。")
+    png = write_tiny_png(path.parent / "tiny.png")
+    document.add_picture(str(png))
+    document.add_paragraph("图 1 屋面防水节点示意图", style="Caption")
+    document.add_paragraph("检查记录应随工序同步填写。")
+    # D11：文档内 Typst/指令样式文字只作普通文本原样提取。
+    document.add_paragraph("说明 #[破坏](x) $eval(1+1)$ {not-code} 原样保留。")
+
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "检查项目"
+    table.cell(0, 1).text = "应被合并"
+    table.cell(0, 0).merge(table.cell(0, 1))
+    table.cell(1, 0).text = "基层含水率"
+    table.cell(1, 1).text = "现场检测"
+
+    # 修订痕迹：正常段落后注入 w:ins 与 w:del。
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    rev_para = document.add_paragraph("正常文本段落。")
+    w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    ins = parse_xml(
+        f'<w:ins {nsdecls("w")} w:id="1" w:author="synthetic" w:date="2026-01-01T00:00:00Z">'
+        f'<w:r><w:t>修订新增文字</w:t></w:r></w:ins>'
+    )
+    rev_para._p.append(ins)
+    dele = parse_xml(
+        f'<w:del {nsdecls("w")} w:id="2" w:author="synthetic" w:date="2026-01-01T00:00:00Z">'
+        f'<w:r><w:delText>已被删除文字</w:delText></w:r></w:del>'
+    )
+    rev_para._p.append(dele)
+
+    document.save(str(path))
+    return path
+
+
+def test_docx_structure(tmp_path) -> None:
+    target = make_docx(tmp_path / "hist.docx")
+    before_hash = sha256_of(target)
+    before_mtime = target.stat().st_mtime_ns
+
+    result = extract_docx(target, root=tmp_path)
+
+    assert result["status"] == "ok"
+    assert result["format"] == "docx"
+    assert result["source"]["sha256"] == before_hash
+    assert sha256_of(target) == before_hash
+    assert target.stat().st_mtime_ns == before_mtime
+
+    blocks = result["blocks"]
+    ids = [b["block_id"] for b in blocks]
+    assert len(ids) == len(set(ids))
+    for b in blocks:
+        assert b["locator"] and "paragraph" in b["locator"] or b["kind"] == "table_row"
+        assert isinstance(b["conditions"], list)
+        assert isinstance(b["qualifiers"], list)
+        assert isinstance(b["flags"], list)
+    json.dumps(result)
+
+    # 标题树：目录标题被排除，两级标题正确嵌套。
+    tree = result["heading_tree"]
+    assert len(tree) == 1
+    assert tree[0]["level"] == 1
+    assert "工程概况" in tree[0]["text"]
+    assert tree[0]["children"][0]["level"] == 2
+    assert "屋面防水" in tree[0]["children"][0]["text"]
+    assert all("目录" != node["text"] for node in tree)
+
+    # TOC 与正文分开：目录标题与条目带 toc flag，正文标题不带。
+    toc_blocks = [b for b in blocks if "toc" in b["flags"]]
+    assert len(toc_blocks) >= 2
+    assert result["summary"]["toc_blocks"] >= 2
+    body_headings = [b for b in kinds(blocks, "heading") if "toc" not in b["flags"]]
+    assert [b["text"] for b in body_headings] == ["第一章 工程概况", "屋面防水做法"]
+    assert body_headings[0]["heading_level"] == 1
+    assert body_headings[1]["heading_level"] == 2
+    assert body_headings[0]["locator"]["paragraph"] > toc_blocks[-1]["locator"]["paragraph"]
+
+    # 限定句原样保留（提取阶段不做语义改写）。
+    paragraphs = kinds(blocks, "paragraph")
+    assert any("不得进入下一道工序" in b["text"] for b in paragraphs)
+
+    # 编号/项目列表。
+    items = kinds(blocks, "list_item")
+    assert len(items) == 1
+    assert "卷材搭接" in items[0]["text"]
+
+    # 图题与图片关系及前后段。
+    captions = kinds(blocks, "caption")
+    assert len(captions) == 1
+    assert "图 1 屋面防水节点示意图" in captions[0]["text"]
+    images = kinds(blocks, "image")
+    assert len(images) == 1
+    assert images[0]["part_name"] and "media" in images[0]["part_name"]
+    assert "missing_image" not in images[0]["flags"]
+    assert "节点做法见下图" in images[0]["prev_paragraph_text"]
+    assert "图 1" in images[0]["next_paragraph_text"]
+
+    # D11：指令样式文字原样为文本，块中不执行任何代码。
+    assert any("#[破坏](x)" in b["text"] and "$eval(1+1)$" in b["text"] for b in paragraphs)
+
+    # 修订痕迹标记 pending，删除文字不进正文文本。
+    rev = [b for b in blocks if "revision_pending" in b["flags"]]
+    assert len(rev) == 1
+    assert "正常文本段落" in rev[0]["text"]
+    assert "已被删除文字" not in rev[0]["text"]
+
+    # 表格行/列与合并单元格跨度。
+    rows = kinds(blocks, "table_row")
+    assert len(rows) == 2
+    assert rows[0]["cells"][0]["grid_span"] == 2
+    # 合并原点单元格保留两段原文本（段落分隔），不静默丢弃任一段。
+    assert "检查项目" in rows[0]["cells"][0]["text"]
+    assert "应被合并" in rows[0]["cells"][0]["text"]
+    assert rows[0]["column_count"] == 2
+    assert rows[1]["cells"][0]["text"] == "基层含水率"
+    assert rows[1]["cells"][1]["text"] == "现场检测"
+    assert result["summary"]["merged_cells"] >= 1
+    assert result["summary"]["tables"] == 1
+
+
+def test_docx_missing_image_flagged(tmp_path) -> None:
+    import re
+
+    pytest.importorskip("docx")
+    target = make_docx(tmp_path / "hist-missing.docx")
+    # 从 document.xml.rels 中删掉图片关系，制造失联（blip 引用仍在、目标缺失）。
+    rewritten = tmp_path / "hist-missing-rewritten.docx"
+    with zipfile.ZipFile(target) as zin, zipfile.ZipFile(rewritten, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/_rels/document.xml.rels":
+                text = data.decode("utf-8")
+                text = re.sub(r'<Relationship[^>]*Target="media/[^"]*"[^>]*/>', "", text)
+                data = text.encode("utf-8")
+            zout.writestr(item, data)
+    result = extract_docx(rewritten, root=tmp_path)
+    assert result["status"] == "ok"
+    images = kinds(result["blocks"], "image")
+    assert len(images) == 1
+    assert "missing_image" in images[0]["flags"]
+    assert result["summary"]["missing_images"] == 1
+
+
+def test_docx_corrupt_is_explicit_unparseable(tmp_path) -> None:
+    pytest.importorskip("docx")
+    bad = tmp_path / "bad.docx"
+    bad.write_bytes(b"PK not a real docx")
+    result = extract_docx(bad, root=tmp_path)
+    assert result["status"] == "unparseable"
+    assert result["blocks"] == []

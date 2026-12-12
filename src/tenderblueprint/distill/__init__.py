@@ -6,6 +6,7 @@
 """
 
 from .blocks import BLOCK_KINDS, FLAGS, make_block
+from .docx import extract_docx
 from .sources import (
     EXTRACTOR_VERSION,
     SUPPORTED_FORMATS,
@@ -24,6 +25,7 @@ __all__ = [
     "SUPPORTED_FORMATS",
     "DistillError",
     "classify_format",
+    "extract_docx",
     "make_block",
     "register_source",
     "register_sources",
