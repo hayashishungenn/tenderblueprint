@@ -56,6 +56,17 @@ ingest = [
   "openpyxl>=3.1",
   "ezdxf>=1.3",
 ]
+# Phase 13 可选模型 extras（LGPL-3.0，见 ADR-0051）：不进入核心默认依赖，
+# 也不纳入 all（与 render 的 pypdfium2 同样显式排除），用户按需显式安装。
+# bim: IFC 读写/三角化/平面 SVG（ifcopenshell）+ 网格统计（trimesh）。
+bim = [
+  "ifcopenshell==0.9.0.post1",
+  "trimesh==5.2.4",
+]
+# cad: STEP 精确几何（OCCT，经 cadquery-ocp-novtk 发布的 OCP 绑定，无 VTK/GL）。
+cad = [
+  "cadquery-ocp-novtk==8.0.1.1.0",
+]
 all = [
   "shapely>=2.0",
   "python-docx>=1.1",
