@@ -26,7 +26,6 @@ from .sources import EXTRACTOR_VERSION, DistillError, register_source
 _CAPTION_RE = re.compile(r"^(图|表)\s*[0-9一二三四五六七八九十]+(?:[.\-—][0-9]+)*")
 _HEADING_STYLE_RE = re.compile(r"^Heading (\d+)$")
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 _R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 

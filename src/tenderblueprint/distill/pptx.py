@@ -73,7 +73,6 @@ def extract_pptx(path: Path | str, root: Path | str | None = None, source: dict 
     """提取 PPTX 结构，返回 {status, blocks, summary, source}。"""
     try:
         from pptx import Presentation
-        from pptx.util import Emu
     except ImportError as exc:  # pragma: no cover - 环境缺可选依赖
         raise DistillError(
             "backend_missing",
@@ -111,7 +110,6 @@ def extract_pptx(path: Path | str, root: Path | str | None = None, source: dict 
     canvas_w_emu = int(prs.slide_width) if prs.slide_width else None
     canvas_h_emu = int(prs.slide_height) if prs.slide_height else None
     canvas_area = (canvas_w_cm or 0) * (canvas_h_cm or 0) or 1.0
-    _ = Emu  # 保持与 ingest/pptx_style 的 EMU 入口一致（本模块已用 .cm 换算）
 
     blocks: list[dict] = []
     slide_roles: list[dict] = []

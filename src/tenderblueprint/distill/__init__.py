@@ -8,7 +8,9 @@
 from .blocks import BLOCK_KINDS, FLAGS, make_block
 from .docx import extract_docx
 from .pdf import extract_pdf
+from .extract import extract_structure
 from .pptx import extract_pptx
+from .xlsx import extract_xlsx
 from .sources import (
     EXTRACTOR_VERSION,
     SUPPORTED_FORMATS,
@@ -30,6 +32,8 @@ __all__ = [
     "extract_docx",
     "extract_pdf",
     "extract_pptx",
+    "extract_structure",
+    "extract_xlsx",
     "make_block",
     "register_source",
     "register_sources",

@@ -578,3 +578,160 @@ def test_pptx_corrupt_is_explicit(tmp_path) -> None:
     result = extract_pptx(bad, root=tmp_path)
     assert result["status"] == "unparseable"
     assert result["blocks"] == []
+
+
+# ---------------- XLSX ----------------
+
+from tenderblueprint.distill.xlsx import extract_xlsx  # noqa: E402
+
+
+def _patch_formula_cache_value(xlsx_path: Path, cached: str = "105.5") -> None:
+    """给 sheet1 的公式格补写缓存值 <v>（口径同 tests/test_sheets.py）。"""
+    import re
+
+    rewritten = xlsx_path.with_name(xlsx_path.stem + "-cached.xlsx")
+    with zipfile.ZipFile(xlsx_path) as zin, zipfile.ZipFile(rewritten, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode("utf-8")
+                text = re.sub(r"(<f>[^<]*</f>)(<v>[^<]*</v>)?", rf"\1<v>{cached}</v>", text, count=1)
+                data = text.encode("utf-8")
+            zout.writestr(item, data)
+    rewritten.replace(xlsx_path)
+
+
+def make_xlsx(path: Path) -> Path:
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "工程量清单"
+    ws.merge_cells("A1:D1")
+    ws["A1"] = "合成清单标题"
+    ws.append(["编码", "名称", "数量", "单位"])  # 第2行（A1 已占首行，append 从第2行起）
+    ws.append(["0301", "冷冻水管道", 100.0, "m"])
+    ws.append(["0302", "阀门", 5.5, "个"])
+    ws["C5"] = "=SUM(C3:C4)"
+    ws["C5"].number_format = '0.00"m"'
+    ws2 = wb.create_sheet("附表")
+    ws2["A1"] = "说明"
+    ws2["A2"] = "=1+1"
+    wb.save(str(path))
+    _patch_formula_cache_value(path, cached="105.5")
+    return path
+
+
+def test_xlsx_structure(tmp_path) -> None:
+    target = make_xlsx(tmp_path / "boq.xlsx")
+    before = sha256_of(target)
+    result = extract_xlsx(target, root=tmp_path)
+    assert sha256_of(target) == before
+    assert result["status"] == "ok"
+    json.dumps(result)
+
+    summary = result["summary"]
+    assert summary["sheet_count"] == 2
+    assert summary["merged_ranges"] == 1
+    first_sheet = summary["sheets"][0]
+    assert first_sheet["name"] == "工程量清单"
+    assert first_sheet["merged_ranges"][0]["range"] == "A1:D1"
+    assert first_sheet["merged_ranges"][0]["anchor"] == "A1"
+    # 表头候选（仅候选，不在此认定语义表头）。
+    assert any("编码" in row["texts"] for row in first_sheet["header_candidates"])
+
+    blocks = result["blocks"]
+
+    def cell(sheet: str, coord: str) -> dict:
+        return next(
+            b for b in blocks
+            if b["locator"]["sheet"] == sheet and b["locator"]["coordinate"] == coord
+        )
+
+    # 公式 + 缓存值并存（注入 <v>105.5</v> 后）。
+    formula_block = cell("工程量清单", "C5")
+    assert formula_block["kind"] == "formula"
+    assert formula_block["formula"] == "=SUM(C3:C4)"
+    assert formula_block["cached_value"] == 105.5
+    assert formula_block["value"] == 105.5
+    assert formula_block["cached_value_null"] is False
+    assert any("0.00" in q for q in formula_block["qualifiers"])
+
+    # 有公式无缓存 => null 而非 0。
+    no_cache = cell("附表", "A2")
+    assert no_cache["kind"] == "formula"
+    assert no_cache["cached_value"] is None
+    assert no_cache["value"] is None
+    assert no_cache["cached_value_null"] is True
+    assert "formula_no_cache" in no_cache["flags"]
+
+    # 合并锚点有值、被覆盖格为空且标记，不重复内容。
+    anchor = cell("工程量清单", "A1")
+    assert anchor["text"] == "合成清单标题"
+    covered = cell("工程量清单", "B1")
+    assert covered["text"] == ""
+    assert covered["value"] is None
+    assert covered["covered_by"] == "A1"
+    assert "merged_covered" in covered["flags"]
+
+    # 普通数值格保留类型化值（结构层，不继承为项目事实）。
+    qty = cell("工程量清单", "C3")
+    assert qty["kind"] == "cell"
+    assert qty["value"] == 100.0
+    assert qty["formula"] is None
+
+
+def test_xlsx_corrupt_is_explicit(tmp_path) -> None:
+    pytest.importorskip("openpyxl")
+    bad = tmp_path / "bad.xlsx"
+    bad.write_bytes(b"PK not a real xlsx")
+    result = extract_xlsx(bad, root=tmp_path)
+    assert result["status"] == "unparseable"
+    assert result["blocks"] == []
+
+
+# ---------------- 统一分发与跨格式不变性 ----------------
+
+from tenderblueprint.distill import extract_structure  # noqa: E402
+
+
+def test_extract_structure_dispatches_supported(tmp_path) -> None:
+    target = make_docx(tmp_path / "dispatch.docx")
+    result = extract_structure(target, root=tmp_path)
+    assert result["status"] == "ok"
+    assert result["format"] == "docx"
+    assert result["blocks"]
+
+
+def test_extract_structure_unsupported_is_not_fake_success(tmp_path) -> None:
+    legacy = tmp_path / "old.ppt"
+    legacy.write_bytes(b"\xd0\xcf\x11\xe0 ole ppt bytes")
+    result = extract_structure(legacy, root=tmp_path)
+    assert result["status"] == "needs_conversion"
+    assert result["blocks"] == []
+    assert result["next_step"]
+
+    archive = tmp_path / "bundle.zip"
+    archive.write_bytes(b"PK synthetic zip")
+    result2 = extract_structure(archive, root=tmp_path)
+    assert result2["status"] == "unsupported"
+    assert result2["blocks"] == []
+    assert result2["next_step"]
+
+
+def test_all_formats_input_hash_invariant(tmp_path) -> None:
+    pytest.importorskip("docx")
+    pytest.importorskip("pptx")
+    pytest.importorskip("openpyxl")
+    files = [
+        make_docx(tmp_path / "inv.docx"),
+        make_pdf(tmp_path / "inv.pdf", [[("Invariant text line.", 72, 720)]]),
+        make_pptx(tmp_path / "inv.pptx")[0],
+        make_xlsx(tmp_path / "inv.xlsx"),
+    ]
+    for target in files:
+        before_hash = sha256_of(target)
+        before_mtime = target.stat().st_mtime_ns
+        result = extract_structure(target, root=tmp_path)
+        assert result["status"] == "ok", target
+        assert sha256_of(target) == before_hash
+        assert target.stat().st_mtime_ns == before_mtime
