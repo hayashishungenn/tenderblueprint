@@ -98,7 +98,7 @@ VISUAL_LAYOUTS = {
     "tb-gantt-strip", "tb-toc-page", "tb-contact-sheet", "tb-arrow-flow",
     "tb-metric-bar", "tb-party-list", "tb-warning-box", "tb-two-images",
     "tb-wide-table", "tb-checklist-grid", "tb-pyramid", "tb-cycle",
-    "tb-summary-page",
+    "tb-summary-page", "tb-review-question",
 }
 
 THEME_ACCENTS = {

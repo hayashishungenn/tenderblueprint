@@ -111,6 +111,54 @@ def test_visual_layouts_compile(tmp_path) -> None:
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 @NEEDS_SOURCE_HAN_SANS
+def test_review_question_and_toc_page_numbers(tmp_path) -> None:
+    """S19：每页评审问题块四段同页；图册目录页带实际 PDF 页码。"""
+    init_project(tmp_path, name="评审问题页测试")
+    (tmp_path / "pages").mkdir(exist_ok=True)
+    (tmp_path / "pages" / "01.typ").write_text(
+        '#import "../layouts.typ": *\n'
+        '#tb-review-question([01 / 评审], [进度可达性],'
+        ' [评审问题标记：高峰时段资源是否够用],'
+        ' [主图占位标记],'
+        ' [依据标记：合成活动与班组峰值，时间范围为合成周期],'
+        ' [结论标记：峰值可控（合成示例）])',
+        encoding="utf-8",
+    )
+    (tmp_path / "pages" / "02.typ").write_text(
+        '#import "../layouts.typ": *\n'
+        '#tb-toc-page([02 / 目录], [图册目录],'
+        ' (([评审问题页], [1]), ([目录页], [2])))',
+        encoding="utf-8",
+    )
+    config = {
+        "title": "评审问题页测试",
+        "pages": [
+            {"id": "1", "title": "进度可达性", "path": "pages/01.typ"},
+            {"id": "2", "title": "图册目录", "path": "pages/02.typ"},
+        ],
+        "theme": "engineering",
+    }
+    write_json(tmp_path / "data" / "visual_config.json", config)
+    report = build_visual(tmp_path)
+    assert report["pages"] == 2
+    assert report["blockers"] is False, report["issues"]
+    assert abs(report["page_size_pt"][0] - 960.0) <= 1.0
+    assert abs(report["page_size_pt"][1] - 540.0) <= 1.0
+    index = {entry["title"]: entry["pdf_page"] for entry in report["page_index"]}
+    assert index["进度可达性"] == 1
+    assert index["图册目录"] == 2
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(tmp_path / "build" / "visual" / "main.pdf"))
+    page1 = reader.pages[0].extract_text() or ""
+    page2 = reader.pages[1].extract_text() or ""
+    for needle in ("评审问题标记", "主图占位标记", "依据标记", "结论标记"):
+        assert needle in page1
+    assert "评审问题页" in page2 and "目录页" in page2
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SOURCE_HAN_SANS
 def test_additional_themes_compile(tmp_path) -> None:
     init_project(tmp_path, name="主题测试")
     (tmp_path / "pages").mkdir(exist_ok=True)

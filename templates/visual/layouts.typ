@@ -260,16 +260,34 @@
   )
 ]
 
+// 目录页：items 每项可为纯标题（旧行为：序号+标题，无页码），
+// 或 (标题, 页码) 二元组（序号+标题+右对齐页码）。16:9 图册无自动目录，
+// 页码由调用方按 build 的 page-index.json 实际 PDF 页填入并复核，
+// 不得按页面文件序号猜填（页面增删后须重核）。
 #let tb-toc-page(kicker, title, items) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #for (i, item) in items.enumerate() {
-    grid(columns: (1.2cm, 1fr), gutter: 8pt,
-      [#text(fill: tb-accent, size: 12pt, weight: "bold")[#(i + 1)]],
-      [#text(fill: tb-navy, size: 11pt)[#item]],
-    )
+    let entry-title = item
+    let entry-page = none
+    if type(item) == array and item.len() == 2 {
+      entry-title = item.at(0)
+      entry-page = item.at(1)
+    }
+    if entry-page == none {
+      grid(columns: (1.2cm, 1fr), gutter: 8pt,
+        [#text(fill: tb-accent, size: 12pt, weight: "bold")[#(i + 1)]],
+        [#text(fill: tb-navy, size: 11pt)[#entry-title]],
+      )
+    } else {
+      grid(columns: (1.2cm, 1fr, auto), gutter: 8pt,
+        [#text(fill: tb-accent, size: 12pt, weight: "bold")[#(i + 1)]],
+        [#text(fill: tb-navy, size: 11pt)[#entry-title]],
+        [#align(right)[#text(fill: tb-navy, size: 11pt, weight: "bold")[#entry-page]]],
+      )
+    }
     v(7pt)
   }
 ]
@@ -426,4 +444,37 @@
     )
     v(10pt)
   }
+]
+
+// 每页评审问题块（S19，图片型）：一页只答一个评审问题，四段同页固定结构——
+// 评审问题（顶部问题条）→ 主图（左）→ 数据依据（右，含来源/单位/时间范围）
+// → 结论（底部结论条，主图、依据与结论不得拆页）。六参数均为必填，
+// 缺依据或缺结论时调用方不得以空内容绕过，应改用普通版式并登记缺口。
+#let tb-review-question(kicker, title, question, visual, basis, conclusion) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(10pt)
+  #block(fill: tb-light, radius: 6pt, inset: 12pt, width: 100%)[
+    #text(fill: tb-accent, size: 11pt, weight: "bold")[评审问题　]
+    #text(fill: tb-navy, size: 12pt)[#question]
+  ]
+  #v(10pt)
+  #grid(columns: (1.35fr, 1fr), gutter: 14pt,
+    block(fill: tb-light, radius: 6pt, inset: 12pt, width: 100%, height: 8.2cm, [
+      #text(fill: tb-navy, size: 11pt, weight: "bold")[主图]
+      #v(6pt)
+      #visual
+    ]),
+    block(fill: tb-light, radius: 6pt, inset: 12pt, width: 100%, height: 8.2cm, [
+      #text(fill: tb-navy, size: 11pt, weight: "bold")[数据依据]
+      #v(6pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#basis]
+    ]),
+  )
+  #v(10pt)
+  #block(fill: tb-navy, radius: 6pt, inset: 12pt, width: 100%)[
+    #text(fill: tb-accent, size: 11pt, weight: "bold")[结论　]
+    #text(fill: white, size: 12pt)[#conclusion]
+  ]
 ]
