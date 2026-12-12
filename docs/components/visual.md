@@ -52,7 +52,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 
 ### V00a `tb-kicker(value)` / `tb-title(value)` / `tb-card(title, body, fill: tb-light)` — 原生可用
 
-- `tb-kicker` 10pt accent 粗小题、`tb-title` 24pt navy 粗标题（块下距 0.6em），整页大图页用此二件自拼标题区。示例：两套整页大图页（`pages/09-schedule-gantt.typ` 等，`#import "../base.typ": tb-kicker, tb-title`）。
+- `tb-kicker` 10pt accent 粗小题、`tb-title` 24pt navy 粗标题（块下距 0.6em），整页大图页用此二件自拼标题区。示例：两套整页大图页（`examples/distill-roof/album/pages/09-schedule-gantt.typ` 等，`#import "../base.typ": tb-kicker, tb-title`）。
 - `tb-card` 12pt 标题 + 4pt 间距 + 10pt 正文的填充块，`fill` 可替换（缺省 `tb-light`）；高度随文本自适应。同名注意：`fill` 为块底色参数名，与文本颜色无关。
 
 ### V00b 颜色变量 `tb-accent` / `tb-navy` / `tb-light` / `tb-muted` — 原生可用
@@ -80,7 +80,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 #tb-section-divider([章节], [屋面防水施工方法], [按项目条件分支选材的说明行])
 ```
 
-- 深蓝整块、inset 1.4cm、`v(5cm)` 后 30pt 大标题。示例：两套 `pages/03-section.typ`（p3）。故障：标题多行时竖向位移，subtitle 长串需人工断行。
+- 深蓝整块、inset 1.4cm、`v(5cm)` 后 30pt 大标题。示例：两套 `examples/template-visual-min/pages/03-section.typ` 与 `examples/distill-roof/album/pages/03-section.typ`（p3）。故障：标题多行时竖向位移，subtitle 长串需人工断行。
 
 #### V03 `tb-quote(kicker, statement, source)` — 引言/结论句页
 
@@ -100,7 +100,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - `items` 为 `(value, label)` **字符串对数组**（不是 content 块）；列数=`items.len()` 等分，值 24pt、标签 11pt，卡高随文本自适应。数值须来自计算/登记并在同页注来源口径。
-- 示例：`template-visual-min/pages/05-kpi.typ`（p5，4 项合成演示）、`distill-roof/album/pages/08-kpi.typ`（p8，CPM 计算值 + 页注写来源/单位/无日历映射）。
+- 示例：`examples/template-visual-min/pages/05-kpi.typ`（p5，4 项合成演示）、`examples/distill-roof/album/pages/08-kpi.typ`（p8，CPM 计算值 + 页注写来源/单位/无日历映射）。
 - 故障：items 传 content 元组显示异常（须用字符串）；项数多时每列过窄、长标签溢出（S24 编排无此项上限则须人工拆页）；value 传纯数字数值类型未走断点分支，宜传字符串。
 
 #### V05 `tb-big-number(kicker, title, value, label, body)` — PT-04 关键数字页
@@ -165,7 +165,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - `steps` content 数组等分列、自动序号（1..n）+ 标签粗体（标签经断点）。步骤≤5 步为宜（S24 编排上限 5，见 §5；手工路径无硬拦，超 5 步列宽过窄、多行风险）。
-- 示例：`template-visual-min/pages/04-process.typ`（p4，4 步）、`distill-roof/album/pages/04-roof-waterproof-process.typ`（p4，3 步 + 缺图诊断页注段）。
+- 示例：`examples/template-visual-min/pages/04-process.typ`（p4，4 步）、`examples/distill-roof/album/pages/04-roof-waterproof-process.typ`（p4，3 步 + 缺图诊断页注段）。
 - 故障：完整正文只应放清单/表页，本页只放提取标签（同源只呈现一次）；步数与页宽不匹配先拆页。
 
 #### V12 `tb-arrow-flow(kicker, title, steps)` — PT-05/11 箭头流程
@@ -191,7 +191,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - `header` 列数决定列数（每列等分），无跨页重复表头保证（单页表）；行数受内容区高约束，超 6 行（S24 上限）易续流。
-- 示例：`template-visual-min/pages/06-table.typ`（p6，4 列 4 行）。
+- 示例：`examples/template-visual-min/pages/06-table.typ`（p6，4 列 4 行）。
 - 故障：单元格长文本撑高行溢出页底；需跨页大表不得用本版式（文字型对应 D07，图册应拆页并加续题）。
 
 #### V16 `tb-wide-table(kicker, title, header, rows)` — PT-08 宽表页
@@ -232,7 +232,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - 每项一浅底条（✓ + 全文），条高随文本涨，项多/句长时纵向溢出续流（S24 上限 6 项/1200 字、单块 240 字，见 §5；手工路径须自查）。
-- 示例：`distill-roof/album/pages/05/06/07-*.typ`（p5–p7，绑定正文全句）。
+- 示例：`examples/distill-roof/album/pages/05-roof-waterproof-node-checklist.typ`、`06-roof-waterproof-record-checklist.typ`、`07-finish-protection-checklist.typ`（p5–p7，绑定正文全句）。
 - 故障：把长段落整段塞清单会撑页——完整正文在此只呈现一次，拆句前先确认不丢限定词（不得/待核标记须保留）。
 
 #### V23 `tb-checklist-grid(kicker, title, items)` — PT-10 清单网格（2 列）
@@ -281,7 +281,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - `items` 每项两形态：纯标题（旧行为，只有序号）或 `(标题, 页码)` 二元组。页码来源：build 按 `page-index.json` 填物理页；手工/S24 用 V00 锚点 `page-of` query 自动取（物理页自动更新，增删页须两侧同步：包装+锚点、目录条目）。
-- 约束：条目排序与实际页序一致；目录页自身页码以物理页为准。示例：`template-visual-min/pages/02-toc.typ`（p2，锚点取数）、`distill-roof/album/pages/02-toc.typ`（p2）、测试二元组断言。
+- 约束：条目排序与实际页序一致；目录页自身页码以物理页为准。示例：`examples/template-visual-min/pages/02-toc.typ`（p2，锚点取数）、`examples/distill-roof/album/pages/02-toc.typ`（p2）、测试二元组断言。
 - 故障：**目录页码是第一常见故障**——按页面文件序号猜填、锚点缺失时显示 `?`、增页后未同步锚点；条目多时纵向溢出续流（每条约 7pt 间距 + 行高，16.65cm 内容区约可容 ~20 条，须实测）。
 
 #### V30 `tb-summary-page(kicker, title, points)` — PT-12 收尾结论页
@@ -315,13 +315,13 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 ```
 
 - 这是 S24 编排的 `bigimage` 页形态（`typesetting/album.py:render_page_typ` 生成，非 `layouts.typ` 组件）：满宽等比图 + 同页图注行（来源/单位/日期口径，平面示意须写无比例/待核）。同一图在文字册用 D15 `tb-image-caption` 文内引用（图号/来源一致，`render_document_figure_snippet` 生成）。
-- 示例：`template-visual-min/pages/07-bigimage.typ`（p7，图 7-1）、`distill-roof/album/pages/09-schedule-gantt.typ`（p9 横道）、`10-site-schematic.typ`（p10 平面示意）。
+- 示例：`examples/template-visual-min/pages/07-bigimage.typ`（p7，图 7-1）、`examples/distill-roof/album/pages/09-schedule-gantt.typ`（p9 横道）、`examples/distill-roof/album/pages/10-site-schematic.typ`（p10 平面示意）。
 - 图幅约束（S24 编排）：宽高比须在 [1.2, 4.5]，槽位宽高比约 2.33；超出报 `figure_aspect_mismatch`。手工路径无此诊断，选图时自查比例、图例与标注同页可读。
 - 故障：图面文字缩至不可认即判失败（拆图/放大图例，不得缩图蒙混）；缺图时 Typst 直接报错（占位不得冒充已核实工程图；S24 缺图另有 `missing_figures` 诊断登记视图/图位/标注/影响页，见 §5）。
 
 ## 5. S24 编排超限与缺图（仅 `distill.album` 生成路径）
 
-纯数据计划 → 页面渲染的两层：`distill.album`（选材/绑定/规划/诊断）+ `typesetting.album`（计划 → Typst 字符串，含转义）。上限常数（`distill/album.py`，按 16:9 内容区约 31.4×16.6cm 估算，build/手工路径不自动执行）：
+纯数据计划 → 页面渲染的两层：`distill.album`（选材/绑定/规划/诊断）+ `typesetting.album`（计划 → Typst 字符串，含转义）。上限常数（`src/tenderblueprint/distill/album.py`，按 16:9 内容区约 31.4×16.6cm 估算，build/手工路径不自动执行）：
 
 | 项 | 上限 | 超限处理 |
 |---|---|---|
