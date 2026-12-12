@@ -322,3 +322,154 @@ def test_docx_corrupt_is_explicit_unparseable(tmp_path) -> None:
     result = extract_docx(bad, root=tmp_path)
     assert result["status"] == "unparseable"
     assert result["blocks"] == []
+
+
+# ---------------- PDF（pypdf 合成：内容流写字 + 空白页 + 图片 XObject） ----------------
+
+from tenderblueprint.distill.pdf import extract_pdf  # noqa: E402
+
+
+def _pdf_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def make_pdf(path: Path, pages: list[list[tuple[str, int, int]]], *, image_pages=(), labels=False) -> Path:
+    """用 pypdf 内容流造页：pages[i] 为 [(text, x, y), ...]；image_pages 含图片 XObject。"""
+    import zlib
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+
+    writer = PdfWriter()
+    for page_idx, lines in enumerate(pages, 1):
+        page = writer.add_blank_page(width=595, height=842)
+        ops: list[str] = []
+        resources = DictionaryObject()
+        font = DictionaryObject()
+        font.update({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        })
+        fonts = DictionaryObject()
+        fonts[NameObject("/F1")] = writer._add_object(font)
+        resources[NameObject("/Font")] = fonts
+        if page_idx in image_pages:
+            img = DecodedStreamObject()
+            img.set_data(zlib.compress(b"\xff\x00\x00"))
+            img.update({
+                NameObject("/Type"): NameObject("/XObject"),
+                NameObject("/Subtype"): NameObject("/Image"),
+                NameObject("/Width"): NumberObject(1),
+                NameObject("/Height"): NumberObject(1),
+                NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+                NameObject("/BitsPerComponent"): NumberObject(8),
+                NameObject("/Filter"): NameObject("/FlateDecode"),
+            })
+            xobjects = DictionaryObject()
+            xobjects[NameObject("/Im1")] = writer._add_object(img)
+            resources[NameObject("/XObject")] = xobjects
+            ops.append("q 200 0 0 200 72 500 cm /Im1 Do Q ")
+        if lines:
+            body = "BT /F1 12 Tf "
+            for text, x, y in lines:
+                body += f"1 0 0 1 {x} {y} Tm ({_pdf_escape(text)}) Tj "
+            body += "ET"
+            ops.append(body)
+        stream = DecodedStreamObject()
+        stream.set_data(" ".join(ops).encode("utf-8"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        page[NameObject("/Resources")] = resources
+    if labels:
+        writer.set_page_label(0, len(pages) - 1, style="/D", prefix="P-")
+    with path.open("wb") as fh:
+        writer.write(fh)
+    return path
+
+
+def test_pdf_text_blocks_printed_labels_and_continuation(tmp_path) -> None:
+    target = make_pdf(
+        tmp_path / "hist.pdf",
+        [
+            [("Construction sequence notes", 72, 720), ("first page line without end", 72, 700)],
+            [("second page continues here.", 72, 720)],
+        ],
+        labels=True,
+    )
+    before = sha256_of(target)
+    result = extract_pdf(target, root=tmp_path)
+    assert sha256_of(target) == before
+    assert result["status"] == "ok"
+    assert result["summary"]["pages"] == 2
+    assert result["summary"]["printed_labels"] == ["P-1", "P-2"]
+    json.dumps(result)
+
+    blocks = result["blocks"]
+    p1 = [b for b in blocks if b["locator"].get("page") == 1]
+    assert len(p1) == 2
+    assert p1[0]["locator"]["printed_page"] == "P-1"
+    assert p1[0]["locator"]["bbox"]["x0"] == pytest.approx(72, abs=2)
+    assert p1[0]["locator"]["order"] == 0
+    assert "Construction sequence" in p1[0]["text"]
+    # 第一页末行无终止标点 => 疑似续接候选（仅候选，非结论）。
+    assert {"type": "possible_continuation", "pages": [1, 2]} in result["summary"]["cross_page_relations"]
+
+
+def test_pdf_no_text_page_and_chart_candidate(tmp_path) -> None:
+    target = make_pdf(
+        tmp_path / "mixed.pdf",
+        [
+            [("Readable text page.", 72, 720)],
+            [],
+            [],
+        ],
+        image_pages={3},
+    )
+    result = extract_pdf(target, root=tmp_path)
+    assert result["status"] == "ok"
+    assert result["summary"]["no_text_pages"] == [2, 3]
+    assert result["summary"]["chart_candidate_pages"] == [3]
+    page_blocks = kinds(result["blocks"], "page")
+    by_page = {b["locator"]["page"]: b for b in page_blocks}
+    assert "no_text_layer" in by_page[2]["flags"]
+    assert "chart_candidate" in by_page[3]["flags"]
+    images = [b for b in result["blocks"] if b["kind"] == "image" and b["locator"].get("page") == 3]
+    assert len(images) == 1
+    assert "chart_candidate" in images[0]["flags"]
+    # 无文本页夹在文本页之间（第2页前有文本页，暂无后页时仅第3页同理宽松）——
+    # 这里用三页结构断言关系存在性只对夹心关系成立：无后文本页则不产生该关系。
+    types = [r["type"] for r in result["summary"]["cross_page_relations"]]
+    assert "non_text_page_between_text" not in types
+
+
+def test_pdf_multicolumn_order_uncertain(tmp_path) -> None:
+    target = make_pdf(
+        tmp_path / "twocol.pdf",
+        [
+            [("Single column line one here.", 72, 720), ("Single column line two here.", 72, 700)],
+            [
+                ("Left column line one", 72, 720),
+                ("Left column line two", 72, 700),
+                ("Right column line one", 320, 720),
+                ("Right column line two", 320, 700),
+            ],
+        ],
+    )
+    result = extract_pdf(target, root=tmp_path)
+    assert result["summary"]["order_uncertain_pages"] == [2]
+    p2 = [b for b in result["blocks"] if b["locator"].get("page") == 2 and b["kind"] == "paragraph"]
+    assert p2 and all("order_uncertain" in b["flags"] for b in p2)
+    candidates = result["summary"]["page_candidates"]
+    assert len(candidates) == 1
+    assert candidates[0]["page"] == 2
+    assert set(candidates[0]["block_ids"]) == {b["block_id"] for b in p2}
+    p1 = [b for b in result["blocks"] if b["locator"].get("page") == 1 and b["kind"] == "paragraph"]
+    assert all("order_uncertain" not in b["flags"] for b in p1)
+
+
+def test_pdf_corrupt_is_explicit(tmp_path) -> None:
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"%PDF-1.4 not really a pdf")
+    result = extract_pdf(bad, root=tmp_path)
+    assert result["status"] == "unparseable"
+    assert result["blocks"] == []
