@@ -4,7 +4,7 @@
 
 > 下一步（v5 Skills 优先重构 S01–S08）以 `docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md` 为统一执行任务书，在产品形态与开发次序上优先于旧任务书冲突规定；架构决策见 `docs/adr/0043-skills-first-architecture.md`，逐项迁移状态见 `docs/architecture/skills-first-migration.md`。
 
-> 2026-12-12 起，施工技术文件深化按 [S22–S27 任务书](docs/requirements/2026-12-12-construction-plans-taskbook.md) 执行。优先支持施组、专业与分部分项方案、安全质量环境及季节性专题独立成册。人员资格、企业资质、资审和商务审查另行处理。
+> 2026-12-12 起按 [S22–S27 Typst 双模式排版框架任务书](docs/requirements/2026-12-12-construction-plans-taskbook.md) 执行。优先交付文字型连续排版和图片图表型逐页排版的原生 Typst 模板、示例及组件手册。施工各专业作为示例题材，人员资格、企业资质与商务审查另行处理。
 
 ## 当前进度
 
