@@ -95,6 +95,7 @@ PDFTEXT_BBOX_GUIDANCE = (
 
 
 def _minimal_smoke_pdf() -> bytes:
+    content = b"BT /F1 24 Tf 72 720 Td (Doctor Smoke) Tj ET\n"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -102,7 +103,9 @@ def _minimal_smoke_pdf() -> bytes:
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
             b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
         ),
-        b"<< /Length 44 >>\nstream\nBT /F1 24 Tf 72 720 Td (Doctor Smoke) Tj ET\nendstream",
+        f"<< /Length {len(content)} >>\nstream\n".encode("ascii")
+        + content
+        + b"endstream",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     out = bytearray(b"%PDF-1.4\n")

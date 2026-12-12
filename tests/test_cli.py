@@ -9,7 +9,7 @@ import stat
 import sys
 from pathlib import Path
 
-from tenderblueprint.cli import main, run_doctor
+from tenderblueprint.cli import _minimal_smoke_pdf, main, run_doctor
 
 
 def run_json(capsys, argv: list[str]) -> tuple[int, dict]:
@@ -132,6 +132,15 @@ def test_doctor_pdftotext_xpdf_bbox_warn(tmp_path) -> None:
     assert "未产生词框" in check["detail"]
     assert "docs/compatibility.md" in check["detail"]
     assert "排版词框检查不可用" in check["detail"]
+
+
+def test_minimal_smoke_pdf_pypdf_reads_one_page() -> None:
+    import io
+
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(_minimal_smoke_pdf()))
+    assert len(reader.pages) == 1
 
 
 def test_doctor_pdftotext_missing_warn(tmp_path, monkeypatch) -> None:
