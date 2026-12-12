@@ -1,0 +1,1847 @@
+{
+  "format": "tenderblueprint-catalog-coverage",
+  "format_version": "1.0",
+  "planned_total": 42,
+  "statuses": [
+    "available",
+    "pending",
+    "no_sample"
+  ],
+  "summary": {
+    "planned_units": 42,
+    "available_units": 4,
+    "pending_units": 0,
+    "no_sample_units": 38,
+    "gap_units": 38,
+    "unit_availability_rate": 0.0952,
+    "category_count": 5,
+    "categories_with_any_available": 3,
+    "category_any_rate": 0.6,
+    "categories_fully_available": 0,
+    "category_full_rate": 0.0,
+    "usable_module_count": 7,
+    "mapped_module_count": 7,
+    "supporting_module_ids": [
+      "finish.protection",
+      "quality.defects",
+      "quality.defects.local",
+      "quality.defects.rework",
+      "roof.waterproof",
+      "roof.waterproof.coating",
+      "seasonal.rainy"
+    ]
+  },
+  "categories": [
+    {
+      "category": "施工组织",
+      "planned": 8,
+      "available": 0,
+      "pending": 0,
+      "no_sample": 8,
+      "availability_rate": 0.0,
+      "supporting_results": [
+        "流水表",
+        "计划图",
+        "资源曲线和总平面图位"
+      ],
+      "units": [
+        {
+          "category": "施工组织",
+          "unit": "施工准备",
+          "unit_id": "施工组织/施工准备",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「施工准备」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "总体部署",
+          "unit_id": "施工组织/总体部署",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「总体部署」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "区段流水",
+          "unit_id": "施工组织/区段流水",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「区段流水」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "进度保障",
+          "unit_id": "施工组织/进度保障",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「进度保障」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "资源计划",
+          "unit_id": "施工组织/资源计划",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「资源计划」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "阶段平面",
+          "unit_id": "施工组织/阶段平面",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「阶段平面」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "专业交接",
+          "unit_id": "施工组织/专业交接",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「专业交接」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "施工组织",
+          "unit": "移交保修",
+          "unit_id": "施工组织/移交保修",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「移交保修」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        }
+      ]
+    },
+    {
+      "category": "分部分项",
+      "planned": 10,
+      "available": 2,
+      "pending": 0,
+      "no_sample": 8,
+      "availability_rate": 0.2,
+      "supporting_results": [
+        "工艺流程",
+        "节点索引与检查表"
+      ],
+      "units": [
+        {
+          "category": "分部分项",
+          "unit": "土方",
+          "unit_id": "分部分项/土方",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「土方」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "钢筋",
+          "unit_id": "分部分项/钢筋",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「钢筋」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "模板",
+          "unit_id": "分部分项/模板",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「模板」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "混凝土",
+          "unit_id": "分部分项/混凝土",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「混凝土」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "砌体",
+          "unit_id": "分部分项/砌体",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「砌体」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "屋面防水",
+          "unit_id": "分部分项/屋面防水",
+          "status": "available",
+          "available": true,
+          "module_ids": [
+            "roof.waterproof",
+            "roof.waterproof.coating"
+          ],
+          "supporting_module_ids": [
+            "roof.waterproof",
+            "roof.waterproof.coating"
+          ],
+          "matching_modules": [
+            {
+              "module_id": "roof.waterproof",
+              "status": "reusable",
+              "block_count": 7,
+              "usable": true
+            },
+            {
+              "module_id": "roof.waterproof.coating",
+              "status": "reusable",
+              "block_count": 2,
+              "usable": true
+            }
+          ],
+          "reason": "有可复用且正文非空的匹配模块（roof.waterproof、roof.waterproof.coating），可作草稿素材",
+          "gap_reason": "",
+          "needed_materials": [],
+          "next_step": ""
+        },
+        {
+          "category": "分部分项",
+          "unit": "隔墙",
+          "unit_id": "分部分项/隔墙",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「隔墙」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "吊顶",
+          "unit_id": "分部分项/吊顶",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「吊顶」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "地坪",
+          "unit_id": "分部分项/地坪",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「地坪」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：工艺流程、节点索引与检查表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "分部分项",
+          "unit": "成品保护",
+          "unit_id": "分部分项/成品保护",
+          "status": "available",
+          "available": true,
+          "module_ids": [
+            "roof.waterproof",
+            "finish.protection"
+          ],
+          "supporting_module_ids": [
+            "finish.protection",
+            "roof.waterproof"
+          ],
+          "matching_modules": [
+            {
+              "module_id": "roof.waterproof",
+              "status": "reusable",
+              "block_count": 7,
+              "usable": true
+            },
+            {
+              "module_id": "finish.protection",
+              "status": "reusable",
+              "block_count": 5,
+              "usable": true
+            }
+          ],
+          "reason": "有可复用且正文非空的匹配模块（roof.waterproof、finish.protection），可作草稿素材",
+          "gap_reason": "",
+          "needed_materials": [],
+          "next_step": ""
+        }
+      ]
+    },
+    {
+      "category": "专业工程",
+      "planned": 8,
+      "available": 0,
+      "pending": 0,
+      "no_sample": 8,
+      "availability_rate": 0.0,
+      "supporting_results": [
+        "系统界面",
+        "预留预埋、试验和交接表"
+      ],
+      "units": [
+        {
+          "category": "专业工程",
+          "unit": "暖通",
+          "unit_id": "专业工程/暖通",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「暖通」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "给排水",
+          "unit_id": "专业工程/给排水",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「给排水」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "电气",
+          "unit_id": "专业工程/电气",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「电气」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "弱电",
+          "unit_id": "专业工程/弱电",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「弱电」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "消防",
+          "unit_id": "专业工程/消防",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「消防」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "钢结构",
+          "unit_id": "专业工程/钢结构",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「钢结构」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "幕墙",
+          "unit_id": "专业工程/幕墙",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「幕墙」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "专业工程",
+          "unit": "装修改造",
+          "unit_id": "专业工程/装修改造",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「装修改造」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：系统界面、预留预埋、试验和交接表",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        }
+      ]
+    },
+    {
+      "category": "安全质量环境",
+      "planned": 8,
+      "available": 1,
+      "pending": 0,
+      "no_sample": 7,
+      "availability_rate": 0.125,
+      "supporting_results": [
+        "分区责任、检查、整改复查和记录样式"
+      ],
+      "units": [
+        {
+          "category": "安全质量环境",
+          "unit": "安全文明",
+          "unit_id": "安全质量环境/安全文明",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「安全文明」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "作业风险",
+          "unit_id": "安全质量环境/作业风险",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「作业风险」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "质量计划",
+          "unit_id": "安全质量环境/质量计划",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「质量计划」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "样板管理",
+          "unit_id": "安全质量环境/样板管理",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「样板管理」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "质量通病",
+          "unit_id": "安全质量环境/质量通病",
+          "status": "available",
+          "available": true,
+          "module_ids": [
+            "quality.defects",
+            "quality.defects.local",
+            "quality.defects.rework"
+          ],
+          "supporting_module_ids": [
+            "quality.defects",
+            "quality.defects.local",
+            "quality.defects.rework"
+          ],
+          "matching_modules": [
+            {
+              "module_id": "quality.defects",
+              "status": "reusable",
+              "block_count": 4,
+              "usable": true
+            },
+            {
+              "module_id": "quality.defects.local",
+              "status": "reusable",
+              "block_count": 2,
+              "usable": true
+            },
+            {
+              "module_id": "quality.defects.rework",
+              "status": "reusable",
+              "block_count": 2,
+              "usable": true
+            }
+          ],
+          "reason": "有可复用且正文非空的匹配模块（quality.defects、quality.defects.local、quality.defects.rework），可作草稿素材",
+          "gap_reason": "",
+          "needed_materials": [],
+          "next_step": ""
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "环境保护",
+          "unit_id": "安全质量环境/环境保护",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「环境保护」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "扬尘治理",
+          "unit_id": "安全质量环境/扬尘治理",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「扬尘治理」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "安全质量环境",
+          "unit": "绿色施工",
+          "unit_id": "安全质量环境/绿色施工",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「绿色施工」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：分区责任、检查、整改复查和记录样式",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        }
+      ]
+    },
+    {
+      "category": "季节及应急",
+      "planned": 8,
+      "available": 1,
+      "pending": 0,
+      "no_sample": 7,
+      "availability_rate": 0.125,
+      "supporting_results": [
+        "触发条件、值守职责、资源及恢复记录"
+      ],
+      "units": [
+        {
+          "category": "季节及应急",
+          "unit": "防疫",
+          "unit_id": "季节及应急/防疫",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「防疫」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "防暑降温",
+          "unit_id": "季节及应急/防暑降温",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「防暑降温」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "防寒防冻",
+          "unit_id": "季节及应急/防寒防冻",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「防寒防冻」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "冬期施工",
+          "unit_id": "季节及应急/冬期施工",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「冬期施工」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "防台风",
+          "unit_id": "季节及应急/防台风",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「防台风」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "防汛",
+          "unit_id": "季节及应急/防汛",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「防汛」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        },
+        {
+          "category": "季节及应急",
+          "unit": "雨季施工",
+          "unit_id": "季节及应急/雨季施工",
+          "status": "available",
+          "available": true,
+          "module_ids": [
+            "seasonal.rainy"
+          ],
+          "supporting_module_ids": [
+            "seasonal.rainy"
+          ],
+          "matching_modules": [
+            {
+              "module_id": "seasonal.rainy",
+              "status": "reusable",
+              "block_count": 6,
+              "usable": true
+            }
+          ],
+          "reason": "有可复用且正文非空的匹配模块（seasonal.rainy），可作草稿素材",
+          "gap_reason": "",
+          "needed_materials": [],
+          "next_step": ""
+        },
+        {
+          "category": "季节及应急",
+          "unit": "应急组织",
+          "unit_id": "季节及应急/应急组织",
+          "status": "no_sample",
+          "available": false,
+          "module_ids": [],
+          "supporting_module_ids": [],
+          "matching_modules": [],
+          "reason": "当前模块库无主题匹配的样本模块",
+          "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+          "needed_materials": [
+            "「应急组织」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+            "本类配套成果：触发条件、值守职责、资源及恢复记录",
+            "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+          ],
+          "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+        }
+      ]
+    }
+  ],
+  "units": [
+    {
+      "category": "施工组织",
+      "unit": "施工准备",
+      "unit_id": "施工组织/施工准备",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「施工准备」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "总体部署",
+      "unit_id": "施工组织/总体部署",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「总体部署」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "区段流水",
+      "unit_id": "施工组织/区段流水",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「区段流水」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "进度保障",
+      "unit_id": "施工组织/进度保障",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「进度保障」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "资源计划",
+      "unit_id": "施工组织/资源计划",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「资源计划」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "阶段平面",
+      "unit_id": "施工组织/阶段平面",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「阶段平面」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "专业交接",
+      "unit_id": "施工组织/专业交接",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「专业交接」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "施工组织",
+      "unit": "移交保修",
+      "unit_id": "施工组织/移交保修",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「移交保修」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：流水表、计划图、资源曲线和总平面图位",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "土方",
+      "unit_id": "分部分项/土方",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「土方」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "钢筋",
+      "unit_id": "分部分项/钢筋",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「钢筋」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "模板",
+      "unit_id": "分部分项/模板",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「模板」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "混凝土",
+      "unit_id": "分部分项/混凝土",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「混凝土」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "砌体",
+      "unit_id": "分部分项/砌体",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「砌体」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "屋面防水",
+      "unit_id": "分部分项/屋面防水",
+      "status": "available",
+      "available": true,
+      "module_ids": [
+        "roof.waterproof",
+        "roof.waterproof.coating"
+      ],
+      "supporting_module_ids": [
+        "roof.waterproof",
+        "roof.waterproof.coating"
+      ],
+      "matching_modules": [
+        {
+          "module_id": "roof.waterproof",
+          "status": "reusable",
+          "block_count": 7,
+          "usable": true
+        },
+        {
+          "module_id": "roof.waterproof.coating",
+          "status": "reusable",
+          "block_count": 2,
+          "usable": true
+        }
+      ],
+      "reason": "有可复用且正文非空的匹配模块（roof.waterproof、roof.waterproof.coating），可作草稿素材",
+      "gap_reason": "",
+      "needed_materials": [],
+      "next_step": ""
+    },
+    {
+      "category": "分部分项",
+      "unit": "隔墙",
+      "unit_id": "分部分项/隔墙",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「隔墙」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "吊顶",
+      "unit_id": "分部分项/吊顶",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「吊顶」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "地坪",
+      "unit_id": "分部分项/地坪",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「地坪」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：工艺流程、节点索引与检查表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "分部分项",
+      "unit": "成品保护",
+      "unit_id": "分部分项/成品保护",
+      "status": "available",
+      "available": true,
+      "module_ids": [
+        "roof.waterproof",
+        "finish.protection"
+      ],
+      "supporting_module_ids": [
+        "finish.protection",
+        "roof.waterproof"
+      ],
+      "matching_modules": [
+        {
+          "module_id": "roof.waterproof",
+          "status": "reusable",
+          "block_count": 7,
+          "usable": true
+        },
+        {
+          "module_id": "finish.protection",
+          "status": "reusable",
+          "block_count": 5,
+          "usable": true
+        }
+      ],
+      "reason": "有可复用且正文非空的匹配模块（roof.waterproof、finish.protection），可作草稿素材",
+      "gap_reason": "",
+      "needed_materials": [],
+      "next_step": ""
+    },
+    {
+      "category": "专业工程",
+      "unit": "暖通",
+      "unit_id": "专业工程/暖通",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「暖通」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "给排水",
+      "unit_id": "专业工程/给排水",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「给排水」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "电气",
+      "unit_id": "专业工程/电气",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「电气」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "弱电",
+      "unit_id": "专业工程/弱电",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「弱电」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "消防",
+      "unit_id": "专业工程/消防",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「消防」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "钢结构",
+      "unit_id": "专业工程/钢结构",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「钢结构」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "幕墙",
+      "unit_id": "专业工程/幕墙",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「幕墙」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "专业工程",
+      "unit": "装修改造",
+      "unit_id": "专业工程/装修改造",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「装修改造」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：系统界面、预留预埋、试验和交接表",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "安全文明",
+      "unit_id": "安全质量环境/安全文明",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「安全文明」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "作业风险",
+      "unit_id": "安全质量环境/作业风险",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「作业风险」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "质量计划",
+      "unit_id": "安全质量环境/质量计划",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「质量计划」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "样板管理",
+      "unit_id": "安全质量环境/样板管理",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「样板管理」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "质量通病",
+      "unit_id": "安全质量环境/质量通病",
+      "status": "available",
+      "available": true,
+      "module_ids": [
+        "quality.defects",
+        "quality.defects.local",
+        "quality.defects.rework"
+      ],
+      "supporting_module_ids": [
+        "quality.defects",
+        "quality.defects.local",
+        "quality.defects.rework"
+      ],
+      "matching_modules": [
+        {
+          "module_id": "quality.defects",
+          "status": "reusable",
+          "block_count": 4,
+          "usable": true
+        },
+        {
+          "module_id": "quality.defects.local",
+          "status": "reusable",
+          "block_count": 2,
+          "usable": true
+        },
+        {
+          "module_id": "quality.defects.rework",
+          "status": "reusable",
+          "block_count": 2,
+          "usable": true
+        }
+      ],
+      "reason": "有可复用且正文非空的匹配模块（quality.defects、quality.defects.local、quality.defects.rework），可作草稿素材",
+      "gap_reason": "",
+      "needed_materials": [],
+      "next_step": ""
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "环境保护",
+      "unit_id": "安全质量环境/环境保护",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「环境保护」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "扬尘治理",
+      "unit_id": "安全质量环境/扬尘治理",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「扬尘治理」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "安全质量环境",
+      "unit": "绿色施工",
+      "unit_id": "安全质量环境/绿色施工",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「绿色施工」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：分区责任、检查、整改复查和记录样式",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "防疫",
+      "unit_id": "季节及应急/防疫",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「防疫」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "防暑降温",
+      "unit_id": "季节及应急/防暑降温",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「防暑降温」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "防寒防冻",
+      "unit_id": "季节及应急/防寒防冻",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「防寒防冻」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "冬期施工",
+      "unit_id": "季节及应急/冬期施工",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「冬期施工」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "防台风",
+      "unit_id": "季节及应急/防台风",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「防台风」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "防汛",
+      "unit_id": "季节及应急/防汛",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「防汛」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    },
+    {
+      "category": "季节及应急",
+      "unit": "雨季施工",
+      "unit_id": "季节及应急/雨季施工",
+      "status": "available",
+      "available": true,
+      "module_ids": [
+        "seasonal.rainy"
+      ],
+      "supporting_module_ids": [
+        "seasonal.rainy"
+      ],
+      "matching_modules": [
+        {
+          "module_id": "seasonal.rainy",
+          "status": "reusable",
+          "block_count": 6,
+          "usable": true
+        }
+      ],
+      "reason": "有可复用且正文非空的匹配模块（seasonal.rainy），可作草稿素材",
+      "gap_reason": "",
+      "needed_materials": [],
+      "next_step": ""
+    },
+    {
+      "category": "季节及应急",
+      "unit": "应急组织",
+      "unit_id": "季节及应急/应急组织",
+      "status": "no_sample",
+      "available": false,
+      "module_ids": [],
+      "supporting_module_ids": [],
+      "matching_modules": [],
+      "reason": "当前模块库无主题匹配的样本模块",
+      "gap_reason": "无样本：未蒸馏该单元模块，不得以空标题或占位正文计数",
+      "needed_materials": [
+        "「应急组织」完整施工/管理正文（对象与触发、准备条件、做法或岗位动作、检查、异常处置、记录与交接/恢复）",
+        "本类配套成果：触发条件、值守职责、资源及恢复记录",
+        "适用条件登记（requires/excludes）、参数及依据来源类型（缺失参数不得沿用旧值）"
+      ],
+      "next_step": "补齐所需资料→结构提取→蒸馏归并→复核为 reusable 后重新统计；本轮不生成空模块"
+    }
+  ],
+  "modules": [
+    {
+      "module_id": "finish.protection",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "成品保护",
+        "已完成产品保护"
+      ],
+      "block_count": 5,
+      "usable": true,
+      "matched_units": [
+        "成品保护"
+      ]
+    },
+    {
+      "module_id": "quality.defects",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "质量通病",
+        "质量检查"
+      ],
+      "block_count": 4,
+      "usable": true,
+      "matched_units": [
+        "质量通病"
+      ]
+    },
+    {
+      "module_id": "quality.defects.local",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "质量通病",
+        "局部修补"
+      ],
+      "block_count": 2,
+      "usable": true,
+      "matched_units": [
+        "质量通病"
+      ]
+    },
+    {
+      "module_id": "quality.defects.rework",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "质量通病",
+        "返工重做"
+      ],
+      "block_count": 2,
+      "usable": true,
+      "matched_units": [
+        "质量通病"
+      ]
+    },
+    {
+      "module_id": "roof.waterproof",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "屋面",
+        "防水",
+        "成品保护"
+      ],
+      "block_count": 7,
+      "usable": true,
+      "matched_units": [
+        "屋面防水",
+        "成品保护"
+      ]
+    },
+    {
+      "module_id": "roof.waterproof.coating",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "屋面",
+        "防水",
+        "涂料"
+      ],
+      "block_count": 2,
+      "usable": true,
+      "matched_units": [
+        "屋面防水"
+      ]
+    },
+    {
+      "module_id": "seasonal.rainy",
+      "status": "reusable",
+      "version": "1.0.0",
+      "topics": [
+        "雨季施工",
+        "季节措施"
+      ],
+      "block_count": 6,
+      "usable": true,
+      "matched_units": [
+        "雨季施工"
+      ]
+    }
+  ],
+  "note": "42 单元为任务书第 4.4 节首批清单；可用须 reusable 且正文非空。分支模块只计为支撑模块、不重复计单元；无样本单元标 no_sample，不生成空模块或占位正文。",
+  "source": {
+    "name": "expected",
+    "kind": "workspace"
+  }
+}

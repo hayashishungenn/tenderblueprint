@@ -1,0 +1,664 @@
+{
+  "format": "tenderblueprint-composition-coverage",
+  "format_version": "1.0",
+  "request_id": "compose-sample-001",
+  "synthetic": true,
+  "mode": "both",
+  "modes": [
+    "document",
+    "visual"
+  ],
+  "title": "合成组稿演示项目技术标",
+  "bid_mode": "bright",
+  "conditions": [
+    "涉及屋面防水",
+    "材料体系为卷材",
+    "存在后续交叉作业",
+    "要求成品保护",
+    "雨季施工条件",
+    "存在质量通病检查要求"
+  ],
+  "complete": false,
+  "mandatory_complete": false,
+  "blocked": true,
+  "page_basis": "expected_visual_page_order_not_compiled",
+  "page_limit": {
+    "limit": 20,
+    "pages_by_mode": {},
+    "expected_pages_by_mode": {
+      "visual": 13
+    },
+    "exceeded_modes": []
+  },
+  "summary": {
+    "requirements": 5,
+    "responded": 3,
+    "partial": 1,
+    "gap": 1,
+    "mandatory_total": 4,
+    "mandatory_responded": 2,
+    "mandatory_gap_req_ids": [
+      "REQ-STEEL"
+    ],
+    "mandatory_partial_req_ids": [
+      "REQ-ROOF"
+    ],
+    "pending_parameters": 3,
+    "gaps": 2,
+    "selected_modules": [
+      "roof.waterproof",
+      "finish.protection",
+      "quality.defects",
+      "seasonal.rainy"
+    ],
+    "page_counts": {},
+    "page_limit_exceeded_modes": []
+  },
+  "selection": {
+    "selected": [
+      "roof.waterproof",
+      "finish.protection",
+      "quality.defects",
+      "seasonal.rainy"
+    ],
+    "excluded": [
+      {
+        "module_id": "roof.waterproof.coating",
+        "missing_requires": [
+          "材料体系为涂料"
+        ],
+        "hit_excludes": [
+          "材料体系为卷材"
+        ]
+      },
+      {
+        "module_id": "quality.defects.local",
+        "missing_requires": [
+          "质量通病处理条件明确",
+          "缺陷处理方式为局部修补"
+        ],
+        "hit_excludes": []
+      },
+      {
+        "module_id": "quality.defects.rework",
+        "missing_requires": [
+          "质量通病处理条件明确",
+          "缺陷处理方式为返工重做"
+        ],
+        "hit_excludes": []
+      }
+    ],
+    "unusable_modules": [],
+    "conflicts": []
+  },
+  "source": {
+    "kind": "workspace",
+    "name": "expected"
+  },
+  "requirements": [
+    {
+      "req_id": "REQ-ROOF",
+      "text": "屋面防水施工与节点处理，逐处检查管道根部、变形缝与阴阳角封边质量",
+      "title": "",
+      "theme": "屋面防水",
+      "source_page": 12,
+      "mandatory": true,
+      "category": "MAND",
+      "criterion_id": "CR-ROOF",
+      "criteria_refs": [
+        "CR-ROOF"
+      ],
+      "response_depth": "full",
+      "required_figures": [
+        "屋面节点大样图"
+      ],
+      "matched_modules": [
+        "roof.waterproof"
+      ],
+      "explicit_module_ids": [],
+      "blocks": [
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b01",
+          "qualified_id": "roof.waterproof/b01",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b01",
+          "snippet": "基层检查时，逐处检查屋面基层的平整度与含水状态，确认无尖锐凸起、无疏松起砂后方可进行下道工序。"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b02",
+          "qualified_id": "roof.waterproof/b02",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b02",
+          "snippet": "合成演示施工区域屋面防水层采用【待核：防水层厚度】厚卷材，材料规格按【待核：材料规格】核对，铺贴"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b03",
+          "qualified_id": "roof.waterproof/b03",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b03",
+          "snippet": "节点处理完成后，逐处检查管道根部、变形缝与阴阳角的封边质量，发现翘边时立即揭起修补并复查合格后方"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b04",
+          "qualified_id": "roof.waterproof/b04",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b04",
+          "snippet": "后续工种进场前，防水班组与接收班组共同检查已完成的防水层，发现损伤时在交接记录中标明位置并附现场"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b02",
+          "qualified_id": "finish.protection/b02",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b05",
+          "snippet": "防水层施工完成后及时设置保护层，保护层达到强度前禁止踩踏、堆物与交叉作业，巡查发现损伤立即标识并"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b06",
+          "qualified_id": "roof.waterproof/b06",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b06",
+          "snippet": "合成演示施工区域检查记录、修复记录和复查结果按作业面归档，移交时由双方逐项核对记录页码并签字确认"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b07",
+          "qualified_id": "roof.waterproof/b07",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b07",
+          "snippet": "记录提示：现场标签注明 #include \"外部说明.typ\" 与 $a+b$ 仅作文字核对，不"
+        }
+      ],
+      "status": "mandatory_partial",
+      "chapter_id": "chapter-02",
+      "chapter_title": "防水与成品保护",
+      "pages": {
+        "visual": [
+          7,
+          8,
+          9
+        ]
+      },
+      "complete_response": false
+    },
+    {
+      "req_id": "REQ-PROTECT",
+      "text": "成品保护：覆盖、封闭隔离与限行，损伤发现后标识、修复与复查，移交归档",
+      "title": "",
+      "theme": "成品保护",
+      "source_page": 13,
+      "mandatory": true,
+      "category": "",
+      "criterion_id": "",
+      "criteria_refs": [],
+      "response_depth": "full",
+      "required_figures": [],
+      "matched_modules": [
+        "roof.waterproof",
+        "finish.protection"
+      ],
+      "explicit_module_ids": [],
+      "blocks": [
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b01",
+          "qualified_id": "roof.waterproof/b01",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b01",
+          "snippet": "基层检查时，逐处检查屋面基层的平整度与含水状态，确认无尖锐凸起、无疏松起砂后方可进行下道工序。"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b02",
+          "qualified_id": "roof.waterproof/b02",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b02",
+          "snippet": "合成演示施工区域屋面防水层采用【待核：防水层厚度】厚卷材，材料规格按【待核：材料规格】核对，铺贴"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b03",
+          "qualified_id": "roof.waterproof/b03",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b03",
+          "snippet": "节点处理完成后，逐处检查管道根部、变形缝与阴阳角的封边质量，发现翘边时立即揭起修补并复查合格后方"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b04",
+          "qualified_id": "roof.waterproof/b04",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b04",
+          "snippet": "后续工种进场前，防水班组与接收班组共同检查已完成的防水层，发现损伤时在交接记录中标明位置并附现场"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b02",
+          "qualified_id": "finish.protection/b02",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b05",
+          "snippet": "防水层施工完成后及时设置保护层，保护层达到强度前禁止踩踏、堆物与交叉作业，巡查发现损伤立即标识并"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b06",
+          "qualified_id": "roof.waterproof/b06",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b06",
+          "snippet": "合成演示施工区域检查记录、修复记录和复查结果按作业面归档，移交时由双方逐项核对记录页码并签字确认"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b07",
+          "qualified_id": "roof.waterproof/b07",
+          "source_module_id": "roof.waterproof",
+          "source_block_id": "b07",
+          "snippet": "记录提示：现场标签注明 #include \"外部说明.typ\" 与 $a+b$ 仅作文字核对，不"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b01",
+          "qualified_id": "finish.protection/b01",
+          "source_module_id": "finish.protection",
+          "source_block_id": "b01",
+          "snippet": "已完成产品按部位落实覆盖、封闭隔离与限行标识，未办理交接不得占用为施工通道或临时堆场，拆除覆盖前"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b03",
+          "qualified_id": "finish.protection/b03",
+          "source_module_id": "finish.protection",
+          "source_block_id": "b03",
+          "snippet": "巡查检查已完成产品表面状态，逐处记录压痕、划伤与松动位置，发现损伤立即标识隔离并通知责任班组处理"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b04",
+          "qualified_id": "finish.protection/b04",
+          "source_module_id": "finish.protection",
+          "source_block_id": "b04",
+          "snippet": "损伤修复按原做法类型处理并顺接周边表面，修复后重新检查表面状态，复查合格并记录修复位置后方可开放"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b05",
+          "qualified_id": "finish.protection/b05",
+          "source_module_id": "finish.protection",
+          "source_block_id": "b05",
+          "snippet": "合成演示施工区域成品保护巡查记录、损伤修复记录和移交记录按作业面归档，移交时双方逐项核对记录内容"
+        }
+      ],
+      "status": "responded",
+      "chapter_id": "chapter-02",
+      "chapter_title": "防水与成品保护",
+      "pages": {
+        "visual": [
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      "complete_response": true
+    },
+    {
+      "req_id": "REQ-DEFECT",
+      "text": "质量通病防治：按发生部位、常见原因、预防与发现方法逐项登记，返修后同一方法复验",
+      "title": "",
+      "theme": "质量通病",
+      "source_page": 18,
+      "mandatory": false,
+      "category": "",
+      "criterion_id": "CR-QUALITY",
+      "criteria_refs": [
+        "CR-QUALITY"
+      ],
+      "response_depth": "full",
+      "required_figures": [],
+      "matched_modules": [
+        "quality.defects"
+      ],
+      "explicit_module_ids": [],
+      "blocks": [
+        {
+          "module_id": "quality.defects",
+          "block_id": "b01",
+          "qualified_id": "quality.defects/b01",
+          "source_module_id": "quality.defects",
+          "source_block_id": "b01",
+          "snippet": "屋面防水搭接翘边与渗漏多发生在搭接边和节点收口部位，常见原因是基层状态未核对或压实封边不到位；预"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b02",
+          "qualified_id": "quality.defects/b02",
+          "source_module_id": "quality.defects",
+          "source_block_id": "b02",
+          "snippet": "混凝土表面裂缝多发生在构件表面和边角部位，常见原因是养护不及时或表面形成前受扰动；预防时及时养护"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b03",
+          "qualified_id": "quality.defects/b03",
+          "source_module_id": "quality.defects",
+          "source_block_id": "b03",
+          "snippet": "墙面抹灰空鼓开裂多发生在抹灰层与基层交接部位，常见原因是基层清理不到位或分层施工检查缺失；预防时"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b04",
+          "qualified_id": "quality.defects/b04",
+          "source_module_id": "quality.defects",
+          "source_block_id": "b04",
+          "snippet": "通病发现后先标识部位并记录检查方法与结果，返修完成后按同一检查方法复查，记录复验结果，未复验合格"
+        }
+      ],
+      "status": "responded",
+      "chapter_id": "chapter-03",
+      "chapter_title": "质量通病防治",
+      "pages": {
+        "visual": [
+          12,
+          13
+        ]
+      },
+      "complete_response": true
+    },
+    {
+      "req_id": "REQ-RAIN",
+      "text": "雨季施工响应：遮盖排水、触发停复工、雨后复查恢复与值守记录",
+      "title": "",
+      "theme": "雨季施工",
+      "source_page": 21,
+      "mandatory": true,
+      "category": "",
+      "criterion_id": "",
+      "criteria_refs": [],
+      "response_depth": "full",
+      "required_figures": [],
+      "matched_modules": [
+        "seasonal.rainy"
+      ],
+      "explicit_module_ids": [],
+      "blocks": [
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b01",
+          "qualified_id": "seasonal.rainy/b01",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b01",
+          "snippet": "雨季来临前逐项检查作业面遮盖材料、排水路线、材料堆场垫高与临时用电防护，安排值守人员并核对联系方"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b02",
+          "qualified_id": "seasonal.rainy/b02",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b02",
+          "snippet": "监测降雨量达到【待核：雨季停工降雨量阈值】时暂停露天作业，转移现场材料至高处存放并检查遮盖与排水"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b03",
+          "qualified_id": "seasonal.rainy/b03",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b03",
+          "snippet": "雨季施工时，作业面及时遮盖并组织排水，雨后复查基层干燥状态与已完成防水层质量，复查合格后方可恢复"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b04",
+          "qualified_id": "seasonal.rainy/b04",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b04",
+          "snippet": "雷雨大风时停止室外铺贴作业，现场材料垫高存放并逐项检查防潮状态，积水排除后重新核对作业面条件。"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b05",
+          "qualified_id": "seasonal.rainy/b05",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b05",
+          "snippet": "雨后复查作业面积水、基层干燥状态、已完成面损伤与材料受潮情况，逐项记录复查结果，复查合格并确认恢"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b06",
+          "qualified_id": "seasonal.rainy/b06",
+          "source_module_id": "seasonal.rainy",
+          "source_block_id": "b06",
+          "snippet": "雨季期间按日记录天气变化、触发条件、停工与恢复时间、排水和遮盖处置及复查结果，值守人员交接时逐项"
+        }
+      ],
+      "status": "responded",
+      "chapter_id": "chapter-01",
+      "chapter_title": "季节响应与记录",
+      "pages": {
+        "visual": [
+          4,
+          5
+        ]
+      },
+      "complete_response": true
+    },
+    {
+      "req_id": "REQ-STEEL",
+      "text": "钢结构安装：构件进场验收、吊装就位与连接检查（本演示无对应模块样本）",
+      "title": "",
+      "theme": "钢结构",
+      "source_page": 25,
+      "mandatory": true,
+      "category": "",
+      "criterion_id": "",
+      "criteria_refs": [],
+      "response_depth": "full",
+      "required_figures": [],
+      "matched_modules": [],
+      "explicit_module_ids": [],
+      "blocks": [],
+      "status": "mandatory_gap",
+      "chapter_id": "chapter-04",
+      "chapter_title": "钢结构",
+      "pages": {
+        "visual": []
+      },
+      "complete_response": false
+    }
+  ],
+  "chapters": [
+    {
+      "chapter_id": "chapter-01",
+      "title": "季节响应与记录",
+      "req_ids": [
+        "REQ-RAIN"
+      ],
+      "status": "rendered",
+      "blocks": [
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b01",
+          "qualified_id": "seasonal.rainy/b01",
+          "snippet": "雨季来临前逐项检查作业面遮盖材料、排水路线、材料堆场垫高与临时用电防护，安排值守人员并核对联系方"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b02",
+          "qualified_id": "seasonal.rainy/b02",
+          "snippet": "监测降雨量达到【待核：雨季停工降雨量阈值】时暂停露天作业，转移现场材料至高处存放并检查遮盖与排水"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b03",
+          "qualified_id": "seasonal.rainy/b03",
+          "snippet": "雨季施工时，作业面及时遮盖并组织排水，雨后复查基层干燥状态与已完成防水层质量，复查合格后方可恢复"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b04",
+          "qualified_id": "seasonal.rainy/b04",
+          "snippet": "雷雨大风时停止室外铺贴作业，现场材料垫高存放并逐项检查防潮状态，积水排除后重新核对作业面条件。"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b05",
+          "qualified_id": "seasonal.rainy/b05",
+          "snippet": "雨后复查作业面积水、基层干燥状态、已完成面损伤与材料受潮情况，逐项记录复查结果，复查合格并确认恢"
+        },
+        {
+          "module_id": "seasonal.rainy",
+          "block_id": "b06",
+          "qualified_id": "seasonal.rainy/b06",
+          "snippet": "雨季期间按日记录天气变化、触发条件、停工与恢复时间、排水和遮盖处置及复查结果，值守人员交接时逐项"
+        }
+      ],
+      "pages": {
+        "visual": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "chapter_id": "chapter-02",
+      "title": "防水与成品保护",
+      "req_ids": [
+        "REQ-ROOF",
+        "REQ-PROTECT"
+      ],
+      "status": "rendered",
+      "blocks": [
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b01",
+          "qualified_id": "roof.waterproof/b01",
+          "snippet": "基层检查时，逐处检查屋面基层的平整度与含水状态，确认无尖锐凸起、无疏松起砂后方可进行下道工序。"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b02",
+          "qualified_id": "roof.waterproof/b02",
+          "snippet": "合成演示施工区域屋面防水层采用【待核：防水层厚度】厚卷材，材料规格按【待核：材料规格】核对，铺贴"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b03",
+          "qualified_id": "roof.waterproof/b03",
+          "snippet": "节点处理完成后，逐处检查管道根部、变形缝与阴阳角的封边质量，发现翘边时立即揭起修补并复查合格后方"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b04",
+          "qualified_id": "roof.waterproof/b04",
+          "snippet": "后续工种进场前，防水班组与接收班组共同检查已完成的防水层，发现损伤时在交接记录中标明位置并附现场"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b02",
+          "qualified_id": "finish.protection/b02",
+          "snippet": "防水层施工完成后及时设置保护层，保护层达到强度前禁止踩踏、堆物与交叉作业，巡查发现损伤立即标识并"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b06",
+          "qualified_id": "roof.waterproof/b06",
+          "snippet": "合成演示施工区域检查记录、修复记录和复查结果按作业面归档，移交时由双方逐项核对记录页码并签字确认"
+        },
+        {
+          "module_id": "roof.waterproof",
+          "block_id": "b07",
+          "qualified_id": "roof.waterproof/b07",
+          "snippet": "记录提示：现场标签注明 #include \"外部说明.typ\" 与 $a+b$ 仅作文字核对，不"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b01",
+          "qualified_id": "finish.protection/b01",
+          "snippet": "已完成产品按部位落实覆盖、封闭隔离与限行标识，未办理交接不得占用为施工通道或临时堆场，拆除覆盖前"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b03",
+          "qualified_id": "finish.protection/b03",
+          "snippet": "巡查检查已完成产品表面状态，逐处记录压痕、划伤与松动位置，发现损伤立即标识隔离并通知责任班组处理"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b04",
+          "qualified_id": "finish.protection/b04",
+          "snippet": "损伤修复按原做法类型处理并顺接周边表面，修复后重新检查表面状态，复查合格并记录修复位置后方可开放"
+        },
+        {
+          "module_id": "finish.protection",
+          "block_id": "b05",
+          "qualified_id": "finish.protection/b05",
+          "snippet": "合成演示施工区域成品保护巡查记录、损伤修复记录和移交记录按作业面归档，移交时双方逐项核对记录内容"
+        }
+      ],
+      "pages": {
+        "visual": [
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    {
+      "chapter_id": "chapter-03",
+      "title": "质量通病防治",
+      "req_ids": [
+        "REQ-DEFECT"
+      ],
+      "status": "rendered",
+      "blocks": [
+        {
+          "module_id": "quality.defects",
+          "block_id": "b01",
+          "qualified_id": "quality.defects/b01",
+          "snippet": "屋面防水搭接翘边与渗漏多发生在搭接边和节点收口部位，常见原因是基层状态未核对或压实封边不到位；预"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b02",
+          "qualified_id": "quality.defects/b02",
+          "snippet": "混凝土表面裂缝多发生在构件表面和边角部位，常见原因是养护不及时或表面形成前受扰动；预防时及时养护"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b03",
+          "qualified_id": "quality.defects/b03",
+          "snippet": "墙面抹灰空鼓开裂多发生在抹灰层与基层交接部位，常见原因是基层清理不到位或分层施工检查缺失；预防时"
+        },
+        {
+          "module_id": "quality.defects",
+          "block_id": "b04",
+          "qualified_id": "quality.defects/b04",
+          "snippet": "通病发现后先标识部位并记录检查方法与结果，返修完成后按同一检查方法复查，记录复验结果，未复验合格"
+        }
+      ],
+      "pages": {
+        "visual": [
+          12,
+          13
+        ]
+      }
+    },
+    {
+      "chapter_id": "chapter-04",
+      "title": "钢结构",
+      "req_ids": [
+        "REQ-STEEL"
+      ],
+      "status": "gap",
+      "blocks": [],
+      "pages": {
+        "visual": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "request_id": "compose-sample-001",
+  "synthetic": true,
+  "tender": {
+    "title": "合成组稿演示项目技术标",
+    "subtitle": "按本次招标要求组稿演示（合成）",
+    "bid_mode": "bright",
+    "scope": "技术卷（合成演示范围）",
+    "date": "2026年12月（合成）",
+    "page_limit": 20
+  },
+  "chapters": [
+    {"title": "季节响应与记录", "req_ids": ["REQ-RAIN"]},
+    {"title": "防水与成品保护", "req_ids": ["REQ-ROOF", "REQ-PROTECT"]},
+    {"title": "质量通病防治", "req_ids": ["REQ-DEFECT"]}
+  ],
+  "conditions": [
+    "涉及屋面防水",
+    "材料体系为卷材",
+    "存在后续交叉作业",
+    "要求成品保护",
+    "雨季施工条件",
+    "存在质量通病检查要求"
+  ],
+  "parameters": {
+    "zone": "合成演示施工区域"
+  },
+  "requirements": [
+    {
+      "req_id": "REQ-ROOF",
+      "text": "屋面防水施工与节点处理，逐处检查管道根部、变形缝与阴阳角封边质量",
+      "source_page": 12,
+      "mandatory": true,
+      "category": "MAND",
+      "criterion_id": "CR-ROOF",
+      "topics": ["屋面防水"],
+      "required_figures": ["屋面节点大样图"],
+      "response_depth": "full",
+      "chapter_title": "防水与成品保护"
+    },
+    {
+      "req_id": "REQ-PROTECT",
+      "text": "成品保护：覆盖、封闭隔离与限行，损伤发现后标识、修复与复查，移交归档",
+      "source_page": 13,
+      "mandatory": true,
+      "topics": ["成品保护"],
+      "response_depth": "full",
+      "chapter_title": "防水与成品保护"
+    },
+    {
+      "req_id": "REQ-DEFECT",
+      "text": "质量通病防治：按发生部位、常见原因、预防与发现方法逐项登记，返修后同一方法复验",
+      "source_page": 18,
+      "mandatory": false,
+      "criterion_id": "CR-QUALITY",
+      "topics": ["质量通病"],
+      "response_depth": "full",
+      "chapter_title": "质量通病防治"
+    },
+    {
+      "req_id": "REQ-RAIN",
+      "text": "雨季施工响应：遮盖排水、触发停复工、雨后复查恢复与值守记录",
+      "source_page": 21,
+      "mandatory": true,
+      "topics": ["雨季施工"],
+      "response_depth": "full",
+      "chapter_title": "季节响应与记录"
+    },
+    {
+      "req_id": "REQ-STEEL",
+      "text": "钢结构安装：构件进场验收、吊装就位与连接检查（本演示无对应模块样本）",
+      "source_page": 25,
+      "mandatory": true,
+      "topics": ["钢结构"],
+      "response_depth": "full"
+    }
+  ],
+  "mode": "both",
+  "source": {
+    "workspace": "../distill-roof/expected"
+  }
+}
