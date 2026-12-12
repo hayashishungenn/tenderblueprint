@@ -1,13 +1,13 @@
 # 开发状态
 
-2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22e、S23a–S23b、S24 已合并：缓存与发布守卫、四格式结构提取、两套最小 Typst 工程、四试点、文字型样稿与 16:9 图册。自足内容包、按标组稿与断源盲验尚未开始。第三方项目仅静态核查。
+2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S25b 已合并：守卫与结构提取、四格式最小工程、四试点与文字型样稿、16:9 图册、自足内容包与两套组件手册。按标组稿与断源盲验尚未开始。第三方项目仅静态核查。
 
-2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备结构定位、模块蒸馏、四试点、双模式样稿与图册编排；自足内容包与按标组稿仍待 S25 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
+2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备结构定位、模块蒸馏、四试点、双模式样稿、图册编排与自足内容包；按标组稿仍待 S26 实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
 
 - 更新时间：2026-12-12
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 909 passed, 8 skipped（S24 合并后实测，pytest 355.43s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8、891/8 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 939 passed, 9 skipped（S25 合并后实测，pytest 382.25s；9 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8、891/8、909/8 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -158,6 +158,9 @@
 
 | S24 条件分支与图册型 | 完成并合并 | 新增 `distill/album.py` 与 `typesetting/album.py`（Python API，无新增 CLI，ADR-0046）：`select_modules` 选材、`bind_parameters` 绑定、按 `visual.blocks` 规划 16:9 页型；合成进度 CPM 横道与平面示意由同一数据生成，图册整页展示、文字型共用；卷材/涂料、局修补/返工互斥与双条件冲突 fail-closed；缺图诊断含视图/图位/标注/影响页；超限拆页或显式报错；`examples/distill-roof/album/` 招标甲 10 页、乙 9 页；`tests/test_s24_album.py` 18 例；全量 909 passed, 8 skipped | 节点大样与雨季排水图未取得，仅文字页并登记图位；平面示意无比例/尺寸，待项目资料；网络图同源数据可生成但 16:9 可读性未单独验收；人工逐页视觉签认与专家复核未做；字体为回退列表，正式工程须逐页复核 |
 
-合并后主分支全量 909 passed, 8 skipped（355.43s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
+| S25a 自足内容包 | 完成并合并 | 新增 `distill/package.py` 与 `scripts/distill_package.py`（不注册 CLI，ADR-0047）：`releases/<版本>/` 契约、manifest 模块/资产哈希、`current.json`、库级撤销清单；构建先临时目录自校验后原子 rename；公开合成包拒绝私有来源/路径/批注/资产；导出/导入目录或 zip/tar（成员数/体积/链接/穿越限制）；撤销退出可用目录并报告依赖；回退应用累计撤销清单；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped；全量 939 passed, 9 skipped | 真实私有资料建库未做；公开合成包暂不接受随包资产（fail-closed）；检索仅登记拉丁词元，中文分词未承诺；撤销/回退会重写历史发布版 catalog 可用清单，恢复被撤销模块只能新发版本 |
+| S25b 组件手册 | 完成并合并 | `docs/components/document.md` 20 组件、`visual.md` 31 版式、`README.md` 索引；逐项调用/字段/默认值/尺寸约束/示例/故障；62 个 `tb-*` 符号核对无缺失，手册相对链接 0 缺失；相关渲染测试 12 passed | 仅文档；人工逐页视觉签认未完成；A3 与回退字体分页未验证；`typst-document.md`/`typst-visual.md` 部分旧状态待后续维护 |
+
+合并后主分支全量 939 passed, 9 skipped（382.25s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
 
 

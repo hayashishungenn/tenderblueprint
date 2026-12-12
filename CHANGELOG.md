@@ -14,6 +14,8 @@
 - S23a 模块蒸馏与屋面防水试点：新增 `distill/modules.py` 与 `schemas/distill-module.schema.json`（ADR-0045），reusable 闸门、语义比较、参数绑定、残留扫描与 workspace 原子发布加固；合成 A–D 生成 `roof.waterproof` 7 块、涂料互斥分支与雨季模块，差异表 13 行，文字型样稿仓外编译 A4 3 页；`tests/test_distill_modules.py` 31 例、`tests/test_s23_roof_pilot.py` 7 例。
 - S23b 四试点扩展：新增成品保护 5 块、质量通病 4 块与局修补/返工互斥分支、雨季扩写 6 块；工作区 7 模块，招标甲选屋面+成品保护、招标乙选涂料+雨季；D01/D02/D11 反例与 A4 4 页样稿；`tests/test_s23_three_pilots.py` 7 例；合并后全量 891 passed, 8 skipped。
 - S24 条件分支与图册型：新增 `distill/album.py`、`typesetting/album.py`（ADR-0046）；按模块条件选材与互斥 fail-closed，规划封面/目录/章节/工序/清单/表格/指标/整页大图 16:9 页型；同一项目数据生成 CPM 横道与平面示意并供文字型共用；缺图诊断含视图/图位/影响页，超限拆页或显式报错；`examples/distill-roof/album/` 招标甲 10 页、乙 9 页仓外编译；`tests/test_s24_album.py` 18 例；合并后全量 909 passed, 8 skipped。
+- S25a 自足内容包：新增 `distill/package.py`、`scripts/distill_package.py`（不注册 CLI，ADR-0047）；`releases/<版本>/` 与 `current.json`、manifest 模块/资产哈希、原子构建发布；公开合成包拒绝私有来源/路径/批注/资产；目录与 zip/tar 导入导出含路径穿越/链接/成员/体积限制；撤销退出可用目录并报告依赖，回退应用累计撤销；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped。
+- S25b 双模式组件手册：新增 `docs/components/document.md`（20 组件）、`visual.md`（31 版式）与索引；逐项记录调用、字段、默认值、尺寸约束、示例与常见故障；62 个 `tb-*` 符号与相对链接核对无缺失；合并后全量 939 passed, 9 skipped。
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。
