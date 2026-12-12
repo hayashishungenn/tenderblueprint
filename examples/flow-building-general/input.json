@@ -1,0 +1,1218 @@
+{
+  "case_id": "flow-building-general",
+  "title": "房建总包合成案例：三施工区多专业流水与分段验收（合成数据）",
+  "contract": {
+    "start_date": "2026-12-14",
+    "deadline_date": "2027-01-16"
+  },
+  "default_calendar_id": "std",
+  "calendars": [
+    {
+      "calendar_id": "std",
+      "name": "标准工作日（合成）：周一至周五，12-25 停工，12-19 周六补班",
+      "workweek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "holidays": [
+        {
+          "date": "2026-12-25",
+          "name": "合成停工日"
+        }
+      ],
+      "extra_workdays": [
+        "2026-12-19"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "unit_id": "u-m3",
+      "symbol": "m³",
+      "dimension": "volume",
+      "base_unit": "m³",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-m2",
+      "symbol": "㎡",
+      "dimension": "area",
+      "base_unit": "㎡",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-pt",
+      "symbol": "点位",
+      "dimension": "count",
+      "base_unit": "点位",
+      "factor_to_base": 1
+    },
+    {
+      "unit_id": "u-unit",
+      "symbol": "台",
+      "dimension": "count",
+      "base_unit": "台",
+      "factor_to_base": 1
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "GA",
+      "name": "一号楼施工区",
+      "location": "合成场地东侧施工区（虚构）"
+    },
+    {
+      "segment_id": "GB",
+      "name": "二号楼施工区",
+      "location": "合成场地西侧施工区（虚构）"
+    },
+    {
+      "segment_id": "GC",
+      "name": "附属楼施工区",
+      "location": "合成场地附属楼施工区（虚构）"
+    }
+  ],
+  "flow_processes": [
+    {
+      "process_id": "foundation",
+      "name": "基础工程"
+    },
+    {
+      "process_id": "structure",
+      "name": "主体结构"
+    },
+    {
+      "process_id": "masonry",
+      "name": "砌体工程"
+    },
+    {
+      "process_id": "fitout",
+      "name": "装饰装修"
+    },
+    {
+      "process_id": "services",
+      "name": "机电安装"
+    }
+  ],
+  "boq_items": [
+    {
+      "item_id": "BOQ-FDN-GA",
+      "code": "SYN-FDN-GA",
+      "description": "一号楼施工区·基础工程",
+      "quantity": 240,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FDN-GB",
+      "code": "SYN-FDN-GB",
+      "description": "二号楼施工区·基础工程",
+      "quantity": 200,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FDN-GC",
+      "code": "SYN-FDN-GC",
+      "description": "附属楼施工区·基础工程",
+      "quantity": 160,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GC",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-STR-GA",
+      "code": "SYN-STR-GA",
+      "description": "一号楼施工区·主体结构",
+      "quantity": 360,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-STR-GB",
+      "code": "SYN-STR-GB",
+      "description": "二号楼施工区·主体结构",
+      "quantity": 300,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-STR-GC",
+      "code": "SYN-STR-GC",
+      "description": "附属楼施工区·主体结构",
+      "quantity": 240,
+      "unit": "m³",
+      "discipline": "BUILDING",
+      "area": "GC",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-MAS-GA",
+      "code": "SYN-MAS-GA",
+      "description": "一号楼施工区·砌体工程",
+      "quantity": 150,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-MAS-GB",
+      "code": "SYN-MAS-GB",
+      "description": "二号楼施工区·砌体工程",
+      "quantity": 135,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-MAS-GC",
+      "code": "SYN-MAS-GC",
+      "description": "附属楼施工区·砌体工程",
+      "quantity": 120,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GC",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIT-GA",
+      "code": "SYN-FIT-GA",
+      "description": "一号楼施工区·装饰装修",
+      "quantity": 200,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIT-GB",
+      "code": "SYN-FIT-GB",
+      "description": "二号楼施工区·装饰装修",
+      "quantity": 180,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-FIT-GC",
+      "code": "SYN-FIT-GC",
+      "description": "附属楼施工区·装饰装修",
+      "quantity": 160,
+      "unit": "㎡",
+      "discipline": "BUILDING",
+      "area": "GC",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-SVC-GA",
+      "code": "SYN-SVC-GA",
+      "description": "一号楼施工区·机电安装",
+      "quantity": 120,
+      "unit": "点位",
+      "discipline": "BUILDING",
+      "area": "GA",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-SVC-GB",
+      "code": "SYN-SVC-GB",
+      "description": "二号楼施工区·机电安装",
+      "quantity": 105,
+      "unit": "点位",
+      "discipline": "BUILDING",
+      "area": "GB",
+      "notes": "合成案例清单项，非真实招标清单"
+    },
+    {
+      "item_id": "BOQ-SVC-GC",
+      "code": "SYN-SVC-GC",
+      "description": "附属楼施工区·机电安装",
+      "quantity": 90,
+      "unit": "点位",
+      "discipline": "BUILDING",
+      "area": "GC",
+      "notes": "合成案例清单项，非真实招标清单"
+    }
+  ],
+  "work_packages": [
+    {
+      "work_package_id": "FDN-GA",
+      "name": "一号楼施工区·基础工程",
+      "segment_id": "GA",
+      "process_id": "foundation",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FDN-GA",
+      "crew": {
+        "crew_id": "gen-foundation",
+        "members": [
+          {
+            "trade": "结构工（钢筋模板）",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 24,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：基础钢筋模板综合工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 30,
+        "conservative_value": 20
+      },
+      "predecessors": [],
+      "deliverable": "基础结构完成面与验收记录",
+      "completion_condition": "基础验收与移交条件确认",
+      "check_point": "基础结构验收（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 240,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 120,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FDN-GB",
+      "name": "二号楼施工区·基础工程",
+      "segment_id": "GB",
+      "process_id": "foundation",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FDN-GB",
+      "crew": {
+        "crew_id": "gen-foundation",
+        "members": [
+          {
+            "trade": "结构工（钢筋模板）",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 24,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：基础钢筋模板综合工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 30,
+        "conservative_value": 20
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FDN-GA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "基础结构完成面与验收记录",
+      "completion_condition": "基础验收与移交条件确认",
+      "check_point": "基础结构验收（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 200,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 100,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FDN-GC",
+      "name": "附属楼施工区·基础工程",
+      "segment_id": "GC",
+      "process_id": "foundation",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FDN-GC",
+      "crew": {
+        "crew_id": "gen-foundation",
+        "members": [
+          {
+            "trade": "结构工（钢筋模板）",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 24,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：基础钢筋模板综合工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 30,
+        "conservative_value": 20
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FDN-GB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "基础结构完成面与验收记录",
+      "completion_condition": "基础验收与移交条件确认",
+      "check_point": "基础结构验收（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 160,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 80,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "STR-GA",
+      "name": "一号楼施工区·主体结构",
+      "segment_id": "GA",
+      "process_id": "structure",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-STR-GA",
+      "crew": {
+        "crew_id": "gen-structure",
+        "members": [
+          {
+            "trade": "混凝土结构工",
+            "headcount_per_shift": 6
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FDN-GA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "基础结构完成面移交",
+          "check_point": "结构轴线与预埋复核"
+        }
+      ],
+      "deliverable": "主体结构完成面与浇筑记录",
+      "completion_condition": "主体结构验收与专业预埋条件确认",
+      "check_point": "结构验收与预埋复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 360,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 180,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "STR-GB",
+      "name": "二号楼施工区·主体结构",
+      "segment_id": "GB",
+      "process_id": "structure",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-STR-GB",
+      "crew": {
+        "crew_id": "gen-structure",
+        "members": [
+          {
+            "trade": "混凝土结构工",
+            "headcount_per_shift": 6
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FDN-GB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "基础结构完成面移交",
+          "check_point": "结构轴线与预埋复核"
+        },
+        {
+          "work_package_id": "STR-GA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "主体结构完成面与浇筑记录",
+      "completion_condition": "主体结构验收与专业预埋条件确认",
+      "check_point": "结构验收与预埋复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 300,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 150,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "STR-GC",
+      "name": "附属楼施工区·主体结构",
+      "segment_id": "GC",
+      "process_id": "structure",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-STR-GC",
+      "crew": {
+        "crew_id": "gen-structure",
+        "members": [
+          {
+            "trade": "混凝土结构工",
+            "headcount_per_shift": 6
+          }
+        ]
+      },
+      "productivity": {
+        "value": 30,
+        "unit": "m³/人·工日",
+        "basis": "person_day",
+        "source_type": "enterprise_actual",
+        "source_ref": "合成企业实绩样例（非真实企业数据）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FDN-GC",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "基础结构完成面移交",
+          "check_point": "结构轴线与预埋复核"
+        },
+        {
+          "work_package_id": "STR-GB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "主体结构完成面与浇筑记录",
+      "completion_condition": "主体结构验收与专业预埋条件确认",
+      "check_point": "结构验收与预埋复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "混凝土",
+          "quantity": 240,
+          "unit": "m³",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "混凝土泵送设备",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 120,
+          "output_unit": "m³/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "MAS-GA",
+      "name": "一号楼施工区·砌体工程",
+      "segment_id": "GA",
+      "process_id": "masonry",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-MAS-GA",
+      "crew": {
+        "crew_id": "gen-masonry",
+        "members": [
+          {
+            "trade": "砌筑工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：砌体工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 18,
+        "conservative_value": 12
+      },
+      "predecessors": [
+        {
+          "work_package_id": "STR-GA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "主体结构完成面移交",
+          "check_point": "砌体定位复核"
+        }
+      ],
+      "deliverable": "砌体完成面与隐蔽记录",
+      "completion_condition": "隐蔽验收与机电预埋条件确认",
+      "check_point": "隐蔽验收后封闭（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "砌体材料",
+          "quantity": 150,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "砂浆搅拌机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 75,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "MAS-GB",
+      "name": "二号楼施工区·砌体工程",
+      "segment_id": "GB",
+      "process_id": "masonry",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-MAS-GB",
+      "crew": {
+        "crew_id": "gen-masonry",
+        "members": [
+          {
+            "trade": "砌筑工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：砌体工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 18,
+        "conservative_value": 12
+      },
+      "predecessors": [
+        {
+          "work_package_id": "STR-GB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "主体结构完成面移交",
+          "check_point": "砌体定位复核"
+        },
+        {
+          "work_package_id": "MAS-GA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "砌体完成面与隐蔽记录",
+      "completion_condition": "隐蔽验收与机电预埋条件确认",
+      "check_point": "隐蔽验收后封闭（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "砌体材料",
+          "quantity": 135,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "砂浆搅拌机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 68,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "MAS-GC",
+      "name": "附属楼施工区·砌体工程",
+      "segment_id": "GC",
+      "process_id": "masonry",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-MAS-GC",
+      "crew": {
+        "crew_id": "gen-masonry",
+        "members": [
+          {
+            "trade": "砌筑工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "assumption",
+        "source_ref": "合成假设：砌体工效，区间见 optimistic/conservative",
+        "assumption_id": "A-GEN-P01",
+        "optimistic_value": 18,
+        "conservative_value": 12
+      },
+      "predecessors": [
+        {
+          "work_package_id": "STR-GC",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "主体结构完成面移交",
+          "check_point": "砌体定位复核"
+        },
+        {
+          "work_package_id": "MAS-GB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "砌体完成面与隐蔽记录",
+      "completion_condition": "隐蔽验收与机电预埋条件确认",
+      "check_point": "隐蔽验收后封闭（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "砌体材料",
+          "quantity": 120,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "砂浆搅拌机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 60,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIT-GA",
+      "name": "一号楼施工区·装饰装修",
+      "segment_id": "GA",
+      "process_id": "fitout",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FIT-GA",
+      "crew": {
+        "crew_id": "gen-fitout",
+        "members": [
+          {
+            "trade": "装饰工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "MAS-GA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "砌体隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        }
+      ],
+      "deliverable": "装饰完成面与验收记录",
+      "completion_condition": "装饰验收与机电末端定位条件确认",
+      "check_point": "末端定位综合复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "装饰面材",
+          "quantity": 200,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 100,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIT-GB",
+      "name": "二号楼施工区·装饰装修",
+      "segment_id": "GB",
+      "process_id": "fitout",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FIT-GB",
+      "crew": {
+        "crew_id": "gen-fitout",
+        "members": [
+          {
+            "trade": "装饰工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "MAS-GB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "砌体隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        },
+        {
+          "work_package_id": "FIT-GA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "装饰完成面与验收记录",
+      "completion_condition": "装饰验收与机电末端定位条件确认",
+      "check_point": "末端定位综合复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "装饰面材",
+          "quantity": 180,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 90,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "FIT-GC",
+      "name": "附属楼施工区·装饰装修",
+      "segment_id": "GC",
+      "process_id": "fitout",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-FIT-GC",
+      "crew": {
+        "crew_id": "gen-fitout",
+        "members": [
+          {
+            "trade": "装饰工",
+            "headcount_per_shift": 5
+          }
+        ]
+      },
+      "productivity": {
+        "value": 20,
+        "unit": "㎡/人·工日",
+        "basis": "person_day",
+        "source_type": "quota",
+        "source_ref": "合成定额口径示例（子目与版本待核实）"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "MAS-GC",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "砌体隐蔽验收结论移交",
+          "check_point": "隐蔽验收后封闭"
+        },
+        {
+          "work_package_id": "FIT-GB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "装饰完成面与验收记录",
+      "completion_condition": "装饰验收与机电末端定位条件确认",
+      "check_point": "末端定位综合复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "装饰面材",
+          "quantity": 160,
+          "unit": "㎡",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ],
+      "machinery": [
+        {
+          "name": "地面打磨机",
+          "quantity": 1,
+          "unit": "台",
+          "output_per_shift": 80,
+          "output_unit": "㎡/台班"
+        }
+      ]
+    },
+    {
+      "work_package_id": "SVC-GA",
+      "name": "一号楼施工区·机电安装",
+      "segment_id": "GA",
+      "process_id": "services",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-SVC-GA",
+      "crew": {
+        "crew_id": "gen-services",
+        "members": [
+          {
+            "trade": "机电安装工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIT-GA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "装饰完成面与末端定位移交",
+          "check_point": "末端定位综合复核"
+        }
+      ],
+      "deliverable": "机电末端完成面与调试记录",
+      "completion_condition": "分系统调试与验收条件齐备",
+      "check_point": "单机与系统调试前条件复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "机电末端材料",
+          "quantity": 120,
+          "unit": "点位",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "SVC-GB",
+      "name": "二号楼施工区·机电安装",
+      "segment_id": "GB",
+      "process_id": "services",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-SVC-GB",
+      "crew": {
+        "crew_id": "gen-services",
+        "members": [
+          {
+            "trade": "机电安装工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIT-GB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "装饰完成面与末端定位移交",
+          "check_point": "末端定位综合复核"
+        },
+        {
+          "work_package_id": "SVC-GA",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "机电末端完成面与调试记录",
+      "completion_condition": "分系统调试与验收条件齐备",
+      "check_point": "单机与系统调试前条件复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "机电末端材料",
+          "quantity": 105,
+          "unit": "点位",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "SVC-GC",
+      "name": "附属楼施工区·机电安装",
+      "segment_id": "GC",
+      "process_id": "services",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "boq_item_id": "BOQ-SVC-GC",
+      "crew": {
+        "crew_id": "gen-services",
+        "members": [
+          {
+            "trade": "机电安装工",
+            "headcount_per_shift": 4
+          }
+        ]
+      },
+      "productivity": {
+        "value": 15,
+        "unit": "点位/人·工日",
+        "basis": "person_day",
+        "source_type": "vendor",
+        "source_ref": "合成厂家接口配合口径，点位图待核实"
+      },
+      "predecessors": [
+        {
+          "work_package_id": "FIT-GC",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "装饰完成面与末端定位移交",
+          "check_point": "末端定位综合复核"
+        },
+        {
+          "work_package_id": "SVC-GB",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deliverable": "机电末端完成面与调试记录",
+      "completion_condition": "分系统调试与验收条件齐备",
+      "check_point": "单机与系统调试前条件复核（停检点候选，合成口径）",
+      "materials": [
+        {
+          "name": "机电末端材料",
+          "quantity": 90,
+          "unit": "点位",
+          "arrival_date": "2026-12-14",
+          "source_ref": "合成到货登记"
+        }
+      ]
+    },
+    {
+      "work_package_id": "ACC-GA",
+      "name": "一号楼施工区分段验收里程碑（合成）",
+      "segment_id": "GA",
+      "process_id": "",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "SVC-GA",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段结构与机电验收条件齐备"
+        }
+      ],
+      "deliverable": "分段验收记录",
+      "completion_condition": "分段验收条件齐备"
+    },
+    {
+      "work_package_id": "ACC-GB",
+      "name": "二号楼施工区分段验收里程碑（合成）",
+      "segment_id": "GB",
+      "process_id": "",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "SVC-GB",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段结构与机电验收条件齐备"
+        }
+      ],
+      "deliverable": "分段验收记录",
+      "completion_condition": "分段验收条件齐备"
+    },
+    {
+      "work_package_id": "ACC-GC",
+      "name": "附属楼施工区分段验收里程碑（合成）",
+      "segment_id": "GC",
+      "process_id": "",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "SVC-GC",
+          "type": "FS",
+          "lag_days": 0,
+          "handover_condition": "分段结构与机电验收条件齐备"
+        }
+      ],
+      "deliverable": "分段验收记录",
+      "completion_condition": "分段验收条件齐备"
+    },
+    {
+      "work_package_id": "M-FINAL",
+      "name": "总包完成里程碑（合成）",
+      "segment_id": "",
+      "process_id": "",
+      "discipline": "BUILDING",
+      "calendar_id": "std",
+      "milestone": true,
+      "predecessors": [
+        {
+          "work_package_id": "ACC-GA",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "ACC-GB",
+          "type": "FS",
+          "lag_days": 0
+        },
+        {
+          "work_package_id": "ACC-GC",
+          "type": "FS",
+          "lag_days": 0
+        }
+      ],
+      "deadline_date": "2027-01-16",
+      "deliverable": "全场竣工验收接口记录",
+      "completion_condition": "三分段验收齐备"
+    }
+  ],
+  "resource_limits": [
+    {
+      "limit_id": "LAB-ALL",
+      "resource_kind": "labor",
+      "max_quantity": 20,
+      "unit": "人"
+    },
+    {
+      "limit_id": "EQ-ALL",
+      "resource_kind": "equipment",
+      "max_quantity": 3,
+      "unit": "台"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-GEN-P01",
+      "text": "基础/砌体生产率与区间为合成假设（D 类），真实编制须以定额/企业实绩/厂家文件回填并给风险区间"
+    },
+    {
+      "assumption_id": "A-GEN-CAL01",
+      "text": "12-19 周六补班、12-25 停工为合成日历登记，真实窗口以项目日历书面确认为准"
+    }
+  ],
+  "unknowns": [
+    {
+      "unknown_id": "U-GEN-01",
+      "text": "垂直运输设备真实可用台数与覆盖范围待核实（案例以合成机械登记输入，交付前须复核高峰冲突）"
+    },
+    {
+      "unknown_id": "U-GEN-02",
+      "text": "专业分包进场窗口与总包移交条件待书面确认，未确认前按保守口径登记"
+    }
+  ]
+}
