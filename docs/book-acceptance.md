@@ -40,7 +40,7 @@ uv run python scripts/e2e/run_book_acceptance.py --items K01,K04,K07 --out <目�
 | K05 卡片盲验 | pending_human | 21/21（结构） | 四主题 12 例 + 注入 5 项 | 无真实复核人员 |
 | K06 双模式与回退 | pending_human | 58/58（机器） | 4 份 PDF、块页码 12/12 | pending_human_visual |
 | K07 公开边界 | passed | 5/5 | 扫描 4 文件泄漏 0 | — |
-| K08 并行交付 | pending_human | 24/30 | 祖先于 main 0/8（真实退出码 1） | pending_main_merge |
+| K08 并行交付 | passed | 30/30 | 六分支提交均为 main 祖先（6/6），main 合并后全量 1181 passed, 13 skipped | — |
 
 合计口径说明：全项分子/分母为该项全部子检查之和；主口径以各分项为准
 （K03 全项 4/5 中 4 为“已有 OCR 页数”信息项，CER 本身分母为 0）。
@@ -122,22 +122,23 @@ uv run python scripts/e2e/run_book_acceptance.py --items K01,K04,K07 --out <目�
   文件相对名、模式名与行号）；另以故意注入标记在私有工作区做反例自检。
 - 结果：扫描 4 个公开面文件，命中 0；反例注入被检出、合成正例零命中。
 
-### K08 并行开发与主分支交付（pending_human）
+### K08 并行开发与主分支交付（passed，2026-12-13 主复验）
 
 - 分支与提交（公开短哈希）：S28 `codex/s28-book-routing` `d95d75f`、
   S29 `codex/s29-book-ocr` `bd6e7be`、S30 `codex/s30-book-cards` `3b83cb4`、
   S31 `codex/s31-book-skill` `dc45d17`、S32 `codex/s32-book-acceptance`
-  `7f442a6`（当前与整合分支同 tip，交付提交待主代理提交本批工作区改动后产生）、
-  整合 `codex/s28-s32-integration` `7f442a6`。
-- 整合提交：S28 `9bb3340`、S29 `d9b48bb`、S30 `178458d`、S31 `7f442a6`。
+  `fc3a878`，整合 `codex/s28-s32-integration` `7f442a6`（S31）、`d599cb2`（S32）、
+  `e3e516d`（同步 main 的最终整合提交）。
 - 独立 worktree：`git worktree list` 登记含 S28–S32 与整合分支共 6 路
   （≥3 路并行记录满足；其余 worktree 为既有批次，不计入）。
 - 祖先检查真实执行 `git merge-base --is-ancestor <提交> main`：
-  8 个提交（4 交付 + 4 整合）对 main 的退出码均为 1，判祖先 0/8；
-  对整合分支为 8/8（退出码 0）。main 当前 tip `202e412`，整合线尚未合入 main。
-- 结论：结构齐备但交付未合入与 main 复验未做，记 `pending_main_merge` /
-  `pending_main_reverify`，不伪造退出码 0。`--main-reverified` 仅在合并后真实
-  复验后由操作者传入，本次未传入。
+  S28/S29/S30/S31/S32 交付提交与整合分支 tip 共 6/6 返回 0；
+  8 个交付+整合提交逐项检查均通过。
+- main 合并后复验：`e3e516d` 上全量 `1181 passed, 13 skipped`
+  （1 个 `real_ocr` 标记未注册 warning），K08 运行器以
+  `--main-reverified` 复跑得到 `{"K08": "passed"}`。
+- 结论：并行分支、独立工作树、主分支祖先与合并后复验均成立；k08 通过。
+
 
 ## 4. 测试原始结果
 
@@ -172,10 +173,14 @@ $ uv run --all-extras pytest -o addopts="" -q
 ```text
 {"items": {"K01": "passed", "K02": "pending_human", "K03": "pending_human",
 "K04": "passed", "K05": "pending_human", "K06": "pending_human",
-"K07": "passed", "K08": "pending_human"},
-"summary": {"total": 8, "by_status": {"passed": 3, "failed": 0, "skipped": 0,
-"pending_human": 5, "blocked": 0}}}
+"K07": "passed", "K08": "passed"},
+"summary": {"total": 8, "by_status": {"passed": 4, "failed": 0, "skipped": 0,
+"pending_human": 4, "blocked": 0}}}
 ```
+
+主复验后 K08 单独重跑：`{"items": {"K08": "passed"}, "summary": {"total": 1,
+"by_status": {"passed": 1, "failed": 0, "skipped": 0, "pending_human": 0,
+"blocked": 0}}}`，`--main-reverified` 已传入。
 
 ## 5. 未完成、阻塞与下一步
 
@@ -188,8 +193,8 @@ $ uv run --all-extras pytest -o addopts="" -q
   结构断言不能替代。
 - K06：人工视觉签认未做。下一步由人工看 4 份 PDF 的版式、图文引用与字体后显式
   传入签认开关重跑（或在主复验中单列记录）。
-- K08：整合线未合入 main（祖先 0/8），S32 交付提交与推送、main 合并后全量复验
-  均待主代理按整合流程执行；本批不执行 git commit/push，改动留在工作区。
+- K08：已通过。六分支提交均为 main 祖先，main 合并提交 `e3e516d` 上全量
+  `1181 passed, 13 skipped`，K08 运行器以 `--main-reverified` 复跑 passed。
 - K01 强制全量重扫（`--full-inventory`，忽略增量复用）未跑；本次为增量复点口径，
   若需“全量复点”强证据应在主复验时另跑并记录耗时（预计显著长于增量复点）。
 - 退出码与机器报告以每次运行生成的私有 JSON 为准；本报告数字为 2026-12-13

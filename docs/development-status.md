@@ -1,6 +1,8 @@
 # 开发状态
 
-2026-12-12 · [S28–S32 建筑书籍 OCR 与私有施工知识蒸馏](requirements/2026-12-12-book-ocr-distillation-taskbook.md) 已编制。基线 4a44a1c 已合并 S25 自足包机制和组件手册，S26/S27 仍待验证。四根 42 份 PDF、18,822 页已完成本机文字层盘点，零字 12,203 页、少量文字 222 页、至少 80 字 6,397 页。待建页路由、验证 48 页 OCR、人工校订、审核卡片及断源验证。仅书籍范围开放识别，招标补遗和评分表 OCR 继续冻结。
+2026-12-13 · [S28–S32 建筑书籍 OCR 与私有施工知识蒸馏](requirements/2026-12-12-book-ocr-distillation-taskbook.md) 已执行：S28 四根清册 42 件/18,822 页与页路由完成，S29 本地 Ollama OCR 4/4 调试页成功，S30 合成方法卡与 S31 双模式调用完成，S32 K01–K08 运行器与报告完成；K01/K04/K07/K08 passed，K02/K03/K05/K06 待真实 OCR/人工对照/盲验/视觉签认。仅书籍范围开放识别，招标补遗和评分表 OCR 继续冻结。
+
+2026-12-13 · [Phase 11–15](requirements/tenderblueprint-taskbook.md) 开放格式与商业格式适配已执行：DOCX/PPTX/DXF 原生输出、MPP 只读、DWG→DXF、IFC/STEP、BIM 协同、点云与商业探针均已实现可选切片；目标软件打开、MPP/DWG 写回、真实 IFC/DWG/点云样本仍未验证。第三方复用见 `docs/third-party.md`。
 
 2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S26 已合并：守卫与结构提取、四试点与文字型样稿、16:9 图册、自足内容包与组件手册、通用按标组稿入口。S27 断源盲验尚未开始。第三方项目仅静态核查。
 
@@ -9,7 +11,7 @@
 - 更新时间：2026-12-13
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 957 passed, 9 skipped（S26 合并后实测，pytest 396.69s；9 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8、812/8、891/8、909/8、939/9 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 1181 passed, 13 skipped（main 合并 Phase 11–15、S28–S32 后实测，pytest 333.73s；13 项为 Windows 符号链接权限与真实 OCR 标记；下文 Phase 表内 500/3、778/8、812/8、891/8、909/8、939/9、957/9 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -165,6 +167,30 @@
 
 | S26 按标组稿 | 完成并合并 | 新增 `distill/compose.py` 与 `catalog_coverage.py`（Python API，无新增 CLI，ADR-0048）：任意项目 request（标题/章序/要求/条件/参数/模式/工作区或内容包）→ 选材 → 绑定 → 文字型章节与图册清单页；要求→模块/块/页 coverage、pending、gaps；强制未响应阻断完整响应；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页、图册 13 页仓外编译；`tests/test_s26_compose.py` 18 例；全量 957 passed, 9 skipped | 真实私有包未验证；要求到块为模块级映射，段级语义选段与招标自动抽取 request 未实现；图册整页工程图仍归 S24；无 Typst 时页码停留未编译状态 |
 
-合并后主分支全量 957 passed, 9 skipped（396.69s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
+## Phase 11–15 可选扩展（2026-12-13）
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| Phase 11 原生可编辑格式 | 完成并合并 | `interchange/docx_native.py`、`pptx_native.py`、`dxf_native.py`（python-docx 1.2.0 / python-pptx 1.0.2 / ezdxf 1.4.5，均 MIT）；DOCX/PPTX/DXF 生成与读回结构对账；MSPDI 依赖码裁决修正为 FF=0/FS=1/SF=2/SS=3，四类码 XML 断言；`tests/test_native_formats.py` 14 例 | Word/PowerPoint/AutoCAD 打开验证 pending；MS Project/P6 未安装；动画/转场、宏/修订、DXF 块/XREF 未实现 |
+| Phase 12 MPP/DWG | 完成并合并 | `interchange/mpp_adapter.py`（MPXJ 16.12.0 + JPype1 1.8.1 可选 extra，归一化 IR）、`dwg_adapter.py`（LibreDWG/ODA 子进程，DXF 审计，`measurement_allowed=false`）；`tests/test_commercial_formats.py` 29 passed, 3 skipped | MPP/DWG 写回恒 `not_implemented`；真实样本与工具未验证；ODA 商业授权/禁再分发；MS Project/AutoCAD 打开 pending |
+| Phase 13 IFC/STEP | 完成并合并 | `models/`：IFC 源登记、空间层级、Pset/Qto、单位/坐标、mesh、`ifcopenshell.draw` SVG、二三维一致性；STEP 可选 OCP；`bim`/`cad` optional extra；`tests/test_ifc_model.py` 24 + `test_step_model.py` 5 例 | 真实导出器/IFC2X3/IFC4X3/IFCZIP/地理参照未验证；自定义剖切高度、draw cells 合并未实现；OCCT 门洞三角化缺陷已记录 |
+| Phase 14 BIM 协同 | 完成并合并 | `models/coordination.py`：两专业对齐、ifcclash 碰撞/允许接触、竖直射线净高、Qto/COUNT/mesh 量算、ifcdiff 版本差异、4D CPM 时间窗、BCF/三视图 SVG；`bim-coordination` extra；`tests/test_bim_coordination.py` 24 例 | BCF 最小子集无快照；组内自检、真实导出器、GB 清单编码、5D 计价、真隐藏面剔除未实现 |
+| Phase 15 点云/商业 | 完成并合并 | `pointcloud/`：LAS/LAZ 流式、scale/offset、PLY/PCD、体素密度、降采样、FPFH+ICP、缺口 SVG；`interchange/commercial_adapters.py` 探针；`pointcloud` extra；`tests/test_pointcloud.py` + `test_commercial_adapters.py` 33 例 | 商业宿主未安装/未授权，探针只读；IFC/GLB 开放导出与 Navisworks 插件未实现；真实扫描规模/CRS 完整性未验证 |
+
+第三方来源、版本与许可证统一记录在 `docs/third-party.md`；`scripts/ci/check_licenses.py` 已覆盖新增传递依赖并 exit 0。
+
+## S28–S32 建筑书籍 OCR 与蒸馏（2026-12-13）
+
+执行任务书：`docs/requirements/2026-12-12-book-ocr-distillation-taskbook.md`。共享契约基线 `91c5aec`；S28–S32 五路独立分支/工作树并行，按 S28 → S29 → S30 → S31 → S32 合入 `codex/s28-s32-integration`，最终同步 main。
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| S28 来源与页路由 | 完成并合并 | `distill/books.py`：四根清册 42 件/18,822 页；页状态合计 18,822（native_ok 5,071、ocr_pending 13,736、image_plate 14、blank 1）；路由 18,093 页、未路由 729；48 页抽样；`tests/test_book_routing.py` 20 例（19 passed, 1 skipped） | 多栏几何序保留但重排待 S29；乱码/印刷页启发式未校准；真实图版/空白真伪待抽查 |
+| S29 本地 OCR | 完成并合并 | `distill/book_ocr.py` + `scripts/book_ocr_ingest.py`：Ollama 回环、`AuditAid/PaddleOCR-VL-1.8-GGUF:latest`、200/300 dpi、分块、缓存、断点、重试、质量报告；4/4 真实调试页 `ocr_ok`，中位 19.8s、P95 48.0s；`tests/test_book_ocr.py` 20 例 | K02 48 页仅 3/48 有真实 OCR；表格/公式真实输出未验证；峰值内存无读数；真实双栏/竖排/折页未跑 |
+| S30 方法卡蒸馏 | 完成并合并 | `distill/book_cards.py`：五类内容、卡片字段、证据分层、适用/排除/缺条件、冲突/规范待核、状态晋级、卡转模块；四主题合成卡 candidate；`tests/test_book_cards.py` 21 例 | 真实书籍页块/模型候选/复核晋级未接；合成卡不视为可用卡；图注无原图即阻断 |
+| S31 按招标调用 | 完成并合并 | `distill/book_skill.py`：按招标定位/筛选/绑定、A4/16:9 同源、证据/缺口/冲突、私有包资产白名单/回退；首例 A4 3 页、16:9 9 页；`tests/test_book_skill.py` 15 例 | 真实书籍卡片命中未验证；包后重构有损；仓内编译回填页码未单独测；人工视觉签认未做 |
+| S32 验收与扩库 | 完成并合并 | `scripts/e2e/run_book_acceptance.py` + `tests/test_book_acceptance.py`：K01 42/18,822 passed；K04 8/8；K07 泄漏 0；K08 六分支提交均入 main 且 main 复验后 passed；K02/K03/K05/K06 pending；`docs/book-acceptance.md` | 45/48 页待真实 OCR；无人工 CER 对照稿；无真实盲验复核人；人工逐页视觉签认未做；`--full-inventory` 未跑 |
+
+合并后 main 全量 1181 passed, 13 skipped（333.73s）；K08 运行器以 `--main-reverified` 复跑 passed。真实 OCR 结果、页图与原文仅存本机私有区，未入仓。
 
 

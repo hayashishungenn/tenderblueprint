@@ -17,6 +17,11 @@
 - S25a 自足内容包：新增 `distill/package.py`、`scripts/distill_package.py`（不注册 CLI，ADR-0047）；`releases/<版本>/` 与 `current.json`、manifest 模块/资产哈希、原子构建发布；公开合成包拒绝私有来源/路径/批注/资产；目录与 zip/tar 导入导出含路径穿越/链接/成员/体积限制；撤销退出可用目录并报告依赖，回退应用累计撤销；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped。
 - S25b 双模式组件手册：新增 `docs/components/document.md`（20 组件）、`visual.md`（31 版式）与索引；逐项记录调用、字段、默认值、尺寸约束、示例与常见故障；62 个 `tb-*` 符号与相对链接核对无缺失；合并后全量 939 passed, 9 skipped。
 - S26 按标组稿：新增 `distill/compose.py`、`catalog_coverage.py`（Python API，无新增 CLI，ADR-0048）；任意项目 request 生成文字型章节与图册清单页，文字/图册共享选材与绑定；requirement→module/block/page coverage、pending、gaps，强制未响应阻断；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页、图册 13 页仓外编译；`tests/test_s26_compose.py` 18 例；合并后全量 957 passed, 9 skipped。
+- Phase 11 原生可编辑格式：新增 DOCX/PPTX/DXF 原生输出与读回对账（python-docx 1.2.0、python-pptx 1.0.2、ezdxf 1.4.5），修正 MSPDI 依赖码为 FF=0/FS=1/SF=2/SS=3；`tests/test_native_formats.py` 14 例；目标软件打开 pending。
+- Phase 12 MPP/DWG 适配：新增 `mpp_adapter.py`（MPXJ 16.12.0 + JPype1 1.8.1，`mpp` extra）与 `dwg_adapter.py`（LibreDWG/ODA 子进程，DXF 审计）；MPP/DWG 写回恒 `not_implemented`，授权/真实样本阻塞；29 passed, 3 skipped。
+- Phase 13 IFC/STEP 与 Phase 14 BIM 协同：新增 `models/` IFC 源登记、层级、Pset/Qto、mesh、SVG、一致性、碰撞/净高/量算/版本差异/4D（ifcopenshell 0.9.0.post1 族、trimesh、python-fcl），`bim`/`cad`/`bim-coordination` optional extras；53 例测试。
+- Phase 15 点云与商业探针：新增 `pointcloud/` LAS/LAZ/PLY/PCD、scale/offset、密度、降采样、FPFH+ICP、缺口 SVG 与 `commercial_adapters.py` 只读探针；`pointcloud` extra；33 例测试；商业宿主未安装/未授权。
+- S28–S32 书籍 OCR 与蒸馏：S28 四根 42 件/18,822 页清册与路由、S29 Ollama PaddleOCR-VL 4/4 调试页、S30 合成方法卡、S31 按招标调用与双模式、S32 K01–K08 运行器；K01/K04/K07/K08 passed，K02/K03/K05/K06 pending；并行分支独立工作树并合入 main，main 全量 1181 passed, 13 skipped。
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。

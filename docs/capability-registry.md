@@ -2,7 +2,7 @@
 
 以当前代码与 CLI 为准登记已实现、部分实现与未实现能力。判定标准：命令在 `src/tenderblueprint/cli.py` 的 parser 中注册，且有对应实现与测试。
 
-当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 957 passed, 9 skipped（S26 合并后实测，396.69s；9 项为 Windows 符号链接权限；历史快照 939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
+当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 1181 passed, 13 skipped（main 合并 Phase 11–15、S28–S32 后实测，333.73s；13 项为 Windows 符号链接权限与真实 OCR 标记；历史快照 957/9、939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
 ## CLI 命令（共 19 个）
 
@@ -70,6 +70,16 @@
 | 自足内容包（S25a） | `src/tenderblueprint/distill/package.py`、`scripts/distill_package.py`（不注册 CLI，ADR-0047） | `releases/<版本>/` + `current.json`；构建原子发布、manifest 模块/资产哈希、公开包私有内容拒绝；目录/zip/tar 导入导出（路径穿越/链接/成员/体积限制）；撤销退出可用目录与依赖报告；回退应用累计撤销；隐藏工作区后仅凭包重建 catalog/检索；`tests/test_s25_package.py` 30 passed, 1 skipped |
 | 双模式组件手册（S25b） | `docs/components/document.md`、`visual.md`、`README.md` | 文字型 20 组件、图册型 31 版式逐项调用/字段/默认值/尺寸约束/示例/故障；62 个 `tb-*` 符号核对无缺失；仅文档，人工视觉签认未完成 |
 | 按标组稿入口（S26） | `src/tenderblueprint/distill/compose.py`、`catalog_coverage.py`（Python API，无新增 CLI，ADR-0048） | 任意 request（标题/章序/要求/条件/参数/模式/工作区或内容包）→ 选材/绑定/文字型章节与图册清单页；requirement→module/block/page coverage、pending、gaps；强制未响应阻断；42 类覆盖 4/42 可用、38 缺口；`examples/compose-sample/` 文字 4 页/图册 13 页；`tests/test_s26_compose.py` 18 例 |
+| 原生可编辑格式（Phase 11） | `interchange/docx_native.py`、`pptx_native.py`、`dxf_native.py`（ADR-0049） | python-docx 1.2.0/python-pptx 1.0.2/ezdxf 1.4.5（MIT）；A4 DOCX、16:9 PPTX、mm DXF 生成与读回对账；MSPDI 依赖码修正为 FF=0/FS=1/SF=2/SS=3；`tests/test_native_formats.py` 14 例；目标软件打开 pending |
+| MPP/DWG 适配（Phase 12） | `interchange/mpp_adapter.py`、`dwg_adapter.py`（ADR-0050） | MPP 只读（MPXJ 16.12.0 + JPype1 1.8.1，`mpp` extra）；DWG→DXF 子进程（LibreDWG/ODA），DXF 审计，`measurement_allowed=false`；写回恒 `not_implemented`；`tests/test_commercial_formats.py` 29 passed, 3 skipped |
+| IFC/STEP 模型（Phase 13） | `src/tenderblueprint/models/`（ADR-0051） | IFC 源登记、空间层级、Pset/Qto、单位/世界坐标、mesh、draw SVG、二三维一致性；STEP 可选 OCP；`bim`/`cad` extra；`tests/test_ifc_model.py` 24 + `test_step_model.py` 5 例 |
+| BIM 协同与 4D（Phase 14） | `models/coordination.py`（ADR-0053） | 两专业对齐、ifcclash 碰撞/允许接触、净高射线、Qto/COUNT/mesh 量算、ifcdiff 差异、4D CPM 时间窗、BCF/SVG；`bim-coordination` extra；`tests/test_bim_coordination.py` 24 例 |
+| 点云与商业探针（Phase 15） | `pointcloud/`、`interchange/commercial_adapters.py`（ADR-0052） | LAS/LAZ 流式、scale/offset、PLY/PCD、密度、降采样、FPFH+ICP、缺口 SVG；Revit/SketchUp/3ds Max/Navisworks 只读探针；`pointcloud` extra；33 例测试 |
+| 书籍清册与页路由（S28） | `distill/books.py`、`scripts/book_ingest.py` | 四根清册 42 件/18,822 页、页状态合计、路由 18,093 页、48 页抽样；`tests/test_book_routing.py` 20 例（19 passed, 1 skipped） |
+| 本地书籍 OCR（S29） | `distill/book_ocr.py`、`scripts/book_ocr_ingest.py` | Ollama 回环、PaddleOCR-VL、200/300 dpi、分块、缓存、断点、重试、质量报告；4/4 真实调试页成功；`tests/test_book_ocr.py` 20 例；48 页 K02 仅 3/48 覆盖 |
+| 书籍方法卡（S30） | `distill/book_cards.py` | 五类内容、证据分层、适用/排除/缺条件、冲突/规范待核、晋级、卡转模块；四主题合成卡 candidate；`tests/test_book_cards.py` 21 例 |
+| 书籍卡片按招标调用（S31） | `distill/book_skill.py`、`references/book-cards.md` | 按招标定位/筛选/绑定、A4/16:9 同源、证据/缺口/冲突、私有包资产白名单/回退；首例 A4 3 页/16:9 9 页；`tests/test_book_skill.py` 15 例 |
+| 书籍验收运行器（S32） | `scripts/e2e/run_book_acceptance.py`、`tests/test_book_acceptance.py`、`docs/book-acceptance.md` | K01/K04/K07/K08 passed；K02/K03/K05/K06 pending；真实 42/18,822 清册与 main 复验记录 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
 

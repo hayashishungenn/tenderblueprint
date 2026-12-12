@@ -115,6 +115,9 @@ packages = ["src/tenderblueprint"]
 testpaths = ["tests"]
 addopts = "-q"
 pythonpath = ["src", "."]
+markers = [
+  "real_ocr: 需要本机 Ollama OCR 模型与私有书籍配置的真实识别测试",
+]
 
 [tool.hatch.build.targets.wheel.force-include]
 "schemas" = "tenderblueprint/schemas"
