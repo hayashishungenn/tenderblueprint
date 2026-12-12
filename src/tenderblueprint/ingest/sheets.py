@@ -40,12 +40,20 @@ __all__ = [
     "sheet_backend_available",
     "extract_sheets",
     "CELL_LIMIT",
+    "MERGED_COVERED_CELL_LIMIT",
+    "MERGED_RANGE_CELL_LIMIT",
     "HEADER_CANDIDATE_ROWS",
     "NOT_IMPLEMENTED",
 ]
 
 # 单表最多输出的单元格记录数；超限显式标记 truncated，不悄悄截断。
 CELL_LIMIT = 200000
+# S22e P2-6：单个合并区域面积（行数×列数）硬上限；超限不逐格展开被覆盖格，
+# 仅保留合并区域元数据并显式标记 truncated/merged_truncated（测试可 monkeypatch）。
+MERGED_RANGE_CELL_LIMIT = 10000
+# 合并被覆盖格累计展开上限；同时受当前 CELL_LIMIT 约束（取较小者），
+# 在 CELL_LIMIT 检查之前先限制展开，避免巨型合并区先逐格占用内存/CPU。
+MERGED_COVERED_CELL_LIMIT = 200000
 # 每表产出的表头候选行数（前若干非空行），仅候选，不声明已识别表头。
 HEADER_CANDIDATE_ROWS = 5
 
@@ -112,37 +120,71 @@ def _output_data_type(cell) -> str:
 
 
 def _extract_sheet(ws_formula, ws_cached, get_column_letter) -> dict:
-    """从一对（公式簿、缓存簿）同名工作表抽取结构。异常由调用方记 sheet_failed。"""
+    """从一对（公式簿、缓存簿）同名工作表抽取结构。异常由调用方记 sheet_failed。
+
+    S22e P2-6：合并区域先算面积并限幅，再决定是否逐格展开被覆盖集合；
+    超限区域只保留 merged_ranges 元数据（含 truncated/area 标记），
+    被覆盖格不展开，并把整表显式标记 truncated（不静默）。累计展开量
+    同时受 MERGED_COVERED_CELL_LIMIT 与 CELL_LIMIT 约束（取较小者），
+    限制发生在逐行输出 CELL_LIMIT 检查之前。
+    """
     merged_ranges: list[dict] = []
     covered: dict[tuple[int, int], str] = {}
     ranges = sorted(
         ws_formula.merged_cells.ranges,
         key=lambda r: (r.min_row, r.min_col, r.max_row, r.max_col),
     )
+    merged_truncated = False
+    merged_truncated_at: str | None = None
+    covered_cell_budget = min(MERGED_COVERED_CELL_LIMIT, CELL_LIMIT)
     for rng in ranges:
-        anchor = f"{get_column_letter(rng.min_col)}{rng.min_row}"
-        merged_ranges.append(
-            {
-                "range": str(rng.coord),
-                "min_row": int(rng.min_row),
-                "max_row": int(rng.max_row),
-                "min_col": int(rng.min_col),
-                "max_col": int(rng.max_col),
-                "anchor": anchor,
-            }
-        )
-        for row in range(int(rng.min_row), int(rng.max_row) + 1):
-            for col in range(int(rng.min_col), int(rng.max_col) + 1):
-                if (row, col) != (rng.min_row, rng.min_col):
+        min_row, max_row = int(rng.min_row), int(rng.max_row)
+        min_col, max_col = int(rng.min_col), int(rng.max_col)
+        area = max(0, (max_row - min_row + 1) * (max_col - min_col + 1))
+        anchor = f"{get_column_letter(min_col)}{min_row}"
+        range_truncated = area > MERGED_RANGE_CELL_LIMIT or area - 1 > covered_cell_budget
+        entry = {
+            "range": str(rng.coord),
+            "min_row": min_row,
+            "max_row": max_row,
+            "min_col": min_col,
+            "max_col": max_col,
+            "anchor": anchor,
+        }
+        if range_truncated:
+            # 仅截断时附加 area/truncated，正常合并区保持既有输出形状不变。
+            entry["area"] = area
+            entry["truncated"] = True
+        merged_ranges.append(entry)
+        if range_truncated:
+            merged_truncated = True
+            if merged_truncated_at is None:
+                merged_truncated_at = str(rng.coord)
+            # 超限合并区禁止逐格展开（只留元数据与显式标记）。
+            continue
+        for row in range(min_row, max_row + 1):
+            for col in range(min_col, max_col + 1):
+                if (row, col) != (min_row, min_col):
+                    if len(covered) >= covered_cell_budget:
+                        range_truncated = True
+                        entry["area"] = area
+                        entry["truncated"] = True
+                        merged_truncated = True
+                        if merged_truncated_at is None:
+                            merged_truncated_at = str(rng.coord)
+                        break
                     covered[(row, col)] = anchor
+            if entry.get("truncated"):
+                break
 
     formula_cells: dict = ws_formula._cells
     cached_cells: dict = ws_cached._cells if ws_cached is not None else {}
 
     rows: list[dict] = []
     formula_count = 0
-    truncated = False
-    truncated_at: str | None = None
+    # 合并展开截断优先显式标记（即使后续单元格未触发 CELL_LIMIT 也不静默）。
+    truncated = merged_truncated
+    truncated_at: str | None = merged_truncated_at
 
     for row, col in sorted(set(formula_cells) | set(covered)):
         coordinate = f"{get_column_letter(col)}{row}"
@@ -259,6 +301,8 @@ def _extract_sheet(ws_formula, ws_cached, get_column_letter) -> dict:
         "formula_count": formula_count,
         "truncated": truncated,
         "truncated_at": truncated_at,
+        "merged_truncated": merged_truncated,
+        "merged_truncated_at": merged_truncated_at,
     }
 
 
