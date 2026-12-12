@@ -6,7 +6,9 @@
 
 ## [Unreleased]
 
-- S20 独立样本验证与反例：新增房建总包合成案例 `examples/flow-building-general/`（三施工区×五过程清单/流水/资源/进度同源），三套案例基线+变体双模式共 12 份草稿；建立 `s20-golden.json` 金标准逐项追溯、总包资格商务核对表、机电补遗 replace/delete 真实校验、改造暗标 bid_mode 强制与多位置植入排查；注入错误定位、失效哈希、正式导出 fail-closed 反例见 `tests/test_s20_acceptance.py` 与 `docs/s20-acceptance.md`。
+- S22a 保护与基线：`workflow/state.py` 支持显式缓存根位于禁止根内并迁移旧缓存（`project-state.json` 证明），禁止根/输入根/主目录/链接逃逸仍拒绝；`requirements/matrix.py` 在证据来源删除或不可用时判 `evidence_complete=false`、强制覆盖 0 并新增 `evidence_source_missing`；两个 E2E 脚本改为暂存构建成功后发布，失败保留上一成功版本；默认缓存可生成且幂等，输入目录树哈希不变。
+- S22b 历史资料结构提取：新增 `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044）与 `schemas/distilled-source.schema.json`；来源表按 SHA-256 稳定 ID 登记并把旧格式/压缩包/图片缺口单列；DOCX 标题树/目录分离/表格跨度/图题/图片关系、PDF 页与文本块/无文本页/图表候选/多栏存疑、PPTX 形状坐标/图注/整页位图待核、XLSX 复用 T17 公式与缓存值；只做结构不做语义蒸馏，20 例合成夹具。
+- S22c 最小可复制 Typst 工程：新增 `examples/template-document-min/` 与 `examples/template-visual-min/`，复制到仓库外仅执行 `typst compile main.typ` 即出 PDF（本机文字型 6 页、图册型 7 页）；新增 `docs/templates/minimal-examples.md` 接口与缺口清单及 `tests/test_min_templates.py` 5 例；修复 `tb-cover` 竖条遮挡标题；合并后全量 812 passed, 8 skipped。
 - T12 发布与治理文档：新增本文件、`docs/release-checklist.md`、`docs/capability-registry.md`、`CONTRIBUTING.md`、`SECURITY.md`，以及 `scripts/docs/check_capabilities.py` 能力一致性校验脚本。尚未创建 GitHub Release/tag。
 - T14 PDF 表格结构抽取：新增可选 extra `tables`（pdfplumber 0.11.11，MIT）与 `ingest --tables [--table-strategy lines|text]`；支持跨页续表合并、合并单元格跨度与被覆盖格、评分表结构候选（`analysis/tables/`）；OCR 表格、多行表头与评分语义抽取未实现（ADR-0028）。
 - T15 BoQ 跨单位换算对账：新增 `engineering/boq_reconcile.py`（Python API，无新增 CLI）；Decimal 换算、同量纲基准汇总、量纲/基准冲突阻断、未知单位/缺因子/数量无效、重复与多区域拆分判定，报告 `analysis/boq-reconciliation.json`（ADR-0029）。

@@ -1,13 +1,13 @@
 # 开发状态
 
-2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。尚未发布私有包。文件级索引、旧路径依赖和合成案例专用入口仍需按细则改造。第三方项目仅静态核查。
+2026-12-12 · [历史标书蒸馏执行细则](requirements/2026-12-12-private-content-distillation-taskbook.md) 已编制，列出 8 个 GitHub 固定版本、4 个试点和 42 个首批目标。S22a–S22c 已合并：默认缓存与来源失效基线、四格式结构提取、两套仓外可编译最小 Typst 工程。语义蒸馏、四模块试点、自足内容包与断源盲验尚未开始。第三方项目仅静态核查。
 
-2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前仅有文件级定位，段落索引、自动回填、变更保护和开箱验收待实现。现有两套构建模板作为基础，仓外原生编译示例与组件手册待验收。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
+2026-12-12 · [S22–S27 Typst 双模式框架](requirements/2026-12-12-construction-plans-taskbook.md) 已调整任务范围。默认编制流程加入按招标要求融合历史原文。当前已具备文件级与段落/表格/图注结构定位、两套原生编译示例；语义选段、变量回填与变更保护仍待 S23 起实现。927 份 DOCX 初筛用于选题，PPTX 与图表型 PDF 版式仍需实测。
 
 - 更新时间：2026-12-12
 - 当前版本：0.1.0
 - 正式任务书：`docs/requirements/tenderblueprint-taskbook.md`（v4.1）；v2.0/v3.0/v4.0 存档于 `docs/requirements/archive/`
-- 测试：`uv run --all-extras pytest -o addopts="" -q` → 778 passed, 8 skipped（S21 实测，786 collected；下文 Phase 表内 500/3 等为各阶段历史快照）
+- 测试：`uv run --all-extras pytest -o addopts="" -q` → 812 passed, 8 skipped（S22a–S22c 合并后实测，pytest 389.43s；8 项为 Windows 符号链接权限；下文 Phase 表内 500/3、778/8 等为各阶段历史快照）
 
 ## 阶段进度
 
@@ -140,4 +140,17 @@
 | S19 双模式成稿与版式复用 | 完成（合成范围，人工签认待） | 12 类页型规范写入 `skills/tenderblueprint/references/page-types.md`（区分文字型 A4、图片型 16:9 与述标演示稿，含 20 组件与 31 版式映射及缺口清单）；已实现 4 项高价值缺口：长表续页题行与重复表头（`tb-long-table` 增强）、图题同页与来源行（`tb-image-caption` 增强）、图册目录页码（`tb-toc-page` 二元组）、每页评审问题块（新增 `tb-review-question`）；合成双模式 Typst 编译与两轮渲染检查通过（文字型 6 页、图册 2 页，目录页码与正文一致、续页题头同页、评审块四段同页）；机器预筛图册 0 问题、文字型 0 error/2 warning 且 `manual_review_required=true`；全量 767 passed, 8 skipped | 标题孤行自动绑定、评分索引自动生成、述标备注结构、图表总目录与 A3 等未实现规格单列需求（禁止静默缩放）；续页题行无续字、图题手工编号、图册页码须按 page-index 复核（残余限制已登记）；DOCX 样本仅结构计数未渲染逐页，私有样本未入仓；人工逐页视觉签认待签认 |
 | S20 独立样本验证与反例 | 完成（本批，合成范围） | 新增总包案例 `examples/flow-building-general/`；三案例×基线/变体双模式 12 份草稿（A4 13–14 页、16:9 各 12 页）；`s20-golden.json` 金标准强制/否决/评分逐项追溯且评分无证据显式列示；总包资格商务核对（人员真实路径+合成缺件）、机电补遗 replace/delete 真实校验、改造暗标 bid_mode 强制；一致性三类注入定位、补遗/证据驳回/来源删除/PDF 改动哈希失效、暗标六位置植入、交付缺签认 fail-closed 且原目录完整；`tests/test_s20_acceptance.py` 10 例 + 既有切片参数化扩展至三案例；全量 776 passed, 8 skipped | 合成评分无真实证据（不声称覆盖/得分）；商务清单为合成占位结构，QC-C04 合成缺件演示；图片内文字列待审；私有历史独立样本比对由 S21 完成（2 套、44 项，报告仅本机私有）；S19 页型属并行分支未触碰 |
 | S21 交接与验收 | 部分完成（机械验收与独立比对完成，冻结/人工项待办） | `docs/s21-acceptance.md`：全量 778 passed, 8 skipped（786 collected，pytest 422.93s；8 跳过经 `-rs` 子集复核为 Windows 符号链接权限）；`scripts/docs/check_capabilities.py` PASS（19 命令）；wheel `tenderblueprint-0.1.0-py3-none-any.whl` 572057 bytes、sha256 `21759479db6b9b7d73de74762157e6315aec9d8e88cddcaa12871c31ce7939cb` 离线构建（CI 既有 `uv build --wheel --python 3.14` 命令），仓外全新 venv 离线安装（uv 缓存 7 包）后 `--help`/`doctor --json`(exit 0)/`init`/`validate`/`derive --list` 通过、包内 schemas(35)/templates/skills 可定位；S20 命令重生成三案例×基线/变体 12 份草稿，逐份 pdfinfo 页数/尺寸、draft manifest 存在与 sha256 绑定复核通过（页数与 S20 一致，PDF 未入仓）；一致性复核补 AGENTS 的 S20 行 | 分值型条款试点因缺可读评分表阻塞；OCR 冻结；人工逐页/专家签认待办；私有预留 2 套独立比对 44 项（10 新方案遗漏、3 历史遗漏、21 合理差异、10 依据不足，报告仅存本机私有目录）；clean venv 可选 extras 未装（doctor warn）；S20 记录 776 与实测 778 的 +2 为 S19 合入后新增的 2 例；「33 个 JSON Schema」与实测 35 文件不符待后续修正 |
+
+## S22 私有内容库基础（2026-12-12，S22a–S22c）
+
+执行任务书：`docs/requirements/2026-12-12-private-content-distillation-taskbook.md`。
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| S22a 保护与基线 | 完成并合并 | `workflow/state.py` 缓存根模型（显式允许根可位于禁止根内、旧缓存以 `project-state.json` 迁移、无证明目录仍拒绝）；`requirements/matrix.py` 证据来源删除/不可用 → `evidence_complete=false`、强制覆盖 0、稳定码 `evidence_source_missing`；两个 E2E 脚本改暂存构建成功后发布；默认缓存两次运行与 Phase9 默认输出 exit 0；`examples/flow-hvac`、`examples/phase5-demo` 运行前后树哈希一致；`tests/test_s22a_baseline.py` 9 例；分支全量 787 passed, 8 skipped | `planning/data_link.py` 未改（图表 `source` 为自由文本，无 source_id 追溯结构）；成功发布会整体替换旧目标（失败保留上一成功版本与手工文件）；来源可用口径为 `registered`/`verified`/缺状态 |
+| S22b 结构提取 | 完成并合并 | 新增 `src/tenderblueprint/distill/`：来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）、统一结构块、DOCX/PDF/PPTX/XLSX 提取器与 `extract_structure` 分发；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式与缓存值；`tests/test_distill_structure.py` 20 例；ADR-0044；分支全量 798 passed, 8 skipped | 只做结构，不做语义蒸馏/归并/参数化（S23）；旧 Office 转换、压缩包解压、扫描件/图片 OCR 未实现；DOCX 页眉页脚、PPTX SmartArt/备注未解析；真实历史样本准确率未验证 |
+| S22c 最小模板工程 | 完成并合并 | `examples/template-document-min/`（A4，本机 6 页）与 `examples/template-visual-min/`（16:9，本机 7 页）复制到仓库外仅执行 `typst compile main.typ` 即可出 PDF；`tests/test_min_templates.py` 5 例（仓外复制编译、路径自包含、模板副本一致）；`docs/templates/minimal-examples.md` 登记接口、build 注入与缺口；修复 `tb-cover` 竖条遮挡标题；分支全量 783 passed, 8 skipped | 文字型页数断言为下限；无 SimSun 环境未实测，字体回退仅验证数组传参；A3、自动评分索引、述标备注、图表自动编号等未实现；示例模板副本需随仓库模板整文件同步 |
+
+合并后主分支全量 812 passed, 8 skipped（389.43s）；最小模板副本一致性测试按 LF 规范化比较，避免 CRLF 假漂移。
+
 
