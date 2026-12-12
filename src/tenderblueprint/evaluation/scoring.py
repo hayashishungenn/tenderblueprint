@@ -394,20 +394,18 @@ def score_criteria(
         rule = group_rules.get(gid) or GroupRule(group_id=gid)
         k, lo, hi = aggregate(members)
         if rule.mode in ("max", "mutex"):
-            selected = [
-                c for c in members
-                if bounds[c.id][1] is not None and bounds[c.id][1] > 0
-            ]
-            pool = selected or members
-            k = max((bounds[c.id][0] or Decimal(0)) for c in pool)
-            lo = max((bounds[c.id][0] or Decimal(0)) for c in pool)
+            known_pool = [
+                c for c in members if bounds[c.id][0] is not None
+            ] or members
+            k = max((bounds[c.id][0] or Decimal(0)) for c in known_pool)
+            lo = k
             hi = max(
                 (
                     bounds[c.id][1]
                     if bounds[c.id][1] is not None
                     else Decimal(str(c.max_score))
                 )
-                for c in pool
+                for c in members
             )
         if rule.cap is not None:
             cap = Decimal(str(rule.cap))

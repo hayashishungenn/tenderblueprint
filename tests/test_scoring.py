@@ -219,6 +219,121 @@ def test_group_member_cannot_be_parent() -> None:
     assert exc.value.code == "group_member_not_effective"
 
 
+@pytest.mark.parametrize("mode", ["max", "mutex"])
+def test_group_max_mutex_unknown_provides_upper_bound(mode) -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=4, group="g"),
+            Criterion(id="b", max_score=10, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode=mode)],
+        declared_total=10,
+    )
+    assert report.total_max == 10
+    assert report.certain_score == 4
+    assert report.conservative_low == 4
+    assert report.optimistic_high == 10
+    assert report.unknown_ids == ["b"]
+    group = report.criteria["_groups"]["g"]
+    assert group["known"] == 4
+    assert group["low"] == 4
+    assert group["high"] == 10
+    assert not [i for i in report.issues if i["code"] == "mutex_violation"]
+
+
+@pytest.mark.parametrize("mode", ["max", "mutex"])
+def test_group_max_mutex_unknown_capped(mode) -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=4, group="g"),
+            Criterion(id="b", max_score=10, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode=mode, cap=6)],
+        declared_total=6,
+    )
+    assert report.total_max == 6
+    assert report.certain_score == 4
+    assert report.conservative_low == 4
+    assert report.optimistic_high == 6
+    assert report.unknown_ids == ["b"]
+    group = report.criteria["_groups"]["g"]
+    assert group["low"] == 4
+    assert group["high"] == 6
+    assert any(i["code"] == "group_cap_applied" for i in report.issues)
+    assert not [i for i in report.issues if i["code"] == "mutex_violation"]
+
+
+@pytest.mark.parametrize("mode", ["max", "mutex"])
+def test_group_max_mutex_unknown_below_known_high(mode) -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=8, group="g"),
+            Criterion(id="b", max_score=5, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode=mode)],
+        declared_total=10,
+    )
+    assert report.certain_score == 8
+    assert report.conservative_low == 8
+    assert report.optimistic_high == 8
+    assert report.unknown_ids == ["b"]
+    group = report.criteria["_groups"]["g"]
+    assert group["low"] == 8
+    assert group["high"] == 8
+
+
+@pytest.mark.parametrize("mode", ["max", "mutex"])
+def test_group_max_mutex_range_and_all_unknown(mode) -> None:
+    report = score_criteria(
+        [
+            Criterion(
+                id="a", max_score=10, score_low=3, score_high=5, group="g"
+            ),
+            Criterion(id="b", max_score=10, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode=mode)],
+        declared_total=10,
+    )
+    assert report.certain_score == 3
+    assert report.conservative_low == 3
+    assert report.optimistic_high == 10
+    assert report.unknown_ids == ["b"]
+
+    report_all_unknown = score_criteria(
+        [
+            Criterion(id="a", max_score=10, group="g"),
+            Criterion(id="b", max_score=7, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode=mode)],
+        declared_total=10,
+    )
+    assert report_all_unknown.certain_score == 0
+    assert report_all_unknown.conservative_low == 0
+    assert report_all_unknown.optimistic_high == 10
+    assert report_all_unknown.unknown_ids == ["a", "b"]
+    assert not [
+        i for i in report_all_unknown.issues if i["code"] == "mutex_violation"
+    ]
+
+
+def test_group_sum_unknown_still_accumulates_full_score() -> None:
+    report = score_criteria(
+        [
+            Criterion(id="a", max_score=10, score=4, group="g"),
+            Criterion(id="b", max_score=10, group="g"),
+        ],
+        groups=[GroupRule(group_id="g", mode="sum")],
+        declared_total=20,
+    )
+    assert report.certain_score == 4
+    assert report.conservative_low == 4
+    assert report.optimistic_high == 14
+    assert report.unknown_ids == ["b"]
+    group = report.criteria["_groups"]["g"]
+    assert group["low"] == 4
+    assert group["high"] == 14
+
+
 def test_coverage_under_group_cap() -> None:
     report = score_criteria(
         [
