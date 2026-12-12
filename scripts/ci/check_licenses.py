@@ -28,6 +28,8 @@ KNOWN_LICENSES: dict[str, str] = {
     "colorama": "BSD-3-Clause",  # classifier: License :: OSI Approved :: BSD License
     "coverage": "Apache-2.0",
     "cryptography": "Apache-2.0 OR BSD-3-Clause",  # 已安装元数据 License-Expression（pdfminer.six 依赖）
+    "cython": "Apache-2.0",  # python-fcl 构建/运行依赖（Phase 14）
+    "deepdiff": "MIT",  # Phase 14 版本差异
     "et-xmlfile": "MIT",
     "ezdxf": "MIT",  # classifier: License :: OSI Approved :: MIT License
     "fonttools": "MIT",
@@ -57,6 +59,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "pytest-cov": "MIT",
     "python-dateutil": "BSD-3-Clause",  # 已安装元数据 License-Expression（ortools 依赖）
     "python-docx": "MIT",
+    "python-fcl": "BSD-3-Clause",  # Phase 14 FCL 辅检
     "python-pptx": "MIT",
     "referencing": "MIT",
     "rpds-py": "MIT",
@@ -71,6 +74,8 @@ KNOWN_LICENSES: dict[str, str] = {
     "asttokens": "Apache-2.0",
     "blinker": "MIT",
     "certifi": "MPL-2.0",
+    "cadquery-ocp-novtk": "Apache-2.0 AND LGPL-2.1",  # wrapper Apache-2.0，内含 OCCT LGPL-2.1
+    "cadquery-ocp-proxy": "Apache-2.0",
     "click": "BSD-3-Clause",
     "comm": "BSD-3-Clause",
     "configargparse": "MIT",
@@ -79,16 +84,23 @@ KNOWN_LICENSES: dict[str, str] = {
     "fastjsonschema": "BSD-3-Clause",
     "flask": "BSD-3-Clause",
     "idna": "BSD-3-Clause",
+    "ifc5d": "LGPL-3.0-or-later",  # Phase 14 bim-coordination extra
+    "ifcclash": "LGPL-3.0-or-later",
+    "ifcdiff": "LGPL-3.0-or-later",
+    "ifcopenshell": "LGPL-3.0-or-later",  # Phase 13 bim extra；仅可选，不随核心分发
+    "ifcpatch": "LGPL-3.0-or-later",
     "importlib-metadata": "Apache-2.0",
     "ipython": "BSD-3-Clause",
     "ipython-pygments-lexers": "BSD-3-Clause",
     "ipywidgets": "BSD-3-Clause",
+    "isodate": "BSD-3-Clause",
     "itsdangerous": "BSD-3-Clause",
     "janus": "Apache-2.0",
     "jedi": "MIT",
     "jinja2": "BSD-3-Clause",
     "jupyter-core": "BSD-3-Clause",
     "jupyterlab-widgets": "BSD-3-Clause",
+    "lark": "MIT",
     "laspy": "BSD-2-Clause",
     "lazrs": "MIT",
     "lazy-importer": "Apache-2.0",
@@ -99,6 +111,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "nbformat": "BSD-3-Clause",
     "nest-asyncio": "BSD-3-Clause",
     "open3d": "MIT",
+    "orderly-set": "MIT",  # deepdiff 依赖（Phase 14）
     "parso": "MIT",
     "pexpect": "ISC",
     "platformdirs": "MIT",
@@ -114,6 +127,7 @@ KNOWN_LICENSES: dict[str, str] = {
     "setuptools": "MIT",
     "stack-data": "MIT",
     "traitlets": "BSD-3-Clause",
+    "trimesh": "MIT",
     "typing-inspection": "MIT",
     "urllib3": "MIT",
     "wcwidth": "MIT",
