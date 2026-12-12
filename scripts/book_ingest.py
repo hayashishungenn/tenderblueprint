@@ -229,7 +229,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    # S29 OCR 子命令由同目录 book_ocr_ingest.py 承接（整合分支合并时拆分，
+    # 保持 S28 清册与 S29 OCR 各自独立维护；对外入口仍是本脚本）。
+    if args_list and args_list[0] in {"ocr-page", "ocr-sample", "status", "resume"}:
+        import book_ocr_ingest  # scripts/ 在同目录，脚本方式运行时可直接导入
+
+        return book_ocr_ingest.main(args_list)
+    args = build_parser().parse_args(args_list)
     try:
         result = args.func(args)
     except (BookRoutingError, ReflibError) as exc:
