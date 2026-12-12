@@ -17,9 +17,11 @@ from pathlib import Path
 from ..resources import resource_root
 from ..schema import validate_document
 from ..workflow.state import (
+    ProjectError,
     ProjectLock,
     atomic_write_json,
     load_state,
+    reset_project_output_directory,
     safe_project_path,
     save_state,
     utc_now,
@@ -126,16 +128,22 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         if not theme_path.is_file():
             raise VisualBuildError("theme_missing", f"主题不存在: {theme_name}")
         shutil.copyfile(theme_path, out_dir / "theme.typ")
-        if (out_dir / "pages").exists():
-            shutil.rmtree(out_dir / "pages")
+        try:
+            reset_project_output_directory(root, "typesetting/visual/pages")
+        except ProjectError as exc:
+            raise VisualBuildError(exc.code, str(exc), exc.details) from exc
         includes, warnings = _prepare_pages(root, config, out_dir)
         for resource_dir in ("assets", "plans"):
             source_dir = root / resource_dir
             target_dir = out_dir / resource_dir
             if source_dir.is_dir():
-                if target_dir.exists():
-                    shutil.rmtree(target_dir)
-                shutil.copytree(source_dir, target_dir)
+                try:
+                    reset_project_output_directory(
+                        root, f"typesetting/visual/{resource_dir}"
+                    )
+                except ProjectError as exc:
+                    raise VisualBuildError(exc.code, str(exc), exc.details) from exc
+                shutil.copytree(source_dir, target_dir, dirs_exist_ok=True)
 
         template = resource_root("templates") / "visual" / "base.typ"
         if not template.is_file():

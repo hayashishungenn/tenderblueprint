@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tenderblueprint.cli import main  # noqa: E402
+from tenderblueprint.workflow.state import mark_owned_directory, reset_owned_directory  # noqa: E402
 
 
 def run(args: list[str]) -> int:
@@ -23,14 +24,17 @@ def run(args: list[str]) -> int:
 
 def main_entry() -> int:
     base = ROOT / ".research-cache" / "e2e"
-    project = base / "project"
-    if project.exists():
-        shutil.rmtree(project)
+    project = reset_owned_directory(
+        base / "project",
+        allowed_roots=[ROOT / ".research-cache"],
+        ownership="marker",
+    )
+    mark_owned_directory(project)
     ignore = shutil.ignore_patterns(
         "project-state.json", "build", "plans", "analysis", "typesetting",
         "deliverables", "review", ".tenderblueprint.lock",
     )
-    shutil.copytree(ROOT / "examples" / "phase5-demo", project, ignore=ignore)
+    shutil.copytree(ROOT / "examples" / "phase5-demo", project, ignore=ignore, dirs_exist_ok=True)
     (project / "input").mkdir(exist_ok=True)
     (project / "input" / "tender.txt").write_text(
         "合成招标文件：工期 420 日历天，质量合格，技术标按评分办法响应。\n",

@@ -20,7 +20,13 @@ import re
 import shutil
 from pathlib import Path
 
-from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from ..workflow.state import (
+    ProjectError,
+    ProjectLock,
+    atomic_write_json,
+    reset_project_output_directory,
+    utc_now,
+)
 
 __all__ = [
     "DrawingExtractionError",
@@ -877,10 +883,10 @@ def extract_drawings(
         report = _sanitize(report)
 
         if write_report:
-            drawings_dir = root / "analysis" / "drawings"
-            if drawings_dir.exists():
-                shutil.rmtree(drawings_dir)
-            drawings_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                drawings_dir = reset_project_output_directory(root, "analysis/drawings")
+            except ProjectError as exc:
+                raise DrawingExtractionError(exc.code, str(exc), exc.details) from exc
             for detail in report["sources"]:
                 safe_name = _safe_filename(detail["source_id"])
                 atomic_write_json(drawings_dir / f"{safe_name}.json", detail)

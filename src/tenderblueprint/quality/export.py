@@ -31,9 +31,13 @@ from .defects import VisualDefectError, validate_machine_prescreen
 from .pdf import PdfQualityError, inspect_pdf
 from .visual_review import image_review_evidence, validate_visual_review
 from ..workflow.state import (
+    ProjectError,
     ProjectLock,
     atomic_write_json,
+    guarded_rmtree,
+    guarded_rmtree_quiet,
     load_state,
+    reset_project_output_directory,
     save_state,
     utc_now,
 )
@@ -44,6 +48,26 @@ class ExportError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.details = details or {}
+
+
+def _cleanup_quiet(target: Path, allowed_root: Path) -> None:
+    """发布收尾清理：尽力删除本进程 staging/backup，守卫失败时保留现场并告警。
+
+    路径由本进程以 uuid 在 deliverables 下确定创建；若组件被替换为越界链接
+    或删除失败，目录原样保留并通过 export 警告（publish_warnings）上报，
+    不再静默吞没。主异常路径由调用方继续抛出原始失败。
+    """
+    try:
+        removed = guarded_rmtree_quiet(target, allowed_roots=[allowed_root])
+    except Exception as exc:  # pragma: no cover - 守卫内部不应抛
+        removed = False
+        _ = exc
+    if not removed and target.exists():
+        raise ExportError(
+            "export_cleanup_failed",
+            f"导出临时目录清理失败（已保留现场）: {target}",
+            {"target": str(target)},
+        )
 
 
 def _sha256(path: Path) -> str:
@@ -559,15 +583,26 @@ def _publish_staged(
                 restore_errors.append(
                     {"target": str(target), "error": str(restore_exc)}
                 )
-        shutil.rmtree(backup_dir, ignore_errors=True)
+        try:
+            _cleanup_quiet(backup_dir, output_dir.parent)
+        except ExportError as cleanup_exc:
+            restore_errors.append(
+                {"target": str(backup_dir), "error": str(cleanup_exc)}
+            )
         raise ExportError(
             "export_publish_failed",
             f"公开交付发布失败: {exc}",
             {"restore_errors": restore_errors},
         ) from exc
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    shutil.rmtree(backup_dir, ignore_errors=True)
+        try:
+            _cleanup_quiet(staging, output_dir.parent)
+        except ExportError:
+            pass
+    try:
+        _cleanup_quiet(backup_dir, output_dir.parent)
+    except ExportError:
+        pass
 
     warnings: list[dict] = []
     current = {Path(item["output"]).name for item in manifest.get("files") or []}
@@ -802,8 +837,17 @@ def export_project(
             / "deliverables"
             / f".{output_root.name}-staging-{uuid.uuid4().hex[:12]}"
         )
+        # uuid 路径同循环内确定生成；若同名残留存在须先通过项目归属守卫清理，
+        # 守卫失败直接阻断导出（不得静默删除未验证归属目录）。
         if staging.exists():
-            shutil.rmtree(staging)
+            try:
+                guarded_rmtree(
+                    staging,
+                    allowed_roots=[root / "deliverables"],
+                    ownership="project_state",
+                )
+            except ProjectError as exc:
+                raise ExportError(exc.code, str(exc), exc.details) from exc
         staging.mkdir(parents=True)
         try:
             name = _slug(str(state.get("name") or "tender"))
@@ -956,8 +1000,11 @@ def export_project(
             atomic_write_json(
                 internal_dir / "export-record.json", internal_manifest
             )
-        except Exception:
-            shutil.rmtree(staging, ignore_errors=True)
+        except Exception as exc:
+            try:
+                _cleanup_quiet(staging, root / "deliverables")
+            except ExportError as cleanup_exc:
+                exc.add_note(str(cleanup_exc))
             raise
 
         stage = state.setdefault("stages", {}).setdefault(

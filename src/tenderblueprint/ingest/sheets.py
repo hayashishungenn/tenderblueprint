@@ -27,7 +27,13 @@ import shutil
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from ..workflow.state import (
+    ProjectError,
+    ProjectLock,
+    atomic_write_json,
+    reset_project_output_directory,
+    utc_now,
+)
 
 __all__ = [
     "SheetExtractionError",
@@ -477,10 +483,10 @@ def extract_sheets(
         }
 
         if write_report:
-            sheets_dir = root / "analysis" / "sheets"
-            if sheets_dir.exists():
-                shutil.rmtree(sheets_dir)
-            sheets_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                sheets_dir = reset_project_output_directory(root, "analysis/sheets")
+            except ProjectError as exc:
+                raise SheetExtractionError(exc.code, str(exc), exc.details) from exc
             for detail in source_details:
                 safe_id = re.sub(r"[^A-Za-z0-9_.\-]", "_", detail["source_id"]) or "source"
                 atomic_write_json(sheets_dir / f"{safe_id}.json", detail)

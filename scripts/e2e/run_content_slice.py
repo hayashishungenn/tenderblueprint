@@ -42,7 +42,12 @@ from tenderblueprint.planning.work_packages import (  # noqa: E402
 )
 from tenderblueprint.typesetting.document import build_document  # noqa: E402
 from tenderblueprint.typesetting.visual import build_visual  # noqa: E402
-from tenderblueprint.workflow.state import init_project  # noqa: E402
+from tenderblueprint.workflow.state import (  # noqa: E402
+    ProjectError,
+    init_project,
+    mark_owned_directory,
+    reset_owned_directory,
+)
 
 CASES = ("flow-hvac", "flow-building-renovation")
 DEFAULT_DEST_BASE = ROOT / ".research-cache" / "content-slice"
@@ -655,13 +660,19 @@ def render_pages(brief: dict, docs: dict, variant: str, scoring: list[dict]) -> 
 
 
 def materialize(case: str, dest: Path) -> Path:
-    dest = dest.expanduser().resolve()
     case_dir = (ROOT / "examples" / case).resolve()
-    if dest in (ROOT.resolve(), case_dir) or case_dir in dest.parents:
-        raise ValueError(f"拒绝物化到危险目标（案例目录内）: {dest}")
-    if dest.exists():
-        shutil.rmtree(dest)
+    try:
+        reset_owned_directory(
+            dest,
+            allowed_roots=[ROOT / ".research-cache", Path.home() / ".cache" / "tenderblueprint", dest.resolve().parent],
+            ownership="marker",
+            forbidden_roots=[ROOT.resolve(), case_dir, (ROOT / "examples").resolve()],
+        )
+    except ProjectError as exc:
+        raise ValueError(f"[{exc.code}] {exc}") from exc
+    dest = dest.expanduser().resolve()
     init_project(dest, name=f"S06 内容切片 {case}")
+    mark_owned_directory(dest)
     (dest / "data").mkdir(parents=True, exist_ok=True)
     for src_name, dst_name in (("input.json", "flow-input.json"), ("expected.json", "flow-expected.json"), ("content-brief.json", "content-brief.json")):
         shutil.copyfile(case_dir / src_name, dest / "data" / dst_name)

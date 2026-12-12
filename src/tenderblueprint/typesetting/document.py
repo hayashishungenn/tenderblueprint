@@ -27,6 +27,7 @@ from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
     load_state,
+    reset_project_output_directory,
     safe_project_path,
     save_state,
     utc_now,
@@ -1957,8 +1958,10 @@ def build_document(
         ):
             if stale.exists():
                 stale.unlink()
-        if (out_dir / "chapters").exists():
-            shutil.rmtree(out_dir / "chapters")
+        try:
+            reset_project_output_directory(root, "typesetting/document/chapters")
+        except ProjectError as exc:
+            raise DocumentBuildError(exc.code, str(exc), exc.details) from exc
         includes, warnings, md_totals = _prepare_chapters(root, config, out_dir)
 
         template = resource_root("templates") / "document" / "base.typ"
