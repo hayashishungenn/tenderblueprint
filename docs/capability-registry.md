@@ -56,6 +56,7 @@
 | 规范与专业知识手册（S04） | `references/standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`labor-resources.md`、`site-layout.md`、`disciplines/*.md` | 规范来源索引与专业路由；暖通 HV-01～HV-10、房建/改造工作包、劳动力/平面；规范号/数值未核实标待核实，不复制全文 |
 | 工作包流水资源计划（S05） | `planning/work_packages.py`、`examples/flow-hvac/`、`examples/flow-building-renovation/` | BoQ/作业面/班组/生产率/日历→WBS、流水、交接、劳动力四件套；手算与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
 | 数据驱动双模式正文（S06） | `scripts/e2e/run_content_slice.py`、`examples/flow-*/content-brief.json`、`references/content-authoring.md` | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日/峰值随动；synthetic/draft，不冒充正式交付 |
+| 同源数据链路与延期演练（S18） | `planning/data_link.py`（Python API）、`examples/flow-equipment-delay/` | 分区/工作包/活动/资源/图表/评分项统一映射（`data/ids.json`），正文/表格/进度/平面同源；设备到货推迟 2 工作日由总时差吸收（总工期 8 日不变）并逐项更新堆场占用、峰值与交接；缺尺寸平面只示意待核，旧日期/失效引用/未映射评分/未声明假设 fail-closed（`tests/test_data_link.py`） |
 | 机器预筛与交付门禁（S07） | `review/machine-prescreen.json`、`quality/defects.py`、`evaluation/review.py`、`quality/export.py`（ADR-0042） | 预筛绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；机器通过不设 reviewed；正式导出仍要求逐页视觉审核与角色签审 |
 
 ## 部分实现
