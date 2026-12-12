@@ -82,6 +82,79 @@ def test_components_compile(tmp_path) -> None:
         assert needle in text
 
 
+def make_s19_project(tmp_path: Path) -> Path:
+    init_project(tmp_path, name="S19页型测试")
+    config = {
+        "title": "S19合成测试技术标",
+        "subtitle": "施工组织设计",
+        "style_profile": "traditional",
+        "chapters": [{"id": "ch1", "title": "长表与图题", "path": "chapters/01.typ"}],
+    }
+    write_json(tmp_path / "data" / "document_config.json", config)
+    (tmp_path / "chapters").mkdir(exist_ok=True)
+    (tmp_path / "chapters" / "01.typ").write_text(
+        '''#import "../components.typ": *
+
+= 长表与图题测试
+
+本段为合成正文，用于提供多行排版样本：施工部署应结合现场条件分区分段组织，严格落实三检制与旁站值守，确保各工序衔接有序，图表编号与正文引用须逐项核对一致。
+
+#tb-long-table(
+  ([序号], [续页表头标记], [说明标记列]),
+  range(1, 91).map(i => ([#i], [合成项标记 #i], [说明标记 #i])),
+  caption: [长表续页题标记],
+  number: [9-9],
+  columns: (auto, 1fr, 1fr),
+)
+
+插图前合成填充段。
+
+#v(17cm)
+
+#tb-image-caption(
+  block(height: 6cm)[图占位标记甲],
+  caption: [图 9-1　图题标记甲],
+  source: [合成来源标记],
+)
+
+正文手工引用图 9-1。插图后合成段落。
+''',
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_long_table_repeated_header_and_figure_caption_kept(tmp_path) -> None:
+    """S19：长表续页重复列标题与题行；图片与图题、来源同页不分离。"""
+    import re as _re
+
+    project = make_s19_project(tmp_path)
+    report = build_document(project)
+    assert report["pages"] >= 4
+    assert report["blockers"] is False, report["issues"]
+    from pypdf import PdfReader
+
+    pages_text = [
+        _re.sub(r"[\s\u200b]+", "", p.extract_text() or "")
+        for p in PdfReader(str(project / "build" / "document" / "main.pdf")).pages
+    ]
+    # 末行所在页必须同页重复列标题与跨列题行（续页可识别、题不分离）
+    late_pages = [i for i, t in enumerate(pages_text) if "合成项标记85" in t]
+    assert late_pages, "长表末行未在 PDF 文本中找到"
+    for idx in late_pages:
+        assert "续页表头标记" in pages_text[idx]
+        assert "长表续页题标记" in pages_text[idx]
+        assert "表9-9" in pages_text[idx]
+    assert sum(t.count("续页表头标记") for t in pages_text) >= 2
+    # 图占位、图题（含手工图号）、来源三者同页
+    fig_pages = [i for i, t in enumerate(pages_text) if "图占位标记甲" in t]
+    assert fig_pages, "图占位标记未在 PDF 文本中找到"
+    for idx in fig_pages:
+        assert "图9-1图题标记甲" in pages_text[idx]
+        assert "合成来源标记" in pages_text[idx]
+
+
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 def test_strict_anonymous_profile(tmp_path) -> None:
     project = make_project(tmp_path, profile="strict-anonymous")

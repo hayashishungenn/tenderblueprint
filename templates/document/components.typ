@@ -46,10 +46,35 @@
   caption: caption,
 )
 
-#let tb-long-table(header, rows, caption: none) = {
-  table(columns: header.len(), table.header(..header), ..rows.flatten())
-  v(4pt)
-  if caption != none { align(center)[#text(size: 9pt)[#caption]] }
+// 跨页长表（S19）：裸 table 不进 figure；表题行与列标题行同置于
+// table.header(repeat: true)，续页重复题行与列标题，表题不与表格分离。
+// 续页题行文字与首页相同（无「续」字，Typst 无首/续页分支题注），
+// 「续表」识别靠同一题行重现；number 供手工编号（如 [3-1]），编号一致性须全文检索。
+// columns 不传时保持旧行为（header 列数个 auto 列）；caption 旧调用只传题注文本亦可。
+#let tb-long-table(header, rows, caption: none, number: none, columns: none) = {
+  let cols = if columns == none { header.len() } else { columns }
+  let title-text = if number == none and caption == none {
+    none
+  } else if number == none {
+    caption
+  } else if caption == none {
+    [表 #number]
+  } else {
+    [表 #number　#caption]
+  }
+  if title-text == none {
+    table(columns: cols, table.header(repeat: true, ..header), ..rows.flatten())
+  } else {
+    table(
+      columns: cols,
+      table.header(
+        repeat: true,
+        table.cell(colspan: header.len(), align(center)[#text(weight: "bold")[#title-text]]),
+        ..header,
+      ),
+      ..rows.flatten(),
+    )
+  }
 }
 
 #let tb-note(body) = block(
@@ -92,7 +117,26 @@
 
 #let tb-landscape-page(body) = page(flipped: true, margin: 2cm)[#body]
 
-#let tb-image-caption(image, caption: none) = figure(image, caption: caption)
+// 单图与题注同处一个 figure 并以不可断块包裹：图放不下当页剩余高度时整组
+// 移至次页，题注不留在前页（图题分离修复）；source 为数据来源/状态小字行，
+// 随题注一并输出。width 约束图块宽度（默认满行宽）；图片本身已设宽
+// （如 55%）时块宽不覆盖其自身宽度，在块内按图片默认对齐显示。
+// 残余限制：不可断块会使调用处后置 <label> 无法附加到内部 figure，
+// 故本组件不提供 @label 自动引用；图号写进 caption 文本（如 [图 3-1 …]），
+// 编号一致性由全文检索复核（与长表手工编号同一口径）。
+#let tb-image-caption(image, caption: none, width: 100%, source: none) = {
+  let cap = if source == none {
+    caption
+  } else if caption == none {
+    [来源：#source]
+  } else {
+    [#caption#linebreak()#text(size: 8pt)[来源：#source]]
+  }
+  let body = align(center)[#block(width: width)[#image]]
+  block(breakable: false)[
+    #figure(body, caption: cap, supplement: [图])
+  ]
+}
 
 #let tb-image-triplet(left, middle, right, caption: none) = figure(
   grid(columns: (1fr, 1fr, 1fr), gutter: 6pt, left, middle, right),
