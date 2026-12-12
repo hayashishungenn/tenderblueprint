@@ -1,0 +1,8 @@
+{
+  "module_id": "roof.waterproof.coating",
+  "layout": "continuous",
+  "blocks": [
+    "b01",
+    "b02"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "module_id": "roof.waterproof.coating",
+  "version": "1.0.0",
+  "status": "reusable",
+  "topics": [
+    "屋面",
+    "防水",
+    "涂料"
+  ],
+  "requires": [
+    "材料体系为涂料"
+  ],
+  "excludes": [
+    "材料体系为卷材",
+    "仅供货"
+  ],
+  "parameters": [],
+  "blocks": [
+    {
+      "id": "b01",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-995cfb80f3a2",
+          "locator": {
+            "paragraph": 2,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 2,
+        "style": "Normal"
+      },
+      "reason": "C 为另一材料体系，另存互斥条件分支，不拼入卷材主模块"
+    },
+    {
+      "id": "b02",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-995cfb80f3a2",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 3,
+        "style": "Normal"
+      },
+      "reason": "C 涂料固化与检查要求随分支保存，与主工法互斥选择"
+    }
+  ],
+  "visual": {
+    "layout": "continuous",
+    "blocks": [
+      "b01",
+      "b02"
+    ]
+  },
+  "review": {
+    "status": "draft_checked",
+    "checks": {},
+    "conflicts": [],
+    "missing_attachments": [],
+    "draft_material_only": true,
+    "note": ""
+  },
+  "status_history": [
+    {
+      "from": "candidate",
+      "to": "pending",
+      "reason": "合成试点：进入待核复核"
+    },
+    {
+      "from": "pending",
+      "to": "reusable",
+      "reason": "合成试点：校验与来源映射复核通过，仅作草稿素材"
+    }
+  ],
+  "branch_of": "roof.waterproof",
+  "mutually_exclusive_with": [
+    "roof.waterproof"
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "catalog_version": "1.0.0",
+  "modules": [
+    {
+      "module_id": "roof.waterproof",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "屋面",
+        "防水",
+        "成品保护"
+      ],
+      "requires": [
+        "涉及屋面防水",
+        "材料体系为卷材",
+        "存在后续交叉作业"
+      ],
+      "excludes": [
+        "仅供货",
+        "材料体系为涂料"
+      ],
+      "parameter_keys": [
+        "zone",
+        "thickness_mm",
+        "material_spec"
+      ],
+      "block_count": 7
+    },
+    {
+      "module_id": "roof.waterproof.coating",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "屋面",
+        "防水",
+        "涂料"
+      ],
+      "requires": [
+        "材料体系为涂料"
+      ],
+      "excludes": [
+        "材料体系为卷材",
+        "仅供货"
+      ],
+      "parameter_keys": [],
+      "block_count": 2,
+      "branch_of": "roof.waterproof",
+      "mutually_exclusive_with": [
+        "roof.waterproof"
+      ]
+    },
+    {
+      "module_id": "seasonal.rainy",
+      "version": "1.0.0",
+      "status": "reusable",
+      "topics": [
+        "雨季施工",
+        "季节措施"
+      ],
+      "requires": [
+        "雨季施工条件"
+      ],
+      "excludes": [],
+      "parameter_keys": [],
+      "block_count": 2
+    }
+  ]
+}

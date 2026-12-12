@@ -1,0 +1,213 @@
+{
+  "module_id": "roof.waterproof",
+  "version": "1.0.0",
+  "status": "reusable",
+  "topics": [
+    "屋面",
+    "防水",
+    "成品保护"
+  ],
+  "requires": [
+    "涉及屋面防水",
+    "材料体系为卷材",
+    "存在后续交叉作业"
+  ],
+  "excludes": [
+    "仅供货",
+    "材料体系为涂料"
+  ],
+  "parameters": [
+    {
+      "key": "zone",
+      "label": "作业区域",
+      "type": "text",
+      "source": "drawing",
+      "missing": "pending",
+      "required": true
+    },
+    {
+      "key": "thickness_mm",
+      "label": "防水层厚度",
+      "type": "length",
+      "source": "drawing",
+      "missing": "pending",
+      "required": true,
+      "unit": "mm"
+    },
+    {
+      "key": "material_spec",
+      "label": "材料规格",
+      "type": "text",
+      "source": "tender",
+      "missing": "pending",
+      "required": true
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b01",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-c502ac3ced89",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        },
+        {
+          "source_id": "dst-1ccf428b07e7",
+          "locator": {
+            "paragraph": 3,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 3,
+        "style": "Normal"
+      },
+      "reason": "A/B 基层段规范化哈希相同，去重保留一次，来源合并登记"
+    },
+    {
+      "id": "b02",
+      "origin": "parameterized",
+      "sources": [
+        {
+          "source_id": "dst-c502ac3ced89",
+          "locator": {
+            "paragraph": 4,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 4,
+        "style": "Normal"
+      },
+      "reason": "旧楼号、旧厚度与旧材料规格改为参数，缺值进待核清单"
+    },
+    {
+      "id": "b03",
+      "origin": "merged",
+      "sources": [
+        {
+          "source_id": "dst-1ccf428b07e7",
+          "locator": {
+            "paragraph": 4,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 4,
+        "style": "Normal"
+      },
+      "reason": "B 独有节点检查，施工顺序位于工序后，前提与主工法一致，并入主模块"
+    },
+    {
+      "id": "b04",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-1ccf428b07e7",
+          "locator": {
+            "paragraph": 5,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 5,
+        "style": "Normal"
+      },
+      "reason": "B 独有交接记录，保留原句并入主模块"
+    },
+    {
+      "id": "b05",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-c502ac3ced89",
+          "locator": {
+            "paragraph": 6,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 6,
+        "style": "Normal"
+      },
+      "reason": "A 成品保护原句保留，满足招标甲成品保护要求"
+    },
+    {
+      "id": "b06",
+      "origin": "parameterized",
+      "sources": [
+        {
+          "source_id": "dst-1ccf428b07e7",
+          "locator": {
+            "paragraph": 6,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 6,
+        "style": "Normal"
+      },
+      "reason": "B 独有归档要求并入主模块，旧部位名改为作业区域参数"
+    },
+    {
+      "id": "b07",
+      "origin": "retained",
+      "sources": [
+        {
+          "source_id": "dst-c502ac3ced89",
+          "locator": {
+            "paragraph": 7,
+            "style": "Normal"
+          }
+        }
+      ],
+      "locator": {
+        "paragraph": 7,
+        "style": "Normal"
+      },
+      "reason": "历史记录提示原样保留在模块正文，生成 Typst 样稿时按普通文本转义"
+    }
+  ],
+  "visual": {
+    "layout": "continuous",
+    "blocks": [
+      "b01",
+      "b02",
+      "b03",
+      "b04",
+      "b05",
+      "b06",
+      "b07"
+    ]
+  },
+  "review": {
+    "status": "draft_checked",
+    "checks": {},
+    "conflicts": [],
+    "missing_attachments": [],
+    "draft_material_only": true,
+    "note": ""
+  },
+  "status_history": [
+    {
+      "from": "candidate",
+      "to": "pending",
+      "reason": "合成试点：进入待核复核"
+    },
+    {
+      "from": "pending",
+      "to": "reusable",
+      "reason": "合成试点：校验与来源映射复核通过，仅作草稿素材"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "module_id": "seasonal.rainy",
+  "layout": "continuous",
+  "blocks": [
+    "b01",
+    "b02"
+  ]
+}
