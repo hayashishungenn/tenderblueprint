@@ -106,6 +106,30 @@ def _prepare_pages(root: Path, config: dict, out_dir: Path) -> tuple[list[str], 
     return includes, warnings
 
 
+def _overflow_page_starts(
+    typst: str, root: Path, main: Path, expected: int, pages: int
+) -> list[int | None]:
+    """溢页时按 Typst 锚点定位；无法确认时留空，禁止猜页。"""
+    try:
+        proc = subprocess.run(
+            [
+                typst, "eval", "--root", str(root), "--in", str(main),
+                "query(<tb-visual-page-start>).map(it => it.value)",
+            ],
+            capture_output=True, text=True, encoding="utf-8", timeout=180,
+        )
+        starts = json.loads(proc.stdout) if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        starts = None
+    if (
+        isinstance(starts, list) and len(starts) == expected
+        and all(type(n) is int and 1 <= n <= pages for n in starts)
+        and starts == sorted(set(starts))
+    ):
+        return starts
+    return [None] * expected
+
+
 def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="build-visual"):
@@ -135,14 +159,14 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         includes, warnings = _prepare_pages(root, config, out_dir)
         for resource_dir in ("assets", "plans"):
             source_dir = root / resource_dir
-            target_dir = out_dir / resource_dir
+            # 源目录已移走时也要清空旧副本，让失效引用在本轮编译中报错。
+            try:
+                target_dir = reset_project_output_directory(
+                    root, f"typesetting/visual/{resource_dir}"
+                )
+            except ProjectError as exc:
+                raise VisualBuildError(exc.code, str(exc), exc.details) from exc
             if source_dir.is_dir():
-                try:
-                    reset_project_output_directory(
-                        root, f"typesetting/visual/{resource_dir}"
-                    )
-                except ProjectError as exc:
-                    raise VisualBuildError(exc.code, str(exc), exc.details) from exc
                 shutil.copytree(source_dir, target_dir, dirs_exist_ok=True)
 
         template = resource_root("templates") / "visual" / "base.typ"
@@ -169,6 +193,7 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                     "  margin: config.margin_cm,",
                     '  number: if config.page_numbering { "1" } else { none },',
                     ")[",
+                    "#context [#metadata(here().page()) <tb-visual-page-start>]",
                     include,
                     "]",
                     "",
@@ -220,25 +245,40 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             box = reader.pages[0].mediabox
             size = [round(float(box.width), 2), round(float(box.height), 2)]
             page_texts = [(p.extract_text() or "") for p in reader.pages]
-            text_chars = len(
-                "\n".join((p.extract_text() or "") for p in reader.pages)
-            )
+            text_chars = sum(len(text.strip()) for text in page_texts)
 
         issues: list[dict] = []
+        expected_pages = len(config["pages"])
+        starts: list[int | None] = list(range(1, expected_pages + 1))
+        if pages is not None and pages != expected_pages:
+            issues.append(
+                {
+                    "code": "visual_page_count_mismatch",
+                    "severity": "error",
+                    "expected": expected_pages,
+                    "actual": pages,
+                    "message": f"配置 {expected_pages} 页，实际生成 {pages} 页，请检查图册溢页。",
+                }
+            )
+            starts = _overflow_page_starts(
+                typst, root, out_dir / "main.typ", expected_pages, pages
+            )
         page_index = []
         for index, page in enumerate(config["pages"], 1):
             title = str(page.get("title") or "").strip()
             if not title:
                 continue
             normalized = re.sub(r"\s+", "", title)
-            found = index <= len(page_texts) and normalized in re.sub(
-                r"\s+", "", page_texts[index - 1]
+            pdf_page = starts[index - 1]
+            found = (
+                pdf_page is not None and pdf_page <= len(page_texts)
+                and normalized in re.sub(r"\s+", "", page_texts[pdf_page - 1])
             )
             page_index.append(
                 {
                     "page_id": page.get("id"),
                     "title": title,
-                    "pdf_page": index,
+                    "pdf_page": pdf_page,
                     "title_found": found,
                 }
             )
