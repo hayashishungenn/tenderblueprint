@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
+from tenderblueprint.ingest.indexer import index_inputs
 from tenderblueprint.requirements.matrix import MatrixError, build_response_matrix
 from tenderblueprint.workflow.state import init_project, load_state
 
@@ -124,6 +125,30 @@ def make_analysis_project(tmp_path: Path, unaddressed: bool = True, open_conflic
         [{"missing_id": "miss-1", "description": "地勘报告", "status": "requested"}],
     )
     return tmp_path
+
+
+def test_reindex_invalidates_legacy_evidence_even_if_review_flag_reset(tmp_path) -> None:
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    src = project / "input" / "tender.txt"
+    src.write_text("提供施工组织设计", encoding="utf-8")
+    first = index_inputs(project)["sources"][0]
+    path = project / "data" / "evidence.json"
+    record = {"evidence_id": "ev-1", "source_id": first["source_id"], "locator": {"page": 1},
+              "excerpt": "提供施工组织设计", "review_status": "verified"}
+    write_json(path, [record])
+    index_inputs(project)
+    assert build_response_matrix(project)["summary"]["mandatory_coverage"] == 1
+    src.write_text("仅提供设备清单", encoding="utf-8")
+    second = index_inputs(project)["sources"][0]
+    assert first["sha256"] != second["sha256"]
+    evidence = json.loads(path.read_text(encoding="utf-8"))
+    assert evidence[0]["review_status"] == "needs_check"
+    assert evidence[0]["source_sha256"] == first["sha256"]
+    evidence[0]["review_status"] = "verified"
+    write_json(path, evidence)
+    report = build_response_matrix(project)
+    assert report["summary"]["mandatory_coverage"] == 0
+    assert report["evidence_needs_check"] == ["ev-1"]
 
 
 def test_matrix_reports_unaddressed_mandatory(tmp_path) -> None:

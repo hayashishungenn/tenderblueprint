@@ -239,6 +239,8 @@ def _validate_candidate(
     if source and isinstance(source.get("page_count"), int):
         page_count = source["page_count"]
     index_source = index_sources.get(source_id)
+    if source and index_source and index_source.get("sha256") not in (None, source["sha256"]):
+        error("source_index_mismatch", "来源登记与文本索引版本不一致，请重新索引")
     if index_source and isinstance(index_source.get("page_count"), int):
         page_count = page_count or index_source["page_count"]
     if page is not None and page_count is not None and page > page_count:
@@ -354,6 +356,13 @@ def _merge_by_id(items: list[dict], new_items: list[dict], key: str) -> list[dic
     for item in new_items:
         merged[str(item.get(key))] = item
     return [merged[k] for k in sorted(merged)]
+
+
+def _merge_evidence(items: list[dict], new_items: list[dict]) -> list[dict]:
+    """已有证据属于审核记录。相同 ID 重导只补缺项，保留原审核状态、备注和版本。"""
+    known = {e["evidence_id"] for e in items}
+    additions = {e["evidence_id"]: e for e in new_items if e["evidence_id"] not in known}
+    return sorted([*items, *additions.values()], key=lambda item: item["evidence_id"])
 
 
 def _merge_conflicts(items: list[dict], new_items: list[dict]) -> list[dict]:
@@ -544,6 +553,7 @@ def import_requirements(
                     {
                         "evidence_id": result["evidence_id"],
                         "source_id": result["source_id"],
+                        "source_sha256": source_map[result["source_id"]]["sha256"],
                         "locator": locator,
                         "excerpt": result["excerpt"],
                         "confidence": 1.0 if result["status"] == "verified" else 0.5,
@@ -637,7 +647,7 @@ def import_requirements(
         all_requirements = _merge_by_id(
             existing_reqs, new_requirements, "req_id"
         )
-        all_evidence = _merge_by_id(evidence["items"], new_evidence, "evidence_id")
+        all_evidence = _merge_evidence(evidence["items"], new_evidence)
         all_conflicts = _merge_conflicts(conflicts["items"], new_conflicts)
         registry = _merge_by_id(
             _load_existing_candidates(root), results, "candidate_id"
