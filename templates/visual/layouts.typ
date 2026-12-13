@@ -447,6 +447,123 @@
   }
 ]
 
+// S47 九页型别名/专用页型：与既有组件同参同源，不另造视觉体系。
+#let tb-compare-page(kicker, title, left_title, left_body, right_title, right_body) = tb-compare(
+  kicker, title, left_title, left_body, right_title, right_body,
+)
+
+#let tb-material-page(kicker, title, header, rows) = tb-table-page(kicker, title, header, rows)
+
+#let tb-steps-page(kicker, title, steps) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #for (i, item) in steps.enumerate() {
+    block(fill: tb-light, radius: 4pt, inset: (x: 12pt, y: 8pt), width: 100%)[
+      #text(fill: tb-accent, weight: "bold")[#(i + 1)] #h(6pt) #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#item]
+    ]
+    v(6pt)
+  }
+]
+
+#let tb-defect-page(kicker, title, defect, cause, correction, prevention) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #grid(columns: (1fr, 1fr), gutter: 12pt,
+    block(fill: rgb("#FDF1E7"), radius: 5pt, inset: 12pt, [
+      #text(fill: rgb("#7A3E12"), size: 12pt, weight: "bold")[缺陷]
+      #v(4pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#defect]
+    ]),
+    block(fill: tb-light, radius: 5pt, inset: 12pt, [
+      #text(fill: tb-navy, size: 12pt, weight: "bold")[原因]
+      #v(4pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#cause]
+    ]),
+    block(fill: tb-light, radius: 5pt, inset: 12pt, [
+      #text(fill: tb-navy, size: 12pt, weight: "bold")[纠正]
+      #v(4pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#correction]
+    ]),
+    block(fill: tb-light, radius: 5pt, inset: 12pt, [
+      #text(fill: tb-navy, size: 12pt, weight: "bold")[预防]
+      #v(4pt)
+      #text(fill: rgb("#3D4B5A"), size: 10.5pt)[#prevention]
+    ]),
+  )
+]
+
+#let tb-node-index-page(kicker, title, images, missing: ()) = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(14pt)
+  #if images.len() == 0 {
+    block(fill: rgb("#FDF1E7"), radius: 5pt, inset: 14pt, width: 100%)[
+      #text(fill: rgb("#7A3E12"), size: 11pt, weight: "bold")[缺图清单]
+      #v(6pt)
+      #for item in missing {
+        text(fill: rgb("#3D4B5A"), size: 10.5pt)[- #item]
+        linebreak()
+      }
+      #text(fill: rgb("#3D4B5A"), size: 10pt)[未取得授权原图前不以示意冒充；未核尺寸不推算。]
+    ]
+  } else {
+    grid(columns: (1fr,) * images.len(), gutter: 10pt,
+      ..images.map(item => block(fill: tb-light, radius: 5pt, inset: 10pt, height: 11cm, item)).flatten(),
+    )
+    if missing.len() > 0 {
+      v(8pt)
+      text(fill: rgb("#7A3E12"), size: 10pt)[缺图：#missing.join("、")]
+    }
+  }
+]
+
+#let tb-site-plan-page(kicker, title, image: none, missing: (), legend: (), note: "") = [
+  #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
+  #v(4pt)
+  #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
+  #v(12pt)
+  #if image != none {
+    block(fill: tb-light, radius: 5pt, inset: 10pt, height: 11cm, width: 100%)[#image]
+  } else {
+    block(fill: rgb("#FDF1E7"), radius: 5pt, inset: 14pt, width: 100%)[
+      #text(fill: rgb("#7A3E12"), size: 11pt, weight: "bold")[缺图清单]
+      #v(6pt)
+      #for item in missing {
+        text(fill: rgb("#3D4B5A"), size: 10.5pt)[- #item]
+        linebreak()
+      }
+    ]
+  }
+  #if legend.len() > 0 {
+    v(8pt)
+    text(fill: rgb("#3D4B5A"), size: 10pt)[图例：#legend.join("；")]
+  }
+  #if note != "" {
+    v(6pt)
+    text(fill: tb-muted, size: 9pt)[#note]
+  }
+]
+
+#let tb-schedule-resource-page(kicker, title, rows, total-days: 1, resources: ()) = [
+  #tb-gantt-strip(kicker, title, rows, total-days: total-days)
+  #if resources.len() > 0 {
+    v(10pt)
+    text(fill: tb-navy, size: 11pt, weight: "bold")[资源峰值]
+    v(6pt)
+    for item in resources {
+      text(fill: rgb("#3D4B5A"), size: 10.5pt)[- #item]
+      linebreak()
+    }
+  }
+]
+
+#let tb-inspection-page(kicker, title, items) = tb-checklist(kicker, title, items)
+
 // 每页评审问题块（S19，图片型）：一页只答一个评审问题，四段同页固定结构——
 // 评审问题（顶部问题条）→ 主图（左）→ 数据依据（右，含来源/单位/时间范围）
 // → 结论（底部结论条，主图、依据与结论不得拆页）。六参数均为必填，
