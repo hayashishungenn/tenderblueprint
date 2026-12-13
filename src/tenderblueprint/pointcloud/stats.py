@@ -74,6 +74,7 @@ def _voxel_counts(arr, voxel_size: float) -> tuple[Any, Any, tuple[int, int, int
     idx = np.floor((arr - lo) / voxel_size).astype(np.int64)
     dims = tuple(int(math.ceil(float(span) / voxel_size)) if span > 0 else 1 for span in (arr.max(axis=0) - lo))
     # span 为 0 的轴格数为 1；最大值点落在最后一格
+    np.clip(idx, 0, np.asarray(dims) - 1, out=idx)
     keys, counts = np.unique(idx, axis=0, return_counts=True)
     return keys, counts, dims
 
