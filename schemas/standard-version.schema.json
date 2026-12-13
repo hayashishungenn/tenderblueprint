@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/standard-version.schema.json",
+  "title": "StandardVersion",
+  "description": "标准版本记录（S44）。仅存元数据、定位与核查摘要，不存标准全文。日期为 YYYY-MM-DD；未知日期用 null 表示并须在 unresolved 中说明，不得猜测。expiry_date 为失效首日（不含当日），与替代事件实施日一致。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["standard_id", "code", "name", "issuer", "region", "mandatory_kind", "publish_date", "effective_date", "expiry_date", "source_url", "checked_at"],
+  "properties": {
+    "standard_id": { "type": "string", "minLength": 1 },
+    "code": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "issuer": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "mandatory_kind": { "enum": ["mandatory", "recommended", "contains_mandatory_clauses", "unknown"] },
+    "publish_date": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "effective_date": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "expiry_date": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "source_url": { "type": ["string", "null"] },
+    "checked_at": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "family": { "type": "string" },
+    "document_status": { "enum": ["registered", "draft_consultation", "pending_code_conflict"] },
+    "registration_kind": { "enum": ["sample", "predecessor"] },
+    "disciplines": { "type": "array", "items": { "type": "string" } },
+    "applicable_uses": { "type": "array", "items": { "type": "string" } },
+    "alternate_codes": { "type": "array", "items": { "type": "string" } },
+    "summary": { "type": "string" },
+    "unresolved": { "type": "array", "items": { "type": "string" } }
+  }
+}
