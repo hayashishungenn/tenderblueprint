@@ -518,27 +518,36 @@ def load_cards_from_source(source, *, expected_kind: str | None = None) -> dict:
     包路径不存在或包型不符时只返回缺口（``cards`` 为空），绝不用公开
     样例填充私有项目。返回 ``{cards, source_info, gaps, assets_report}``。
     """
-    if isinstance(source, list):
-        cards = [copy.deepcopy(c) for c in source if isinstance(c, dict)]
+    # 显式要求私有包时，只接受可以重新校验清单和文件哈希的发布路径。
+    # 不信任调用方给内存卡自填的 package_kind 或 assets_report。
+    if isinstance(source, dict) and source.get("expected_kind") == "private":
+        expected_kind = "private"
+    raw_cards = source.get("cards") if isinstance(source, dict) else source
+    if isinstance(raw_cards, list):
+        if expected_kind == "private":
+            return {
+                "cards": [],
+                "source_info": {"kind": "synthetic_cards", "count": 0, "package_kind": ""},
+                "gaps": [{
+                    "code": "package_kind_mismatch",
+                    "req_id": "",
+                    "theme": "书籍内容包",
+                    "detail": "要求私有包时，内存卡片缺少可核验的发布清单",
+                    "needed_materials": ["可校验的私有书籍内容包"],
+                    "next_step": "指定私有包库根或发布目录后重新加载",
+                }],
+                "assets_report": None,
+            }
+        cards = [copy.deepcopy(c) for c in raw_cards if isinstance(c, dict)]
+        declared = source.get("package_kind") if isinstance(source, dict) else None
+        kind = "public_synthetic" if declared == "public_synthetic" else expected_kind or ""
         return {
             "cards": cards,
-            "source_info": {"kind": "synthetic_cards", "count": len(cards), "package_kind": expected_kind or ""},
+            "source_info": {"kind": "synthetic_cards", "count": len(cards), "package_kind": kind},
             "gaps": [],
             "assets_report": None,
         }
     if isinstance(source, dict):
-        if isinstance(source.get("cards"), list):
-            cards = [copy.deepcopy(c) for c in source["cards"] if isinstance(c, dict)]
-            return {
-                "cards": cards,
-                "source_info": {
-                    "kind": "synthetic_cards",
-                    "count": len(cards),
-                    "package_kind": str(source.get("package_kind") or expected_kind or ""),
-                },
-                "gaps": [],
-                "assets_report": None,
-            }
         nested = _first(source, "package", "path", "workspace", "dir")
         if nested is not None:
             return load_cards_from_source(
@@ -739,6 +748,7 @@ def plan_book_skill(
     cards: list[dict] | dict | str | Path | None = None,
     *,
     source=None,
+    expected_kind: str | None = None,
     project_facts: dict | None = None,
     evidence_online: bool = True,
     revoked_sources: set[str] | None = None,
@@ -795,7 +805,8 @@ def plan_book_skill(
         src = _first(data, "source", "package", "cards")
     if src is None:
         raise BookSkillError("source_missing", "未给出书籍卡片或内容包来源（cards/source）", {})
-    expected_kind = _first(data, "expected_kind", "package_kind")
+    requested_kind = _first(data, "expected_kind", "package_kind")
+    expected_kind = "private" if requested_kind == "private" else expected_kind or requested_kind
     loaded = load_cards_from_source(src, expected_kind=str(expected_kind) if expected_kind else None)
     all_cards: list[dict] = loaded["cards"]
     _check_unique_cards(all_cards)
@@ -1643,7 +1654,7 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
 def build_book_skill(request, cards=None, out_dir: Path | str = ".", **kwargs) -> dict:
     """便捷入口：规划并写出（``plan_book_skill`` + ``write_book_skill_project``）。"""
     plan = plan_book_skill(request, cards, **{k: v for k, v in kwargs.items() if k in (
-        "source", "project_facts", "evidence_online", "revoked_sources", "base_dir")})
+        "source", "expected_kind", "project_facts", "evidence_online", "revoked_sources", "base_dir")})
     return write_book_skill_project(plan, out_dir, compile_pdf=bool(kwargs.get("compile_pdf", False)))
 
 
