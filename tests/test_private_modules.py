@@ -58,7 +58,7 @@ def test_two_modes_and_pending_not_publishable(sample, tmp_path):
         "旧版 9号楼的隐蔽记录。".encode()
     ).hexdigest()
     req = {
-        "mode": "both", "synthetic": True, "conditions": m["requires"],
+        "mode": "both", "synthetic": True, "draft_workspace": True, "conditions": m["requires"],
         "requirements": [{"req_id": "R1", "text": "屋面防水", "module_ids": [mid]}],
         "parameters": {m["parameters"][0]["key"]: "南区"},
     }

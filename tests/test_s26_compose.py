@@ -338,13 +338,21 @@ def test_complete_when_all_mandatory_responded(tmp_path) -> None:
     req = _request()
     req["requirements"] = [r for r in req["requirements"] if r["req_id"] != "REQ-STEEL"]
     req["requirements"][0].pop("required_figures", None)  # REQ-ROOF 不再缺图
-    # REQ-ROOF/PROTECT/RAIN 为强制且应全部响应；温度参数 pending 不阻断完整响应本身
-    # （待核在正文显式标记——complete 只表示要求响应完整，pending 另行单列）。
+    # S42：必填参数未绑定不得判 content_ready；补齐后再判完整。
+    missing = _compose_tmp(tmp_path, req)
+    assert missing["complete"] is False
+    assert missing["summary"]["required_pending_parameters"] == 3
+    assert missing["layers"]["content_ready"] is False
+    req["parameters"].update(
+        {"thickness_mm": "4", "material_spec": "SBS改性沥青卷材", "rainfall_threshold_mm": "25"}
+    )
     result = _compose_tmp(tmp_path, req)
     cov = _coverage(tmp_path / "out")
     assert all(r["status"] == "responded" for r in cov["requirements"])
     assert cov["complete"] is True and cov["blocked"] is False
     assert cov["mandatory_complete"] is True
+    assert cov["layers"]["content_ready"] is True
+    assert cov["layers"]["release_ready"] is False
 
 
 def test_title_only_depth_not_counted_as_response(tmp_path) -> None:

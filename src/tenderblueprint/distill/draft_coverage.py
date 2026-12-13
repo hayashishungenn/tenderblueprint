@@ -63,4 +63,6 @@ def draft_coverage(cards: list[dict]) -> dict:
         "draft_only": True,
         "approved": 0,
         "callable": 0,
+        "release_ready": False,
+        "formal_manifest": False,
     }
