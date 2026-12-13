@@ -174,7 +174,18 @@ def _sha256(path: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_read_mpp_via_worker_normalizes_ir_and_provenance(tmp_path):
+def test_worker_rejects_invalid_utf8(tmp_path):
+    worker = tmp_path / "bad_bytes.py"
+    worker.write_text(
+        "import sys\nsys.stdout.buffer.write(bytes([123,34,120,34,58,34,255,34,125]))", encoding="utf-8"
+    )
+    with pytest.raises(mpp_adapter.MppAdapterError, match="UTF-8") as err:
+        mpp_adapter.read_mpp(_write_dummy_mpp(tmp_path), tool="worker", tool_path=worker)
+    assert err.value.code == "parse_failed"
+
+
+def test_read_mpp_via_worker_normalizes_ir_and_provenance(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "gbk")
     mpp = _write_dummy_mpp(tmp_path)
     worker = _write_fake_worker(tmp_path, "ok")
 

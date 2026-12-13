@@ -150,3 +150,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
 - AntV 12 类语义样例已完成，但长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证未完成。
 - 安装/卸载脚本已提供并支持 dry-run、manifest sha256、修改文件保留、路径/符号链接防护与 `--force` 备份；wheel 已 force-include schemas/templates/skills 并经仓外 venv 验证；跨 Harness/跨平台实测与正式发布包未完成（Phase 10）。JSON Schema 仍为 33 个。
+
+### Windows 子进程数据交换（2026-12-13）
+
+书籍清册脚本通过 UTF-8 输出 JSON。MPP 外部 worker 的标准输出也须为 UTF-8 JSON。调用 Python worker 时仅在子进程设置 PYTHONIOENCODING。非法字节返回 parse_failed，错误详情记录输出长度，避免泄漏项目原文。MPP 只读适配已通过合成 worker 测试，原生写回和真实商业软件验证仍待完成。
