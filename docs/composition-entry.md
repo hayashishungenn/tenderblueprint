@@ -37,6 +37,7 @@ coverage = compile_and_backfill("out-dir")           # 已写出后补编译回�
 | `mode`（`模式`） | 否（默认 document） | `document`/`visual`/`both` |
 | `source.workspace` 或 `source.package` | 二选一（或直接传 modules） | 模块工作区路径，或 S25 内容包路径（库根/发布目录/`current.json`）；相对路径以 request 文件目录为基准；`expected_kind` 声明期望包类型，不符拒绝 |
 | `synthetic` | 否 | 合成演示标记（图册页眉来源说明用） |
+| `draft_workspace`（`draft`/`草稿工作区`） | 否 | 显式声明本机草稿工作区；含未审核草稿模块而未声明时拒绝组稿；草稿清单不得与发布包或正式清单互认 |
 
 每条 requirement：
 
@@ -72,16 +73,23 @@ out-dir/
   source/                       单模式：工程直接在此；both：document/ + visual/
     document（模式）            main.typ base.typ components.typ chapters/*.typ README.md
     visual（模式）              main.typ base.typ layouts.typ theme.typ pages/*.typ README.md
-  internal/coverage.json        要求→模块/块/页码、完整性与阻断标记、选材记录（无绝对路径）
-  internal/pending.json         待核参数：key/依据类型/受影响块与要求
-  internal/gaps.json            缺口：req_id/主题/缺什么资料/建议下一步/强制未响应清单
+  internal/coverage.json        要求→模块/块/页码、三层覆盖、裁决与选材记录（无绝对路径）
+  internal/pending.json         待核参数：key/依据类型/受影响块与要求、是否必填
+  internal/gaps.json            缺口：req_id/主题/缺什么资料/建议下一步/强制未响应与项目级阻断
+  internal/conflicts.json       禁用做法/裁决冲突：要求、模块、触发原句、未解决条件、是否已排除
+  internal/draft_manifest.json  仅草稿工作区生成；不得与发布包或正式清单互认
 ```
 
-状态口径：`responded`（完整响应）/ `partial`（已响应但缺指定图表）/
-`gap`、`mandatory_gap`、`mandatory_partial`。`complete=true` 仅当
-全部要求 `responded` 且无页限超限；强制未响应（gap 或 partial）时
-`blocked=true`，不得标完整。无匹配时不生成空标题章节、也不编造
-正文——该章只在 `coverage.json` 的章节表以 `status=gap` 出现。
+状态口径：`responded`（完整响应）/ `partial`（已响应但缺指定图表或仍有
+未解决裁决）/ `gap`、`mandatory_gap`、`mandatory_partial`。
+`complete` 与 `layers.content_ready` 仅当全部要求 `responded`、无未绑定
+必填参数、无未解决冲突与项目级阻断；`mandatory_complete` 只表达强制范围。
+`layers.release_ready` 由正式导出审核计算，组稿阶段恒为否。强制未响应
+（gap 或 partial）时 `blocked=true`，不得标完整。无匹配时不生成空标题
+章节、也不编造正文——该章只在 `coverage.json` 的章节表以
+`status=gap` 出现。旧版报告缺 `layers/adjudications/conflicts/
+project_blockers/draft` 时由 `load_coverage_report` 标
+`needs_migration=true`，不得补默认值后当作 1.1 完整。
 
 ## 页码回填
 

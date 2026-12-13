@@ -32,7 +32,7 @@ def draft_request(modules):
         })
         conditions.extend(m["requires"])
     return {
-        "mode": "both", "synthetic": True,
+        "mode": "both", "synthetic": True, "draft_workspace": True,
         "tender": {"title": "施工专项方案 · 编制草稿" if len(modules) > 1 else modules[0]["title"]+" · 编制草稿",
                    "subtitle": "模拟要求选材 · 项目参数待核 · 仅供内部使用", "bid_mode": "anonymous"},
         "chapters": chapters, "requirements": requirements,

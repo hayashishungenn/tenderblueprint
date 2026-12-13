@@ -1,6 +1,8 @@
 {
   "format": "tenderblueprint-composition-coverage",
-  "format_version": "1.0",
+  "format_version": "1.1",
+  "needs_migration": false,
+  "migration_missing": [],
   "request_id": "compose-sample-001",
   "synthetic": true,
   "mode": "both",
@@ -21,6 +23,143 @@
   "complete": false,
   "mandatory_complete": false,
   "blocked": true,
+  "layers": {
+    "structural_coverage": true,
+    "content_ready": false,
+    "release_ready": false
+  },
+  "draft": {
+    "draft_only": false,
+    "workspace": false,
+    "module_ids": [],
+    "approved": false,
+    "formal_manifest": false,
+    "release_ready": false
+  },
+  "adjudications": [
+    {
+      "req_id": "REQ-ROOF",
+      "module_id": "roof.waterproof",
+      "status": "allowed",
+      "clauses": [
+        {
+          "clause_index": 0,
+          "clause": "屋面防水施工与节点处理，逐处检查管道根部、变形缝与阴阳角封边质量",
+          "obligation": "may",
+          "part": "屋面",
+          "material": "",
+          "action": "防水",
+          "status": "allowed",
+          "trigger": "",
+          "block_ids": [],
+          "unresolved": [],
+          "compliance_note": ""
+        }
+      ],
+      "block_ids": [],
+      "trigger": "",
+      "unresolved": [],
+      "compliance_note": ""
+    },
+    {
+      "req_id": "REQ-PROTECT",
+      "module_id": "roof.waterproof",
+      "status": "allowed",
+      "clauses": [
+        {
+          "clause_index": 0,
+          "clause": "成品保护：覆盖、封闭隔离与限行，损伤发现后标识、修复与复查，移交归档",
+          "obligation": "may",
+          "part": "",
+          "material": "",
+          "action": "",
+          "status": "allowed",
+          "trigger": "",
+          "block_ids": [],
+          "unresolved": [],
+          "compliance_note": ""
+        }
+      ],
+      "block_ids": [],
+      "trigger": "",
+      "unresolved": [],
+      "compliance_note": ""
+    },
+    {
+      "req_id": "REQ-PROTECT",
+      "module_id": "finish.protection",
+      "status": "allowed",
+      "clauses": [
+        {
+          "clause_index": 0,
+          "clause": "成品保护：覆盖、封闭隔离与限行，损伤发现后标识、修复与复查，移交归档",
+          "obligation": "may",
+          "part": "",
+          "material": "",
+          "action": "",
+          "status": "allowed",
+          "trigger": "",
+          "block_ids": [],
+          "unresolved": [],
+          "compliance_note": ""
+        }
+      ],
+      "block_ids": [],
+      "trigger": "",
+      "unresolved": [],
+      "compliance_note": ""
+    },
+    {
+      "req_id": "REQ-DEFECT",
+      "module_id": "quality.defects",
+      "status": "allowed",
+      "clauses": [
+        {
+          "clause_index": 0,
+          "clause": "质量通病防治：按发生部位、常见原因、预防与发现方法逐项登记，返修后同一方法复验",
+          "obligation": "may",
+          "part": "",
+          "material": "",
+          "action": "",
+          "status": "allowed",
+          "trigger": "",
+          "block_ids": [],
+          "unresolved": [],
+          "compliance_note": ""
+        }
+      ],
+      "block_ids": [],
+      "trigger": "",
+      "unresolved": [],
+      "compliance_note": ""
+    },
+    {
+      "req_id": "REQ-RAIN",
+      "module_id": "seasonal.rainy",
+      "status": "allowed",
+      "clauses": [
+        {
+          "clause_index": 0,
+          "clause": "雨季施工响应：遮盖排水、触发停复工、雨后复查恢复与值守记录",
+          "obligation": "may",
+          "part": "",
+          "material": "",
+          "action": "施工",
+          "status": "allowed",
+          "trigger": "",
+          "block_ids": [],
+          "unresolved": [],
+          "compliance_note": ""
+        }
+      ],
+      "block_ids": [],
+      "trigger": "",
+      "unresolved": [],
+      "compliance_note": ""
+    }
+  ],
+  "conflicts": [],
+  "project_blockers": [],
   "page_basis": "expected_visual_page_order_not_compiled",
   "page_limit": {
     "limit": 20,
@@ -44,6 +183,9 @@
       "REQ-ROOF"
     ],
     "pending_parameters": 3,
+    "required_pending_parameters": 3,
+    "project_blockers": 0,
+    "unresolved_conflicts": 0,
     "gaps": 2,
     "selected_modules": [
       "roof.waterproof",
@@ -51,6 +193,8 @@
       "quality.defects",
       "seasonal.rainy"
     ],
+    "structural_coverage": true,
+    "content_ready": false,
     "page_counts": {},
     "page_limit_exceeded_modes": []
   },
@@ -116,6 +260,26 @@
         "roof.waterproof"
       ],
       "explicit_module_ids": [],
+      "adjudication": {
+        "status": "allowed",
+        "manual_review": false,
+        "manual_review_reasons": [],
+        "blocked_module_ids": [],
+        "conditional_module_ids": [],
+        "compliance_notes": [],
+        "clauses": [
+          {
+            "index": 0,
+            "text": "屋面防水施工与节点处理，逐处检查管道根部、变形缝与阴阳角封边质量",
+            "obligation": "may",
+            "part": "屋面",
+            "material": "",
+            "action": "防水",
+            "exception": "",
+            "manual_review": false
+          }
+        ]
+      },
       "blocks": [
         {
           "module_id": "roof.waterproof",
@@ -203,6 +367,26 @@
         "finish.protection"
       ],
       "explicit_module_ids": [],
+      "adjudication": {
+        "status": "allowed",
+        "manual_review": false,
+        "manual_review_reasons": [],
+        "blocked_module_ids": [],
+        "conditional_module_ids": [],
+        "compliance_notes": [],
+        "clauses": [
+          {
+            "index": 0,
+            "text": "成品保护：覆盖、封闭隔离与限行，损伤发现后标识、修复与复查，移交归档",
+            "obligation": "may",
+            "part": "",
+            "material": "",
+            "action": "",
+            "exception": "",
+            "manual_review": false
+          }
+        ]
+      },
       "blocks": [
         {
           "module_id": "roof.waterproof",
@@ -324,6 +508,26 @@
         "quality.defects"
       ],
       "explicit_module_ids": [],
+      "adjudication": {
+        "status": "allowed",
+        "manual_review": false,
+        "manual_review_reasons": [],
+        "blocked_module_ids": [],
+        "conditional_module_ids": [],
+        "compliance_notes": [],
+        "clauses": [
+          {
+            "index": 0,
+            "text": "质量通病防治：按发生部位、常见原因、预防与发现方法逐项登记，返修后同一方法复验",
+            "obligation": "may",
+            "part": "",
+            "material": "",
+            "action": "",
+            "exception": "",
+            "manual_review": false
+          }
+        ]
+      },
       "blocks": [
         {
           "module_id": "quality.defects",
@@ -385,6 +589,26 @@
         "seasonal.rainy"
       ],
       "explicit_module_ids": [],
+      "adjudication": {
+        "status": "allowed",
+        "manual_review": false,
+        "manual_review_reasons": [],
+        "blocked_module_ids": [],
+        "conditional_module_ids": [],
+        "compliance_notes": [],
+        "clauses": [
+          {
+            "index": 0,
+            "text": "雨季施工响应：遮盖排水、触发停复工、雨后复查恢复与值守记录",
+            "obligation": "may",
+            "part": "",
+            "material": "",
+            "action": "施工",
+            "exception": "",
+            "manual_review": false
+          }
+        ]
+      },
       "blocks": [
         {
           "module_id": "seasonal.rainy",
@@ -460,6 +684,26 @@
       "required_figures": [],
       "matched_modules": [],
       "explicit_module_ids": [],
+      "adjudication": {
+        "status": "allowed",
+        "manual_review": false,
+        "manual_review_reasons": [],
+        "blocked_module_ids": [],
+        "conditional_module_ids": [],
+        "compliance_notes": [],
+        "clauses": [
+          {
+            "index": 0,
+            "text": "钢结构安装：构件进场验收、吊装就位与连接检查（本演示无对应模块样本）",
+            "obligation": "may",
+            "part": "",
+            "material": "钢结构",
+            "action": "安装",
+            "exception": "",
+            "manual_review": false
+          }
+        ]
+      },
       "blocks": [],
       "status": "mandatory_gap",
       "chapter_id": "chapter-04",

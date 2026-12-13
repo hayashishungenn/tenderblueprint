@@ -126,6 +126,8 @@ def test_required_modules_all_by_default_and_explicit_any(tmp_path):
     assert report["gaps"]["gaps"][0]["needed_materials"] == ["steel.missing"]
     assert report["blocked"] and not report["complete"]
     row["module_match"] = "any"
+    # S42：必填参数补齐后才能判 content_ready；module_match=any 不改变待核阻断。
+    req["parameters"].update({"thickness_mm": "4", "material_spec": "SBS改性沥青卷材", "rainfall_threshold_mm": "25"})
     assert _compose_tmp(tmp_path, req)["complete"]
     row["module_match"] = "bad"
     with pytest.raises(ComposeError):

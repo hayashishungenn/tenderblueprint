@@ -42,6 +42,7 @@ internal/gaps.json       缺口清单（含强制未响应的 req_id）
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import shutil
@@ -49,8 +50,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ..contracts import FORMAT_VERSIONS, coverage_layers
 from ..resources import resource_root
 from ..typesetting.album import render_main_typ, render_page_typ, slugify
+from .adjudication import adjudicate_requirement
 from .album import AlbumError, load_module_workspace
 from .modules import (
     ModuleDistillError,
@@ -361,6 +364,9 @@ def normalize_request(raw: dict | str | Path, *, base_dir: Path | str | None = N
     return {
         "request_id": str(_first(data, "request_id", "id") or ""),
         "synthetic": _as_bool(_first(data, "synthetic")),
+        "draft_workspace": _as_bool(
+            _first(data, "draft_workspace", "draft", "草稿工作区", "draft_only")
+        ),
         "tender": tender,
         "chapters_spec": chapters,
         "requirements": requirements,
@@ -677,6 +683,43 @@ def plan_composition(
             {"conflicts": requires_conflicts},
         )
 
+    # 草稿资格独立判定：不得再借 reusable 状态伪装成正式素材。
+    draft_ids: list[str] = []
+    ineligible_drafts: list[str] = []
+    for mid in selected_ids:
+        module = by_id[mid]
+        texts = (texts_by_module or {}).get(mid) or {}
+        is_draft = bool(
+            module.get("draft_only") is True
+            or str(module.get("review_status") or "") in ("unreviewed", "pending_review")
+            or str((module.get("review") or {}).get("status") or "")
+            in ("unreviewed", "pending_review")
+        )
+        if not is_draft:
+            continue
+        draft_ids.append(mid)
+        eligible = (
+            module.get("draft_only") is True
+            and module.get("allow_auto_insert") is False
+            and module.get("review_status") in ("pending_review", "unreviewed")
+            and "checks" in texts
+        )
+        if not eligible:
+            ineligible_drafts.append(mid)
+    draft_workspace = bool(req_norm.get("draft_workspace"))
+    if draft_ids and not draft_workspace:
+        raise ComposeError(
+            "draft_source_rejected",
+            "选中模块含未审核草稿，只能用于显式草稿工作区；不得作为正式组稿来源",
+            {"module_ids": draft_ids},
+        )
+    if draft_workspace and ineligible_drafts:
+        raise ComposeError(
+            "draft_eligibility_failed",
+            "草稿工作区含缺少待审/禁用自动入稿标记的模块，拒绝组稿",
+            {"module_ids": ineligible_drafts},
+        )
+
     # 同一参数绑定只算一次（两模式共用 bound_all）。
     bound_all: dict[str, dict[str, str]] = {}
     pending: list[dict] = []
@@ -691,6 +734,13 @@ def plan_composition(
             entry = dict(item)
             entry["module_id"] = mid
             entry["blocks"] = [f"{mid}/{b}" for b in item.get("blocks") or []]
+            params = {
+                str(param.get("key")): param
+                for param in by_id[mid].get("parameters") or []
+            }
+            entry["required"] = bool(
+                params.get(str(entry.get("key")), {}).get("required", True)
+            )
             pending.append(entry)
         for bid in bound.get("excluded_blocks") or []:
             excluded_blocks.append({"module_id": mid, "block_id": bid, "qualified_id": f"{mid}/{bid}"})
@@ -701,11 +751,42 @@ def plan_composition(
     gaps: list[dict] = []
     req_coverage: list[dict] = []
     req_by_id: dict[str, dict] = {}
+    all_adjudications: list[dict] = []
+    all_conflicts: list[dict] = []
     for req in req_norm["requirements"]:
         req_by_id[req["req_id"]] = req
         explicit = list(req.get("module_ids") or [])
-        matched_ids = _match_modules(req, selected_modules, bound_all)
-        matched_modules = [by_id[mid] for mid in matched_ids]
+        topic_matched = _match_modules(req, selected_modules, bound_all)
+        adjudication = adjudicate_requirement(
+            req,
+            selected_modules,
+            bound_all,
+            candidate_ids=set(topic_matched) | set(explicit),
+        )
+        all_adjudications.append(adjudication)
+        recalled_ids = [item["module_id"] for item in adjudication["adjudications"]]
+        if explicit:
+            matched_ids = [mid for mid in dict.fromkeys(explicit) if mid in by_id]
+        else:
+            matched_ids = list(dict.fromkeys(topic_matched + recalled_ids))
+        decisions = {item["module_id"]: item for item in adjudication["adjudications"]}
+        blocked_decisions = {
+            mid: decisions[mid]
+            for mid in matched_ids
+            if decisions.get(mid, {}).get("status") in ("forbidden", "conflict")
+        }
+        conditional_decisions = {
+            mid: decisions[mid]
+            for mid in matched_ids
+            if decisions.get(mid, {}).get("status") == "conditional_unknown"
+        }
+        effective_matched = [
+            mid
+            for mid in matched_ids
+            if decisions.get(mid, {}).get("status")
+            not in ("forbidden", "conflict", "conditional_unknown")
+        ]
+        matched_modules = [by_id[mid] for mid in effective_matched]
         theme = _theme_of(req, matched_modules)
         depth = (req.get("response_depth") or "").strip().lower()
         title_only = depth in _TITLE_ONLY_DEPTHS or "title_only" in depth
@@ -713,7 +794,7 @@ def plan_composition(
         delivered: list[dict] = []
         seen_qualified: set[str] = set()
         contributing: set[str] = set()
-        for mid in matched_ids:
+        for mid in effective_matched:
             module = by_id[mid]
             for bid in _module_block_order(module, bound_all.get(mid) or {}):
                 if req.get("block_ids"):
@@ -749,6 +830,65 @@ def plan_composition(
         missing_modules = [mid for mid in explicit if mid not in contributing]
         if req["module_match"] == "any" and contributing:
             missing_modules = []
+
+        # 裁决缺口：禁用做法、条件未知或需人工裁决的要求不得计为响应。
+        for mid, decision in blocked_decisions.items():
+            gaps.append(
+                _gap_entry(
+                    req,
+                    theme,
+                    code="forbidden_practice_conflict",
+                    reason=(
+                        f"候选模块 {mid} 出现要求禁止的做法"
+                        + (f"：{decision['trigger']}" if decision.get("trigger") else "")
+                    ),
+                    needed=[
+                        f"模块 {mid} 中禁用做法的排除措施或替代做法",
+                        "项目适用部位与材料体系的核定依据",
+                    ],
+                    next_step="删除禁用做法或改用符合要求的模块；未解决前该要求不计响应",
+                )
+            )
+        for mid, decision in conditional_decisions.items():
+            gaps.append(
+                _gap_entry(
+                    req,
+                    theme,
+                    code="conditional_unknown",
+                    reason=(
+                        f"候选模块 {mid} 的适用条件无法判定"
+                        + ("：" + "；".join(decision["unresolved"]) if decision.get("unresolved") else "")
+                    ),
+                    needed=list(decision.get("unresolved") or [f"模块 {mid} 的部位/材料/例外条件核定"]),
+                    next_step="补齐部位、材料体系或例外前提后重跑裁决；本轮不编造适用性",
+                )
+            )
+        manual_review = bool(adjudication["profile"]["manual_review"])
+        if manual_review:
+            gaps.append(
+                _gap_entry(
+                    req,
+                    theme,
+                    code="manual_review_required",
+                    reason="要求原文存在双重否定、指代或禁止对象不明，自动裁决不可靠",
+                    needed=list(adjudication["profile"]["manual_review_reasons"]),
+                    next_step="人工拆分条款并确认对象后重跑；本轮不计响应",
+                )
+            )
+
+        for conflict in adjudication["conflicts"]:
+            item = dict(conflict)
+            item["resolved"] = bool(delivered) and item["module_id"] not in explicit
+            all_conflicts.append(item)
+
+        adjudication_status = "allowed"
+        if any(item["status"] == "conflict" for item in decisions.values()):
+            adjudication_status = "conflict"
+        elif blocked_decisions:
+            adjudication_status = "forbidden"
+        elif conditional_decisions or manual_review:
+            adjudication_status = "conditional_unknown"
+
         if delivered and missing_modules:
             gaps.append(_gap_entry(
                 req, theme, code="explicit_module_incomplete",
@@ -782,6 +922,9 @@ def plan_composition(
             )
             status = "gap"
             delivered_for_status: list[dict] = []
+        elif manual_review:
+            status = "gap"
+            delivered_for_status = []
         elif not matched_ids:
             if explicit:
                 missing_ids = [m for m in explicit if m not in selected_set]
@@ -800,6 +943,25 @@ def plan_composition(
             gaps.append(_gap_entry(req, theme, code=code, reason=reason, needed=needed, next_step=next_step))
             status = "gap"
             delivered_for_status = []
+        elif not effective_matched:
+            if blocked_decisions:
+                reason = "候选模块均因禁用做法被排除，未形成可用响应"
+                code = "forbidden_practice_conflict"
+            else:
+                reason = "候选模块的适用条件无法判定，未形成可用响应"
+                code = "conditional_unknown"
+            gaps.append(
+                _gap_entry(
+                    req,
+                    theme,
+                    code=code,
+                    reason=reason,
+                    needed=[f"「{theme}」符合要求且适用条件明确的模块正文"],
+                    next_step="按裁决未解决项整改后重跑；本轮不生成正文",
+                )
+            )
+            status = "gap"
+            delivered_for_status = []
         elif not delivered:
             gaps.append(
                 _gap_entry(
@@ -815,7 +977,12 @@ def plan_composition(
             delivered_for_status = []
         else:
             delivered_for_status = delivered
-            status = "partial" if figure_gap or missing_modules else "responded"
+            status = "partial" if (
+                figure_gap
+                or missing_modules
+                or blocked_decisions
+                or conditional_decisions
+            ) else "responded"
 
         if req.get("mandatory") and status == "gap":
             status = "mandatory_gap"
@@ -836,6 +1003,17 @@ def plan_composition(
             "required_figures": list(req.get("required_figures") or []),
             "matched_modules": matched_ids,
             "explicit_module_ids": explicit,
+            "adjudication": {
+                "status": adjudication_status,
+                "manual_review": manual_review,
+                "manual_review_reasons": list(adjudication["profile"]["manual_review_reasons"]),
+                "blocked_module_ids": sorted(blocked_decisions),
+                "conditional_module_ids": sorted(conditional_decisions),
+                "compliance_notes": [
+                    item["note"] for item in adjudication["compliance_notes"]
+                ],
+                "clauses": list(adjudication["profile"]["clauses"]),
+            },
             "blocks": [
                 {
                     "module_id": b["module_id"],
@@ -858,17 +1036,39 @@ def plan_composition(
         # 内部字段（渲染用，不直接写入 coverage.json 的 blocks 文本全文之外另存）
         entry["_delivered"] = delivered_for_status
         entry["_theme"] = theme
+        entry["_compliance_notes"] = [
+            item["note"] for item in adjudication["compliance_notes"]
+        ]
 
-    # 待核参数补受影响要求（按来源模块/块反查）。
+    # 待核参数补受影响要求（按来源模块/块反查）；一个变量影响多章时全部标记。
     for item in pending:
         affected: list[str] = []
         qualified_blocks = set(item.get("blocks") or [])
         for cov in req_coverage:
-            for block in cov.get("_delivered") or []:
-                if f"{block['source_module_id']}/{block['source_block_id']}" in qualified_blocks or block["qualified_id"] in qualified_blocks:
-                    if cov["req_id"] not in affected:
-                        affected.append(cov["req_id"])
+            block_match = any(
+                f"{block['source_module_id']}/{block['source_block_id']}" in qualified_blocks
+                or block["qualified_id"] in qualified_blocks
+                for block in cov.get("_delivered") or []
+            )
+            module_match = item.get("module_id") in (cov.get("matched_modules") or [])
+            if (block_match or module_match) and cov["req_id"] not in affected:
+                affected.append(cov["req_id"])
         item["affected_req_ids"] = affected
+
+    # 无法映射到任何要求的必填缺失记项目级阻断，不塞进某一条要求。
+    project_blockers: list[dict] = []
+    for item in pending:
+        if item.get("required") and not item.get("affected_req_ids"):
+            project_blockers.append(
+                {
+                    "key": item.get("key"),
+                    "label": item.get("label"),
+                    "module_id": item.get("module_id"),
+                    "blocks": list(item.get("blocks") or []),
+                    "needed_from": item.get("needed_from") or item.get("source"),
+                    "reason": "必填参数缺失且无法映射到具体要求，按项目级阻断处理",
+                }
+            )
 
     # 章节组装：指定章名/顺序优先；未指定要求按首次出现分组追加，序号不作逻辑。
     cov_by_req = {c["req_id"]: c for c in req_coverage}
@@ -967,6 +1167,31 @@ def plan_composition(
     )
     responded = sum(1 for c in req_coverage if c["status"] == "responded")
     partial = sum(1 for c in req_coverage if c["status"] in ("partial", "mandatory_partial"))
+    required_pending = [item for item in pending if item.get("required")]
+    mandatory_ids = {c["req_id"] for c in req_coverage if c["mandatory"]}
+    unresolved_conflicts = [item for item in all_conflicts if not item.get("resolved")]
+    unresolved_mandatory_conflicts = [
+        item for item in unresolved_conflicts if item["req_id"] in mandatory_ids
+    ]
+    mandatory_required_pending = [
+        item
+        for item in required_pending
+        if set(item.get("affected_req_ids") or []) & mandatory_ids
+    ]
+    structural = bool(req_coverage) and all(c.get("chapter_id") for c in req_coverage)
+    content_ready = bool(
+        req_coverage
+        and responded == len(req_coverage)
+        and not required_pending
+        and not unresolved_conflicts
+        and not project_blockers
+    )
+    mandatory_complete = bool(
+        mandatory_total > 0
+        and mandatory_responded == mandatory_total
+        and not mandatory_required_pending
+        and not unresolved_mandatory_conflicts
+    )
     summary = {
         "requirements": len(req_coverage),
         "responded": responded,
@@ -977,29 +1202,46 @@ def plan_composition(
         "mandatory_gap_req_ids": [c["req_id"] for c in req_coverage if c["status"] == "mandatory_gap"],
         "mandatory_partial_req_ids": [c["req_id"] for c in req_coverage if c["status"] == "mandatory_partial"],
         "pending_parameters": len(pending),
+        "required_pending_parameters": len(required_pending),
+        "project_blockers": len(project_blockers),
+        "unresolved_conflicts": len(unresolved_conflicts),
         "gaps": len(gaps),
         "selected_modules": selected_ids,
+        "structural_coverage": structural,
+        "content_ready": content_ready,
     }
-    blocked = bool(summary["mandatory_gap_req_ids"] or summary["mandatory_partial_req_ids"])
-    complete = (
-        len(req_coverage) > 0
-        and responded == len(req_coverage)
-        and not blocked
+    blocked = bool(
+        summary["mandatory_gap_req_ids"]
+        or summary["mandatory_partial_req_ids"]
+        or mandatory_required_pending
+        or unresolved_mandatory_conflicts
     )
-    # 无任何要求时不得标完整（空请求不是完整响应）。
+    # 空要求、未绑定必填与未解决矛盾均不得判完整；release_ready 只由正式导出计算。
+    complete = content_ready
+    layers = coverage_layers(structural=structural, content=content_ready, release=False)
+    draft = {
+        "draft_only": bool(draft_ids),
+        "workspace": draft_workspace,
+        "module_ids": draft_ids,
+        "approved": False,
+        "formal_manifest": False,
+        "release_ready": False,
+    }
 
     bound_blocks = {
         f"{mid}/{bid}": text
         for mid, texts in bound_all.items()
         for bid, text in texts.items()
     }
+    flat_adjudications = [
+        item
+        for group in all_adjudications
+        for item in group["adjudications"]
+    ]
     return {
         "request": req_norm,
-        "private_draft": bool(selected_modules) and all(
-            m.get("draft_only") is True and m.get("checks")
-            and "checks" in (texts_by_module or {}).get(m["module_id"], {})
-            for m in selected_modules
-        ),
+        "private_draft": bool(draft_ids),
+        "draft": draft,
         "source_info": source_info,
         "selection": selection,
         "selected": selected_ids,
@@ -1008,12 +1250,16 @@ def plan_composition(
         "bound": bound_all,
         "bound_blocks": bound_blocks,
         "pending": pending,
+        "project_blockers": project_blockers,
         "gaps": gaps,
+        "adjudications": flat_adjudications,
+        "conflicts": all_conflicts,
         "requirements": req_coverage,
         "chapters": chapters,
         "summary": summary,
+        "layers": layers,
         "complete": complete,
-        "mandatory_complete": mandatory_total > 0 and mandatory_responded == mandatory_total,
+        "mandatory_complete": mandatory_complete,
         "blocked": blocked,
         "conditions": conditions,
     }
@@ -1134,6 +1380,18 @@ def _render_document_project(plan: dict) -> dict[str, str | bytes]:
             fig_text = "以下指定图表尚未取得已核实版本，不以示意冒充，取得后补入对应位置：" + "、".join(missing_figs) + "（见内部缺口清单）。"
             lines.append(esc(fig_text))
             lines.append("")
+        compliance_notes: list[str] = []
+        for rid in chapter["req_ids"]:
+            cov = cov_by_req.get(rid)
+            for note in (cov or {}).get("_compliance_notes") or []:
+                if note not in compliance_notes:
+                    compliance_notes.append(note)
+        if compliance_notes:
+            lines.append(f"== {esc('禁令响应说明')}")
+            lines.append("")
+            for note in compliance_notes:
+                lines.append(esc(note))
+                lines.append("")
         # 私有草稿的项目核对块已逐项列出中文待核标签，内部键仅留在 pending.json。
         if chapter_pending and not plan.get("private_draft"):
             lines.append(f"== {esc('待核参数')}")
@@ -1217,12 +1475,20 @@ def _visual_pages(plan: dict) -> list[dict]:
             note = ""
             cov_by_req = {c["req_id"]: c for c in plan["requirements"]}
             missing_figs: list[str] = []
+            compliance_notes: list[str] = []
             for block in chunk:
                 cov = cov_by_req.get(block["req_id"])
                 if cov:
                     missing_figs.extend(cov.get("required_figures") or [])
+                    compliance_notes.extend(cov.get("_compliance_notes") or [])
             if missing_figs:
                 note = f"缺指定图表：{'、'.join(dict.fromkeys(missing_figs))}，不得以示意冒充已核实工程图（见缺口清单）。"
+            if compliance_notes:
+                note = (
+                    (note + " " if note else "")
+                    + "禁令响应："
+                    + " ".join(dict.fromkeys(compliance_notes))
+                )
             pages.append(
                 {
                     "page_id": page_id,
@@ -1577,7 +1843,9 @@ def _public_coverage(plan: dict) -> dict:
         expected["visual"] = len(plan["_visual_pages"])
     return {
         "format": "tenderblueprint-composition-coverage",
-        "format_version": "1.0",
+        "format_version": FORMAT_VERSIONS["composition_coverage"],
+        "needs_migration": False,
+        "migration_missing": [],
         "request_id": plan["request"].get("request_id") or "",
         "synthetic": bool(plan["request"].get("synthetic")),
         "mode": mode,
@@ -1588,6 +1856,22 @@ def _public_coverage(plan: dict) -> dict:
         "complete": bool(plan["complete"]),
         "mandatory_complete": bool(plan["mandatory_complete"]),
         "blocked": bool(plan["blocked"]),
+        "layers": copy.deepcopy(plan.get("layers") or coverage_layers(
+            structural=bool(plan.get("complete")),
+            content=bool(plan.get("complete")),
+            release=False,
+        )),
+        "draft": copy.deepcopy(plan.get("draft") or {
+            "draft_only": False,
+            "workspace": False,
+            "module_ids": [],
+            "approved": False,
+            "formal_manifest": False,
+            "release_ready": False,
+        }),
+        "adjudications": copy.deepcopy(plan.get("adjudications") or []),
+        "conflicts": copy.deepcopy(plan.get("conflicts") or []),
+        "project_blockers": copy.deepcopy(plan.get("project_blockers") or []),
         "page_basis": "expected_visual_page_order_not_compiled" if "visual" in modes else "not_compiled",
         "page_limit": {
             "limit": tender.get("page_limit"),
@@ -1606,6 +1890,36 @@ def _public_coverage(plan: dict) -> dict:
         "requirements": requirements,
         "chapters": chapters,
     }
+
+
+_COVERAGE_REQUIRED_11 = (
+    "layers",
+    "adjudications",
+    "conflicts",
+    "project_blockers",
+    "draft",
+)
+
+
+def load_coverage_report(path: Path | str) -> dict:
+    """读取组稿覆盖报告；旧版缺字段时标 needs_migration，不补默认值。"""
+    report_path = Path(path).expanduser()
+    try:
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ComposeError("coverage_unreadable", f"覆盖报告不可读: {report_path.name}", {}) from exc
+    except json.JSONDecodeError as exc:
+        raise ComposeError("coverage_invalid", f"覆盖报告不是合法 JSON: {exc}", {}) from exc
+    if not isinstance(data, dict) or data.get("format") != "tenderblueprint-composition-coverage":
+        raise ComposeError("coverage_invalid", "不是组稿覆盖报告", {})
+    missing = [
+        key for key in _COVERAGE_REQUIRED_11 if key not in data
+    ]
+    if data.get("format_version") != FORMAT_VERSIONS["composition_coverage"]:
+        missing.append("format_version")
+    data["needs_migration"] = bool(missing)
+    data["migration_missing"] = sorted(set(missing))
+    return data
 
 
 def _write_files(root: Path, files: dict[str, str | bytes]) -> None:
@@ -1721,6 +2035,7 @@ def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
                 "source": item.get("source"),
                 "needed_from": item.get("needed_from") or item.get("source"),
                 "missing": item.get("missing"),
+                "required": bool(item.get("required", True)),
                 "module_id": item.get("module_id"),
                 "blocks": list(item.get("blocks") or []),
                 "affected_req_ids": list(item.get("affected_req_ids") or []),
@@ -1730,11 +2045,24 @@ def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
     }
     gaps_doc = {
         "format": "tenderblueprint-composition-gaps",
-        "format_version": "1.0",
+        "format_version": FORMAT_VERSIONS["composition_gaps"],
         "count": len(plan["gaps"]),
         "mandatory_gap_req_ids": list(plan["summary"]["mandatory_gap_req_ids"]),
         "mandatory_partial_req_ids": list(plan["summary"]["mandatory_partial_req_ids"]),
+        "project_blockers": copy.deepcopy(plan.get("project_blockers") or []),
+        "unresolved_conflicts": [
+            item for item in (plan.get("conflicts") or []) if not item.get("resolved")
+        ],
         "gaps": copy.deepcopy(plan["gaps"]),
+    }
+    conflicts_doc = {
+        "format": "tenderblueprint-composition-conflicts",
+        "format_version": FORMAT_VERSIONS["composition_conflicts"],
+        "count": len(plan.get("conflicts") or []),
+        "unresolved": len(
+            [item for item in (plan.get("conflicts") or []) if not item.get("resolved")]
+        ),
+        "conflicts": copy.deepcopy(plan.get("conflicts") or []),
     }
 
     if compile_pdf:
@@ -1754,6 +2082,28 @@ def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
     (internal / "gaps.json").write_text(
         json.dumps(gaps_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
+    (internal / "conflicts.json").write_text(
+        json.dumps(conflicts_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    draft_manifest = None
+    if plan.get("draft", {}).get("draft_only"):
+        draft_manifest = {
+            "format": "tenderblueprint-composition-draft-manifest",
+            "format_version": FORMAT_VERSIONS["composition_coverage"],
+            "draft_only": True,
+            "approved": False,
+            "formal_manifest": False,
+            "module_ids": list(plan["draft"].get("module_ids") or []),
+            "coverage_sha256": hashlib.sha256(
+                (internal / "coverage.json").read_bytes()
+            ).hexdigest(),
+            "notice": "本清单仅用于本机草稿预览，不得与发布包或正式交付清单互认。",
+        }
+        (internal / "draft_manifest.json").write_text(
+            json.dumps(draft_manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     return {
         "ok": True,
         "out_dir": str(root),
@@ -1763,10 +2113,14 @@ def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
         "complete": bool(coverage.get("complete")),
         "mandatory_complete": bool(coverage.get("mandatory_complete")),
         "blocked": bool(coverage.get("blocked")),
+        "layers": copy.deepcopy(coverage.get("layers") or {}),
+        "draft": copy.deepcopy(coverage.get("draft") or {}),
         "summary": copy.deepcopy(plan["summary"]),
         "coverage": coverage,
         "pending": pending_doc,
         "gaps": gaps_doc,
+        "conflicts": conflicts_doc,
+        "draft_manifest": draft_manifest,
         "bound_blocks": dict(plan["bound_blocks"]),
         "selected": list(plan["selected"]),
         "chapters": copy.deepcopy(plan["chapters"]),
@@ -1785,6 +2139,7 @@ __all__ = [
     "index_pdf_text",
     "index_typst_metadata",
     "load_source_modules",
+    "load_coverage_report",
     "normalize_request",
     "plan_composition",
     "write_composition",

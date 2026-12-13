@@ -1,6 +1,6 @@
 {
   "format": "tenderblueprint-composition-gaps",
-  "format_version": "1.0",
+  "format_version": "1.1",
   "count": 2,
   "mandatory_gap_req_ids": [
     "REQ-STEEL"
@@ -8,6 +8,8 @@
   "mandatory_partial_req_ids": [
     "REQ-ROOF"
   ],
+  "project_blockers": [],
+  "unresolved_conflicts": [],
   "gaps": [
     {
       "req_id": "REQ-ROOF",
