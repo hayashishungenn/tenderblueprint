@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -34,6 +35,7 @@ _SRC = _REPO_ROOT / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from tenderblueprint.workflow.state import _existing_link_components  # noqa: E402
 from tenderblueprint.distill.book_contracts import (  # noqa: E402
     PAGE_STATUSES,
     block_id,
@@ -62,6 +64,7 @@ from tenderblueprint.distill.book_cards import (  # noqa: E402
     validate_card,
 )
 from tenderblueprint.distill.book_ocr import (  # noqa: E402
+    BookOcrError,
     CacheStore,
     OcrQueue,
     OllamaClient,
@@ -366,7 +369,8 @@ def evaluate_k02_sample(sample: dict, ocr_page_ids: set[str]) -> dict:
     per_root: dict[str, dict] = {}
     total_selected = 0
     total_covered = 0
-    structure_ok = bool(roots)
+    structure_ok = set(roots) == {"b01", "b02", "b03", "b04"} and len(roots_raw) == 4
+    seen_pages: set[str] = set()
     for root_id in sorted(roots):
         entry = roots[root_id]
         selected = _root_selected(entry)
@@ -374,7 +378,17 @@ def evaluate_k02_sample(sample: dict, ocr_page_ids: set[str]) -> dict:
         covered = sum(1 for pid in page_ids if pid and pid in ocr_page_ids)
         books_n = _books_covered(entry)
         meets_two = bool(entry.get("meets_two_books")) if "meets_two_books" in entry else books_n >= 2
-        ok_root = len(selected) == per_root_target and books_n >= 2 and meets_two
+        sources = {row["source_id"] for row in selected
+                   if isinstance(row, dict) and isinstance(row.get("source_id"), str) and row["source_id"]}
+        bound = all(isinstance(row, dict) and row.get("root_id") == root_id
+                    and isinstance(row.get("source_id"), str) and row["source_id"]
+                    and type(row.get("page_no")) is int and row["page_no"] > 0
+                    and page_id(row["source_id"], row["page_no"]) == row.get("page_id")
+                    for row in selected)
+        ok_root = (bound and len(selected) == per_root_target and books_n >= 2 and meets_two
+                   and len(sources) >= 2 and len(set(page_ids)) == per_root_target
+                   and all(page_ids) and seen_pages.isdisjoint(page_ids))
+        seen_pages.update(page_ids)
         structure_ok = structure_ok and ok_root
         total_selected += len(selected)
         total_covered += covered
@@ -393,7 +407,7 @@ def evaluate_k02_sample(sample: dict, ocr_page_ids: set[str]) -> dict:
                        [_check("sample_available", False, 0, 1, "book_source_missing", "无抽样清单")],
                        codes=["book_source_missing"], details={"per_root": per_root})
     checks.append(_check("sample_structure_per_root_and_two_books", structure_ok,
-                         sum(1 for r in per_root.values() if r["selected"] == r["target"] and r["books_covered"] >= 2),
+                         sum(1 for r in per_root.values() if r["meets_two_books"]),
                          len(per_root),
                          "" if structure_ok else "k02_sample_structure_invalid",
                          "每根目标页数且至少两册"))
@@ -412,45 +426,43 @@ def evaluate_k02_sample(sample: dict, ocr_page_ids: set[str]) -> dict:
                             "ocr_covered": total_covered})
 
 
-def _read_ocr_page_index(cache_dir: Path | None, state_path: Path | None) -> dict[str, str]:
-    """读取私有 OCR 状态/缓存的 page_id→status（仅计数用途，不输出原文）。"""
-    index: dict[str, str] = {}
-    if state_path is not None and Path(state_path).is_file():
+def _current_ocr_pages(cache_dir: Path | None, state_path: Path | None) -> dict[str, dict]:
+    """按状态表中本次成功的键精确取页；失效、孤儿、损坏及跨页错配的缓存不参与验收。"""
+    if cache_dir is None or not cache_dir.is_dir():
+        return {}
+    if state_path is None:
+        state_path = cache_dir.parent / "state.json"
+    try:
+        state = _load_json_file(state_path)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(state, dict) or not isinstance(state.get("pages"), dict):
+        return {}
+    store = CacheStore(cache_dir)
+    pages = {}
+    for pid, entry in state["pages"].items():
+        if not isinstance(entry, dict) or entry.get("status") not in ("ocr_ok", "review_required"):
+            continue
+        key = entry.get("cache_key")
+        if (entry.get("page_id") != pid or not isinstance(key, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", key)):
+            continue
         try:
-            state = _load_json_file(Path(state_path))
-        except (OSError, json.JSONDecodeError):
-            state = None
-        if isinstance(state, dict):
-            for pid, entry in (state.get("pages") or {}).items():
-                if isinstance(entry, dict):
-                    index[str(pid)] = str(entry.get("status") or "")
-    if cache_dir is not None and Path(cache_dir).is_dir():
-        for path in sorted(Path(cache_dir).glob("*.json")):
-            try:
-                payload = _load_json_file(path)
-            except (OSError, json.JSONDecodeError):
+            payload = store.get(key)
+            if (not payload or payload.get("page_id") != pid
+                    or payload.get("status") != entry["status"] or payload.get("model") != MODEL
+                    or payload.get("region") != "full"
+                    or book_source_id(payload.get("file_sha256")) != payload.get("source_id")
+                    or page_id(payload["source_id"], payload.get("page_no")) != pid):
                 continue
-            if isinstance(payload, dict) and payload.get("page_id"):
-                index[str(payload["page_id"])] = str(payload.get("status") or index.get(str(payload["page_id"]), ""))
-    return index
-
-
-def _read_ocr_texts(cache_dir: Path | None) -> dict[str, str]:
-    """私有缓存页文本（仅内存供 K03 计算，报告不输出原文）。"""
-    texts: dict[str, str] = {}
-    if cache_dir is None or not Path(cache_dir).is_dir():
-        return texts
-    for path in sorted(Path(cache_dir).glob("*.json")):
-        try:
-            payload = _load_json_file(path)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, BookOcrError, ValueError, TypeError):
             continue
-        if not isinstance(payload, dict) or not payload.get("page_id"):
-            continue
-        parts = [str(b.get("text") or "") for b in (payload.get("blocks") or [])
-                 if isinstance(b, dict) and b.get("text")]
-        texts[str(payload["page_id"])] = "\n".join(parts)
-    return texts
+        blocks = payload.get("blocks")
+        if (isinstance(blocks, list) and blocks
+                and all(isinstance(b, dict) and isinstance(b.get("text"), str) for b in blocks)
+                and any(b["text"].strip() for b in blocks)):
+            pages[pid] = payload
+    return pages
 
 
 def run_k02(*, config_path: Path, inventory_path: Path | None, sample_path: Path | None,
@@ -473,13 +485,12 @@ def run_k02(*, config_path: Path, inventory_path: Path | None, sample_path: Path
         else:
             return _blocked("K02", "book_source_missing", "抽样清单与清册均缺失",
                             _redact_path(sample_path, out_dir=out_dir))
-    index = _read_ocr_page_index(Path(cache_dir) if cache_dir else None,
-                                 Path(state_path) if state_path else None)
-    ok_ids = {pid for pid, status in index.items() if status in ("ocr_ok", "review_required")}
+    index = _current_ocr_pages(cache_dir, state_path)
+    ok_ids = set(index)
     result = evaluate_k02_sample(sample, ok_ids)
     result["evidence"] = _redact_path(sample_path, out_dir=out_dir)
     result["details"]["ocr_cache_pages_ok"] = len(ok_ids)
-    result["details"]["ocr_cache_pages_total"] = len(index)
+    result["details"]["ocr_cache_pages_total"] = len(list(cache_dir.glob("*.json"))) if cache_dir.is_dir() else 0
     return result
 
 
@@ -539,26 +550,37 @@ def evaluate_k03_records(records: list[dict]) -> dict:
     key_total = key_true = 0
     blank_total = blank_ok = 0
     for record in records or []:
+        for prefix in ("figure", "table"):
+            correct, total = record.get(prefix + "_correct"), record.get(prefix + "_total")
+            if correct is None and total is None:
+                continue
+            if type(correct) is not int or type(total) is not int or not 0 <= correct <= total:
+                return _blocked("K03", "human_reference_invalid", "计数须为非负整数且正确数不超过总数")
         ref = _normalize_for_cer(str(record.get("reference") or record.get("reference_text") or ""))
         hyp_raw = record.get("hypothesis")
         hyp = _normalize_for_cer("" if hyp_raw is None else str(hyp_raw))
-        if not ref and not hyp:
+        if not ref:
             blank_total += 1
-            blank_ok += 1
+            blank_ok += int(not hyp)
         else:
             total_ref += len(ref)
             total_dist += _edit_distance(ref, hyp)
-        # 图号配对：优先显式计数，其次按图号在 OCR 图注块中出现判定。
+        # 合成指标测试允许显式计数；真实入口只传入已绑定的 OCR 结果。
         if isinstance(record.get("figure_correct"), int) and isinstance(record.get("figure_total"), int):
             fig_c += int(record["figure_correct"]); fig_t += int(record["figure_total"])
         elif isinstance(record.get("figures"), list):
             hyp_blocks = [b for b in (record.get("hyp_blocks") or []) if isinstance(b, dict)]
-            hyp_figs = {str(b.get("figure_no") or "") for b in hyp_blocks if b.get("figure_no")}
+            captions = [_normalize_for_cer(b.get("text")) for b in hyp_blocks
+                        if b.get("kind") == "caption" or b.get("figure_no")]
             for fig in record["figures"]:
+                fig_t += 1
                 if not isinstance(fig, dict):
                     continue
-                fig_t += 1
-                if str(fig.get("figure_no") or "") in hyp_figs:
+                number = _normalize_for_cer(fig.get("figure_no"))
+                caption = _normalize_for_cer(fig.get("caption") or fig.get("text"))
+                expected = number + caption
+                if number and caption and expected in captions:
+                    captions.remove(expected)
                     fig_c += 1
         # 表格单元格。
         if isinstance(record.get("table_ref"), list):
@@ -570,7 +592,7 @@ def evaluate_k03_records(records: list[dict]) -> dict:
         key_checks = record.get("key_checks")
         if isinstance(key_checks, list):
             key_total += len(key_checks)
-            key_true += sum(1 for v in key_checks if v)
+            key_true += sum(1 for v in key_checks if v is True)
     cer_ratio = (total_dist / total_ref) if total_ref else None
     checks = [
         _check("cer_le_threshold", total_ref > 0 and cer_ratio is not None and cer_ratio <= CER_THRESHOLD,
@@ -599,7 +621,7 @@ def evaluate_k03_records(records: list[dict]) -> dict:
                              blank_ok, blank_total, "", "空白页另核：参考与假设均空才计正确"))
     if not records or (total_ref == 0 and fig_t == 0 and cell_t == 0):
         status, codes = "pending_human", ["pending_human_reference"]
-    elif key_true < key_total or (cer_ratio is not None and cer_ratio > CER_THRESHOLD) or (
+    elif blank_ok != blank_total or key_true < key_total or (cer_ratio is not None and cer_ratio > CER_THRESHOLD) or (
             fig_t and (fig_c / fig_t) < FIGURE_THRESHOLD) or (cell_t and (cell_c / cell_t) < TABLE_THRESHOLD):
         status, codes = "failed", ["ocr_quality_below_threshold"]
     elif total_ref == 0 or fig_t == 0 or cell_t == 0 or key_total == 0:
@@ -614,15 +636,20 @@ def evaluate_k03_records(records: list[dict]) -> dict:
     })
 
 
-def run_k03(*, human_reference: Path | None, cache_dir: Path | None, out_dir: Path) -> dict:
-    """K03 入口：无人工对照稿时 pending_human（分母为 0，不计算 CER）。"""
+def run_k03(*, human_reference: Path | None, cache_dir: Path | None, out_dir: Path,
+            state_path: Path | None = None, sample_path: Path | None = None) -> dict:
+    """真实验收仅用抽样前标记 split=holdout 的每根四页及当前缓存。
+
+    对照稿 pages 按 page_id 关联，每页提供 reference、布尔数组 key_checks、
+    可选 figures（figure_no、caption）及 table_ref。机器结果和汇总数不得自填。
+    """
+    current = _current_ocr_pages(cache_dir, state_path)
     if human_reference is None or not Path(human_reference).is_file():
-        texts = _read_ocr_texts(Path(cache_dir) if cache_dir else None)
         return _result(
             "K03", "pending_human",
             [_check("human_reference_present", False, 0, 1, "pending_human_reference",
                     "未提供人工逐字对照稿，CER 分母为 0，不得判通过"),
-             _check("ocr_pages_available_for_reference", True, len(texts), max(len(texts), 0),
+             _check("ocr_pages_available_for_reference", True, len(current), len(current),
                     "", "已有 OCR 缓存页数（仅计数，对照稿到位后计算 CER/配对/表格）")],
             codes=["pending_human_reference"],
             evidence=_redact_path(human_reference, out_dir=out_dir) if human_reference else "",
@@ -631,7 +658,7 @@ def run_k03(*, human_reference: Path | None, cache_dir: Path | None, out_dir: Pa
         )
     try:
         payload = _load_json_file(Path(human_reference))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         result = _blocked("K03", "human_reference_invalid", "人工对照文件不可读",
                           _redact_path(human_reference, out_dir=out_dir))
         return result
@@ -639,16 +666,49 @@ def run_k03(*, human_reference: Path | None, cache_dir: Path | None, out_dir: Pa
     if not isinstance(pages, list):
         return _blocked("K03", "human_reference_invalid", "人工对照文件顶层应为 pages 列表",
                         _redact_path(human_reference, out_dir=out_dir))
-    texts = _read_ocr_texts(Path(cache_dir) if cache_dir else None)
+    if sample_path is None or not sample_path.is_file():
+        return _blocked("K03", "holdout_missing", "缺少独立留验清单")
+    try:
+        sample = _load_json_file(sample_path)
+    except (OSError, ValueError):
+        return _blocked("K03", "holdout_invalid", "留验清单无法读取")
+    if not isinstance(sample, dict) or evaluate_k02_sample(sample, set(current))["status"] in ("blocked", "failed"):
+        return _blocked("K03", "holdout_invalid", "留验清单应来自符合 K02 要求的抽样")
+    roots = sample["roots"]
+    expected = set()
+    for root in (roots.values() if isinstance(roots, dict) else roots):
+        selected = _root_selected(root)
+        holdout = {row["page_id"] for row in selected if row.get("split") == "holdout"}
+        if len(holdout) != 4:
+            return _blocked("K03", "holdout_invalid", "每根须预先固定四个独立留验页")
+        expected.update(holdout)
+    ids = {page["page_id"] for page in pages
+           if isinstance(page, dict) and isinstance(page.get("page_id"), str)}
+    if len(pages) != len(expected) or ids != expected:
+        return _blocked("K03", "human_reference_invalid", "人工稿与留验页须一一对应")
+    if not expected.issubset(current):
+        return _blocked("K03", "pending_real_ocr", "留验页缺少匹配本轮状态的真实 OCR 缓存")
     records = []
     for page in pages:
-        if not isinstance(page, dict):
-            continue
-        record = dict(page)
-        record.setdefault("reference", page.get("reference_text") or page.get("reference") or "")
-        if record.get("hypothesis") is None:
-            record["hypothesis"] = texts.get(str(page.get("page_id") or ""), "")
-        records.append(record)
+        reference = page.get("reference", page.get("reference_text"))
+        checks = page.get("key_checks")
+        if (not isinstance(reference, str) or not isinstance(checks, list)
+                or not all(type(v) is bool for v in checks)
+                or not isinstance(page.get("figures", []), list)
+                or not isinstance(page.get("table_ref", []), list)):
+            return _blocked("K03", "human_reference_invalid", "逐页提供参考文字、关键项布尔数组及有效标注")
+        cached = current[page["page_id"]]
+        if "cache_key" in page and page["cache_key"] != cached["cache_key"]:
+            return _blocked("K03", "human_reference_invalid", "人工稿绑定的缓存版本已失效")
+        blocks = cached["blocks"]
+        records.append({
+            "reference": reference, "key_checks": checks,
+            "hypothesis": "\n".join(b["text"] for b in blocks),
+            "figures": page.get("figures", []), "hyp_blocks": blocks,
+            "table_ref": page.get("table_ref", []),
+            "table_hyp": [b["cells"] for b in blocks if b.get("kind") == "table_row"
+                          and isinstance(b.get("cells"), list) and "footnote" not in (b.get("flags") or [])],
+        })
     result = evaluate_k03_records(records)
     result["evidence"] = _redact_path(human_reference, out_dir=out_dir)
     return result
@@ -746,15 +806,25 @@ def _page_record(report: dict, page_no: int) -> dict:
     return {}
 
 
+def _fresh_dir(path: Path) -> Path:
+    """独占新工作目录，保留用户文件和历次验收证据。"""
+    path = path.expanduser().absolute()
+    if _existing_link_components(path):
+        raise ValueError("验收工作目录含链接，拒绝写入")
+    try:
+        path.mkdir(parents=True, exist_ok=False)
+        return path
+    except FileExistsError:
+        if not path.is_dir() or _existing_link_components(path):
+            raise
+        return Path(tempfile.mkdtemp(prefix="run-", dir=path))
+
+
 def evaluate_k04(work_dir: Path) -> dict:
     """K04：断服务/超时/空响应/重复块/损坏缓存/磁盘不足/取消 + 恢复零重复调用与哈希不变。"""
     from tenderblueprint.distill.book_ocr import image_to_png_bytes
 
-    work = Path(work_dir)
-    # 合成工作区每次从干净状态开始，避免上次运行的缓存污染本次断言。
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True, exist_ok=True)
+    work = _fresh_dir(Path(work_dir))
     checks: list[dict] = []
     original_bytes = b"synthetic-original-bytes-for-hash-check"
     original_path = work / "original.bin"
@@ -795,9 +865,11 @@ def evaluate_k04(work_dir: Path) -> dict:
                          "空响应页隔离，同批其余页通过"))
     # 场景 4：重复块（重叠区重复文本只保留一份；同任务重复提交不重复调用）。
     t1 = Tile(index=1, box_px=(0, 0, 400, 400), image=None)
-    t2 = Tile(index=2, box_px=(0, 400, 400, 800), image=None)
-    merged = merge_tile_drafts([(t1, [{"kind": "paragraph", "text": "重复合成行"}]),
-                                (t2, [{"kind": "paragraph", "text": "重复合成行"},
+    t2 = Tile(index=2, box_px=(0, 360, 400, 760), image=None)
+    merged = merge_tile_drafts([(t1, [{"kind": "paragraph", "text": "重复合成行",
+                                       "bbox_px": [10, 365, 390, 385]}]),
+                                (t2, [{"kind": "paragraph", "text": "重复合成行",
+                                       "bbox_px": [10, 5, 390, 25]},
                                       {"kind": "paragraph", "text": "本块合成行"}])])
     dup_ok = sum(1 for b in merged if b.get("text") == "重复合成行") == 1 and len(merged) == 2
     q = _synthetic_queue(work / "dupsubmit", _FakeTransport())
@@ -811,8 +883,9 @@ def evaluate_k04(work_dir: Path) -> dict:
     # 场景 5：损坏缓存（不静默重跑，模型零调用）。
     q = _synthetic_queue(work / "corrupt", _FakeTransport())
     job = _synthetic_job(1, image)
-    key = job.cache_key_value(q.client.config)
+    key = _page_record(q.run([job]), 1)["cache_key"]
     q.cache.path_for(key).write_text("{不是合法 JSON", encoding="utf-8")
+    q = _synthetic_queue(work / "corrupt", _FakeTransport())
     report = q.run([job])
     page = _page_record(report, 1)
     ok = (page.get("status") == "failed" and page.get("error_code") == "ocr_resume_state_invalid"
@@ -1187,8 +1260,6 @@ def _pdf_info(pdf_path: Path) -> dict:
 
 
 def _compile_typst_copy(source_dir: Path, dest_dir: Path) -> Path:
-    if dest_dir.exists():
-        shutil.rmtree(dest_dir)
     shutil.copytree(source_dir, dest_dir)
     exe = shutil.which("typst")
     if exe is None:
@@ -1211,11 +1282,7 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
     if shutil.which("typst") is None:
         return _blocked("K06", "typst_unavailable", "未找到 typst，无法仓外编译",
                         "out/_work/k06 (synthetic)")
-    work = Path(work_dir)
-    # 合成工作区每次从干净状态开始，避免重复运行与已存在包版本冲突。
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True, exist_ok=True)
+    work = _fresh_dir(Path(work_dir))
     pdf_details: dict[str, dict] = {}
     try:
         cards = _k06_cards()
@@ -1271,8 +1338,6 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
                 "" if selected_sets[label] and offline_ok else "package_private_leak",
                 f"招标{label.upper()}选用清单={sorted(selected_sets[label])}，证据离线不伪造回看"))
             project = work / f"project-{label}"
-            if project.exists():
-                shutil.rmtree(project)
             report = write_book_skill_project(plan, project)
             snippets = {qid: text[:40] for qid, text in (plan.get("bound_blocks") or {}).items()}
             for mode, exp_w, exp_h in (("document", 595.28, 841.89), ("visual", 960.0, 540.0)):
@@ -1482,8 +1547,7 @@ def evaluate_k07(repo_root: Path, *, extra_scan_paths: tuple[Path, ...] = (),
                          "" if not findings else "package_private_leak",
                          "真实路径/原书摘录/页图/模型响应/私有包命中为 0"))
     if work_dir is not None:
-        selftest = Path(work_dir) / "k07-selftest"
-        selftest.mkdir(parents=True, exist_ok=True)
+        selftest = _fresh_dir(Path(work_dir) / "k07-selftest")
         marker = "S32-INJECTED-PRIVATE-MARKER"
         clean = selftest / "clean-synthetic.md"
         dirty = selftest / "dirty-injected.md"
@@ -1775,9 +1839,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="K01 强制全量重扫（忽略未变复用；耗时长，默认不启用）")
     parser.add_argument("--expected-files", type=int, default=None, help="K01 基线文件数（仅对账，不硬编码）")
     parser.add_argument("--expected-pages", type=int, default=None, help="K01 基线页数（仅对账，不硬编码）")
-    parser.add_argument("--sample", default=None, help="私有 sample.json 路径（K02）")
+    parser.add_argument("--sample", default=None, help="私有 sample.json 路径（K02/K03，每根四页预标 split=holdout）")
     parser.add_argument("--ocr-cache-dir", default=None, help="私有 OCR 缓存目录（K02/K03）")
-    parser.add_argument("--ocr-state", default=None, help="私有 OCR 状态文件（K02）")
+    parser.add_argument("--ocr-state", default=None, help="私有 OCR 状态文件（K02/K03）")
     parser.add_argument("--human-reference", default=None, help="人工逐字对照稿 JSON（K03，私有区）")
     parser.add_argument("--human-visual-signed", action="store_true",
                         help="人工视觉签认已完成（仅在真实签认后由操作者显式传入）")
@@ -1822,6 +1886,9 @@ def main(argv: list[str] | None = None) -> int:
                           "message": f"验收编号无效: {unknown or selected}，允许: {list(ITEM_IDS)}"},
                          ensure_ascii=False), file=sys.stderr)
         return 2
+    if _existing_link_components(out_dir.absolute()):
+        print(json.dumps({"error_code": "acceptance_out_link"}), file=sys.stderr)
+        return 2
     out_dir.mkdir(parents=True, exist_ok=True)
     work_root = out_dir / "_work"
     config_path = Path(args.config).expanduser() if args.config else _default_config_path()
@@ -1851,7 +1918,7 @@ def main(argv: list[str] | None = None) -> int:
             elif item == "K03":
                 result = run_k03(
                     human_reference=Path(args.human_reference).expanduser() if args.human_reference else None,
-                    cache_dir=cache_dir, out_dir=out_dir,
+                    cache_dir=cache_dir, out_dir=out_dir, state_path=state_path, sample_path=sample_path,
                 )
             elif item == "K04":
                 result = evaluate_k04(work_root / "k04")
