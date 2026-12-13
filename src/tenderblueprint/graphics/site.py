@@ -32,6 +32,7 @@ from ..workflow.state import (
 )
 
 FONT = "SimSun, Source Han Sans, Microsoft YaHei"
+_METRES_PER_UNIT = {"m": 1.0, "mm": 0.001}
 BOUNDARY_KINDS = {"site_boundary", "boundary", "场地边界"}
 COLORS = {
     "site_boundary": ("#FFFFFF", "#12304A"),
@@ -111,6 +112,24 @@ def _line(item: dict, scale: float = 1.0) -> list[tuple[float, float]]:
     return points
 
 
+def _coordinate_unit(item: dict) -> str:
+    """解析局部坐标单位，空值留给场地级继承规则处理。"""
+    system = str(item.get("coordinate_system") or "")
+    unit = str(item.get("unit", ""))
+    if system not in ("", "m", "mm", "local-m", "local-mm"):
+        raise SiteDrawError(
+            "unsupported_coordinate_system",
+            f"{item['feature_id']} 使用不支持的坐标系: {system}",
+        )
+    system_unit = system.removeprefix("local-")
+    if unit and (unit not in _METRES_PER_UNIT or (system_unit and system_unit != unit)):
+        raise SiteDrawError(
+            "unit_mismatch",
+            f"{item['feature_id']} 单位无效或与坐标系不一致: {unit} / {system}",
+        )
+    return unit or system_unit
+
+
 def draw_site(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="draw-site"):
@@ -145,46 +164,40 @@ def draw_site(project_dir: Path) -> dict:
         coordinate_system = str(boundary_item.get("coordinate_system") or "")
         unit = str(boundary_item.get("unit") or "")
         if calibrated:
-            if not coordinate_system and not unit:
+            boundary_unit = _coordinate_unit(boundary_item)
+            if not boundary_unit:
                 raise SiteDrawError(
                     "calibration_unit_missing",
                     "已标定但缺少 coordinate_system/unit，无法确定坐标尺度",
                 )
-            if unit not in ("", "m", "mm") and coordinate_system not in (
-                "local-m",
-                "local-mm",
-                "m",
-                "mm",
-            ):
+            # 只有全场采用同一单位，未声明的设施和道路才可继承边界单位。
+            units = [_coordinate_unit(item) for item in items]
+            if "" in units and len(set(units) - {""}) > 1:
+                missing = [item["feature_id"] for item, u in zip(items, units) if not u]
                 raise SiteDrawError(
-                    "unsupported_coordinate_system",
-                    f"不支持的坐标系/单位: {coordinate_system or unit}",
+                    "calibration_unit_missing",
+                    f"场地混用米和毫米，须单独声明坐标单位: {', '.join(missing)}",
                 )
-            scale = 0.001 if (unit == "mm" or coordinate_system == "local-mm") else 1.0
+            scale = _METRES_PER_UNIT[boundary_unit]
             unit = "m"
         else:
             scale = 1.0
+            units = [""] * len(items)
             coordinate_system = coordinate_system or "unknown"
             unit = unit or "unknown"
-        for item in items:
-            declared = str(item.get("unit") or "")
-            if calibrated and declared and declared not in ("m", "mm"):
-                raise SiteDrawError(
-                    "unit_mismatch",
-                    f"{item.get('feature_id')} 使用不支持的离散单位: {declared}",
-                )
         boundary = _polygon_ring(boundary_item, scale)
         features = []
         routes = []
-        for item in items:
+        for item, declared in zip(items, units):
             if item is boundary_item:
                 continue
+            item_scale = _METRES_PER_UNIT.get(declared, scale)
             if item.get("geometry", {}).get("type") == "Polygon":
                 features.append(
                     FeatureSpec(
                         id=str(item.get("feature_id")),
                         kind=str(item.get("kind") or "facility"),
-                        exterior=tuple(_polygon_ring(item, scale)),
+                        exterior=tuple(_polygon_ring(item, item_scale)),
                         stage=item.get("stage"),
                         label=str(item.get("purpose") or ""),
                     )
@@ -199,7 +212,7 @@ def draw_site(project_dir: Path) -> dict:
                 routes.append(
                     RouteSpec(
                         id=str(item.get("feature_id")),
-                        points=tuple(_line(item, scale)),
+                        points=tuple(_line(item, item_scale)),
                         width_m=float(width),
                         kind=str(item.get("kind") or "route"),
                         stage=item.get("stage"),
