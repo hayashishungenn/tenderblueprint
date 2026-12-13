@@ -81,7 +81,18 @@ def test_sf_relationship() -> None:
     assert (result.activities["B"].es, result.activities["B"].ef) == (0, 2)
     assert result.project_duration == 5
     assert result.activities["B"].total_float == 3
+    assert result.activities["A"].free_float == result.activities["A"].total_float == 0
+    # 独立作业把完工期限延至第 6 天，SF 关系的 1 天余量才可使用。
+    result = compute_cpm(
+        [act("A", 5), act("B", 2, Dependency("A", "SF", lag=1)), act("C", 6)]
+    )
     assert result.activities["A"].free_float == 1
+
+
+def test_negative_ss_lag_free_float_respects_project_finish() -> None:
+    result = compute_cpm([act("A", 10), act("B", 1, Dependency("A", "SS", lag=-2))])
+    a = result.activities["A"]
+    assert a.critical and a.free_float == a.total_float == 0
 
 
 def test_negative_lag() -> None:

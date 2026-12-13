@@ -137,7 +137,7 @@ def level_resources(
                 "先修正资源分配或活动引用后重试",
             ],
         }
-    current_resource = baseline_resource
+    current_assignments = assignments
     current_metrics = baseline_metrics
     evaluations = 0
     capped = False
@@ -155,7 +155,7 @@ def level_resources(
     )
 
     for activity in candidates:
-        best: tuple[int, dict, dict] | None = None
+        best: tuple[int, list[dict], dict] | None = None
         for candidate_start in range(activity.es, activity.ls + 1):
             if candidate_start == starts[activity.id]:
                 continue
@@ -171,7 +171,7 @@ def level_resources(
             trial_times = _times_with_starts(times, trial_starts)
             delta = candidate_start - starts[activity.id]
             trial_assignments = _shift_assignments(
-                assignments, activity.id, delta
+                current_assignments, activity.id, delta
             )
             trial_resource = build_resource_plan(
                 trial_times,
@@ -184,13 +184,11 @@ def level_resources(
             if _better(trial_metrics, current_metrics) and (
                 best is None or _better(trial_metrics, best[2])
             ):
-                best = (candidate_start, trial_resource, trial_metrics)
+                best = (candidate_start, trial_assignments, trial_metrics)
         if best is not None:
-            candidate_start, trial_resource, trial_metrics = best
+            candidate_start, current_assignments, current_metrics = best
             previous = starts[activity.id]
             starts[activity.id] = candidate_start
-            current_resource = trial_resource
-            current_metrics = trial_metrics
             moved.append(
                 {
                     "id": activity.id,
@@ -203,6 +201,17 @@ def level_resources(
             )
         if capped:
             break
+
+    # 以最终活动日期和累计平移后的显式区间复核，避免输出中间试算结果。
+    if moved:
+        current_metrics = _metrics(
+            build_resource_plan(
+                _times_with_starts(times, starts),
+                current_assignments,
+                limits,
+                date_resolver=date_resolver,
+            )
+        )
 
     project_end = max((value.ef for value in times.values()), default=0)
 
