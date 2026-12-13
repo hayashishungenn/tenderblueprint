@@ -153,7 +153,7 @@ def _preserved_signoff(
     }
 
 
-def _existing_signoffs(root: Path) -> dict[str, dict]:
+def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     path = root / "review" / "review-plan.json"
     if not path.is_file():
         return {}
@@ -162,6 +162,12 @@ def _existing_signoffs(root: Path) -> dict[str, dict]:
     except (OSError, json.JSONDecodeError):
         return {}
     if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
+        return {}
+    previous = data.get("artifact_sha256")
+    if not isinstance(previous, dict) or any(
+        previous.get(key) != hashes.get(key)
+        for key in ("document_report", "visual_report", "composition_coverage", "draft_manifest")
+    ):
         return {}
     result: dict[str, dict] = {}
     for task in data["tasks"]:
@@ -361,6 +367,9 @@ def build_review_plan(project_dir: Path) -> dict:
             "document_config": root / "data" / "document_config.json",
             "visual_config": root / "data" / "visual_config.json",
             "machine_prescreen": root / "review" / "machine-prescreen.json",
+            "visual_report": root / "build" / "visual" / "report.json",
+            "composition_coverage": root / "internal" / "coverage.json",
+            "draft_manifest": root / "internal" / "draft_manifest.json",
             "document_report": root / "build" / "document" / "report.json",
         }
         present = {name: path.is_file() for name, path in artifacts.items()}
@@ -382,7 +391,7 @@ def build_review_plan(project_dir: Path) -> dict:
             prescreen_report, _sha256_file(prescreen_path)
         )
         typography = _typography_summary(root)
-        missing = [name for name, exists in present.items() if not exists]
+        missing = [name for name, exists in present.items() if not exists and name not in ("composition_coverage", "draft_manifest")]
 
         artifact_sha256 = {
             name: _sha256_file(path) for name, path in artifacts.items()
@@ -425,7 +434,7 @@ def build_review_plan(project_dir: Path) -> dict:
         atomic_write_json(root / "review" / "visual-review.json", merged)
         visual_review = merged
 
-        existing_signoffs = _existing_signoffs(root)
+        existing_signoffs = _existing_signoffs(root, artifact_sha256)
         tasks = []
         for item in ROLE_TASKS:
             signoff = _preserved_signoff(

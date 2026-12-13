@@ -8,6 +8,7 @@ v4.3 最小纵向闭环：
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -381,8 +382,13 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             )
         blockers = any(i["severity"] == "error" for i in issues)
 
+        pdf_sha256 = None
+        if compile_pdf:
+            with pdf_path.open("rb") as stream:
+                pdf_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
         report = {
             "generated_at": utc_now(),
+            "pdf_sha256": pdf_sha256,
             "mode": "visual",
             "pdf": str(pdf_path.relative_to(root)).replace("\\", "/") if compile_pdf else None,
             "main_typ": "typesetting/visual/main.typ",

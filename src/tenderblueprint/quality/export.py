@@ -158,18 +158,19 @@ def _validate_review_plan(
                     "actual": (actual or "")[:12],
                 }
             )
-    # document_report 为可选绑定：review 时报告存在才绑定；绑定后删改/过期一律阻断，
-    # 未绑定（历史/合成项目无 build 报告）不因此阻断，由排版门禁按报告存在性判定。
-    bound_report = bound.get("document_report")
-    if isinstance(bound_report, str) and "document_report" in current:
-        if bound_report != current.get("document_report"):
-            mismatches.append(
-                {
-                    "artifact": "document_report",
-                    "expected": bound_report[:12],
-                    "actual": (current.get("document_report") or "")[:12],
-                }
-            )
+    # 仅核对本次交付模式。签认后移走已绑定文件也须使签认失效。
+    optional = ["composition_coverage", "draft_manifest"]
+    optional.extend(f"{mode}_report" for mode in ("document", "visual") if f"{mode}_pdf" in current)
+    for name in optional:
+        # 旧工程允许评审后补充排版诊断，仍须通过排版检查。组稿必须绑定构建报告。
+        if name.endswith("_report") and bound.get(name) is None and "composition_coverage" not in current:
+            continue
+        if bound.get(name) != current.get(name):
+            mismatches.append({
+                "artifact": name,
+                "expected": str(bound.get(name) or "")[:12],
+                "actual": (current.get(name) or "")[:12],
+            })
     if mismatches:
         raise ExportError(
             "artifact_hash_mismatch",
@@ -666,6 +667,53 @@ def _publish_staged(
     return []
 
 
+def _validate_composition(path: Path, modes: dict, bid_modes: dict) -> None:
+    from ..contracts import FORMAT_VERSIONS
+
+    data = _load_json_strict(path, "coverage", "组稿覆盖报告")
+    if (
+        not isinstance(data, dict)
+        or data.get("format") != "tenderblueprint-composition-coverage"
+        or data.get("format_version") != FORMAT_VERSIONS["composition_coverage"]
+        or data.get("needs_migration") is not False
+        or not isinstance(data.get("adjudications"), list)
+        or not isinstance(data.get("conflicts"), list)
+    ):
+        raise ExportError("coverage_invalid", "组稿覆盖报告无效或需要迁移")
+    draft = data.get("draft")
+    if (
+        not isinstance(draft, dict)
+        or draft.get("draft_only") is not False
+        or draft.get("workspace") is not False
+        or draft.get("module_ids") != []
+        or data.get("synthetic") is not False
+        or not isinstance(data.get("source"), dict)
+        or data["source"].get("package_kind") == "public_synthetic"
+    ):
+        raise ExportError("draft_workspace", "草稿、模拟组稿或未确认身份的组稿禁止正式导出")
+    layers = data.get("layers")
+    summary = data.get("summary")
+    if (
+        not isinstance(layers, dict)
+        or layers.get("structural_coverage") is not True
+        or layers.get("content_ready") is not True
+        or not isinstance(summary, dict)
+        or summary.get("content_ready") is not True
+        or summary.get("unresolved_conflicts") != 0
+        or summary.get("required_pending_parameters") != 0
+        or summary.get("project_blockers") != 0
+        or data.get("project_blockers") != []
+        or data.get("complete") is not True
+        or (summary.get("mandatory_total") != 0 and data.get("mandatory_complete") is not True)
+        or data.get("blocked") is not False
+        or not isinstance(data.get("modes"), list)
+        or any(mode not in data["modes"] or bid_modes[mode] != data.get("bid_mode") for mode in modes)
+    ):
+        raise ExportError("coverage_not_ready", "组稿尚有缺口、阻断项或交付模式不匹配")
+    if "standards" not in data:
+        raise ExportError("standards_invalid", "组稿缺少标准核查依据，请重新组稿")
+
+
 def export_project(
     project_dir: Path,
     include_visual: bool = False,
@@ -708,7 +756,6 @@ def export_project(
         document_config_path = root / "data" / "document_config.json"
         visual_config_path = root / "data" / "visual_config.json"
         prescreen_path = root / "review" / "machine-prescreen.json"
-        document_report_path = root / "build" / "document" / "report.json"
 
         review_plan = None
         visual_review = None
@@ -739,6 +786,13 @@ def export_project(
             current_hashes["visual_pdf"] = expected_modes["visual"]["sha256"]
 
         if not draft:
+            from ..requirements.effective import PENDING_REL
+            from ..standards.integration import formal_check
+
+            pending = root / PENDING_REL
+            if pending.exists() or pending.is_symlink():
+                raise ExportError("addendum_pending", "补遗待审")
+            formal_check(root)
             review_plan = _load_json_strict(
                 review_path, "review_plan", "评审计划"
             )
@@ -801,8 +855,17 @@ def export_project(
                 current_hashes["visual_page_index"] = _sha256(
                     visual_page_index_path
                 )
-            if want_document and document_report_path.is_file():
-                current_hashes["document_report"] = _sha256(document_report_path)
+            coverage_path = root / "internal" / "coverage.json"
+            marker = root / "internal" / "draft_manifest.json"
+            if marker.exists() or _is_link_component(marker):
+                raise ExportError("draft_workspace", "草稿工作区禁止正式导出")
+            if coverage_path.exists() or _is_link_component(coverage_path):
+                _validate_composition(coverage_path, expected_modes, bid_modes)
+                current_hashes["composition_coverage"] = _sha256(coverage_path)
+            for mode in expected_modes:
+                report_path = root / "build" / mode / "report.json"
+                if report_path.is_file():
+                    current_hashes[f"{mode}_report"] = _sha256(report_path)
             _validate_review_plan(review_plan, current_hashes, required_artifacts)
             _validate_scoring(scoring_report)
             _validate_matrix(matrix_report)
@@ -851,7 +914,7 @@ def export_project(
             typography_summary = _validate_typography_gate(root) if want_document else None
             # S47 compose→build 正式验证绑定：项目含组稿 coverage 时，
             # 当前模式必须有 build 报告且页数与 PDF 一致，禁止复制文件冒充有效构建。
-            if (root / "internal" / "coverage.json").is_file():
+            if "composition_coverage" in current_hashes:
                 from ..typesetting.delivery import check_build_binding
 
                 for _mode in expected_modes:
@@ -869,6 +932,7 @@ def export_project(
                         report=_report,
                         mode=_mode,
                         pdf_pages=expected_modes[_mode]["pages"],
+                        pdf_sha256=expected_modes[_mode]["sha256"],
                     )
                     if not _check["ok"]:
                         _first = _check["errors"][0]

@@ -21,8 +21,10 @@ review_status 取 REVIEW_STATUSES，不另造同义状态字符串。
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
+import uuid
 from pathlib import Path
 
 from ..contracts import (
@@ -38,14 +40,14 @@ from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
     load_state,
+    safe_project_path,
     utc_now,
 )
-from .addendum import AddendumError, apply_addendums
+from .addendum import PENDING_REL, AddendumError, _apply_addendums, _replay_lock
 from .candidates import MIN_EXCERPT_CHARS, _load_index, _normalize, _read_page_texts
 from .matrix import MatrixError, _active_requirements
 
 EFFECTIVE_REL = "analysis/effective-requirements.json"
-PENDING_REL = "analysis/effective-diff-pending.json"
 
 # 旧登记 category（candidates.CATEGORIES）→ 契约 class 映射。
 _LEGACY_CLASS_MAP = {
@@ -1045,7 +1047,9 @@ def _load_pending(root: Path) -> dict | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise EffectiveError("pending_invalid", f"待审差异解析失败: {exc}") from exc
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict) or not isinstance(data.get("diff"), dict):
+        raise EffectiveError("pending_invalid", "待审差异结构无效")
+    return data
 
 
 def _previous_effective_map(root: Path) -> dict[str, dict]:
@@ -1064,7 +1068,9 @@ def _previous_effective_map(root: Path) -> dict[str, dict]:
     return result
 
 
-def build_effective_report_from_project(project_dir: Path, *, write: bool = True) -> dict:
+def build_effective_report_from_project(
+    project_dir: Path, *, write: bool = True, _lock: ProjectLock | None = None,
+) -> dict:
     """由 data/requirements.json 登记重建有效要求报告（链尾有效、删除留史）。
 
     替代链双向引用由 matrix._active_requirements 校验（与响应矩阵同一
@@ -1073,7 +1079,7 @@ def build_effective_report_from_project(project_dir: Path, *, write: bool = True
     pending_review，不在本层静默冒充已核。
     """
     root = Path(project_dir).expanduser().resolve()
-    with ProjectLock(root, purpose="effective-requirements"):
+    with _replay_lock(root, "effective-requirements", _lock):
         state = load_state(root)
         sources = _registry_list(root, "sources.json", "source", required=True)
         requirements_raw = _registry_list(root, "requirements.json", "requirement")
@@ -1155,18 +1161,68 @@ def build_effective_report_from_project(project_dir: Path, *, write: bool = True
         return report
 
 
-def _read_batch_header(path: Path) -> tuple[str, int, dict]:
+def _read_batch_header(path: Path) -> tuple[str, int, str]:
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise EffectiveError("addendum_unreadable", f"补遗文件不存在: {path}") from exc
-    except json.JSONDecodeError as exc:
+        raw = path.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except OSError as exc:
+        raise EffectiveError("addendum_unreadable", "补遗文件缺失或无法读取") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise EffectiveError("addendum_unreadable", f"补遗文件解析失败: {exc}") from exc
     if not isinstance(doc, dict):
         raise EffectiveError("order_unknown", "补遗批次须为含 sequence/batch 的对象，顺序不可证明")
     batch_id = str(doc.get("batch") or doc.get("batch_id") or path.stem).strip()
     seq = doc.get("sequence", doc.get("order"))
-    return batch_id, seq, doc  # type: ignore[return-value]
+    return batch_id, seq, hashlib.sha256(raw).hexdigest()
+
+
+def _json_digest(value: object) -> str:
+    raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _pending_id(prepared: dict) -> str:
+    # 摘要覆盖整个待审对象，包含冻结项、回退快照、顺序、文件位置和校验选项。
+    diff = dict(prepared["diff"])
+    diff.pop("diff_id", None)
+    return "diff-" + _json_digest({**prepared, "diff": diff})
+
+
+_REGISTRIES = (
+    "data/requirements.json", "data/evidence.json", "data/conflicts.json",
+    "data/criteria.json", "data/scoring_rules.json",
+)
+
+
+def _baseline_digest(root: Path) -> str:
+    """绑定补遗校验和评分依赖的登记、原件及提取文本，缺件也区分于空文件。"""
+    relatives = {*_REGISTRIES, "data/sources.json", "analysis/index.json"}
+    for source in _registry_list(root, "sources.json", "source", required=True):
+        if source.get("path"):
+            relatives.add(str(source["path"]))
+    for source in (_load_index(root) or {}).get("sources", []):
+        for entry in source.get("pages") or []:
+            if entry.get("text_path"):
+                relatives.add(str(entry["text_path"]))
+    hashes: dict[str, str | None] = {}
+    for rel in sorted(relatives):
+        path = safe_project_path(root, rel)
+        if path.is_file():
+            with path.open("rb") as stream:
+                hashes[rel] = hashlib.file_digest(stream, "sha256").hexdigest()
+        else:
+            hashes[rel] = None
+    return _json_digest({"project_id": load_state(root)["project_id"], "files": hashes})
+
+
+def _snapshot_digest(report: dict) -> str:
+    """允许待审期间刷新报告的时间和冻结标记，核对所有实际要求及其继承字段。"""
+    records = {
+        row["req_id"]: {k: v for k, v in row.items() if k not in ("effective", "frozen")}
+        for key in ("requirements", "history", "frozen")
+        for row in report.get(key) or []
+    }
+    return _json_digest(records)
 
 
 def prepare_addendum_replay(
@@ -1185,6 +1241,14 @@ def prepare_addendum_replay(
     analysis/effective-diff-pending.json 供核准/驳回消费。
     """
     root = Path(project_dir).expanduser().resolve()
+    with ProjectLock(root, purpose="effective-prepare") as lock:
+        return _prepare_locked(lock, batch_paths, allow_needs_check)
+
+
+def _prepare_locked(
+    lock: ProjectLock, batch_paths: list[Path] | tuple[Path, ...] | Path, allow_needs_check: bool,
+) -> dict:
+    root = lock.root
     existing_pending = _load_pending(root)
     if isinstance(existing_pending, dict):
         raise EffectiveError(
@@ -1198,19 +1262,20 @@ def prepare_addendum_replay(
     headers: list[dict] = []
     for path in paths:
         resolved = Path(path).expanduser().resolve()
-        batch_id, seq, _doc = _read_batch_header(resolved)
-        headers.append({"batch_id": batch_id, "sequence": seq, "file": str(resolved)})
+        batch_id, seq, digest = _read_batch_header(resolved)
+        headers.append({"batch_id": batch_id, "sequence": seq, "file": str(resolved), "sha256": digest})
     # 顺序门（复用纯函数口径）：缺失/重复/非递增一律阻断，不提交任何一批
     _check_batch_order([
         {"batch_id": h["batch_id"], "sequence": h["sequence"]} for h in headers
     ])
 
+    baseline = _baseline_digest(root)
     batch_reports: list[dict] = []
-    for header, path in zip(headers, paths):
-        resolved = Path(path).expanduser().resolve()
+    for header in headers:
         try:
-            report = apply_addendums(
-                root, resolved, commit=False, allow_needs_check=allow_needs_check
+            report = _apply_addendums(
+                root, Path(header["file"]), commit=False, allow_needs_check=allow_needs_check,
+                expected_sha256=header["sha256"], _lock=lock,
             )
         except AddendumError as exc:
             raise EffectiveError(
@@ -1238,7 +1303,7 @@ def prepare_addendum_replay(
             )
         batch_reports.append({**header, "report": report})
 
-    frozen_report = build_effective_report_from_project(root, write=False)
+    frozen_report = build_effective_report_from_project(root, write=False, _lock=lock)
     by_req_id: dict[str, dict] = {}
     for key in ("requirements", "frozen", "history"):
         for rec in frozen_report.get(key) or []:
@@ -1250,9 +1315,7 @@ def prepare_addendum_replay(
         entries = report.get("entries") or []
         already = bool(entries) and all(e.get("already_applied") for e in entries)
         batch_summaries.append({
-            "batch_id": header["batch_id"],
-            "sequence": header["sequence"],
-            "file": header["file"],
+            **header,
             "already_applied": already,
             "entry_count": len(entries),
         })
@@ -1299,20 +1362,16 @@ def prepare_addendum_replay(
                 "new": new_values if entry.get("action") != "delete" else None,
                 "review_status": "pending_review",
             })
-    diff_id = stable_id(
-        "diff",
-        "|".join(f"{h['batch_id']}@{h['sequence']}" for h in headers),
-        "|".join(sorted({e['target_req_id'] for e in diff_entries})),
-    )
     already_batches = [b["batch_id"] for b in batch_summaries if b["already_applied"]]
     prepared = {
+        "baseline_sha256": baseline,
+        "review_id": uuid.uuid4().hex,
         "frozen": copy.deepcopy(
             [r for r in frozen_report.get("requirements") or []
              if str(r.get("req_id")) in {e["target_req_id"] for e in diff_entries}
              or set(r.get("criterion_refs") or []) & {c for e in diff_entries for c in e["criterion_ids"]}]
         ),
         "diff": {
-            "diff_id": diff_id,
             "status": "pending_review",
             "batches": batch_summaries,
             "entries": diff_entries,
@@ -1323,8 +1382,10 @@ def prepare_addendum_replay(
         "rollback": {"effective_snapshot": frozen_report, "restored": False},
         "order": [{"batch_id": h["batch_id"], "sequence": h["sequence"]} for h in headers],
     }
-    with ProjectLock(root, purpose="effective-prepare"):
-        atomic_write_json(root / PENDING_REL, copy.deepcopy(prepared))
+    prepared["diff"]["diff_id"] = _pending_id(prepared)
+    if _baseline_digest(root) != baseline:
+        raise EffectiveError("baseline_changed", "备审期间项目依据发生变化，请重新备审")
+    atomic_write_json(root / PENDING_REL, copy.deepcopy(prepared))
     return prepared
 
 
@@ -1336,16 +1397,15 @@ def _backup_files(root: Path, rel_paths: list[str]) -> dict[str, bytes | None]:
     return backups
 
 
-def _restore_files(root: Path, backups: dict[str, bytes | None]) -> None:
-    with ProjectLock(root, purpose="effective-rollback"):
-        for rel, content in backups.items():
-            path = root / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if content is None:
-                if path.exists():
-                    path.unlink()
-            else:
-                path.write_bytes(content)
+def _restore_files(lock: ProjectLock, backups: dict[str, bytes | None]) -> None:
+    for rel, content in backups.items():
+        path = lock.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if content is None:
+            if path.exists():
+                path.unlink()
+        elif not path.is_file() or path.read_bytes() != content:
+            path.write_bytes(content)
 
 
 def _require_pending_match(root: Path, prepared: dict, action: str) -> dict:
@@ -1356,7 +1416,8 @@ def _require_pending_match(root: Path, prepared: dict, action: str) -> dict:
         raise EffectiveError("pending_missing", f"没有待审差异，不能{action}")
     current = pending.get("diff") or {}
     if (
-        current.get("diff_id") != diff.get("diff_id")
+        _json_digest(pending) != _json_digest(prepared)
+        or not current.get("diff_id")
         or current.get("status") != "pending_review"
     ):
         raise EffectiveError(
@@ -1382,32 +1443,44 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
     重复新增有效要求。评分 criteria 同步见 scoring_effect。
     """
     root = Path(project_dir).expanduser().resolve()
+    # 移除待审标记、同步评分、写报告及失败回滚均在同一把项目锁内完成。
+    with ProjectLock(root, purpose="effective-approve") as lock:
+        return _approve_locked(lock, prepared)
+
+
+def _approve_locked(lock: ProjectLock, prepared: dict) -> dict:
+    root = lock.root
     diff = (prepared or {}).get("diff") or {}
     if diff.get("status") != "pending_review":
         raise EffectiveError("diff_not_pending",
                              f"差异不在待审状态，不能核准: {diff.get('status')!r}")
-    _require_pending_match(root, prepared, "核准")
-    batch_files = [
-        ((b.get("file") or ""), b.get("batch_id") or "")
-        for b in diff.get("batches") or []
-    ]
-    if not batch_files:
+    pending = _require_pending_match(root, prepared, "核准")
+    diff = pending["diff"]
+    if diff["diff_id"] != _pending_id(pending):
+        raise EffectiveError("pending_mismatch", "待审内容已改变或缺少摘要，请驳回并重新备审")
+    batches = diff.get("batches") or []
+    if not batches:
         raise EffectiveError("order_unknown", "待审差异缺少批次文件，顺序不可证明")
+    frozen_snapshot = pending["rollback"]["effective_snapshot"]
+    if (
+        pending.get("baseline_sha256") != _baseline_digest(root)
+        or _snapshot_digest(frozen_snapshot)
+        != _snapshot_digest(build_effective_report_from_project(root, write=False, _lock=lock))
+    ):
+        raise EffectiveError("baseline_changed", "项目依据已变化，请驳回并重新备审")
     rel_paths = [
-        "data/requirements.json", "data/evidence.json", "data/conflicts.json",
-        "data/criteria.json", "data/scoring_rules.json",
-        EFFECTIVE_REL, PENDING_REL, "project-state.json",
-        "analysis/scoring-effect.json",
+        *_REGISTRIES, EFFECTIVE_REL, PENDING_REL, "project-state.json",
+        "analysis/scoring-effect.json", "analysis/addendum-report.json",
     ]
     backups = _backup_files(root, rel_paths)
-    frozen_snapshot = copy.deepcopy((prepared.get("rollback") or {}).get("effective_snapshot") or {})
     reports: list[dict] = []
     try:
-        for file_value, _batch_id in batch_files:
-            report = apply_addendums(
-                root, Path(str(file_value)),
+        for batch in batches:
+            report = _apply_addendums(
+                root, Path(batch["file"]),
                 commit=True,
                 allow_needs_check=bool(diff.get("allow_needs_check", False)),
+                expected_sha256=batch["sha256"], _lock=lock,
             )
             not_applied = [
                 entry
@@ -1418,20 +1491,17 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
             if not_applied:
                 raise EffectiveError(
                     "replay_not_applied",
-                    f"批次 {report.get('batch') or file_value} 存在未提交条目，整批回滚",
+                    f"批次 {batch['batch_id']} 存在未提交条目，整批回滚",
                     {"entries": [e.get("addendum_id") for e in not_applied]},
                 )
             reports.append(report)
-        pending_path = root / PENDING_REL
-        if pending_path.is_file():
-            with ProjectLock(root, purpose="effective-approve"):
-                pending_path.unlink()
-        effective_report = build_effective_report_from_project(root, write=True)
+        _require_pending_match(root, pending, "核准")
+        (root / PENDING_REL).unlink()
+        effective_report = build_effective_report_from_project(root, write=True, _lock=lock)
         # 评分同步（延迟导入，避免与 scoring_effect 循环引用）
         from .scoring_effect import build_scoring_effect_from_project, sync_criteria_to_effective
-        sync_summary = sync_criteria_to_effective(root, effective_report)
-        scoring_effect_view = build_scoring_effect_from_project(root, write=True)
-        effective_report = build_effective_report_from_project(root, write=True)
+        sync_summary = sync_criteria_to_effective(root, effective_report, _lock=lock)
+        scoring_effect_view = build_scoring_effect_from_project(root, write=True, _lock=lock)
         diff_done = copy.deepcopy(diff)
         diff_done["status"] = "verified"
         return {
@@ -1444,7 +1514,7 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
             "scoring_effect": scoring_effect_view,
         }
     except Exception as exc:  # noqa: BLE001 - 整套回滚后统一报错
-        _restore_files(root, backups)
+        _restore_files(lock, backups)
         code = getattr(exc, "code", exc.__class__.__name__)
         raise EffectiveError(
             "replay_failed_rolled_back",
@@ -1456,16 +1526,16 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
 def reject_addendum_replay(project_dir: Path, prepared: dict | None = None) -> dict:
     """驳回待审差异：清除 pending、解冻旧项，恢复后有效报告返回。"""
     root = Path(project_dir).expanduser().resolve()
-    _require_pending_match(root, prepared or {}, "驳回")
-    frozen_snapshot = copy.deepcopy(
-        ((prepared or {}).get("rollback") or {}).get("effective_snapshot") or {}
-    )
-    with ProjectLock(root, purpose="effective-reject"):
-        pending_path = root / PENDING_REL
-        if pending_path.is_file():
-            pending_path.unlink()
-    effective_report = build_effective_report_from_project(root, write=True)
-    diff = copy.deepcopy((prepared or {}).get("diff") or {})
+    with ProjectLock(root, purpose="effective-reject") as lock:
+        pending = _require_pending_match(root, prepared or {}, "驳回")
+        (root / PENDING_REL).unlink()
+        try:
+            effective_report = build_effective_report_from_project(root, write=True, _lock=lock)
+        except Exception:
+            atomic_write_json(root / PENDING_REL, pending)
+            raise
+    frozen_snapshot = (pending.get("rollback") or {}).get("effective_snapshot") or {}
+    diff = pending["diff"]
     diff["status"] = "rejected"
     return {
         "frozen": frozen_snapshot,

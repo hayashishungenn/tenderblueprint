@@ -83,6 +83,10 @@ def _detect_building_type(text: str) -> str | None:
     return None
 
 
+def _clauses(text: str) -> list[str]:
+    return re.split(r"[，,。；;！？!?\n]", re.sub(r"[ \t]+", "", text))
+
+
 def _detect_inputs(text: str) -> list[str]:
     found: list[str] = []
     checks = [
@@ -92,8 +96,12 @@ def _detect_inputs(text: str) -> list[str]:
         ("图纸", ("图纸", "施工图")),
         ("合同", ("合同文件", "合同条款")),
     ]
+    clauses = _clauses(text)
+    missing = r"(?:没有|未(?:提供|上传|收到|给出|附|拿到|取得|提交)|缺(?:少|失)?|无|不存在|没给|没收到|没提供)"
     for label, words in checks:
-        if _contains(text, *words):
+        target = "(?:" + "|".join(map(re.escape, words)) + ")"
+        negated = rf"{missing}.{{0,8}}{target}|{target}(?:目前|尚|暂|还)?{missing}(?:$|并|请|先)"
+        if _contains(text, *words) and not any(re.search(negated, c) for c in clauses):
             found.append(label)
     # 仅出现“技术标”不算提供了招标文件。
     return found
@@ -162,11 +170,29 @@ def _detect_page_limit(text: str) -> tuple[int | None, int | None]:
 
 
 def _detect_private_permission(text: str, focus: list[str]) -> tuple[str, list[str]]:
-    if _contains(text, "不用本机", "不要用本机", "不用历史标书", "不要用历史", "不用私有", "不要使用私有", "禁止使用私有"):
+    clauses = [c for c in _clauses(text) if _contains(c, "本机", "历史", "私有", "本地库")]
+    denied = r"勿|别|禁止|不得|不许|不准|不再|不要|不用|不使用|不允许|不授权|不沿用|不复用|不参考|不读取|不调用|未授权|未获授权|没有授权|无授权|无权|撤销|取消|禁用|拒绝"
+    if any(re.search(denied, c) for c in clauses):
         return "denied", []
-    if _contains(text, "沿用本机", "用本机", "本机历史", "历史标书", "私有库", "本机屋面", "沿用"):
+    use = r"(?:沿用|复用|使用|调用|参考|读取|用|按)(?:本次|已有|之前的)?(?:本机|历史|私有|本地库)"
+    granted = r"(?:本机|历史|私有|本地库).{0,8}(?:允许使用|已授权)"
+    uncertain = r"能否|是否|可否|吗|未经|暂缓|不|无需|避免|尚未|如果|若|需要授权"
+    if not re.search(r"[?？]", text) and any(
+        re.search(use, c) or re.search(granted, c)
+        for c in clauses if not re.search(uncertain, c)
+    ):
         return "allowed", list(focus)
     return "unknown", []
+
+
+def _formal_authorized(text: str) -> bool:
+    """仅明确授权正式交付才置位，签认及询问不构成授权。"""
+    if re.search(r"[?？]|是否|能否|可否|吗|未授权|未获授权|没有授权|未经授权|撤销授权|取消授权", text):
+        return False
+    clauses = [c for c in _clauses(text) if _contains(c, "导出", "交付", "发布")]
+    if any(re.search(r"未|无授权|无权|没有|禁止|勿|别|不|撤销|取消|暂缓|拒绝|待.*授权|若|如果", c) for c in clauses):
+        return False
+    return any(re.search(r"授权正式(?:导出|交付|发布)|正式授权(?:导出|交付|发布)", c) for c in clauses)
 
 
 def diff_against_hard_constraints(intent: dict, hard: dict | None) -> list[dict]:
@@ -270,7 +296,7 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
         "target_pages": target_pages,
         "private_permission": private_permission,
         "private_scope": private_scope,
-        "formal_authorization": _contains(raw, "已授权正式", "授权正式导出", "签认完成", "正式授权"),
+        "formal_authorization": _formal_authorized(raw),
         "demo": _contains(raw, "演示入口", "demo", "样例项目"),
         "external_upload": False,
         "load_local_model": False,
@@ -280,6 +306,8 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
         "tender_requirements": [],
     }
     intent["conflicts"] = diff_against_hard_constraints(intent, hard_constraints)
+    if (hard_constraints or {}).get("private_allowed") is False:
+        intent.update(private_permission="denied", private_scope=[])
     must_confirm: list[str] = []
     if intent["location"] is None and effective != "pure_template":
         must_confirm.append("项目所在地未提供，标准适用性待确认")

@@ -441,16 +441,18 @@ def validate_delivery_manifest(manifest: object, *, expected_mode: str, expected
     return {"errors": errors, "ok": not errors}
 
 
-def check_build_binding(*, report: object, mode: str, pdf_pages: int | None) -> dict:
+def check_build_binding(*, report: object, mode: str, pdf_pages: int | None, pdf_sha256: str | None = None) -> dict:
     """compose 输出须经 build 正式验证：报告页数/模式须与当前 PDF 一致，禁止复制冒充。"""
     errors: list[dict] = []
     if not isinstance(report, dict):
-        return {"errors": [_err("build_report_missing", f"{mode} 缺 build 报告{mode if False else ''}，compose 输出未走正式构建验证")], "ok": False}
+        return {"errors": [_err("build_report_missing", f"{mode} 缺 build 报告，compose 输出未走正式构建验证")], "ok": False}
     if report.get("mode") != mode:
         errors.append(_err("build_mode_mismatch", f"build 报告模式 {report.get('mode')!r} 与期望 {mode!r} 不一致"))
     if pdf_pages is not None and report.get("pages") != pdf_pages:
         errors.append(_err("build_pages_mismatch", f"build 报告页数 {report.get('pages')} 与 PDF 页数 {pdf_pages} 不一致"))
-    if report.get("blockers"):
+    if pdf_sha256 is not None and report.get("pdf_sha256") != pdf_sha256:
+        errors.append(_err("build_pdf_mismatch", "构建报告未绑定当前 PDF，请重新构建并评审"))
+    if report.get("blockers") is not False:
         errors.append(_err("build_blockers", "build 报告存在阻断项"))
     return {"errors": errors, "ok": not errors}
 

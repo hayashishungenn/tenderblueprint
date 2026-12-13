@@ -113,6 +113,14 @@ def mark_completed(state: dict, step: str, outputs: list[str] | None = None, dig
 def record_failure(state: dict, step: str, code: str, message: str) -> dict:
     entry = _step(state, step)
     entry["status"] = "failed"
+    affected = STEPS[STEPS.index(step):]
+    for downstream in affected[1:]:
+        item = _step(state, downstream)
+        if item.get("status") == "completed":
+            item["status"] = "stale"
+    for signoff in state.get("signoffs") or []:
+        if signoff.get("step") in affected and signoff.get("status") == "verified":
+            signoff["status"] = "expired"
     state.setdefault("failures", []).append({"step": step, "code": code, "message": str(message)})
     return state
 
@@ -217,7 +225,7 @@ def resume_compare(state: dict, current_digests: dict) -> dict:
     stored = state.get("digests") or {}
     changed = {
         key: value for key, value in (current_digests or {}).items()
-        if key in DIGEST_CATEGORIES and value is not None and stored.get(key) != value
+        if key in DIGEST_CATEGORIES and stored.get(key) != value
     }
     if not changed:
         nxt = first_incomplete_step(state)
@@ -288,14 +296,14 @@ def build_status_message(
                 if out not in seen:
                     seen.add(out)
                     files.append(out)
-    delivery = (state.get("steps") or {}).get("delivery_record") or {}
     has_verified_delivery_signoff = any(
         s.get("step") == "delivery_record" and s.get("status") == "verified"
         for s in (state.get("signoffs") or [])
     )
     formal_ready = bool(
-        delivery.get("status") == "completed"
-        and state.get("formal_authorized")
+        first_incomplete_step(state) is None
+        and state.get("formal_authorized") is True
+        and not (unmet_requirements or missing_figures or must_confirm)
         and has_verified_delivery_signoff
     )
     return {

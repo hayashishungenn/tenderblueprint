@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -224,10 +225,16 @@ def write_venv_runner(workdir: Path) -> Path:
     return runner
 
 
+def _new_run(parent: Path) -> Path:
+    """每轮独占新目录，保留已有文件和上轮演练产物。"""
+    parent = Path(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=parent, prefix="s48-"))
+
+
 def fresh_install_drill(workdir: Path, *, install_timeout: int = 600, build_timeout: int = 600) -> dict:
     """uv build → 仓外临时 venv 安装 wheel → 断开源码生成三类草稿。"""
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir = _new_run(workdir)
     details: dict = {"synthetic": True}
     uv = shutil.which("uv")
     if uv is None:
@@ -406,12 +413,9 @@ def private_reuse_drill(workdir: Path) -> dict:
     )
     from .capability import SkillEntryError
 
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir = _new_run(workdir)
     source_ws = REPO_ROOT / "examples" / "distill-roof" / "expected"
     workspace = workdir / "workspace-original"
-    if workspace.exists():
-        shutil.rmtree(workspace)
     shutil.copytree(source_ws, workspace)
     library = workdir / "lib"
     build_release(workspace, library, "1.0.0", package_kind="private", created_at="2026-12-12T00:00:00Z")
@@ -457,8 +461,7 @@ def private_reuse_drill(workdir: Path) -> dict:
 
 
 def low_load_drill(workdir: Path) -> dict:
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir = _new_run(workdir)
     probe = probe_capabilities(workdir / "missing-private-library")
     ll = probe.get("low_load") or {}
     passed = bool(
@@ -481,8 +484,7 @@ def low_load_drill(workdir: Path) -> dict:
 
 
 def failure_recovery_drill(workdir: Path) -> dict:
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir = _new_run(workdir)
     sub: dict = {}
 
     # 1) 编译失败：好版 PDF 先留存副本，坏语法编译不得报成功。
@@ -606,8 +608,7 @@ def failure_recovery_drill(workdir: Path) -> dict:
 
 
 def run_all_drills(workdir: Path, *, include_fresh_install: bool = True) -> dict:
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
+    workdir = _new_run(workdir)
     results: dict = {}
 
     def _safe(name: str, fn) -> None:

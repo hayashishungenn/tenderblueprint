@@ -188,6 +188,28 @@ def js_plan():
     return next(p for p in plans if p["pilot_id"] == "s46-js-roof-waterproof")
 
 
+@pytest.mark.parametrize(("dependency", "change"), [
+    ("depends_sources", {"type": "source_revocation", "revoked_source_ids": ["isolated"]}),
+    ("depends_materials", {"type": "material_system_change", "affected_materials": ["isolated"]}),
+    ("depends_schedule", {"type": "schedule_change", "affected_schedule_refs": ["isolated"]}),
+])
+def test_independent_figure_invalidates_plan(js_plan, dependency, change):
+    assert apply_change(js_plan, change)["plan_still_complete"] is True
+    figure = {"figure_id": "isolated-fig", dependency: ["isolated"]}
+    plan = {**js_plan, "figures": [*js_plan.get("figures", []), figure]}
+    result = apply_change(plan, change)
+    assert result["affected_blocks"] == []
+    assert result["affected_figures"] == ["isolated-fig"]
+    assert result["plan_still_complete"] is False
+
+
+def test_unrelated_change_does_not_restore_incomplete_plan(js_plan):
+    result = apply_change({**js_plan, "sections": []}, {
+        "type": "source_revocation", "revoked_source_ids": ["isolated"],
+    })
+    assert not result["plan_still_complete"]
+
+
 def test_material_change_invalidates_roll_only(js_plan):
     result = apply_change(js_plan, {
         "type": "material_system_change",
@@ -280,6 +302,17 @@ def test_safety_routing_routine_by_risk():
     result = route_safety({"risks": ["高处作业", "临时用电"]}, "临边作业与配电箱检查")
     assert result["route"] == "routine_safety"
     assert any("临边" in m for m in result["measures"])
+
+
+@pytest.mark.parametrize("risks", [[], ["深基坑开挖"]])
+@pytest.mark.parametrize("required", [True, False])
+def test_registered_gaps_survive_without_description(risks, required):
+    plan = {"risks": risks, "special_design": {"required": required, "gaps": ["待审核"]}}
+    gaps = special_design_gaps(plan)
+    assert route_safety(plan)["special_design_gaps"] == gaps
+    items = [g["item"] for g in gaps]
+    assert "待审核" in items
+    assert ("专业审核记录" in items) is required
 
 
 def test_special_design_gaps_listed():

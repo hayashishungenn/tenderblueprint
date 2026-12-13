@@ -11,6 +11,12 @@ from pathlib import Path
 
 _REF_KEYS = ("group", "id", "source", "locator")
 _CARD_KEYS = ("title", "when", "body", "fields", "avoid")
+_DETAILS = {
+    "steps": ("method", "施工顺序"),
+    "checks": ("checks", "检查要点"),
+    "exceptions": ("checks", "异常处理"),
+    "figure": ("scope", "待补图"),
+}
 _PRIVATE = re.compile(
     r"[a-zA-Z]:[\\/]|\\\\|https?://|(?:^|\s)/(?:home|Users|mnt)/|"
     r"身份证|统一社会信用代码|法定代表人|投标人名称|有限公司|\d{11,}|"
@@ -63,6 +69,33 @@ def _verify_refs(cards: list[dict], db_path: Path) -> dict[tuple[str, ...], str]
     return hashes
 
 
+def bound_check_card(page: dict) -> dict:
+    """从已绑定的三个正文块还原检查页，卡片原字段已在入口拒绝换行。"""
+    ids = page["block_ids"]
+    if len(ids) != 3 or len(page["items"]) != 3:
+        raise ValueError("检查页缺少已绑定的正文块")
+    if [qid.rsplit("/", 1)[-1] for qid in ids] != ["method", "checks", "scope"]:
+        raise ValueError("检查页正文块顺序错误")
+    method, checks, scope = (item.split("\n") for item in page["items"])
+    if (not checks[0].startswith("项目核对　") or len(scope) < 2
+            or not scope[0].startswith("适用条件　") or not scope[1].startswith("复核提醒　")):
+        raise ValueError("检查页项目核对或适用条件信息缺失")
+    card = {
+        "title": page["title"], "body": method[0],
+        "fields": checks[0].removeprefix("项目核对　"),
+        "when": scope[0].removeprefix("适用条件　"),
+        "avoid": scope[1].removeprefix("复核提醒　"),
+        "block_ids": ids, "basis_version": page["basis_version"],
+    }
+    names = {label: key for key, (_, label) in _DETAILS.items()}
+    for line in method[1:] + checks[1:] + scope[2:]:
+        label, _, value = line.partition("　")
+        if label not in names or not value or names[label] in card:
+            raise ValueError("检查页扩展字段无效")
+        card[names[label]] = value
+    return card
+
+
 def build_modules(
     cards_path: str | Path, db_path: str | Path
 ) -> tuple[list[dict], dict[str, dict[str, str]], list[dict]]:
@@ -79,7 +112,7 @@ def build_modules(
             raise ValueError(f"第 {n} 张编制卡的必需文字缺失")
         if card.get("status") != "pending_review" or card.get("allow_auto_insert") is not False:
             raise ValueError(f"第 {n} 张编制卡缺少待审与禁用自动入稿标记")
-        extra = tuple(k for k in ("steps","checks","exceptions","figure") if k in card)
+        extra = tuple(k for k in _DETAILS if k in card)
         if not _strings(card, extra) or any(_PRIVATE.search(card[k]) for k in _CARD_KEYS + extra):
             raise ValueError(f"第 {n} 张编制卡含私有标识、控制字符或未声明的变量")
         refs = card.get("refs")
@@ -109,8 +142,11 @@ def build_modules(
         texts[mid] = {
             "method": card["body"].strip(),
             "checks": "项目核对　" + "、".join("{{" + p["key"] + "}}" for p in params),
-            "scope": "适用条件　" + when.rstrip("。") + "。复核提醒　" + card["avoid"].strip(),
+            "scope": "适用条件　" + when.rstrip("。") + "。\n复核提醒　" + card["avoid"].strip(),
         }
+        for key, (block, label) in _DETAILS.items():
+            if key in card:
+                texts[mid][block] += f"\n{label}　{card[key].strip()}"
         modules.append({
             "module_id": mid, "title": title,
             "topics": list(dict.fromkeys([title.split("·")[0], title])),
@@ -126,6 +162,7 @@ def build_modules(
             "module_id": mid, "title": title, "status": "pending_review",
             "allow_auto_insert": False, "origin": "edited",
             "body_sha256": _digest(texts[mid]["method"]),
+            "blocks_sha256": _digest(json.dumps(texts[mid], sort_keys=True, ensure_ascii=False)),
             "refs": [
                 {**{k: r[k] for k in _REF_KEYS},
                  "source_text_sha256": hashes[tuple(r[k] for k in _REF_KEYS)]}

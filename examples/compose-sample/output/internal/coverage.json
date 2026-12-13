@@ -239,6 +239,13 @@
     "kind": "workspace",
     "name": "expected"
   },
+  "standards": {
+    "profile": null,
+    "blocks": [],
+    "passed": true,
+    "digest": null,
+    "blockers": []
+  },
   "requirements": [
     {
       "req_id": "REQ-ROOF",

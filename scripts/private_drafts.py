@@ -1,5 +1,6 @@
 """从已定位的编制卡生成双模式私有草稿，始终使用模拟要求。"""
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from tenderblueprint.distill.compose import compose_modules
-from tenderblueprint.distill.private_modules import build_modules
+from tenderblueprint.distill.private_modules import bound_check_card, build_modules
 
 
 def select(modules, titles):
@@ -71,32 +72,37 @@ def make_draft(root, name, titles=(), *, edited=False, group=None):
     # 检查图册只取本次已绑定计划，不重读原卡；外部卡片变化不影响已生成页。
     from tenderblueprint.typesetting.delivery import build_check_album_pages
 
-    check_pages = build_check_album_pages({
-        "chapters": report["chapters"],
-        "basis_version": "draft",
-    })
+    # 双模式正文只渲染一次重复块，逐章检查仍要复用相同的绑定内容。
+    by_req = {r["req_id"]: r["blocks"] for r in report["coverage"]["requirements"]}
+    chapters = []
+    for chapter in report["chapters"]:
+        blocks = [
+            {**b, "text": report["bound_blocks"][b["qualified_id"]]}
+            for rid in chapter["req_ids"] for b in by_req[rid]
+        ]
+        chapters.append({**chapter, "render_blocks": blocks})
+    digest = hashlib.sha256(json.dumps(chapters, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    check_pages = build_check_album_pages({"chapters": chapters, "basis_version": digest})
+    check_cards = [bound_check_card(page) for page in check_pages]
+    if len(check_cards) != len(chosen):
+        raise ValueError("检查图册与入选章节数量不符")
     chart = dest / "检查图册"
     chart.mkdir()
-    write(chart / "cards.json", [
-        {
-            "title": page["title"],
-            "when": "本批次已绑定正文（内部草稿）",
-            "body": "\n".join(page.get("items") or []),
-            "fields": "正文块、检查记录",
-            "avoid": "以内部缺口清单和复核记录为准",
-        }
-        for page in check_pages
-    ])
+    write(chart / "cards.json", check_cards)
     shutil.copyfile(Path(__file__).with_name("private_checks.typ"), chart / "main.typ")
     subprocess.run(["typst","compile","main.typ"],cwd=chart,check=True)
     pdf_pages = PdfReader(chart / "main.pdf").pages
-    expected_titles = [page["title"] for page in check_pages]
-    if len(pdf_pages) != len(expected_titles) or any(
-        "".join(title.split()) not in "".join(page.extract_text().split())
-        for page, title in zip(pdf_pages, expected_titles)
-    ):
-        raise ValueError("检查图册与已绑定计划顺序或页数不符")
-    result = {"check_pages": len(pdf_pages), "draft_only": True, "approved": False, "modules": len(keys),
+    if len(pdf_pages) != len(check_cards):
+        raise ValueError("检查图册与已绑定计划页数不符")
+    for page, card in zip(pdf_pages, check_cards):
+        text = "".join(page.extract_text().split())
+        for key in ("title", "body", "when", "avoid", "steps", "checks", "exceptions", "figure"):
+            value = card.get(key, "")
+            if key == "steps":
+                value = value.replace("->", "→")
+            if "".join(value.split()) not in text:
+                raise ValueError(f"检查图册与已绑定计划内容不符，字段 {key}")
+    result = {"basis_version": digest, "check_pages": len(pdf_pages), "draft_only": True, "approved": False, "modules": len(keys),
               "pending": report["summary"]["pending_parameters"],
               "pages": report["coverage"]["page_limit"]["pages_by_mode"]}
     write(dest / "编制记录.json", result)

@@ -326,10 +326,14 @@ def default_raw_methods(raw: dict) -> list[str]:
 
 def has_context(segment: dict) -> tuple[bool, list[str]]:
     missing: list[str] = []
-    if not segment.get("chapter_path"):
+    chapter = segment.get("chapter_path")
+    if not isinstance(chapter, (list, tuple)) or not any(isinstance(s, str) and s.strip() for s in chapter):
         missing.append("chapter_path")
-    if segment.get("page") is None and not segment.get("paragraph_no"):
+    if not any(type(n) is int and n > 0 for n in (segment.get("page"), segment.get("paragraph_no"))):
         missing.append("page_or_paragraph_no")
+    for field in ("source_id", "source_digest"):
+        if not str(segment.get(field) or "").strip():
+            missing.append(field)
     return (not missing), missing
 
 
@@ -1255,6 +1259,12 @@ def make_reuse_candidate(segment: dict, kind: str = "verbatim", *, bindings=None
             f"分段自身登记禁用词命中，拒绝生成候选: {hit_forbidden}",
             {"segment_id": segment.get("segment_id"), "terms": hit_forbidden},
         )
+    ok, missing = has_context(segment)
+    if not ok:
+        raise RetrievalError(
+            "candidate_context_missing", "分段缺少定位或来源信息，仅供检索",
+            {"segment_id": segment.get("segment_id"), "missing_context": missing},
+        )
     requested = kind
     warnings: list[str] = []
     binding_records: list[dict] = []
@@ -1457,15 +1467,19 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
             if pool & set(relevant):
                 rank = pos
                 break
-        forb_hits = sum(1 for h in hits if ({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & forbidden_ids)
         relevant_set = set(relevant)
         topk = hits[:limit]
+        forbidden_by_rank = [
+            bool(({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & forbidden_ids)
+            for h in topk
+        ]
+        forb_hits = sum(forbidden_by_rank)
         misrecall = sum(
             1
             for h in topk
             if not (({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & relevant_set)
         )
-        adopted = bool(hits) and float(hits[0].get("coverage") or 0) >= adoption_coverage
+        adopted = bool(topk) and topk[0].get("has_context", True) and float(topk[0].get("coverage") or 0) >= adoption_coverage
         entry = {
             "id": qid, "category": category, "type": qtype, "split": split,
             "annotated": annotated, "hit_count": len(hits),
@@ -1479,6 +1493,9 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
         if annotated:
             misrecall_total += misrecall
             misrecall_slots += len(topk)
+            entry["forbidden_adopted"] = adopted and forbidden_by_rank[0]
+            forbidden_adopted += int(entry["forbidden_adopted"])
+            forbidden_hits_total += forb_hits
         if annotated and relevant:
             annotated_solvable += 1
             total_slots += min(limit, len(hits)) if hits else 0
@@ -1486,17 +1503,12 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
             if rank is not None and rank <= limit:
                 hit5 += 1
                 first_ranks.append(rank)
-            entry["forbidden_adopted"] = bool(forb_hits and adopted)
-            if forb_hits and adopted:
-                forbidden_adopted += 1
-            forbidden_hits_total += forb_hits
         elif annotated and not relevant:
             nosolution_count += 1
             entry["nosolution"] = True
             entry["misadopted"] = bool(adopted)
             if adopted:
                 nosolution_misadopted += 1
-            forbidden_hits_total += forb_hits
         per_query.append(entry)
     any_annotated = any(q.get("annotated") for q in per_query)
     hit_rate = (round(hit5 / annotated_solvable, 4) if annotated_solvable else None)

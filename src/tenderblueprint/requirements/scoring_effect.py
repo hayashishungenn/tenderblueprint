@@ -29,6 +29,7 @@ from ..evaluation.scoring import Criterion, GroupRule, ScoreError, score_criteri
 from ..requirements.matrix import SCOREABLE_STATUS, SOURCE_UNUSABLE_STATUS
 from ..schema import RegistryError, load_registry_data
 from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from .addendum import _replay_lock
 from .effective import PENDING_REL, load_effective_report
 
 SCORING_EFFECT_REL = "analysis/scoring-effect.json"
@@ -396,9 +397,17 @@ def _load_items(root: Path, filename: str, schema: str) -> list[dict]:
         raise ScoringEffectError(exc.code, str(exc), exc.details) from exc
 
 
-def build_scoring_effect_from_project(project_dir: Path, *, write: bool = False) -> dict:
+def build_scoring_effect_from_project(
+    project_dir: Path, *, write: bool = False, _lock: ProjectLock | None = None,
+) -> dict:
     """由项目登记 + 有效要求报告计算有效评分视图（可选写盘）。"""
     root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "scoring-effect", _lock) as lock:
+        return _scoring_effect_locked(lock, write)
+
+
+def _scoring_effect_locked(lock: ProjectLock, write: bool) -> dict:
+    root = lock.root
     criteria = _load_items(root, "criteria.json", "criterion")
     evidence = _load_items(root, "evidence.json", "evidence")
     sources = _load_items(root, "sources.json", "source")
@@ -414,7 +423,7 @@ def build_scoring_effect_from_project(project_dir: Path, *, write: bool = False)
     effective_report = load_effective_report(root)
     if effective_report is None:
         from .effective import build_effective_report_from_project
-        effective_report = build_effective_report_from_project(root, write=True)
+        effective_report = build_effective_report_from_project(root, write=True, _lock=lock)
     pending_diff = effective_report.get("pending_diff")
     if pending_diff is None:
         pending_path = root / PENDING_REL
@@ -446,12 +455,13 @@ def build_scoring_effect_from_project(project_dir: Path, *, write: bool = False)
     )
     view["project_id"] = str(effective_report.get("project_id") or "")
     if write:
-        with ProjectLock(root, purpose="scoring-effect"):
-            atomic_write_json(root / SCORING_EFFECT_REL, copy.deepcopy(view))
+        atomic_write_json(root / SCORING_EFFECT_REL, copy.deepcopy(view))
     return view
 
 
-def sync_criteria_to_effective(project_dir: Path, effective_report: dict) -> dict:
+def sync_criteria_to_effective(
+    project_dir: Path, effective_report: dict, *, _lock: ProjectLock | None = None,
+) -> dict:
     """核准后把有效满分/互斥/封顶与删除写回 criteria 与 scoring_rules。
 
     删除项从 criteria.json 移除（历史保留在有效要求报告的
@@ -460,6 +470,15 @@ def sync_criteria_to_effective(project_dir: Path, effective_report: dict) -> dic
     本函数失败直接抛出由其回滚。
     """
     root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "scoring-sync", _lock) as lock:
+        return _sync_criteria_locked(lock, effective_report)
+
+
+def _sync_criteria_locked(lock: ProjectLock, effective_report: dict) -> dict:
+    root = lock.root
+    pending = root / PENDING_REL
+    if pending.exists() or pending.is_symlink():
+        raise ScoringEffectError("addendum_pending", "补遗处于待审状态，暂停同步评分登记")
     criteria_path = root / "data" / "criteria.json"
     rules_path = root / "data" / "scoring_rules.json"
     if not criteria_path.is_file():
@@ -537,10 +556,9 @@ def sync_criteria_to_effective(project_dir: Path, effective_report: dict) -> dic
                 group["members"] = [m for m in group["members"] if str(m) not in set(removed)]
     # 有效组封顶同步到显式规则（条目级 group_cap 已写回 criteria；
     # 显式 groups 的 cap 以条目声明为准由 report 解析核对一致性）
-    with ProjectLock(root, purpose="scoring-sync"):
-        atomic_write_json(criteria_path, new_criteria)
-        if rules_path.is_file() or declared_before is not None:
-            atomic_write_json(rules_path, new_rules)
+    atomic_write_json(criteria_path, new_criteria)
+    if rules_path.is_file() or declared_before is not None:
+        atomic_write_json(rules_path, new_rules)
     return {
         "updated": sorted(set(updated)),
         "removed": sorted(set(removed)),

@@ -26,6 +26,7 @@ render_selection_tables。
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -166,6 +167,12 @@ def select(
     source_unavailable = str(profile.get("source_access") or "").lower() == "unavailable"
 
     issues: list[dict] = []
+    available = {v.get("code") for v in versions if v.get("document_status") != "draft_consultation"}
+    unresolved_families = set()
+    for code in pinned:
+        if code not in available:
+            unresolved_families.add(family_of_code(code))
+            issues.append(_issue("tender_pinned_unknown", f"招标约定版本 {code} 未登记或仅为草案", code=code))
     if region is None:
         issues.append(_issue("location_missing", "标段所在地缺失，地方标准依据输出 pending，不以本机或相邻地区资料代填"))
     elif region == "CN":
@@ -275,6 +282,8 @@ def select(
             st, detail = eval_conditions(c.get("include_conditions") or {}, profile)
             ex_st, ex_detail = ("none", []) if not (c.get("exclude_conditions")) else eval_conditions(c["exclude_conditions"], profile)
             final = "mismatched" if ex_st == "matched" else st
+            if ex_st == "unknown" and st == "matched":
+                final = "unknown"
             evals.append({"clause": c, "status": final, "detail": detail + ([f"排除条件命中: {ex_detail}"] if ex_st == "matched" else [])})
         entry["clause_evals"] = evals
         if evals and entry["outcome"] == "candidate":
@@ -351,7 +360,15 @@ def select(
         hard_pending: list[str] = []
 
         pinned_here = [e for e in live if e["version"].get("code") in pinned]
+        if len(pinned_here) > 1 or any(family_of_code(v["code"]) in unresolved_families for v in fam_versions):
+            reason = f"{fam} 招标指定版本缺失或冲突，待人工核定"
+            if len(pinned_here) > 1:
+                issues.append(_issue("tender_pinned_conflict", reason, family=fam))
+            for e in live:
+                add_decision("pending", e["version"], reason, unresolved=[reason])
+            continue
         if pinned_here and not candidates and not pendings and excluded_es:
+            issues.append(_issue("tender_pinned_conflict", f"{fam} 招标约定版本被项目条件排除", family=fam))
             # 招标约定版本被地域/专业排除：保留排除留痕，不改选其他版本冒充约定
             for e in excluded_es:
                 add_decision("excluded", e["version"], "; ".join(e["reasons"]))
@@ -581,6 +598,8 @@ def select(
             "clause_no": clause_no,
             "status": st["status"],
             "source": "cited",
+            "value": item.get("value"),
+            "unit": item.get("unit"),
             "effective_date": st.get("effective_date"),
             "repealing_standard_code": st.get("new_code"),
             "event_id": st.get("event_id"),
@@ -672,6 +691,24 @@ def public_codes_for_recheck(decisions_or_result) -> list[str]:
     return codes
 
 
+def _verified_value(ref: dict, index: list[dict], code: str, clause_no: str) -> bool:
+    """数值和单位须同时命中已核定、可定位且适用的条文。"""
+    if not clause_no or not str(ref.get("unit") or "").strip() or isinstance(ref["value"], bool):
+        return False
+    return any(
+        entry.get("status") == "applicable_verified"
+        and entry.get("review_status") == "verified"
+        and entry.get("standard_code") == code
+        and entry.get("clause_no") == clause_no
+        and str(entry.get("page") or "").strip()
+        and str(entry.get("summary") or "").strip()
+        and entry.get("unit") == ref["unit"]
+        and not isinstance(entry.get("value"), bool)
+        and entry.get("value") == ref["value"]
+        for entry in index
+    )
+
+
 def check(
     *,
     stage: str,
@@ -696,16 +733,28 @@ def check(
             raise ValueError("check 需要 profile 或 result")
         result = select(profile, check_stage=stage, **select_kw)
     blockers: list[dict] = []
+    blockers.extend(i for i in result.get("issues", []) if i.get("code") == "tender_pinned_unknown")
     warnings: list[dict] = []
     clause_index = result.get("clause_index", [])
     repealed = [c for c in clause_index if c.get("status") == "repealed"]
     for c in repealed:
         blockers.append(_issue("repealed_clause_cited", f"引用已废止条文 {c.get('standard_code')} 第 {c.get('clause_no')} 条", clause_no=c.get("clause_no"), code=c.get("standard_code")))
-    if blocks:
-        for b in blocks:
-            code = str(b.get("code") or b.get("standard_code") or "")
-            clause_no = str(b.get("clause_no") or b.get("clause") or "")
-            if any(r.get("standard_code") == code and str(r.get("clause_no")) == clause_no for r in repealed):
+    refs = list(blocks or []) + [c for c in clause_index if c.get("source") == "cited"]
+    if refs:
+        changes = select_kw.get("changes")
+        if changes is None:
+            changes = load_seed_records()["changes"]
+        when = parse_date(result.get("decision_date"))
+        for b in refs:
+            code = str(b.get("standard_code") or b.get("code") or "").strip()
+            clause_no = str(b.get("clause_no") or b.get("clause") or "").strip()
+            if not code:
+                blockers.append(_issue("standard_code_missing", "条文引用缺少标准编号", block_id=b.get("block_id")))
+            if b.get("value") is not None and not _verified_value(b, clause_index, code, clause_no):
+                blockers.append(_issue("summary_only_numeric", f"{code} 第 {clause_no} 条缺少与数值及单位一致的已核原文依据",
+                                       block_id=b.get("block_id"), code=code, clause_no=clause_no))
+            status = clause_status(code, clause_no, when, changes)["status"]
+            if status == "repealed" or any(r.get("standard_code") == code and str(r.get("clause_no")) == clause_no for r in repealed):
                 blockers.append(_issue("block_cites_repealed_clause", f"正文块 {b.get('block_id')} 引用已废止条文 {code} 第 {clause_no} 条，审核失效须重算", block_id=b.get("block_id")))
     if stage in ("content", "formal_export"):
         for c in clause_index:
@@ -739,6 +788,38 @@ def check(
         "checked_at": checked_at,
         "counts": result.get("counts", {}),
     }
+
+
+def check_project(*, stage: str, profile: dict | None, blocks: list[dict],
+                  expected_digest: str | None = None) -> dict:
+    """按当前标准库复算。成稿摘要覆盖画像、正文引用和版本事件，正式导出必须一致。"""
+    if stage not in STANDARD_CHECK_STAGES:
+        raise ValueError(f"无效标准核查阶段 {stage!r}")
+    refs = list(blocks)
+    if any(not str(b.get("standard_code") or b.get("code") or "").strip() for b in refs):
+        return {"stage": stage, "passed": False, "digest": None, "skipped": False,
+                "blockers": [_issue("standard_code_missing", "条文引用缺少标准编号")]}
+    if profile is None and not refs and expected_digest is None:
+        return {"stage": stage, "passed": True, "blockers": [], "digest": None, "skipped": True}
+    seed = load_seed_records()
+    records = {k: seed[k] for k in ("versions", "changes", "clauses")}
+    digest = hashlib.sha256(json.dumps(
+        [profile, refs, records], sort_keys=True, ensure_ascii=False, allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()
+    report = check(stage=stage, profile=profile or {}, blocks=refs, **records)
+    blockers = report["blockers"]
+    if not profile:
+        blockers.append(_issue("standards_profile_missing", "存在标准引用，缺少项目画像"))
+    if stage == "formal_export":
+        if expected_digest != digest:
+            blockers.append(_issue("standards_binding_stale", "标准核查摘要缺失或变化，须重新成稿审核"))
+        selected = {d["code"] for d in report["selected"]}
+        for ref in refs + list((profile or {}).get("cited_clauses") or []):
+            code = ref.get("standard_code") or ref.get("code")
+            if code not in selected:
+                blockers.append(_issue("standard_not_selected", f"引用版本 {code} 未通过选用核定", code=code))
+    return {**report, "passed": not blockers, "digest": digest, "skipped": False}
 
 
 def impact_of_update(previous_decisions: list[dict], current_result: dict, blocks: list[dict]) -> dict:

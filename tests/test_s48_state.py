@@ -11,6 +11,7 @@ from tenderblueprint.skill.state import (
     load_state,
     mark_completed,
     new_state,
+    record_failure,
     record_manual_edit,
     register_evidence,
     register_signoff,
@@ -47,6 +48,29 @@ def test_resume_without_digest_change_keeps_completed():
     assert report["changed_categories"] == []
     assert report["resume_from"] is None
     assert state["steps"]["delivery_record"]["status"] == "completed"
+
+
+def test_lost_digest_and_failed_review_expire_signoff():
+    state = _completed()
+    state["formal_authorized"] = True
+    assert build_status_message(state)["formal_ready"]
+    assert not build_status_message(state, must_confirm=["待复核"])["formal_ready"]
+    record_failure(state, "compile_review", "compile_error", "合成失败")
+    status = build_status_message(state)
+    assert status["next_step"] == "compile_review"
+    assert status["draft"] and not status["formal_ready"]
+    assert state["steps"]["delivery_record"]["status"] == "stale"
+    for step in STEPS[-2:]:
+        mark_completed(state, step)
+    assert not build_status_message(state)["formal_ready"]
+    assert state["signoffs"][0]["status"] == "expired"
+
+    state = _completed()
+    state["formal_authorized"] = True
+    report = resume_compare(state, {"inputs": None})
+    assert report["resume_from"] == "input_registration"
+    assert report["expired_signoff_ids"] == ["SO-DELIVERY"]
+    assert not build_status_message(state)["formal_ready"]
 
 
 def test_template_change_only_invalidates_outline_downstream():

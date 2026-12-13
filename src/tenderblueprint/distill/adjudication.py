@@ -233,6 +233,15 @@ def _module_facts(module: dict, texts: dict[str, str]) -> dict:
     }
 
 
+def _alternative_materials(profile: ClauseProfile) -> bool:
+    """仅把相邻材料均以“或”连接的明确任选结构按择一处理。"""
+    terms = profile.materials
+    return len(terms) > 1 and all(
+        re.search(re.escape(left) + r"\s*或(?:者)?\s*" + re.escape(right), profile.text)
+        for left, right in zip(terms, terms[1:])
+    )
+
+
 def _relevance(profile: ClauseProfile, facts: dict) -> str:
     """ ``relevant`` / ``not_applicable`` / ``conditional``。"""
     if profile.manual_review:
@@ -245,6 +254,8 @@ def _relevance(profile: ClauseProfile, facts: dict) -> str:
         if not facts["parts"]:
             return "conditional"
     if profile.obligation == "must" and material:
+        if _alternative_materials(profile) and set(profile.materials).intersection(facts["materials"]):
+            return "relevant"
         if facts["materials"] and material not in facts["materials"]:
             return "not_applicable"
         if not facts["materials"]:
@@ -271,7 +282,9 @@ def _is_negated(text: str, position: int, window: int = 18) -> bool:
         text.rfind(mark, 0, position) for mark in ("，", ",", "。", "；", ";", "\n")
     )
     before = text[max(boundary + 1, position - window):position]
-    return any(marker in before for marker in PROHIBITION_MARKERS)
+    # “不采用涂膜改为采用卷材”中否定范围止于改用动作。
+    before = re.split(r"改为|改用|转为|另行采用|换用|而采用|但采用", before)[-1]
+    return any(marker in before for marker in PROHIBITION_MARKERS + ("不采用", "未采用", "不使用", "未使用"))
 
 
 def _part_applies(profile: ClauseProfile, sentence: str) -> bool:
@@ -364,15 +377,14 @@ def _clause_decision(
             elif negated:
                 all_negated.extend(negated)
                 if any(
-                    _has_alternative_or_check(texts.get(item["block_id"], ""))
+                    _has_alternative_or_check(item["trigger"])
                     for item in negated
                 ):
                     compliant_terms.append(term)
                 else:
                     unresolved_terms.append(term)
-            elif _has_alternative_or_check(facts["corpus"]):
-                compliant_terms.append(term)
             else:
+                # 通用检查记录或其他工序中的材料名无法证明本条禁用对象已排除。
                 unresolved_terms.append(term)
 
         if positive_hits:
@@ -414,32 +426,37 @@ def _clause_decision(
 
     if profile.obligation == "must":
         terms = list(profile.materials) or ([profile.material] if profile.material else [])
+        confirmed: list[dict] = []
+        missing: list[str] = []
+        alternative = _alternative_materials(profile)
         for term in terms:
             positives, negated = _block_evidence(texts, term)
-            positives = [item for item in positives if _part_applies(profile, item["trigger"])]
+            positives = [
+                item for item in positives
+                if _part_applies(profile, item["trigger"])
+                and re.search(r"采用|使用|改用|铺贴|涂刷|安装|浇筑|砌筑|敷设|施工", item["trigger"])
+                and not re.search(r"待定|待核|未定|待确认|库存|备选", item["trigger"])
+            ]
             negated = [item for item in negated if _part_applies(profile, item["trigger"])]
-            if positives:
+            if negated and not (alternative and not positives):
                 return {
                     **base,
-                    "status": "allowed",
-                    "trigger": positives[0]["trigger"],
-                    "block_ids": sorted({item["block_id"] for item in positives}),
-                }
-            if negated:
-                return {
-                    **base,
-                    "status": "forbidden",
+                    "status": "conflict" if positives else "forbidden",
                     "trigger": negated[0]["trigger"],
                     "block_ids": sorted({item["block_id"] for item in negated}),
                     "unresolved": base["unresolved"]
                     + [f"模块明确不采用要求材料 {term}"],
                 }
-            return {
-                **base,
-                "status": "conditional_unknown",
-                "unresolved": base["unresolved"]
-                + [f"未找到模块肯定采用 {term} 的正文证据"],
-            }
+            if positives:
+                confirmed.extend(positives)
+            else:
+                missing.append(f"未找到模块肯定采用 {term} 的正文证据")
+        if confirmed:
+            base["trigger"] = "；".join(dict.fromkeys(item["trigger"] for item in confirmed))
+            base["block_ids"] = sorted({item["block_id"] for item in confirmed})
+        if missing and not (alternative and confirmed):
+            base["status"] = "conditional_unknown"
+            base["unresolved"].extend(missing)
         return base
     return base
 
@@ -472,6 +489,7 @@ def _module_decisions(
         _clause_decision(clause, module, texts, facts)
         for clause in clauses
         if candidate
+        or (clause.obligation == "must_not" and any(t in facts["materials"] for t in clause.materials))
         or (clause.material and clause.material in facts["meta_materials"])
         or (clause.part and clause.part in facts["meta_parts"])
     ]

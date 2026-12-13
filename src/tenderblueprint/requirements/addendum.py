@@ -17,9 +17,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 from ..schema import RegistryError, load_registry_data
@@ -45,6 +47,7 @@ from .candidates import (
 )
 
 ACTIONS = {"replace", "add", "delete"}
+PENDING_REL = "analysis/effective-diff-pending.json"
 NOT_IMPLEMENTED = [
     "pdf_auto_addendum_extraction",
     "cross_page_table_structure_extraction",
@@ -484,6 +487,15 @@ def _merge_conflicts(items: list[dict], new_items: list[dict]) -> list[dict]:
     return [merged[k] for k in sorted(merged)]
 
 
+def _replay_lock(root: Path, purpose: str, held: ProjectLock | None):
+    """独立调用时获取锁，批次重放时共享外层已持有的同一项目锁。"""
+    if held is None:
+        return ProjectLock(root, purpose=purpose)
+    if held.root != root or not held._acquired:
+        raise AddendumError("invalid_replay_lock", "补遗操作须持有当前项目锁")
+    return nullcontext(held)
+
+
 def apply_addendums(
     project_dir: Path,
     addendum_path: Path,
@@ -496,13 +508,32 @@ def apply_addendums(
     输入格式：数组，或含 `addendums`/`entries`/`items` 数组的对象
     （可带批次级 `source_id` 默认来源与 `batch` 名称）。
     """
+    return _apply_addendums(
+        project_dir, addendum_path, commit=commit, allow_needs_check=allow_needs_check,
+        expected_sha256=None, _lock=None,
+    )
+
+
+def _apply_addendums(
+    project_dir: Path,
+    addendum_path: Path,
+    *,
+    commit: bool,
+    allow_needs_check: bool,
+    expected_sha256: str | None,
+    _lock: ProjectLock | None,
+) -> dict:
     root = project_dir.expanduser().resolve()
     batch_path = addendum_path.expanduser().resolve()
     try:
-        doc = json.loads(batch_path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise AddendumError("addendum_unreadable", f"补遗文件不存在: {batch_path}") from exc
-    except json.JSONDecodeError as exc:
+        # 核对和解析共用同一份字节，防止两次读取之间批次被替换。
+        raw = batch_path.read_bytes()
+        if expected_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_sha256:
+            raise AddendumError("addendum_changed", "补遗批次文件已变更，请驳回并重新备审")
+        doc = json.loads(raw.decode("utf-8"))
+    except OSError as exc:
+        raise AddendumError("addendum_unreadable", "补遗文件缺失或无法读取") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise AddendumError("addendum_unreadable", f"补遗文件解析失败: {exc}") from exc
 
     if isinstance(doc, list):
@@ -528,7 +559,12 @@ def apply_addendums(
     if not raw_entries:
         raise AddendumError("addendums_empty", "补遗文件没有条目")
 
-    with ProjectLock(root, purpose="addendum-check"):
+    with _replay_lock(root, "addendum-check", _lock):
+        pending = root / PENDING_REL
+        if commit and (pending.exists() or pending.is_symlink()) and (
+            _lock is None or expected_sha256 is None
+        ):
+            raise AddendumError("addendum_pending", "已有待审补遗，请通过核准或驳回处理")
         load_state(root)
         sources = _reg(root, "sources.json", "source", required=True)
         requirements = _reg(root, "requirements.json", "requirement")

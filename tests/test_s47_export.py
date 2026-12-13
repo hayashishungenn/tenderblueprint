@@ -160,23 +160,99 @@ def test_draft_pure_visual_without_document(tmp_path: Path) -> None:
     assert [f["kind"] for f in manifest["files"]] == ["visual"]
 
 
-def test_compose_output_requires_build_report_binding(tmp_path: Path) -> None:
-    project = make_both_project(tmp_path)
-    write_json(project / "internal" / "coverage.json", {"format": "tenderblueprint-composition-coverage"})
-    with pytest.raises(ExportError) as exc:
-        export_project(project, delivery_mode="document")
-    assert exc.value.code == "build_report_missing"
-    write_json(project / "data" / "document_config.json", {
-        "title": "S47交付合成", "bid_mode": "bright",
-        "chapters": [{"id": "ch1", "path": "chapters/01.typ"}],
-    })
-    # review-plan 在上一次失败尝试中未变更；补与当前 PDF 一致的 build 报告后放行。
-    # 注意：document_report 哈希已由 review 绑定为缺失(None)之外的旧签名时会不匹配——
-    # 本项目无 report.json 时 review 未绑定该字段，新增报告不触发哈希核对，
-    # 但排版门禁会读取其 typography_checks，故须带合法结构。
-    write_json(project / "build" / "document" / "report.json", {
-        "mode": "document", "pages": 1, "blockers": False,
+def publishable_coverage() -> dict:
+    return {
+        "format": "tenderblueprint-composition-coverage", "format_version": "1.1",
+        "needs_migration": False, "synthetic": False,
+        "source": {"package_kind": "private"},
+        "standards": {"profile": None, "blocks": [], "digest": None, "passed": True},
+        "draft": {"draft_only": False, "workspace": False, "module_ids": []},
+        "layers": {"structural_coverage": True, "content_ready": True, "release_ready": False},
+        "summary": {"content_ready": True, "unresolved_conflicts": 0,
+                    "required_pending_parameters": 0, "project_blockers": 0},
+        "complete": True, "mandatory_complete": True, "blocked": False,
+        "project_blockers": [], "modes": ["document", "visual"], "bid_mode": "bright",
+        "conflicts": [], "adjudications": [],
+    }
+
+
+def build_report(project: Path, mode: str) -> dict:
+    return {
+        "mode": mode, "pages": 1, "blockers": False,
+        "pdf_sha256": hashlib.sha256((project / "build" / mode / "main.pdf").read_bytes()).hexdigest(),
         "typography_checks": {"status": "skipped", "problems": []},
-    })
-    manifest = export_project(project, delivery_mode="document")
-    assert [f["kind"] for f in manifest["files"]] == ["document"]
+    }
+
+
+@pytest.mark.parametrize("mode", ["document", "visual"])
+def test_compose_output_requires_build_report_binding(tmp_path: Path, mode: str) -> None:
+    project = make_both_project(tmp_path)
+    write_json(project / "internal" / "coverage.json", publishable_coverage())
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, delivery_mode=mode)
+    assert exc.value.code == "build_report_missing"
+    report = project / "build" / mode / "report.json"
+    current = build_report(project, mode)
+    for digest in (None, "0" * 64):
+        write_json(report, dict(current, pdf_sha256=digest))
+        refresh_review(project)
+        with pytest.raises(ExportError) as exc:
+            export_project(project, delivery_mode=mode)
+        assert exc.value.code == "build_pdf_mismatch"
+    write_json(report, current)
+    refresh_review(project)
+    manifest = export_project(project, delivery_mode=mode)
+    assert [f["kind"] for f in manifest["files"]] == [mode]
+    coverage = project / "internal" / "coverage.json"
+    coverage.rename(coverage.with_suffix(".saved"))
+    with pytest.raises(ExportError) as exc:
+        export_project(project, delivery_mode=mode)
+    assert exc.value.code == "artifact_hash_mismatch"
+
+
+@pytest.mark.parametrize("mode", ["document", "visual"])
+def test_removed_bound_report_blocks_only_its_mode(tmp_path: Path, mode: str) -> None:
+    project = make_both_project(tmp_path)
+    report = project / "build" / mode / "report.json"
+    write_json(report, build_report(project, mode))
+    refresh_review(project)
+    report.rename(report.with_suffix(".saved"))
+    with pytest.raises(ExportError) as exc:
+        export_project(project, delivery_mode=mode)
+    assert exc.value.code == "artifact_hash_mismatch"
+    other = "visual" if mode == "document" else "document"
+    assert export_project(project, delivery_mode=other)["delivery_mode"] == other
+
+
+def test_composition_draft_identity_and_incomplete_content(tmp_path: Path) -> None:
+    project = make_both_project(tmp_path)
+    write_json(project / "build/visual/report.json", build_report(project, "visual"))
+    coverage = project / "internal/coverage.json"
+    for patch, code in (
+        ({"layers": {"structural_coverage": True, "content_ready": False}}, "coverage_not_ready"),
+        ({"project_blockers": ["pending"]}, "coverage_not_ready"),
+        ({"synthetic": True}, "draft_workspace"),
+        ({"source": {"package_kind": "public_synthetic"}}, "draft_workspace"),
+        ({"draft": {"draft_only": False, "workspace": True, "module_ids": []}}, "draft_workspace"),
+        ({"format_version": "1.0"}, "coverage_invalid"),
+    ):
+        write_json(coverage, {**publishable_coverage(), **patch})
+        refresh_review(project)
+        with pytest.raises(ExportError) as exc:
+            export_project(project, delivery_mode="visual")
+        assert exc.value.code == code
+    legacy = publishable_coverage()
+    legacy.pop("standards")
+    write_json(coverage, legacy)
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, delivery_mode="visual")
+    assert exc.value.code == "standards_invalid"
+    write_json(coverage, publishable_coverage())
+    write_json(project / "internal/draft_manifest.json", {"draft_only": True})
+    refresh_review(project)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, delivery_mode="visual")
+    assert exc.value.code == "draft_workspace"
+    assert export_project(project, delivery_mode="visual", draft=True)["draft"]

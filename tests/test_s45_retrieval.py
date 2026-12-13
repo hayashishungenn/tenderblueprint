@@ -311,6 +311,10 @@ def test_missing_context_hint_only(tmp_path: Path) -> None:
     orphan_hit = [h for h in hits if h["segment_id"] == "orphan"][0]
     assert orphan_hit["has_context"] is False
     assert "chapter_path" in orphan_hit["missing_context"]
+    for kind in ("verbatim", "variable", "reference"):
+        with pytest.raises(RetrievalError) as exc:
+            make_reuse_candidate(orphan_hit, kind)
+        assert exc.value.code == "candidate_context_missing"
     preview = build_preview(hits, segments_by_id=idx.segment_by_id())
     item = [i for c in preview["chapters"] for i in c["items"] if i["segment_id"] == "orphan"][0]
     assert item["retrieval_hint_only"] is True and item["original_text"].endswith("…")
@@ -427,6 +431,35 @@ def test_verify_digest_change_and_rebuild_after_disconnect(tmp_path: Path) -> No
 def _fixture_queries() -> list[dict]:
     doc = json.loads((FIXTURES / "queries.json").read_text(encoding="utf-8"))
     return doc["queries"]
+
+
+@pytest.mark.parametrize("fields", [
+    {"page": None, "paragraph_no": 0}, {"chapter_path": [" "]},
+    {"source_digest": ""}, {"source_id": None},
+])
+def test_candidate_requires_context(fields) -> None:
+    with pytest.raises(RetrievalError) as exc:
+        make_reuse_candidate({**_candidate_segment(), "has_context": True, **fields})
+    assert exc.value.code == "candidate_context_missing"
+
+
+def test_forbidden_adoption_counts_only_top_including_merged_and_unsolved() -> None:
+    class Index:
+        def search(self, query, **kwargs):
+            return {"hits": [
+                {"segment_id": "a", "merged_segment_ids": ["a", "b"], "coverage": 1.0},
+                {"segment_id": "c", "coverage": 0.9},
+            ]}
+
+    result = evaluate_index(Index(), [
+        {"relevant": ["a"], "forbidden": ["c"]},
+        {"relevant": [], "forbidden": ["a"]},
+        {"relevant": ["c"], "forbidden": ["b"]},
+    ])
+    assert [q["forbidden_adopted"] for q in result["per_query"]] == [False, True, True]
+    assert result["forbidden_hits_in_topk"] == 3
+    assert result["forbidden_adopted_count"] == 2
+    assert result["nosolution_misadopted_count"] == 1
 
 
 def test_eval_fixtures_hit_rate_and_zero_forbidden(tmp_path: Path) -> None:

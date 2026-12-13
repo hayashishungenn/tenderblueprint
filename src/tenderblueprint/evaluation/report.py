@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..contracts import FORMAT_VERSIONS
 from ..requirements.matrix import SCOREABLE_STATUS, SOURCE_UNUSABLE_STATUS
+from ..requirements.effective import PENDING_REL
 from ..schema import RegistryError, load_registry_data, validate_document
 from ..workflow.state import (
     ProjectLock,
@@ -282,6 +283,10 @@ def build_scoring_report(project_dir: Path, *, use_effective: bool = False) -> d
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="score"):
         state = load_state(root)
+        # 核准或驳回后才移除待审记录。记录损坏时也须阻断旧分值。
+        pending = root / PENDING_REL
+        if pending.exists() or pending.is_symlink():
+            raise EvaluationError("addendum_pending", "补遗差异待处理，请核准或驳回后重新评分")
         crit_data = _load(root / "data" / "criteria.json", required=True)
         rules_path = root / "data" / "scoring_rules.json"
         rules_data = _load(rules_path, required=True) if rules_path.exists() else {}

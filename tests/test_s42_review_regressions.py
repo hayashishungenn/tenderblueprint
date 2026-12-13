@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from tenderblueprint.distill.compose import plan_composition
+import pytest
+
+from tenderblueprint.distill.compose import compose_modules, plan_composition
 
 
 def _module(mid: str, topics: list[str], text: str) -> tuple[dict, dict[str, str]]:
@@ -106,3 +108,51 @@ def test_negation_does_not_cross_part_in_same_block() -> None:
     row = plan["requirements"][0]
     assert row["blocks"] == []
     assert row["status"] == "mandatory_gap"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_project_ban_survives_general_requirement(tmp_path, reverse) -> None:
+    sentence = "屋面采用卷材防水施工。"
+    module, texts = _module("roof", ["屋面防水"], sentence)
+    req = _request("屋面防水禁止采用卷材。", ["屋面防水"])
+    req["requirements"].append(dict(req["requirements"][0], req_id="R2", text="屋面防水施工方案"))
+    if reverse:
+        req["requirements"].reverse()
+    plan = plan_composition(req, [module], {"roof": texts})
+    for row in plan["requirements"]:
+        assert row["blocks"] == []
+        assert row["adjudication"]["blocked_module_ids"] == ["roof"]
+    dest = tmp_path / "preview"
+    assert compose_modules(req, [module], {"roof": texts}, dest)["ok"]
+    for mode in ("document", "visual"):
+        files = list((dest / "source" / mode).rglob("*.typ"))
+        assert files
+        assert all(sentence not in path.read_text(encoding="utf-8") for path in files)
+
+
+@pytest.mark.parametrize(("requirement", "body", "ready"), [
+    ("屋面防水禁止采用卷材。", "屋面检查脚手架安全，记录齐全。", False),
+    ("屋面防水禁止采用卷材。", "屋面不采用涂膜改为采用卷材防水施工。", False),
+    ("屋面防水必须采用卷材和涂膜。", "屋面检查卷材和涂膜库存，待定。", False),
+    ("屋面防水禁止采用卷材。", "屋面不采用卷材，改用涂膜并留存检查记录。", True),
+    ("屋面防水必须采用卷材和涂膜。", "屋面采用卷材防水施工。", False),
+    ("屋面防水必须采用卷材或涂膜。", "屋面采用卷材防水施工。", True),
+    ("屋面防水必须采用卷材或涂膜。", "屋面采用涂膜防水施工。", True),
+    ("屋面防水必须采用卷材和涂膜。", "屋面采用卷材，屋面禁止采用涂膜。", False),
+    ("屋面防水必须采用卷材和涂膜。", "屋面采用卷材和涂膜防水施工。", True),
+])
+def test_mandatory_material_coverage(requirement, body, ready) -> None:
+    module, texts = _module("roof", ["屋面防水"], body)
+    plan = plan_composition(_request(requirement, ["屋面防水"]), [module], {"roof": texts})
+    assert plan["layers"]["content_ready"] is ready
+    assert bool(plan["requirements"][0]["blocks"]) is ready
+
+
+def test_must_evidence_excluded_by_requested_blocks() -> None:
+    module, texts = _module("roof", ["屋面防水"], "屋面采用卷材施工。")
+    module["blocks"].append({"id": "b02"})
+    texts["b02"] = "屋面采用涂膜防水施工。"
+    req = _request("屋面防水必须采用卷材和涂膜。", ["屋面防水"])
+    req["requirements"][0]["block_ids"] = ["b01"]
+    plan = plan_composition(req, [module], {"roof": texts})
+    assert plan["layers"]["content_ready"] is False

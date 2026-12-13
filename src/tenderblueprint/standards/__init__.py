@@ -18,6 +18,7 @@ from .records import (
 )
 from .selector import (
     check,
+    check_project,
     clause_status,
     impact_of_update,
     load_last_check_time,
@@ -32,6 +33,7 @@ from .seed import load_seed_records, sample_versions
 
 __all__ = [
     "check",
+    "check_project",
     "clause_status",
     "family_of_code",
     "impact_of_update",

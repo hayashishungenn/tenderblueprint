@@ -96,3 +96,32 @@ def test_export_without_authorization_must_confirm():
     assert intent["route"] == "export"
     assert intent["formal_authorization"] is False
     assert any("授权与签认" in item for item in intent["must_confirm"])
+
+
+def test_explicit_negation_wins_over_mentions():
+    intent = parse_intent("江苏项目没有招标文件，禁止使用本机历史标书，先做技术标")
+    assert intent["route"] == "missing_inputs_draft"
+    assert not intent["tender_provided"]
+    assert intent["private_permission"] == "denied"
+    assert intent["must_confirm"]
+    assert parse_intent("江苏招标文件尚未上传，清单已上传")["inputs"] == ["工程量清单"]
+    assert parse_intent("江苏项目有历史标书")["private_permission"] == "unknown"
+    assert parse_intent("使用本机历史标书？")["private_permission"] == "unknown"
+    assert parse_intent("招标文件中缺少图纸")["inputs"] == ["招标文件"]
+    denied = parse_intent("使用本机历史标书", {"private_allowed": False})
+    assert denied["private_permission"] == "denied" and denied["conflicts"]
+    for text in ("未授权正式导出", "签认完成，正式导出", "是否授权正式导出？",
+                 "已授权正式导出，现禁止导出", "没有正式授权导出"):
+        result = parse_intent("江苏项目" + text)
+        assert not result["formal_authorization"]
+        assert result["must_confirm"]
+    assert parse_intent("江苏项目已授权正式导出")["formal_authorization"]
+
+
+def test_prohibition_and_pending_authorization_are_not_permission():
+    for text in ("请勿使用本机历史标书", "别用历史标书"):
+        assert parse_intent("江苏项目" + text)["private_permission"] == "denied"
+    for text in ("尚无授权正式导出", "请勿授权正式导出", "待甲方授权正式导出"):
+        result = parse_intent("江苏项目" + text)
+        assert not result["formal_authorization"]
+        assert result["must_confirm"]

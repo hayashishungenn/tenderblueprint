@@ -364,6 +364,8 @@ def normalize_request(raw: dict | str | Path, *, base_dir: Path | str | None = N
 
     return {
         "request_id": str(_first(data, "request_id", "id") or ""),
+        "standards_profile": copy.deepcopy(data.get("standards_profile")),
+        "standard_blocks": copy.deepcopy(data.get("standard_blocks")),
         "synthetic": _as_bool(_first(data, "synthetic")),
         "draft_workspace": _as_bool(
             _first(data, "draft_workspace", "draft", "草稿工作区", "draft_only")
@@ -629,6 +631,9 @@ def plan_composition(
         else:
             usable.append(module)
 
+    from ..standards.integration import content_check, selection_check
+
+    selection_check(req_norm)
     conditions = list(req_norm["conditions"])
     selection = select_modules(usable, conditions)
     if selection.get("conflicts"):
@@ -746,7 +751,6 @@ def plan_composition(
         for bid in bound.get("excluded_blocks") or []:
             excluded_blocks.append({"module_id": mid, "block_id": bid, "qualified_id": f"{mid}/{bid}"})
 
-    owned, suppressed = _dedupe_owned(usable, selected_ids, bound_all)
     selected_modules = [by_id[mid] for mid in selected_ids]
 
     gaps: list[dict] = []
@@ -754,6 +758,9 @@ def plan_composition(
     req_by_id: dict[str, dict] = {}
     all_adjudications: list[dict] = []
     all_conflicts: list[dict] = []
+    # 先汇总全项目禁用结论，再分配重复块归属，避免其他要求重新引入禁用模块。
+    blocked_by_project: dict[str, dict] = {}
+    recalls = {}
     for req in req_norm["requirements"]:
         req_by_id[req["req_id"]] = req
         explicit = list(req.get("module_ids") or [])
@@ -764,7 +771,29 @@ def plan_composition(
             bound_all,
             candidate_ids=set(topic_matched) | set(explicit),
         )
+        for conflict in adjudication["conflicts"]:
+            blocked_by_project.setdefault(conflict["module_id"], conflict)
+        # 项目禁令检查整个模块，要求响应只采信实际指定的段落。
+        if req.get("block_ids"):
+            wanted = set(req["block_ids"])
+            subset = {
+                mid: {bid: text for bid, text in blocks.items()
+                      if bid in wanted or f"{mid}/{bid}" in wanted}
+                for mid, blocks in bound_all.items()
+            }
+            adjudication = adjudicate_requirement(
+                req, selected_modules, subset, candidate_ids=set(topic_matched) | set(explicit)
+            )
+            for conflict in adjudication["conflicts"]:
+                blocked_by_project.setdefault(conflict["module_id"], conflict)
         all_adjudications.append(adjudication)
+        recalls[req["req_id"]] = topic_matched
+
+    eligible_ids = [mid for mid in selected_ids if mid not in blocked_by_project]
+    owned, suppressed = _dedupe_owned(usable, eligible_ids, bound_all)
+    for req, adjudication in zip(req_norm["requirements"], all_adjudications, strict=True):
+        explicit = list(req.get("module_ids") or [])
+        topic_matched = recalls[req["req_id"]]
         recalled_ids = [item["module_id"] for item in adjudication["adjudications"]]
         if explicit:
             matched_ids = [mid for mid in dict.fromkeys(explicit) if mid in by_id]
@@ -772,9 +801,9 @@ def plan_composition(
             matched_ids = list(dict.fromkeys(topic_matched + recalled_ids))
         decisions = {item["module_id"]: item for item in adjudication["adjudications"]}
         blocked_decisions = {
-            mid: decisions[mid]
+            mid: blocked_by_project[mid]
             for mid in matched_ids
-            if decisions.get(mid, {}).get("status") in ("forbidden", "conflict")
+            if mid in blocked_by_project
         }
         conditional_decisions = {
             mid: decisions[mid]
@@ -784,7 +813,7 @@ def plan_composition(
         effective_matched = [
             mid
             for mid in matched_ids
-            if decisions.get(mid, {}).get("status") == "allowed"
+            if mid not in blocked_by_project and decisions.get(mid, {}).get("status") == "allowed"
         ]
         matched_modules = [by_id[mid] for mid in effective_matched]
         theme = _theme_of(req, matched_modules)
@@ -839,7 +868,7 @@ def plan_composition(
                     theme,
                     code="forbidden_practice_conflict",
                     reason=(
-                        f"候选模块 {mid} 出现要求禁止的做法"
+                        f"候选模块 {mid} 与要求 {decision['req_id']} 冲突"
                         + (f"：{decision['trigger']}" if decision.get("trigger") else "")
                     ),
                     needed=[
@@ -1179,8 +1208,10 @@ def plan_composition(
         if set(item.get("affected_req_ids") or []) & mandatory_ids
     ]
     structural = bool(req_coverage) and all(c.get("chapter_id") for c in req_coverage)
+    standards = content_check(req_norm, modules, chapters)
     content_ready = bool(
         req_coverage
+        and standards["passed"]
         and responded == len(req_coverage)
         and not required_pending
         and not unresolved_conflicts
@@ -1211,7 +1242,8 @@ def plan_composition(
         "content_ready": content_ready,
     }
     blocked = bool(
-        summary["mandatory_gap_req_ids"]
+        not standards["passed"]
+        or summary["mandatory_gap_req_ids"]
         or summary["mandatory_partial_req_ids"]
         or mandatory_required_pending
         or unresolved_mandatory_conflicts
@@ -1240,6 +1272,7 @@ def plan_composition(
     ]
     return {
         "request": req_norm,
+        "standards": standards,
         "private_draft": bool(draft_ids),
         "draft": draft,
         "source_info": source_info,
@@ -1893,6 +1926,7 @@ def _public_coverage(plan: dict) -> dict:
             "conflicts": (plan["selection"] or {}).get("conflicts") or [],
         },
         "source": copy.deepcopy(plan["source_info"]),
+        "standards": copy.deepcopy(plan["standards"]),
         "requirements": requirements,
         "chapters": chapters,
     }

@@ -15,6 +15,8 @@ import urllib.request
 from urllib.error import HTTPError
 
 from tenderblueprint.distill.batch_screen import flags, retry_boxes
+from tenderblueprint.distill.book_contracts import page_id
+from tenderblueprint.distill.books import page_sample_categories
 
 MODEL = "AuditAid/PaddleOCR-VL-1.8-GGUF:latest"
 URL = "http://127.0.0.1:11434/api/"
@@ -54,6 +56,42 @@ def signature(obj):
     return sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
+def validate_pages(books, pages):
+    """按 S28 首见来源逐册核对全部物理页，包括无需识别的页。"""
+    sources = {}
+    counts = Counter()
+    seen = set()
+    for book in books:
+        sid = book["source_id"]
+        total = book["page_count"]
+        if not sid or type(total) is not int or total < 0:
+            raise ValueError("册号或总页数异常")
+        first = sources.setdefault(sid, book)
+        if first["page_count"] != total or first["sha256"] != book["sha256"]:
+            raise ValueError("重复来源的册信息冲突")
+    for page in pages:
+        sid = page["source_id"]
+        book = sources.get(sid)
+        if book is None or book["root_id"] != page["root_id"]:
+            raise ValueError("页面来源或根目录归属异常")
+        number = page["page_no"]
+        if type(number) is not int or not 1 <= number <= book["page_count"]:
+            raise ValueError("物理页码越界")
+        if page["page_id"] != page_id(sid, number):
+            raise ValueError("页标识与物理页不符")
+        if (sid, number) in seen:
+            raise ValueError("物理页重复")
+        seen.add((sid, number))
+        counts[sid] += 1
+    if any(counts[sid] != book["page_count"] for sid, book in sources.items()):
+        raise ValueError("册内缺页")
+
+
+def page_retry_boxes(page, size):
+    two_columns = "two_column" in page_sample_categories(page) or "two_column" in page["flags"]
+    return retry_boxes(*size, columns=2 if two_columns else 1)
+
+
 def inventory(root):
     data = read(root/"book-workspace/s28/inventory.json")
     roots = {r["id"]: Path(r["path"]).resolve() for r in read(root/"reference-library-books.json")["roots"]}
@@ -61,8 +99,9 @@ def inventory(root):
     jobs = schedule(data["pages"], held)
     if (len(data["books"]), len(data["pages"]), len(jobs), len(held)) != (42, 18822, 13736, 16):
         raise ValueError("清册数量变化")
-    if len({j["page_id"] for j in jobs}) != len(jobs):
-        raise ValueError("页码重复")
+    validate_pages(data["books"], data["pages"])
+    if not held.issubset(j["page_id"] for j in jobs):
+        raise ValueError("留验页未纳入队列")
     files = {}
     for book in data["books"]:
         base = roots[book["root_id"]]
@@ -73,7 +112,7 @@ def inventory(root):
         with f.open("rb") as stream:
             if file_digest(stream, "sha256").hexdigest() != book["sha256"]:
                 raise ValueError("原件变化")
-        files[book["source_id"]] = (f, stamp, book["sha256"])
+        files.setdefault(book["source_id"], (f, stamp, book["sha256"]))
     return jobs, files, held
 
 
@@ -174,7 +213,7 @@ def run(root, out, limit, retry_failed=False):
                 status="isolated" if issues else "review"
                 record.update(response=response, size=size, issues=issues, attempts=attempts)
                 if issues:
-                    record["retry_boxes"]=retry_boxes(*size,columns=2 if "two_column" in j["flags"] else 1)
+                    record["retry_boxes"]=page_retry_boxes(j, size)
                 errors[key]=0
             except Exception as exc:
                 record["failure"]=type(exc).__name__

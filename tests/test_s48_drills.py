@@ -60,7 +60,13 @@ def test_low_load_drill_passed(tmp_path):
 
 
 def test_private_reuse_drill_passed(tmp_path):
+    existing = tmp_path / "reuse" / "workspace-original" / "keep.txt"
+    existing.parent.mkdir(parents=True)
+    existing.write_text("保留", encoding="utf-8")
+    assert private_reuse_drill(tmp_path / "reuse")["status"] == "passed"
     result = private_reuse_drill(tmp_path / "reuse")
+    assert existing.read_text(encoding="utf-8") == "保留"
+    assert len(list((tmp_path / "reuse").glob("s48-*"))) == 2
     assert result["status"] == "passed", result
     assert result["details"]["original_disconnected"] is True
     assert result["details"]["revoked_refused"] is True

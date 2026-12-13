@@ -508,6 +508,7 @@ def apply_change(plan: dict, change: dict) -> dict:
         if sk and sk not in affected_sections:
             affected_sections.append(sk)
     # 图册文件级引用：figures 条目依赖材料/来源/进度命中时一并列入。
+    figure_invalidated = False
     for fig in plan.get("figures") or []:
         fid = str(fig.get("figure_id") or "")
         fhit = False
@@ -522,6 +523,7 @@ def apply_change(plan: dict, change: dict) -> dict:
         elif ctype == "source_revocation":
             if {str(s) for s in (fig.get("depends_sources") or [])} & rev_sources:
                 fhit = True
+        figure_invalidated |= fhit
         if fhit and fid and fid not in affected_figures:
             affected_figures.append(fid)
     quality = check_plan(plan)
@@ -550,7 +552,10 @@ def apply_change(plan: dict, change: dict) -> dict:
         "exited_items": exited,
         "still_complete_sections": still_complete,
         "invalidated_complete": sorted(set(affected_sections) & complete_sections),
-        "plan_still_complete": not affected and not revoked_sections,
+        "plan_still_complete": (
+            quality["complete_draft"] and not affected and not revoked_sections
+            and not figure_invalidated
+        ),
         "next_steps": [
             "受影响工序、检查表、图册和进度引用重新核定后才可恢复完成标记",
             "未受影响栏目可复用已核事实，整份方案仍须重新检查",
@@ -581,6 +586,10 @@ def route_safety(plan_or_risks: dict | list, text: str = "") -> dict:
                 if it not in measures:
                     measures.append(it)
     hit_major = [k for k in _MAJOR_HAZARD_KEYWORDS if k in all_text]
+    gaps = special_design_gaps(plan_or_risks) if isinstance(plan_or_risks, dict) else []
+    for gap in special_design_gaps(all_text):
+        if gap not in gaps:
+            gaps.append(gap)
     if hit_major:
         return {
             "route": "major_hazard_special_scheme",
@@ -588,7 +597,7 @@ def route_safety(plan_or_risks: dict | list, text: str = "") -> dict:
             "measures": measures,
             "bid_text_is_implemented_scheme": False,
             "note": "危大工程单独路由：投标技术说明不得自动升格为可实施方案，须按规定另行编制、审核、论证（如适用）并引用真实记录",
-            "special_design_gaps": special_design_gaps(all_text),
+            "special_design_gaps": gaps,
         }
     return {
         "route": "routine_safety",
@@ -596,7 +605,7 @@ def route_safety(plan_or_risks: dict | list, text: str = "") -> dict:
         "measures": measures,
         "bid_text_is_implemented_scheme": False,
         "note": "按实际风险选择专项措施，不预填审批/论证/签章状态",
-        "special_design_gaps": [],
+        "special_design_gaps": gaps,
     }
 
 
@@ -607,28 +616,17 @@ def special_design_gaps(text_or_plan) -> list[dict]:
         text = str(sd.get("description") or "") + " " + " ".join(
             str(i) for i in (sd.get("inputs") or [])
         )
-        if not sd.get("required") and not any(
-            k in text for k in ("专项设计", "计算", "深化设计")
-        ):
-            # 结构化登记优先：显式 required=False 时仍返回登记缺口
-            gaps = []
-            for g in sd.get("gaps") or []:
-                gaps.append({
-                    "item": g,
-                    "status": "pending",
-                    "note": "专业输入/审核缺口待补齐，不得以投标说明代替",
-                })
-            return gaps
     else:
         text = str(text_or_plan or "")
         sd = {}
-    if not any(k in text for k in ("专项设计", "计算书", "节点计算", "深化设计", "抗风压")):
-        return []
+    required = sd.get("required") or any(
+        k in text for k in ("专项设计", "计算书", "节点计算", "深化设计", "抗风压")
+    )
     gaps = [
         {"item": "专项设计图纸与计算书", "status": "pending", "note": "须由具备相应能力的专业单位/人员完成，本模块只登记缺口"},
         {"item": "计算参数与荷载依据（来源/年版待核）", "status": "pending", "note": "未核数值不得写入正文"},
         {"item": "专业审核记录", "status": "pending", "note": "只引用真实审核记录，不预填签章"},
-    ]
+    ] if required else []
     for extra in (sd.get("gaps") or []):
         gaps.append({"item": str(extra), "status": "pending", "note": "专业输入/审核缺口待补齐"})
     return gaps
