@@ -382,7 +382,10 @@ def test_verify_pipeline_itemwise_all_cases(tmp_path, case, variant) -> None:
     assert float(scoring_report["certain_score"]) == 0.0
     assert float(scoring_report["conservative_low"]) == 0.0
     assert float(scoring_report["optimistic_high"]) == 100.0
+    assert scoring_report["coverage"] == 0
+    assert sorted(scoring_report["unknown_ids"]) == sorted(item["id"] for item in scoring)
     for item in scoring:
+        assert scoring_report["criteria"][item["id"]]["status"] == "needs_review"
         detail = scoring_report["criteria"][item["id"]]
         assert float(detail["max_score"]) == float(item["weight"]), detail
         assert float(detail["score_low"]) == 0.0, detail
