@@ -1,0 +1,13 @@
+{
+  "pilot_id": "s46-sh-renovation",
+  "synthetic": true,
+  "figures": [
+    { "figure_id": "SH-FIG-01", "title": "拆改边界与阶段移交图", "kind": "diagram", "section_key": "process", "status": "synthetic_draft" },
+    { "figure_id": "SH-FIG-02", "title": "地坪构造与接口图", "kind": "detail", "section_key": "details", "status": "synthetic_draft" },
+    { "figure_id": "SH-FIG-03", "title": "样板确认与工种移交检查表", "kind": "checklist", "section_key": "acceptance", "status": "synthetic_draft" }
+  ],
+  "missing_drawings": [
+    { "drawing_id": "SH-DWG-MEP-01", "title": "既有管线探测图（合成）", "status": "missing", "needed_for": "拆改前管线定位；缺图部位按不可拆保守处理" }
+  ],
+  "note": "图表清单为合成登记；缺图只列清单，不推算尺寸。"
+}

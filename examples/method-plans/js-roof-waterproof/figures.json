@@ -1,0 +1,14 @@
+{
+  "pilot_id": "s46-js-roof-waterproof",
+  "synthetic": true,
+  "figures": [
+    { "figure_id": "JS-FIG-01", "title": "分区与构造层示意", "kind": "diagram", "section_key": "details", "status": "synthetic_draft" },
+    { "figure_id": "JS-FIG-02", "title": "卷材节点图", "kind": "detail", "section_key": "details", "material_system": "卷材体系", "status": "synthetic_draft" },
+    { "figure_id": "JS-FIG-03", "title": "涂膜节点图", "kind": "detail", "section_key": "details", "material_system": "涂膜体系", "status": "synthetic_draft" },
+    { "figure_id": "JS-FIG-04", "title": "层间检查表", "kind": "checklist", "section_key": "acceptance", "status": "synthetic_draft" }
+  ],
+  "missing_drawings": [
+    { "drawing_id": "JS-DWG-ROOF-01", "title": "屋面构造层图（合成）", "status": "missing", "needed_for": "构造层厚度与层间做法核定；缺图不填层厚" }
+  ],
+  "note": "图表清单为合成登记；缺图只列清单，不推算尺寸。"
+}

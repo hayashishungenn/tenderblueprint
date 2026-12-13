@@ -1,0 +1,47 @@
+{
+  "title_only": {
+    "pilot_id": "fixture-title-only",
+    "title": "夹具：只有标题",
+    "synthetic": true,
+    "category_units": ["屋面防水"],
+    "sections": [
+      { "section_key": "scope", "title": "工程概况", "paragraphs": [], "sources": [] }
+    ]
+  },
+  "prompt_only": {
+    "pilot_id": "fixture-prompt-only",
+    "title": "夹具：只有编制提示",
+    "synthetic": true,
+    "category_units": ["屋面防水"],
+    "sections": [
+      { "section_key": "method", "title": "具体方法", "paragraphs": ["编制提示：本节待补充。", "后续补充操作细节。"], "sources": [{ "source_id": "synthetic-fixture-001", "kind": "synthetic", "review_status": "verified" }] }
+    ]
+  },
+  "unsupported_numeric": {
+    "pilot_id": "fixture-numeric",
+    "title": "夹具：无依据数值",
+    "synthetic": true,
+    "category_units": ["屋面防水"],
+    "sections": [
+      { "section_key": "acceptance", "title": "质量验收", "paragraphs": ["防水层厚度按 4mm 施工，搭接宽度与抽检比例均按此数值执行并在现场普遍适用，后续按此口径逐区段展开检查与记录登记。"], "sources": [{ "source_id": "STD-6c0f215348ac", "kind": "standard", "standard_code": "GB 55030-2022", "review_status": "pending_review" }] }
+    ]
+  },
+  "missing_drawings_plan": {
+    "pilot_id": "fixture-missing-drawing",
+    "title": "夹具：缺图",
+    "synthetic": true,
+    "category_units": ["屋面防水"],
+    "drawings": [
+      { "drawing_id": "FIX-DWG-01", "title": "构造层图（夹具）", "status": "missing", "needed_for": "层厚核定" }
+    ]
+  },
+  "prefilled_records_plan": {
+    "pilot_id": "fixture-prefilled",
+    "title": "夹具：预填记录",
+    "synthetic": true,
+    "category_units": ["屋面防水"],
+    "sections": [
+      { "section_key": "records", "title": "过程记录", "paragraphs": ["检查结论：合格。签字：张三，日期：2026年1月1日，基层交接与层间检查记录均按此填写并归档保存。"], "sources": [{ "source_id": "synthetic-fixture-001", "kind": "synthetic", "review_status": "verified" }] }
+    ]
+  }
+}

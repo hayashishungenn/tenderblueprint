@@ -1,0 +1,12 @@
+{
+  "pilot_id": "s46-zj-steel-residential",
+  "synthetic": true,
+  "figures": [
+    { "figure_id": "ZJ-FIG-01", "title": "构件验收与接口关联图", "kind": "diagram", "section_key": "process", "status": "synthetic_draft" },
+    { "figure_id": "ZJ-FIG-02", "title": "专业检验与质量记录索引表", "kind": "checklist", "section_key": "acceptance", "status": "synthetic_draft" }
+  ],
+  "missing_drawings": [
+    { "drawing_id": "ZJ-DWG-JOINT-01", "title": "节点深化计算图（合成）", "status": "missing", "needed_for": "专项设计节点核定；缺图列审核缺口" }
+  ],
+  "note": "图表清单为合成登记；缺图只列清单，不推算尺寸。"
+}

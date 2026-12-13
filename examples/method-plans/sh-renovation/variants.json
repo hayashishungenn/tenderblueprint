@@ -1,0 +1,20 @@
+{
+  "pilot_id": "s46-sh-renovation",
+  "synthetic": true,
+  "variants": [
+    {
+      "variant_id": "SH-V-RES",
+      "name": "住宅用途条件",
+      "conditions": ["建筑用途登记为住宅", "样板与验收引用住宅分册"],
+      "effect": "启用住宅分册的样板、地坪与移交口径；公共建筑分册不进入本区段",
+      "affected_blocks": ["SH-B-SCOPE", "SH-B-METHOD", "SH-B-ACC"]
+    },
+    {
+      "variant_id": "SH-V-PUB",
+      "name": "公共建筑用途条件",
+      "conditions": ["建筑用途登记为公共建筑", "作业窗口经使用方确认"],
+      "effect": "启用公共建筑分册口径并登记营业区域作业条件；住宅分册不进入本区段，未确认窗口只列待核",
+      "affected_blocks": ["SH-B-SCOPE", "SH-B-PRE", "SH-B-ACC"]
+    }
+  ]
+}
