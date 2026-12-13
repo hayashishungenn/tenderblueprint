@@ -48,7 +48,7 @@ from pathlib import Path, PurePosixPath
 from ..resources import resource_root
 from ..typesetting.album import render_main_typ, render_page_typ, slugify
 from .album import load_module_workspace
-from .book_cards import parse_block_ref
+from .book_cards import reusable_blockers, validate_card
 from .modules import (
     ModuleDistillError,
     bind_parameters,
@@ -276,6 +276,36 @@ def _figure_refs(card: dict) -> set[str]:
     }
 
 
+class _ReleaseCard(dict):
+    """只在本进程内保留已校验发布包的投影身份。普通 JSON 字段不授予信任。"""
+
+    def __init__(self, card: dict):
+        super().__init__(card)
+        self._digest = self._fingerprint()
+
+    def _fingerprint(self) -> bytes:
+        return hashlib.sha256(json.dumps(self, sort_keys=True, ensure_ascii=False).encode("utf-8")).digest()
+
+    def unchanged(self) -> bool:
+        return self._digest == self._fingerprint()
+
+
+def _check_unique_cards(cards: list[dict]) -> None:
+    seen: set[str] = set()
+    for card in cards:
+        cap = str(card.get("capability_id") or "")
+        if cap in seen:
+            raise BookSkillError("duplicate_card", f"同一调用只允许一个版本的卡片: {cap}", {"capability_id": cap})
+        seen.add(cap)
+
+
+def _selection_blockers(card: dict) -> list[str]:
+    # 原始证据和复核人只在建库端。脱敏卡的可信性来自包校验及入包前的完整复核。
+    if isinstance(card, _ReleaseCard) and card.unchanged():
+        return validate_card(card)
+    return reusable_blockers(card)
+
+
 def select_cards_for_requirement(
     req: dict,
     cards: list[dict],
@@ -283,6 +313,7 @@ def select_cards_for_requirement(
     revoked_sources: set[str] | None = None,
 ) -> dict:
     """单条要求的定位→条件筛→复用筛；返回选用与逐卡排除原因（不写文件）。"""
+    _check_unique_cards(cards)
     conditions = expand_conditions(req)
     revoked = set(revoked_sources or [])
     explicit = set(req.get("card_ids") or [])
@@ -306,6 +337,8 @@ def select_cards_for_requirement(
             reasons.append(f"证据来源已撤销: {'、'.join(revoked_hit)}")
         if card.get("status") != "reusable":
             reasons.append(f"卡片状态 {card.get('status')} 非 reusable（已审核可复用才入正文）")
+        else:
+            reasons.extend(_selection_blockers(card))
         if conflicts:
             reasons.append(f"卡片存在未决冲突: {'；'.join(conflicts)}")
         if applies["missing_requires"]:
@@ -364,26 +397,28 @@ def _module_to_card(module: dict, texts: dict[str, str]) -> dict:
     for block in module.get("blocks") or []:
         bid = str(block.get("id") or "")
         source_ids: list[str] = []
-        for src in (block.get("sources") or []):
+        sources = list(block.get("sources") or [])
+        supplemental = (block.get("locator") or {}).get("supplemental_evidence") or []
+        for index, src in enumerate([*sources, *supplemental]):
             if not isinstance(src, dict):
                 continue
             locator = src.get("locator") or block.get("locator") or {}
             sid = str(src.get("source_id") or "")
-            block_ref = str(locator.get("block_id") or bid)
+            block_ref = str(locator.get("block_id") or "")
             page = locator.get("page")
+            if "figure_ref" not in locator or not locator.get("edition") or not locator.get("region"):
+                raise BookSkillError("card_evidence_missing", "包内证据缺图号字段、版次或区域，须从原卡重新建包")
             if block_ref not in evidence_by_block:
-                region = locator.get("region")
-                if not isinstance(region, (dict, str)) or not region:
-                    region = {"page": page, "block_id": block_ref}
                 evidence_by_block[block_ref] = {
                     "source_id": sid,
                     "edition": str(locator.get("edition") or ""),
                     "page_no": page,
                     "physical_page": page,
-                    "region": copy.deepcopy(region),
+                    "region": copy.deepcopy(locator["region"]),
+                    "figure_ref": locator["figure_ref"],
                     "block_id": block_ref,
                 }
-            if block_ref not in source_ids:
+            if index < len(sources) and block_ref not in source_ids:
                 source_ids.append(block_ref)
         blocks_out.append(
             {
@@ -577,6 +612,8 @@ def load_cards_from_source(source, *, expected_kind: str | None = None) -> dict:
             "gaps": [gap],
             "assets_report": assets_report,
         }
+    if not assets_report["ok"]:
+        raise BookSkillError("package_validation_failed", "发布包校验失败，拒绝加载", {"errors": assets_report["errors"]})
     try:
         rebuilt = rebuild_catalog(release_dir)
     except PackageError as exc:
@@ -587,7 +624,7 @@ def load_cards_from_source(source, *, expected_kind: str | None = None) -> dict:
         raise BookSkillError("package_invalid", f"包内模块不可读: {exc}", {}) from exc
     available = set(rebuilt.get("available_module_ids") or [])
     cards = [
-        _module_to_card(m, loaded["texts_by_module"].get(str(m.get("module_id")), {}))
+        _ReleaseCard(_module_to_card(m, loaded["texts_by_module"].get(str(m.get("module_id")), {})))
         for m in loaded["modules"]
         if str(m.get("module_id")) in available
     ]
@@ -643,6 +680,7 @@ def _detect_card_conflicts(selected_cards: list[dict], req: dict) -> tuple[list[
     """
     conflicts: list[dict] = []
     conflicting: set[str] = set()
+    selected_cards = sorted(selected_cards, key=lambda card: card["capability_id"])
     for i, left in enumerate(selected_cards):
         for right in selected_cards[i + 1 :]:
             loc_l, loc_r = str(left.get("location") or ""), str(right.get("location") or "")
@@ -678,7 +716,7 @@ def _detect_card_conflicts(selected_cards: list[dict], req: dict) -> tuple[list[
                             "block_ids": [str(b.get("id")) for b in (left.get("body_blocks") or [])],
                             "evidence": [
                                 {"source_id": ev.get("source_id"), "page_no": ev.get("page_no"), "block_id": ev.get("block_id")}
-                                for ev in (left.get("evidence") or [])
+                                for ev in sorted(left.get("evidence") or [], key=lambda e: e["block_id"])
                             ],
                         },
                         {
@@ -687,7 +725,7 @@ def _detect_card_conflicts(selected_cards: list[dict], req: dict) -> tuple[list[
                             "block_ids": [str(b.get("id")) for b in (right.get("body_blocks") or [])],
                             "evidence": [
                                 {"source_id": ev.get("source_id"), "page_no": ev.get("page_no"), "block_id": ev.get("block_id")}
-                                for ev in (right.get("evidence") or [])
+                                for ev in sorted(right.get("evidence") or [], key=lambda e: e["block_id"])
                             ],
                         },
                     ],
@@ -760,6 +798,7 @@ def plan_book_skill(
     expected_kind = _first(data, "expected_kind", "package_kind")
     loaded = load_cards_from_source(src, expected_kind=str(expected_kind) if expected_kind else None)
     all_cards: list[dict] = loaded["cards"]
+    _check_unique_cards(all_cards)
     by_cap = {str(c.get("capability_id")): c for c in all_cards}
 
     tender = {
@@ -787,7 +826,8 @@ def plan_book_skill(
         selected_caps = list(selection["selected"])
         selected_cards = [by_cap[c] for c in selected_caps if c in by_cap]
 
-        # 项目自带冲突（矛盾节点详图等）进内部表，相关要求不作完整响应。
+        # 项目资料明确指向的卡片退出；缺少可定位卡片时阻断本条全部候选。
+        project_blocked: set[str] = set()
         for item in req.get("project_conflicts") or []:
             if isinstance(item, dict):
                 conflicts.append(
@@ -803,16 +843,25 @@ def plan_book_skill(
                 conflicts.append(
                     {"req_id": req["req_id"], "code": "project_conflict", "detail": str(item), "sources": [], "location": req.get("location") or ""}
                 )
+            else:
+                continue
+            refs = list(conflicts[-1]["sources"]) + [item]
+            affected = {
+                str(ref.get("capability_id"))
+                for ref in refs if isinstance(ref, dict) and ref.get("capability_id")
+            }
+            project_blocked.update(affected.intersection(selected_caps) or selected_caps)
 
         card_conflicts, conflicting_caps = _detect_card_conflicts(selected_cards, req)
         conflicts.extend(card_conflicts)
+        conflicting_caps.update(project_blocked)
         if conflicting_caps:
             selected_caps = [c for c in selected_caps if c not in conflicting_caps]
             for cap in sorted(conflicting_caps):
                 for verdict in selection["verdicts"]:
                     if verdict["capability_id"] == cap:
                         verdict["selected"] = False
-                        verdict["reasons"] = list(verdict["reasons"]) + ["与同图号另一来源做法冲突，整卡退出正文（见内部冲突表）"]
+                        verdict["reasons"].append("项目资料或同图号做法冲突，整卡退出正文（见内部冲突表）")
 
         delivered: list[dict] = []
         req_pending: list[dict] = []
@@ -883,12 +932,12 @@ def plan_book_skill(
                 facts_used = sorted({k for k in find_parameters(str(block.get("text") or "")) if k in req_facts})
                 ev_entries: list[dict] = []
                 for sid in block.get("sources") or []:
-                    ev = evidence_by_block.get(str(sid)) or {}
+                    ev = evidence_by_block[str(sid)]
                     revoked_ev = str(ev.get("source_id") or "") in revoked
                     availability = "offline" if (revoked_ev or not online) else "in_package"
                     ev_entries.append(
                         {
-                            "source_id": ev.get("source_id") or (parse_block_ref(str(sid))[0] if "#" in str(sid) else ""),
+                            "source_id": ev["source_id"],
                             "edition": ev.get("edition") or "",
                             "page_no": ev.get("page_no") if isinstance(ev.get("page_no"), int) else None,
                             "region": copy.deepcopy(ev.get("region")) if ev.get("region") is not None else None,
@@ -957,7 +1006,7 @@ def plan_book_skill(
                 next_step = "核对下列追问后补卡重跑；本轮只记缺口，不生成正文或空标题章"
             elif conflicting_caps and not selected_caps:
                 code = "conflict_blocked"
-                reason = "候选卡同图号做法冲突，整卡退出正文（见内部冲突表）"
+                reason = "项目资料或同图号做法冲突，整卡退出正文（见内部冲突表）"
                 needed = ["矛盾节点详图的澄清结论（以哪一来源为准、适用范围）"]
                 next_step = "澄清冲突并定夺依据后重跑；禁止拼接两来源参数"
             else:
@@ -1657,6 +1706,7 @@ def build_book_package(
     texts_by_module: dict[str, dict[str, str]] = {}
     skipped: list[dict] = []
     dropped_params: list[dict] = []
+    _check_unique_cards(cards or [])
     for card in cards or []:
         cap = str(card.get("capability_id") or "")
         if not cap:
@@ -1665,6 +1715,9 @@ def build_book_package(
         if card.get("status") != "reusable":
             skipped.append({"capability_id": cap, "reason": f"状态 {card.get('status')} 非 reusable，不入包"})
             continue
+        blockers = reusable_blockers(card)
+        if blockers:
+            raise BookSkillError("card_not_reusable", f"卡片 {cap} 复核失败，拒绝入包", {"blockers": blockers})
         texts = {
             str(b.get("id")): str(b.get("text") or "")
             for b in (card.get("body_blocks") or [])
@@ -1693,22 +1746,32 @@ def build_book_package(
             topics.append(location)
         module["topics"] = topics
         # 证据页/区域/版次写入块定位（模块 locator 为自由字典，包后可重构）。
-        evidence_by_block = {
-            str(ev.get("block_id")): ev for ev in (card.get("evidence") or []) if isinstance(ev, dict)
+        locators = {
+            ev["block_id"]: {
+                "page": ev["page_no"],
+                "block_id": ev["block_id"],
+                "region": copy.deepcopy(ev["region"]),
+                "edition": ev["edition"],
+                "figure_ref": ev.get("figure_ref") or "",
+            }
+            for ev in card["evidence"]
         }
+        referenced_evidence: set[str] = set()
         for block in module.get("blocks") or []:
             for src in block.get("sources") or []:
-                ev = evidence_by_block.get(str((src.get("locator") or {}).get("block_id") or ""))
-                if ev:
-                    src["locator"] = {
-                        "page": ev.get("page_no"),
-                        "block_id": ev.get("block_id"),
-                        "region": copy.deepcopy(ev.get("region")),
-                        "edition": ev.get("edition") or "",
-                    }
+                ref = src["locator"]["block_id"]
+                src["locator"] = locators[ref]
+                referenced_evidence.add(ref)
             first_sources = block.get("sources") or []
             if first_sources:
                 block["locator"] = copy.deepcopy(first_sources[0].get("locator") or {})
+        # 卡片级补充图证同样参与冲突与撤销，但不冒充首段正文的直接来源。
+        supplemental = [
+            {"source_id": ev["source_id"], "locator": locators[ev["block_id"]]}
+            for ev in card["evidence"] if ev["block_id"] not in referenced_evidence
+        ]
+        if supplemental:
+            module["blocks"][0]["locator"]["supplemental_evidence"] = supplemental
         try:
             pending_mod = transition_module(module, "pending", reason="书籍卡片入包（S31）")
             reusable_mod = transition_module(pending_mod, "reusable", reason="书籍卡片入包（S31）", block_texts=texts)
