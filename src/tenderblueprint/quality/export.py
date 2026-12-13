@@ -33,6 +33,7 @@ from .visual_review import image_review_evidence, validate_visual_review
 from ..workflow.state import (
     ProjectError,
     ProjectLock,
+    _is_link_component,
     atomic_write_json,
     guarded_rmtree,
     guarded_rmtree_quiet,
@@ -530,25 +531,67 @@ def _write_rejected_scan(root: Path, report: dict) -> str:
     return path.relative_to(root).as_posix()
 
 
+def _check_output_pdfs(output_dir: Path, managed: set[str], *, strict: bool) -> None:
+    """未登记文件不得覆盖或清理。暗标还需检查人员材料等子目录。"""
+    dirs = [output_dir]
+    while dirs:
+        folder = dirs.pop()
+        for path in folder.iterdir():
+            if _is_link_component(path):
+                raise ExportError("export_output_link", "交付目录含链接，需先核对")
+            if path.is_dir():
+                if strict:
+                    dirs.append(path)
+            elif path.suffix.lower() == ".pdf" and (
+                folder != output_dir or path.name not in managed
+            ):
+                raise ExportError(
+                    "export_unmanaged_pdf", "交付目录存在未登记 PDF，已保留文件并停止发布"
+                )
+
+
+def _managed_pdfs(output_dir: Path, record_path: Path, *, strict: bool) -> set[str]:
+    """只接管公开清单、内部记录和实物哈希均一致的旧版 PDF。"""
+    public = output_dir / "manifest.json"
+    managed: set[str] = set()
+    try:
+        if _is_link_component(public) or _is_link_component(record_path):
+            raise ValueError("清单或记录为链接")
+        if public.exists():
+            old = json.loads(public.read_text(encoding="utf-8"))
+            if not isinstance(old, dict) or old.get("draft") is not (output_dir.name == "draft"):
+                raise ValueError("清单类型错误")
+            files = old.get("files")
+            if not isinstance(files, list) or not files:
+                raise ValueError("缺少受管文件")
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            if not isinstance(record, dict) or record.get("public_manifest") != old:
+                raise ValueError("公开清单与内部记录不一致")
+            for item in files:
+                name = item.get("output") if isinstance(item, dict) else None
+                if (not isinstance(name, str) or Path(name).name != name
+                        or not name.lower().endswith(".pdf") or name in managed):
+                    raise ValueError("无效或重复文件名")
+                path = output_dir / name
+                if (_is_link_component(path) or not path.is_file()
+                        or _sha256(path) != item.get("sha256")):
+                    raise ValueError("受管文件缺失、被替换或为链接")
+                managed.add(name)
+        _check_output_pdfs(output_dir, managed, strict=strict)
+    except (ValueError, OSError) as exc:
+        raise ExportError(
+            "export_previous_invalid", "旧交付清单、记录或 PDF 校验失败，已保留原件"
+        ) from exc
+    return managed
+
+
 def _publish_staged(
     staging: Path, output_dir: Path, manifest: dict, record_path: Path, state: dict
 ) -> list[dict]:
     output_dir.mkdir(parents=True, exist_ok=True)
     old_manifest_path = output_dir / "manifest.json"
-    old_files: list[str] = []
-    try:
-        old_data = json.loads(old_manifest_path.read_text(encoding="utf-8"))
-        if isinstance(old_data, dict):
-            old_files = [
-                str(item.get("output"))
-                for item in old_data.get("files") or []
-                if isinstance(item, dict)
-                and item.get("output")
-                and Path(str(item["output"])).name == str(item["output"])
-                and str(item["output"]).lower().endswith(".pdf")
-            ]
-    except Exception:
-        old_files = []
+    strict = manifest["anonymity"] is not None
+    old_files = _managed_pdfs(output_dir, record_path, strict=strict)
 
     # 备份目录与公开目录平级，避免内部记录和旧明标暂时出现在公开目录。
     backup_dir = output_dir.parent / f".backup-{uuid.uuid4().hex}"
@@ -585,6 +628,7 @@ def _publish_staged(
         if manifest["anonymity"] is not None:
             publish(staging / "review" / "anonymity-report.json",
                     root / "review" / "anonymity-report.json")
+        _check_output_pdfs(output_dir, current, strict=strict)
         publish(staging / "manifest.json", old_manifest_path)
         # save_state 以原子替换结束。此前任一步失败均保留原状态并回滚文件。
         save_state(root, state)
@@ -789,6 +833,9 @@ def export_project(
             if draft
             else root / "deliverables" / "public"
         )
+        for directory in (output_root.parent, output_root, output_root.parent / "internal"):
+            if _is_link_component(directory):
+                raise ExportError("export_output_link", "交付目录为链接，已阻断发布")
         staging = (
             root
             / "deliverables"

@@ -123,3 +123,58 @@ def test_r41_draft_keeps_formal_record_and_artifacts(tmp_path):
         "deliverables/public/manifest.json", "deliverables/draft/manifest.json",
         "deliverables/internal/export-record.json", "deliverables/internal/draft-export-record.json",
     }
+
+
+@pytest.mark.parametrize("problem", ["malformed", "mismatch", "unknown", "nested", "replaced"])
+def test_r04_unverified_previous_files_block_anonymous_export(tmp_path, problem):
+    root = make_project(tmp_path)
+    result = delivery.export_project(root)
+    public = root / "deliverables/public"
+    old = public / result["files"][0]["output"]
+    assert "交付测试" in old.name
+    write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
+    if problem == "malformed":
+        (public / "manifest.json").write_bytes(b"{")
+    elif problem == "mismatch":
+        record = result["public_manifest"]
+        record["files"][0]["output"] = "other.pdf"
+        write_json(public / "manifest.json", record)
+    elif problem == "replaced":
+        old.write_bytes(b"changed")
+    else:
+        folder = public if problem == "unknown" else public / "personnel"
+        folder.mkdir(exist_ok=True)
+        (folder / "实名.PDF").write_bytes(old.read_bytes())
+    (public / "notes.txt").write_bytes(b"unmanaged")
+    before = snapshot(root)
+    with pytest.raises(delivery.ExportError) as exc:
+        delivery.export_project(root, require_anonymity=True)
+    assert exc.value.code == (
+        "export_unmanaged_pdf" if problem in ("unknown", "nested") else "export_previous_invalid"
+    )
+    assert snapshot(root) == before
+
+
+def test_r04_unmanaged_pdf_without_manifest_blocks_first_export(tmp_path):
+    root = make_project(tmp_path)
+    write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
+    public = root / "deliverables/public"
+    (public / "实名.pdf").write_bytes(b"unmanaged")
+    before = snapshot(root)
+    with pytest.raises(delivery.ExportError) as exc:
+        delivery.export_project(root, require_anonymity=True)
+    assert exc.value.code == "export_unmanaged_pdf"
+    assert snapshot(root) == before
+
+
+def test_r04_managed_bright_to_anonymous_preserves_notes(tmp_path):
+    root = make_project(tmp_path)
+    write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
+    before = delivery.export_project(root)
+    public = root / "deliverables/public"
+    note = public / "notes.txt"
+    note.write_bytes(b"unmanaged")
+    after = delivery.export_project(root, require_anonymity=True)
+    assert not (public / before["files"][0]["output"]).exists()
+    assert [p.name for p in public.glob("*.pdf")] == [after["files"][0]["output"]]
+    assert note.read_bytes() == b"unmanaged"
