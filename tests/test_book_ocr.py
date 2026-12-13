@@ -227,7 +227,7 @@ def test_corrupt_cache_is_reported_not_silently_rerun(tmp_path: Path) -> None:
     transport = FakeTransport()
     queue = make_queue(tmp_path, transport)
     job = make_job(tmp_path)
-    key = job.cache_key_value(queue.client.config)
+    key = job.cache_key_value(queue.client.config, queue.client.probe_model())
     corrupt = queue.cache.path_for(key)
     corrupt.write_text("{不是合法 JSON", encoding="utf-8")
     report = queue.run([job])
@@ -417,10 +417,105 @@ def test_duplicate_blocks_deduped_only_in_overlap() -> None:
     t3 = Tile(index=3, box_px=(0, 0, 400, 220), image=img)
     dup = {"kind": "paragraph", "text": "重叠区重复行", "confidence": None}
     distinct = {"kind": "paragraph", "text": "别处真实重复行", "confidence": None}
-    merged = merge_tile_drafts([(t1, [dict(dup)]), (t2, [dict(dup)]), (t3, [dict(distinct)])])
+    merged = merge_tile_drafts([
+        (t1, [dict(dup, bbox_px=[10, 190, 200, 210])]),
+        (t2, [dict(dup, bbox_px=[10, 10, 200, 30])]),
+        (t3, [dict(distinct)]),
+    ])
     texts = [m["text"] for m in merged]
     assert texts.count("重叠区重复行") == 1  # 相邻重叠去重
     assert texts.count("别处真实重复行") == 1
+
+
+def test_repeat_text_without_matching_position_is_not_discarded() -> None:
+    t1 = Tile(1, (0, 0, 100, 100), None)
+    t2 = Tile(2, (0, 80, 100, 180), None)
+    t3 = Tile(3, (200, 80, 300, 180), None)
+    draft = {"kind": "cell", "text": "合格"}
+    upper = dict(draft, bbox_px=[0, 0, 10, 10])
+    lower = dict(draft, bbox_px=[0, 80, 10, 90])
+    # 同片两个相同标记保留；仅第二片上部与第一片下部完全重合。
+    items = merge_tile_drafts([(t1, [upper, lower]), (t2, [upper, lower]), (t3, [upper])])
+    assert [item["page_bbox_px"] for item in items] == [
+        [0, 0, 10, 10], [0, 80, 10, 90], [0, 160, 10, 170], [200, 80, 210, 90],
+    ]
+    for box in (None, [-1, 0, 10, 20], [0, 0, 200, 200], "invalid"):
+        unknown = dict(draft, bbox_px=box)
+        assert len(merge_tile_drafts([(t1, [unknown, unknown]), (t2, [unknown])])) == 3
+
+
+def test_repeated_cells_keep_their_locators_in_cached_output(tmp_path: Path) -> None:
+    boxes = [[0, 0, 10, 10], [0, 80, 10, 90]]
+    raw = json.dumps({"blocks": [
+        {"kind": "cell", "text": "合格", "bbox_px": box} for box in boxes
+    ]})
+    queue = make_queue(tmp_path, FakeTransport(lambda _: (200, {"response": raw})))
+    page = queue.run([make_job(tmp_path)])["pages"][0]
+    blocks = queue.cache.get(page["cache_key"])["blocks"]
+    assert [b["text"] for b in blocks] == ["合格", "合格"]
+    assert [b["locator"]["page_bbox_px"] for b in blocks] == boxes
+
+
+def test_queue_uses_current_model_template_and_rotation(tmp_path: Path) -> None:
+    class VersionedTransport(FakeTransport):
+        digest = "a" * 64
+        template = "A"
+
+        def __call__(self, method, path, body, timeout):
+            status, data = super().__call__(method, path, body, timeout)
+            if path == "/api/tags":
+                data["models"][0]["digest"] = self.digest
+            elif path == "/api/show":
+                data["template"] = self.template
+            return status, data
+
+    transport = VersionedTransport()
+    queue = make_queue(tmp_path, transport)
+    job = make_job(tmp_path)
+    keys = set()
+    for digest, template, rotation in [
+        ("a" * 64, "A", 0), ("a" * 63 + "b", "A", 0),
+        ("a" * 63 + "b", "B", 0), ("a" * 63 + "b", "B", 90),
+    ]:
+        transport.digest = digest
+        transport.template = template
+        job.rotation = rotation
+        page = queue.run([job])["pages"][0]
+        keys.add(page["cache_key"])
+        payload = queue.cache.get(page["cache_key"])
+        assert payload["model_digest"] == digest
+        assert payload["template_sha256"] == hashlib.sha256(template.encode()).hexdigest()
+        assert payload["rotation"] == rotation
+        assert queue.run([job])["pages"][0]["resumed"] is True
+    assert len(keys) == 4
+    assert transport._gen_no == 4
+
+
+def test_resume_revalidates_source_even_when_cache_exists(tmp_path: Path, monkeypatch, capsys) -> None:
+    from scripts import book_ocr_ingest as cli
+
+    pdf = tmp_path / "source.pdf"
+    make_image().save(pdf, "PDF", resolution=150)
+    digest = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    job = PageJob(page_id(_SOURCE_ID, 1), 1, _SOURCE_ID, digest,
+                  pdf_path=pdf, rotation=90, render=RenderParams(dpi=150))
+    args = cli.build_parser().parse_args(["resume", "--work-dir", str(tmp_path)])
+    cli._save_plan(tmp_path, [job], args)
+    transport = FakeTransport()
+    client = make_client(transport)
+    monkeypatch.setattr(cli, "_client", lambda args: client)
+    assert cli._cmd_resume(args) == 0
+    assert json.loads(capsys.readouterr().out)["model_call_count"] == 1
+    key = job.cache_key_value(client.config, client.probe_model())
+    assert cli._queue(args, client).cache.get(key)["rotation"] == 90
+    assert cli._cmd_resume(args) == 0
+    assert json.loads(capsys.readouterr().out)["model_call_count"] == 0
+    pdf.write_bytes(b"replaced")
+    assert cli._cmd_resume(args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["pages"][0]["error_code"] == "ocr_resume_state_invalid"
+    assert report["model_call_count"] == 0
+    assert transport._gen_no == 1
 
 
 def test_tiling_covers_double_page_double_column_and_fold_shapes() -> None:
