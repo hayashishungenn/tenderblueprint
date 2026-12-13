@@ -33,15 +33,16 @@
 - 恢复：按 `D:\LocalOCR` 的 `recognition.gguf` 与 `projection.gguf` 同哈希重建模型；官方 Ollama 0.40.17 运行时从发布 zip 按需提取 CPU/Vulkan 文件；`OLLAMA_VULKAN=1` 后模型 919 MB 全入显存，真实页约 0.6–3 秒/页。
 - 队列：模型摘要 `d5c8b754…` → `b559c334…`；备份 `queue.sqlite.bak-20261214-004121`，迁移记录 `s50-model-migration.json`；权重层哈希未变。
 - 留验：16 页中 9 页为 `native_ok`、7 页为 `ocr_pending`；`book_batch` 原要求全部属于 OCR 队列，已改为按清册全集核对，队列签名不变。
-- 运行：单进程、Vulkan，约 20–30 页/分；内存低于 3 GiB 自动暂停一次，恢复后续跑；首轮结束后执行一次 `--limit 0 --retry-failed`。
-- 进度与逐册互斥合计以私有 `s55/acceptance-tables.md` 为准；当前 1 页 `URLError` 待重试。
+- 运行：单进程、Vulkan，约 20–30 页/分；内存低于 3 GiB 自动暂停一次，恢复后续跑。
+- 首轮结果：13,736 页全部处理，review 11,479、isolated 2,257、failed 0；本晚新增 6,882 页；唯一 `URLError` 页经 `--limit 0 --retry-failed` 重试成功，attempts 保留。
+- 进度与逐册互斥合计以私有 `s55/acceptance-tables.md` 为准。
 
 ## 验收证据
 
 - 全量回归：`1861 passed, 0 failed, 15 skipped`（`uv run pytest -m "not real_ocr"`，JUnit，564 s）。跳过项为既有 Windows 符号链接、缺少真实 OCR/GPU/真实篇幅等条件。
 - 聚焦：S51 53 例、S52 27 例、S53 18 例、S54 15 例、`test_book_batch.py` 7 例。
 - 独立复审：首轮 2 高 5 中，S51/S52/S53 修复后定向复审结论“可合入”；残余为低优先项（空清册、库级未登记接管、指纹不含图名等），已在代码中处理主要项。
-- 私有验收产物：四根逐册表与隔离原因表、S51 分区试验清单（1,422 条隔离记录、40 页分层）、S52 留验报告与人工模板（16 页 pending，三项指标 unavailable）、S53 卡片来源表（真实卡 0，42 类全部暂缓）、S54 三类合成试稿与八类反例报告。
+- 私有验收产物：四根逐册表与隔离原因表、S51 分区试验清单（2,257 条隔离记录、40 页分层、80 张预览）、S52 留验报告与人工模板（16 页 pending，三项指标 unavailable）、S53 卡片来源表（真实卡 0，42 类全部暂缓）、S54 三类合成试稿与八类反例报告。
 
 ## 人工待办与冻结
 
