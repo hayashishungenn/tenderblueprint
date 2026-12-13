@@ -319,9 +319,20 @@ def _regions_db(tmp_path):
     loaded = regions.load_isolated_records(queue)
     plan = regions.build_plan(loaded, {"dst-t#p9"})
     db_path = tmp_path / "regions.sqlite"
-    conn = regions.open_regions_db(db_path)
+    conn = regions.open_regions_db(db_path, source_queue=queue)
     saved = regions.save_plan(conn, plan, records_by_id={r["page_id"]: r for r in loaded})
     return conn, db_path, plan, saved
+
+
+def _register_round(conn, page_id, regs, round_no, issues):
+    """登记本轮全部非 pending 分区，返回最后一区登记后的 outcome。"""
+    outcome = "pending_review"
+    for reg in regs:
+        if reg["pending"]:
+            continue
+        outcome = regions.record_attempt(conn, page_id, round_no, reg["id"],
+                                         "分区返回文本", issues=list(issues))
+    return outcome
 
 
 def test_save_plan_idempotent_and_preserves_original(tmp_path):
@@ -348,9 +359,12 @@ def test_record_attempt_two_round_limit_and_duplicate_rejected(tmp_path):
     conn, _, plan, _ = _regions_db(tmp_path)
     regs = plan["pages"][0]["regions"]
     rid = regs[0]["id"]
-    outcome = regions.record_attempt(conn, "dst-t#p1", 1, rid, "分区返回文本", issues=[])
+    # 多分区页只登记首区不得判修复：须本轮全部非 pending 区齐全
+    partial = regions.record_attempt(conn, "dst-t#p1", 1, rid, "分区返回文本", issues=[])
+    assert partial == "pending_review"
+    outcome = _register_round(conn, "dst-t#p1", regs[1:], 1, [])
     assert outcome == "repaired"
-    regions.record_attempt(conn, "dst-t#p1", 2, rid, "第二轮返回", issues=["truncated"])
+    _register_round(conn, "dst-t#p1", regs, 2, ["truncated"])
     with pytest.raises(ValueError, match="两轮"):
         regions.record_attempt(conn, "dst-t#p1", 3, rid, "第三轮", issues=[])
     with pytest.raises(ValueError, match="重复"):
@@ -358,15 +372,31 @@ def test_record_attempt_two_round_limit_and_duplicate_rejected(tmp_path):
     conn.close()
 
 
+def test_record_attempt_partial_regions_stay_pending(tmp_path):
+    # M1：多分区页部分区域有新错误，未齐全前不得记新增错误/未改善
+    conn, _, plan, _ = _regions_db(tmp_path)
+    regs = plan["pages"][1]["regions"]
+    assert len([r for r in regs if not r["pending"]]) > 1
+    first = regions.record_attempt(conn, "dst-t#p2", 1, regs[0]["id"], "首区返回",
+                                   issues=["garbled"])
+    assert first == "pending_review"
+    stored = conn.execute(
+        "SELECT outcome FROM pages WHERE page_id='dst-t#p2'").fetchone()[0]
+    assert stored == "pending_review"
+    final = _register_round(conn, "dst-t#p2", regs[1:], 1, ["garbled"])
+    assert final == "new_errors"
+    conn.close()
+
+
 def test_attempts_retained_and_stats_channels(tmp_path):
     conn, _, plan, _ = _regions_db(tmp_path)
-    p1 = plan["pages"][0]["regions"][0]["id"]
-    p2 = plan["pages"][1]["regions"][0]["id"]
-    regions.record_attempt(conn, "dst-t#p1", 1, p1, "修好", issues=[])
-    regions.record_attempt(conn, "dst-t#p2", 1, p2, "新错", issues=["garbled"])
+    _register_round(conn, "dst-t#p1", plan["pages"][0]["regions"], 1, [])
+    _register_round(conn, "dst-t#p2", plan["pages"][1]["regions"], 1, ["garbled"])
     attempts = regions.load_attempts(conn)
-    assert len(attempts) == 2 and attempts[0]["response"] == "修好"  # 原始返回留存
-    assert attempts[1]["issues"] == ["garbled"]
+    expect = sum(len([r for r in p["regions"] if not r["pending"]]) for p in plan["pages"])
+    assert len(attempts) == expect  # 原始返回全部留存（每区一轮一条）
+    assert attempts[0]["response"] == "分区返回文本"
+    assert any(a["issues"] == ["garbled"] for a in attempts)
     stats = regions.comparison_stats(conn)
     assert stats == {"repaired": 1, "new_errors": 1, "not_improved": 0,
                      "pending_review": 0, "total": 2}
@@ -464,3 +494,127 @@ def test_cli_without_plan_only_rejected(tmp_path):
     with pytest.raises(SystemExit):
         regions.main(["--queue", str(queue), "--held", str(held),
                       "--db", str(tmp_path / "r.sqlite")])
+
+
+# ---------------------------------------------------------------------------
+# 复审回归：H2 同文件守卫 / M2 缺校验和与分类异常 / M5 仓外输出守卫
+# ---------------------------------------------------------------------------
+
+def test_open_regions_db_rejects_same_file_as_source(tmp_path):
+    queue = tmp_path / "queue.sqlite"
+    digest = _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    with pytest.raises(ValueError, match="同一文件"):
+        regions.open_regions_db(queue, source_queue=queue)
+    assert hashlib.sha256(queue.read_bytes()).hexdigest() == digest
+    conn = sqlite3.connect(queue)
+    names = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type IN ('table','index')")}
+    conn.close()
+    assert "attempts" not in names and "idx_attempts_page" not in names  # 未建表未写入
+
+
+def test_open_regions_db_rejects_hardlink_alias(tmp_path):
+    import os
+    queue = tmp_path / "queue.sqlite"
+    digest = _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    alias = tmp_path / "queue-alias.sqlite"
+    try:
+        os.link(queue, alias)
+    except OSError:
+        pytest.skip("当前文件系统不支持硬链接")
+    with pytest.raises(ValueError, match="同一文件"):
+        regions.open_regions_db(alias, source_queue=queue)
+    assert hashlib.sha256(queue.read_bytes()).hexdigest() == digest
+
+
+def test_open_regions_db_rejects_case_variant_alias(tmp_path):
+    import os
+    queue = tmp_path / "queue.sqlite"
+    digest = _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    variant = Path(str(queue).replace("queue.sqlite", "QUEUE.SQLITE"))
+    try:
+        alias_exists = os.path.samefile(variant, queue)
+    except OSError:
+        alias_exists = False
+    if not alias_exists:
+        pytest.skip("当前文件系统无大小写别名")
+    with pytest.raises(ValueError, match="同一文件"):
+        regions.open_regions_db(variant, source_queue=queue)
+    assert hashlib.sha256(queue.read_bytes()).hexdigest() == digest
+
+
+def test_open_regions_db_registers_and_verifies_source_identity(tmp_path):
+    queue = tmp_path / "queue.sqlite"
+    _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    db_path = tmp_path / "regions.sqlite"
+    conn = regions.open_regions_db(db_path, source_queue=queue)
+    registered = conn.execute(
+        "SELECT value FROM meta WHERE key='source_queue_identity'").fetchone()
+    assert registered is not None and json.loads(registered[0])["st_ino"] > 0
+    conn.close()
+    other = tmp_path / "other.sqlite"
+    _make_queue(other, [("dst-t#p1", "isolated", _record())])
+    with pytest.raises(ValueError, match="源队列身份变化"):
+        regions.open_regions_db(db_path, source_queue=other)
+    queue.unlink()
+    with pytest.raises(ValueError, match="已被替换或消失"):
+        regions.open_regions_db(db_path)
+
+
+def test_load_isolated_records_rejects_missing_checksum(tmp_path):
+    queue = tmp_path / "queue.sqlite"
+    _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    conn = sqlite3.connect(queue)
+    with conn:
+        conn.execute("UPDATE pages SET checksum=NULL WHERE id='dst-t#p1'")
+    conn.close()
+    with pytest.raises(ValueError, match="checksum 缺失"):
+        regions.load_isolated_records(queue)
+
+
+def test_categories_failure_surfaces_and_marks_page_pending(tmp_path, monkeypatch):
+    import tenderblueprint.distill.books as books_mod
+
+    def boom(page):
+        raise RuntimeError("分类探针失败")
+
+    monkeypatch.setattr(books_mod, "page_sample_categories", boom)
+    # partition_page 层：异常上抛，不静默
+    with pytest.raises(RuntimeError, match="分类探针失败"):
+        regions.partition_page({"page_id": "dst-t#p1"}, (800, 1000), 0)
+    # build_plan 层：该页标 pending_review + categories_error，不入试跑清单
+    loaded = [{"page_id": "dst-t#p1", "root_id": "r", "source_id": "dst-t",
+               "status": "isolated", "record": _record(rotation=0, size=[800, 1000]),
+               "record_raw": "{}", "checksum": "x"}]
+    plan = regions.build_plan(loaded, set())
+    entry = plan["pages"][0]
+    assert entry["status"] == "pending_review"
+    assert "categories_error" in entry["notes"]
+    assert entry["in_trial"] is False and plan["trial_page_ids"] == []
+
+
+def test_outputs_inside_repo_rejected(tmp_path):
+    repo = Path(__file__).resolve().parents[1]
+    inside = repo / "regions.sqlite"
+    with pytest.raises(ValueError, match="unsafe_output"):
+        regions.ensure_output_outside_repo(inside)
+    with pytest.raises(ValueError, match="unsafe_output"):
+        regions.open_regions_db(inside)
+    image = _FakeImage((100, 100))
+    regs = regions.partition_page({"page_id": "dst-t#p1"}, (100, 100), 0, max_region_height=None)
+    with pytest.raises(ValueError, match="unsafe_output"):
+        regions.write_preview_crops(image, regs, repo / "preview", "dst-t#p1")
+    assert not inside.exists()
+    assert not (repo / "preview").exists()
+
+
+def test_cli_rejects_db_inside_repo(tmp_path):
+    repo = Path(__file__).resolve().parents[1]
+    queue = tmp_path / "queue.sqlite"
+    _make_queue(queue, [("dst-t#p1", "isolated", _record())])
+    held = tmp_path / "held.json"
+    held.write_text(json.dumps({"jobs": []}), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        regions.main(["--queue", str(queue), "--held", str(held),
+                      "--db", str(repo / "regions.sqlite"), "--plan-only"])
+    assert not (repo / "regions.sqlite").exists()

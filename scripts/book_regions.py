@@ -40,6 +40,7 @@ import json
 import os
 import re
 import sqlite3
+import tempfile
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
@@ -62,6 +63,7 @@ __all__ = [
     "build_plan",
     "classify_outcome",
     "comparison_stats",
+    "ensure_output_outside_repo",
     "load_attempts",
     "load_held",
     "load_isolated_records",
@@ -113,6 +115,71 @@ def validate_size(size) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+def _is_within(path: Path, base: Path) -> bool:
+    try:
+        path.relative_to(base)
+        return True
+    except ValueError:
+        return False
+
+
+def ensure_output_outside_repo(path, *, what: str = "输出") -> Path:
+    """仓外守卫（参照 s54_trial._ensure_private_target/unsafe_output 思路）。
+
+    目标须落在仓外且属于私有工作区（LOCALAPPDATA/TenderBlueprint）或系统
+    临时目录内；仓内路径与仓外任意路径一律拒绝，错误码 ``unsafe_output``，
+    在任何建表/写文件之前校验。返回规范化后的目标路径（不创建任何文件）。
+    """
+    target = Path(os.path.expandvars(str(path))).expanduser()
+    try:
+        resolved = target.resolve()
+    except OSError as exc:
+        raise ValueError(f"unsafe_output: {what}路径无法解析") from exc
+    if _is_within(resolved, _repo_root()):
+        raise ValueError(f"unsafe_output: {what}禁止落在仓库内")
+    allowed: list[Path] = []
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        allowed.append((Path(local) / "TenderBlueprint").resolve())
+    allowed.append(Path(tempfile.gettempdir()).resolve())
+    if not any(_is_within(resolved, base) for base in allowed):
+        raise ValueError(f"unsafe_output: {what}须位于私有工作区或系统临时目录")
+    return resolved
+
+
+def _same_file_file(path: Path, other: Path) -> bool:
+    """判断两路径是否同一文件：优先 samefile，缺失时回退 st_dev+st_ino。"""
+    if not path.is_file() or not other.is_file():
+        return False
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        try:
+            first = path.stat()
+            second = other.stat()
+        except OSError:
+            return False
+        return (first.st_dev, first.st_ino) == (second.st_dev, second.st_ino)
+
+
+def _file_identity(path: Path) -> dict | None:
+    """文件身份指纹（设备+inode+规范路径），文件不存在时返回 None。"""
+    target = Path(path)
+    if not target.is_file():
+        return None
+    stat = target.stat()
+    resolved = target.resolve()
+    return {
+        "canonical_path": str(resolved),
+        "st_dev": int(stat.st_dev),
+        "st_ino": int(stat.st_ino),
+    }
+
+
 def _issues_of(page: dict) -> list[str]:
     raw = page.get("issues") or []
     if not isinstance(raw, (list, tuple)) or not all(isinstance(x, str) for x in raw):
@@ -136,13 +203,11 @@ def _categories_of(page: dict, explicit=None) -> set[str]:
                 found.add(item)
     if "order_uncertain" in found:
         found.add("two_column")
-    # 完整清册页（带 blocks/status）再按 books 的抽样类别补齐；失败不猜测。
-    try:
-        from tenderblueprint.distill.books import page_sample_categories
+    # 完整清册页（带 blocks/status）再按 books 的抽样类别补齐。
+    # 分类异常不静默吞掉：一律上抛，由 build_plan 标该页 pending（见 categories_error）。
+    from tenderblueprint.distill.books import page_sample_categories
 
-        found.update(page_sample_categories(page))
-    except Exception:  # noqa: BLE001 - 纯函数不依赖清册结构
-        pass
+    found.update(page_sample_categories(page))
     return found
 
 
@@ -489,17 +554,20 @@ def load_isolated_records(queue_path) -> list[dict]:
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pages'").fetchone() is None:
             raise ValueError("s38 队列缺少 pages 表")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(pages)")}
-        if not {"id", "status", "record"}.issubset(columns):
-            raise ValueError("s38 队列 pages 表缺少 id/status/record 列")
-        picked = ["id", "status", "record"]
-        picked += [c for c in ("root", "book", "checksum") if c in columns]
+        if not {"id", "status", "record", "checksum"}.issubset(columns):
+            raise ValueError("s38 队列 pages 表缺少 id/status/record/checksum 列")
+        picked = ["id", "status", "record", "checksum"]
+        picked += [c for c in ("root", "book") if c in columns]
         rows = conn.execute(
             f"SELECT {','.join(picked)} FROM pages WHERE status='isolated' ORDER BY id"
         ).fetchall()
     for row in rows:
         data = dict(zip(picked, row))
         page_id, status, raw = data["id"], data["status"], data["record"]
-        if data.get("checksum") is not None and signature([page_id, status, raw]) != data["checksum"]:
+        checksum = data.get("checksum")
+        if not isinstance(checksum, str) or not checksum:
+            raise ValueError("损坏记录 " + str(page_id) + "：checksum 缺失")
+        if signature([page_id, status, raw]) != checksum:
             raise ValueError("损坏记录 " + str(page_id))
         try:
             record = json.loads(raw)
@@ -513,7 +581,7 @@ def load_isolated_records(queue_path) -> list[dict]:
             "source_id": str(data.get("book") or record.get("source_id") or record.get("book") or ""),
             "status": str(status),
             "record_raw": raw,
-            "checksum": data.get("checksum") or signature([page_id, status, raw]),
+            "checksum": checksum,
             "record": record,
         })
     return records
@@ -597,7 +665,9 @@ def build_plan(records, held_ids, *, limit=MAX_TRIAL_PAGES, layout_by_page=None,
             notes.append("old_retry_boxes_ignored")
         size_raw = record.get("size")
         rotation_raw = record.get("rotation", 0)
-        synth = {"page_id": page_id, "flags": hints,
+        synth = {"page_id": page_id, "flags": hints, "blocks": record.get("blocks") or [],
+                 "status": record.get("status"), "alnum_chars": record.get("alnum_chars"),
+                 "low_res_image": record.get("low_res_image"),
                  "categories": sorted(cats), "issues": issues, "layout": layout}
         try:
             regions = partition_page(synth, size_raw, rotation_raw, categories=cats, layout=layout)
@@ -606,10 +676,14 @@ def build_plan(records, held_ids, *, limit=MAX_TRIAL_PAGES, layout_by_page=None,
             status = ("pending_review" if any(r["kind"] == "pending_layout" for r in regions)
                       else "planned")
             size_value: list[int] | None = [width, height]
-        except ValueError as exc:
+        except Exception as exc:  # noqa: BLE001 - 单页分类/分区异常标该页待核，不静默
             code = str(exc).split(":", 1)[0].strip() or "invalid"
             regions = []
-            status = "invalid"
+            if code == "categories_error" or isinstance(exc, ValueError):
+                status = "invalid"
+            else:
+                status = "pending_review"
+                code = "categories_error"
             notes.append(code)
             try:
                 width, height = validate_size(size_raw)
@@ -687,11 +761,71 @@ def build_plan(records, held_ids, *, limit=MAX_TRIAL_PAGES, layout_by_page=None,
 # 独立结果库 regions.sqlite（不触碰 s38；原始记录与每次尝试只追加保留）
 # ---------------------------------------------------------------------------
 
-def open_regions_db(path):
-    """打开/新建 regions.sqlite 并建表；批次配置与上限变化时拒绝继续。"""
-    target = Path(path)
+def _guard_source_identity(conn, source_queue=None, *, require_same: bool = False):
+    """把源队列文件身份登记到 meta 并在每次打开时核对（在建表之前）。
+
+    - 传入 source_queue 时：先做 same-file 守卫（与结果库同一文件直接拒绝，
+      含别名/硬链接）；已登记过身份则核对一致，不一致拒绝换源；
+      未登记则登记本次身份。
+    - 未传入时：若库内已登记身份，核对源文件仍为同一文件（文件消失或
+      已换文件均拒绝），防止偷换源库后继续写。
+    """
+    key = "source_queue_identity"
+    has_meta = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone() is not None
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone() if has_meta else None
+    registered = json.loads(row[0]) if row else None
+    if source_queue is not None:
+        source_path = Path(source_queue)
+        identity = _file_identity(source_path)
+        if identity is None:
+            raise ValueError("源队列不存在，拒绝打开结果库")
+        if registered is not None and registered != identity:
+            raise ValueError("源队列身份变化，拒绝沿用既有结果库")
+        if registered is None and has_meta:
+            conn.execute("INSERT INTO meta VALUES (?, ?)",
+                         (key, json.dumps(identity, ensure_ascii=False)))
+            conn.commit()
+        # meta 表尚未建时延迟登记：建表后 open_regions_db 会再次调用本函数落库。
+        return identity
+    if registered is not None:
+        current = _file_identity(Path(registered["canonical_path"]))
+        if current is None or current != registered:
+            raise ValueError("源队列已被替换或消失，拒绝继续使用既有结果库")
+        return registered
+    if require_same:
+        raise ValueError("结果库未登记源队列身份，拒绝打开")
+    return None
+
+
+def open_regions_db(path, source_queue=None):
+    """打开/新建 regions.sqlite 并建表；批次配置与上限变化时拒绝继续。
+
+    建表/写入之前先过两道守卫：(1) 结果库路径须在仓外私有区/临时区
+    （unsafe_output）；(2) 与源队列同一文件（按 samefile/设备+inode 身份，
+    别名与硬链接同样命中）时拒绝，且把源队列身份登记到 meta，后续每次
+    打开核对，未登记身份的新库在须核源场景下拒绝打开。
+    """
+    target = ensure_output_outside_repo(path, what="结果库")
+    if source_queue is not None:
+        source_path = Path(source_queue)
+        if _same_file_file(target, source_path):
+            raise ValueError("结果库与源队列为同一文件，拒绝覆盖 s38")
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target))
+    try:
+        config = json.dumps({"schema": SCHEMA, "max_attempts_per_page": MAX_ATTEMPTS_PER_PAGE,
+                             "max_trial_pages": MAX_TRIAL_PAGES}, sort_keys=True)
+        has_meta = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone() is not None
+        existing = conn.execute(
+            "SELECT value FROM meta WHERE key='config'").fetchone() if has_meta else None
+        if existing and existing[0] != config:
+            raise ValueError("regions 批次配置变化，请换新批次")
+        _guard_source_identity(conn, source_queue)
+    except BaseException:
+        conn.close()
+        raise
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pages(
@@ -711,14 +845,14 @@ def open_regions_db(path):
       UNIQUE(page_id, round_no, region_id));
     CREATE INDEX IF NOT EXISTS idx_attempts_page ON attempts(page_id, round_no);
     """)
-    config = json.dumps({"schema": SCHEMA, "max_attempts_per_page": MAX_ATTEMPTS_PER_PAGE,
-                         "max_trial_pages": MAX_TRIAL_PAGES}, sort_keys=True)
     row = conn.execute("SELECT value FROM meta WHERE key='config'").fetchone()
     if row and row[0] != config:
         raise ValueError("regions 批次配置变化，请换新批次")
     if not row:
         conn.execute("INSERT INTO meta VALUES ('config', ?)", (config,))
         conn.commit()
+    if source_queue is not None:
+        _guard_source_identity(conn, source_queue)
     return conn
 
 
@@ -773,8 +907,10 @@ def save_plan(conn, plan, records_by_id=None) -> dict:
 def record_attempt(conn, page_id, round_no, region_id, response, issues=(), elapsed=None):
     """追加一轮（每页至多两轮）分区尝试，原始返回原样保留，禁止重复登记。
 
-    round_no 须为 1..2；pending 区不可尝试。登记后按本轮已登记区域的
-    问题并集刷新页 outcome（修复/新增错误/未改善/待核）。
+    round_no 须为 1..2；pending 区不可尝试。只有本轮全部非 pending 分区
+    都已登记（含其余区先前轮次的登记）时，才按本轮问题并集刷新页 outcome
+    （修复/新增错误/未改善）；未登记齐全保持 pending_review，不以单区
+    结果冒充整页结论。
     """
     if not _is_int(round_no) or not 1 <= round_no <= MAX_ATTEMPTS_PER_PAGE:
         raise ValueError(f"每页最多两轮尝试（上限 {MAX_ATTEMPTS_PER_PAGE}）")
@@ -806,11 +942,18 @@ def record_attempt(conn, page_id, round_no, region_id, response, issues=(), elap
              json.dumps(list(issues), ensure_ascii=False),
              float(elapsed) if elapsed is not None else None,
              datetime.now(timezone.utc).isoformat()))
+        expected = {r["id"] for r in regions if not r.get("pending")}
+        covered: set[str] = set()
         round_issues: set[str] = set(issues)
-        for (raw,) in conn.execute("SELECT issues FROM attempts WHERE page_id=? AND round_no=?",
-                                   (page_id, round_no)):
+        for rid, raw in conn.execute(
+                "SELECT region_id, issues FROM attempts WHERE page_id=? AND round_no=?",
+                (page_id, round_no)):
+            covered.add(rid)
             round_issues.update(json.loads(raw))
-        outcome = classify_outcome(json.loads(row[1]), sorted(round_issues))
+        if expected and covered >= expected:
+            outcome = classify_outcome(json.loads(row[1]), sorted(round_issues))
+        else:
+            outcome = "pending_review"
         conn.execute("UPDATE pages SET status='attempted', outcome=? WHERE page_id=?",
                      (outcome, page_id))
     return outcome
@@ -848,7 +991,7 @@ def write_preview_crops(image, regions, out_dir, page_id) -> dict:
     只回文件名不回全路径，落地路径由调用方保管、禁止入库与入仓。
     """
     width, height = validate_size(getattr(image, "size", None))
-    target_dir = Path(out_dir)
+    target_dir = ensure_output_outside_repo(out_dir, what="预览目录")
     target_dir.mkdir(parents=True, exist_ok=True)
     safe_page = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(page_id)).strip(".") or "page"
     seen: set[tuple[int, int, int, int]] = set()
@@ -940,17 +1083,25 @@ def main(argv=None) -> int:
     if not args.plan_only:
         parser.error("真实重识别试跑未在本脚本实现：请加 --plan-only 生成清单，"
                      "真实调用由主代理在首轮结束后另行执行")
-    if Path(args.queue).resolve() == Path(args.db).resolve():
-        parser.error("结果库不得与 s38 队列同路径（禁止覆盖 s38）")
+    try:
+        db_target = ensure_output_outside_repo(args.db, what="结果库")
+        plan_target = (ensure_output_outside_repo(args.plan_out, what="试验清单")
+                       if args.plan_out else db_target.parent / "plan.json")
+        if _same_file_file(db_target, Path(args.queue)):
+            raise ValueError("结果库与源队列为同一文件，拒绝覆盖 s38")
+        if _same_file_file(plan_target, Path(args.queue)):
+            raise ValueError("试验清单与源队列为同一文件，拒绝覆盖 s38")
+    except ValueError as exc:
+        parser.error(str(exc))
 
     records = load_isolated_records(args.queue)
     held = load_held(args.held)
     layouts = _load_layout_file(args.layout_file) if args.layout_file else {}
     plan = build_plan(records, held, limit=args.limit, layout_by_page=layouts)
     records_by_id = {r["page_id"]: r for r in records if r["page_id"] not in held}
-    with closing(open_regions_db(args.db)) as conn:
+    with closing(open_regions_db(db_target, source_queue=args.queue)) as conn:
         saved = save_plan(conn, plan, records_by_id=records_by_id)
-    plan_path = args.plan_out or (Path(args.db).parent / "plan.json")
+    plan_path = plan_target
     Path(plan_path).parent.mkdir(parents=True, exist_ok=True)
     Path(plan_path).write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({
