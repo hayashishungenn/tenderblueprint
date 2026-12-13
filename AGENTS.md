@@ -60,6 +60,7 @@
 | Phase 11–15 可选扩展 | 完成可落地切片并合并；商业原生/真实样本验收未完成 | Phase 11：DOCX/PPTX/DXF 原生输出与往返、MSPDI SS/SF 码修正（ADR-0049）；Phase 12：MPP 只读（MPXJ 可选 extra）与 DWG→DXF 子进程适配，写回/授权阻塞（ADR-0050）；Phase 13：IFC/STEP 源登记、层级、Pset/Qto、网格、SVG、二三维一致性（ADR-0051）；Phase 14：多专业碰撞/允许接触、净高、量算映射、版本差异、4D、轻量 SVG（ADR-0053）；Phase 15：LAS/LAZ/PLY/PCD 点云、配准、缺口、商业软件探针（ADR-0052）；第三方来源见 `docs/third-party.md` | 目标软件 Word/PowerPoint/AutoCAD/MS Project/P6/Revit/Navisworks 未验证；MPP/DWG 写回、ODA 商业分发、真实 IFC/DWG/点云样本、GB 清单编码、5D 计价、三维透视渲染未实现或阻塞；LGPL 仅 optional extra |
 | S28–S32 建筑书籍 OCR 与蒸馏 | 完成并行分支交付并合入 main；真实 OCR/人工验收部分待办 | S28 四根清册 42 件/18,822 页、页路由与 48 页抽样；S29 Ollama PaddleOCR-VL 队列/断点/质量报告，4/4 真实调试页成功；S30 五类方法卡与证据分层（合成四主题）；S31 按招标调用卡片、A4/16:9 同源；S32 K01–K08 运行器，K01/K04/K07/K08 passed，K02/K03/K05/K06 pending；`docs/book-acceptance.md`、`docs/third-party.md` | 48 页抽样仅 3 页有真实 OCR；无人工 CER 对照稿、真实卡片盲验、逐页视觉签认；真实 18,822 页全量 OCR、真实书籍卡片入库、扩库与回退未完成；招标补遗/评分表 OCR 仍冻结 |
 | [全仓审查整改](docs/audit/2026-12-13-repository-remediation.md) | R01–R49 已合入 main | db33684 全量 1357 通过、13 跳过、0 失败。K02/K03/K05/K06 仍待人工验收。 |
+| [S33–S36 私有方案草稿](docs/private-drafts.md) | 试点完成 | 11 章、13 处来源，40 个项目字段待核。32 页 OCR 调试与 28 页短提示对照已筛查，独立留验、整库 OCR 与正式入库待办。 |
 
 Phase 11–15 与 S28–S32 已按用户 2026-12-13 授权推进：开放格式（DOCX/PPTX/DXF/IFC/STEP/点云）实现可选切片；MPP 读取、DWG→DXF 转换、商业软件探针已实现但原生写回/目标软件打开/真实样本验收仍阻塞。真实项目签认、人工逐页审核、PDF/A、招标补遗与评分表 OCR、班次/时区仍不在本轮；商业软件与 GPL 工具不打包，LGPL 仅 optional extra，代码保持显式 `not_implemented` 或限制说明，不得宣称未验证兼容。
 

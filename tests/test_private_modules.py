@@ -122,3 +122,53 @@ def test_bad_material(sample, mode):
         conn.commit()
     with pytest.raises(ValueError, match="正文"):
         _build(src, db, card)
+
+def test_private_selection_preserves_requested_order():
+    from scripts.private_drafts import select
+
+    modules = [{"title": "甲"}, {"title": "乙"}]
+    assert select(modules, ["乙", "甲"]) == modules[::-1]
+    for names in (["甲", "甲"], ["缺项"]):
+        with pytest.raises(ValueError):
+            select(modules, names)
+
+
+def test_private_batch_refuses_parent(tmp_path):
+    from scripts.private_drafts import make_draft
+
+    with pytest.raises(ValueError, match="新的目录"):
+        make_draft(tmp_path, "../outside")
+
+
+def test_private_typst_batch(sample):
+    import shutil
+    import subprocess
+    from pypdf import PdfReader
+    from scripts.private_drafts import make_draft
+
+    if not shutil.which("typst"):
+        pytest.skip("需要本机 Typst")
+    fonts = subprocess.check_output(["typst", "fonts"]).decode("utf-8")
+    if not any(f in fonts for f in ("SimSun", "Noto Serif SC", "Source Han Serif SC")) or not any(
+        f in fonts for f in ("SimHei", "Noto Sans SC", "Source Han Sans")
+    ):
+        pytest.skip("需要文字型和图册型中文字体")
+    src, db, card = sample
+    root = src.parent
+    db.rename(root / "施工素材.sqlite")
+    cards = [dict(card, title=f"交接检查第{i}段") for i in range(11)]
+    for i, item in enumerate(cards):
+        item["body"] = f"第{i}段的分区交接记录。"
+    (root / "专项编制卡.json").write_text(json.dumps(cards), encoding="utf-8")
+    result = make_draft(root, "样稿")
+    assert result["approved"] is False and result["pending"] == 22
+    assert result["pages"]["visual"] == 24
+    assert result["check_pages"] == 11
+    dest = root / "样稿"
+    doc = dest / "双模式/source/document/main.pdf"
+    text = "".join(p.extract_text() for p in PdfReader(doc).pages)
+    assert "opaque-source" not in text and "draft-" not in text
+    assert "记录编号" in text and "待核" in text
+    assert len(json.loads((dest / "内部来源.json").read_bytes())) == 11
+    with pytest.raises(FileExistsError):
+        make_draft(root, "样稿")

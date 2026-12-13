@@ -108,7 +108,7 @@ def build_modules(
         texts[mid] = {
             "method": card["body"].strip(),
             "checks": "项目核对　" + "、".join("{{" + p["key"] + "}}" for p in params),
-            "scope": "适用条件　" + when.rstrip("。") + "。复核时，" + card["avoid"].strip(),
+            "scope": "适用条件　" + when.rstrip("。") + "。复核提醒　" + card["avoid"].strip(),
         }
         modules.append({
             "module_id": mid, "title": title,

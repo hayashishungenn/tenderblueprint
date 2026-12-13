@@ -995,6 +995,11 @@ def plan_composition(
     }
     return {
         "request": req_norm,
+        "private_draft": bool(selected_modules) and all(
+            m.get("draft_only") is True and m.get("checks")
+            and "checks" in (texts_by_module or {}).get(m["module_id"], {})
+            for m in selected_modules
+        ),
         "source_info": source_info,
         "selection": selection,
         "selected": selected_ids,
@@ -1129,7 +1134,8 @@ def _render_document_project(plan: dict) -> dict[str, str | bytes]:
             fig_text = "以下指定图表尚未取得已核实版本，不以示意冒充，取得后补入对应位置：" + "、".join(missing_figs) + "（见内部缺口清单）。"
             lines.append(esc(fig_text))
             lines.append("")
-        if chapter_pending:
+        # 私有草稿的项目核对块已逐项列出中文待核标签，内部键仅留在 pending.json。
+        if chapter_pending and not plan.get("private_draft"):
             lines.append(f"== {esc('待核参数')}")
             lines.append("")
             lines.append(esc("以下参数在本次输入中缺失，不填历史旧值，取得对应依据后回填："))
@@ -1141,6 +1147,10 @@ def _render_document_project(plan: dict) -> dict[str, str | bytes]:
                 )
                 lines.append("+ " + esc(_pending_label_text(label)))
             lines.append("")
+        if plan.get("private_draft") and len(chapter["render_blocks"]) <= 3:
+            # 短章与末尾的适用条件同页，长章仍可自然分页。
+            lines.insert(4, "#block(breakable: false)[")
+            lines.append("]")
         files[f"chapters/{fname}"] = "\n".join(lines)
 
     files["README.md"] = _project_readme(plan, "document")
@@ -1231,7 +1241,10 @@ def _visual_pages(plan: dict) -> list[dict]:
         page["file"] = f"{index:02d}-{slugify(page['page_id'])}.typ"
         page["expected_pdf_page"] = index
     toc = next(p for p in pages if p["kind"] == "toc")
-    toc["toc_entries"] = [(str(p["title"]), str(p["page_id"])) for p in pages if p["kind"] != "toc"]
+    entries = [p for p in pages if p["kind"] != "toc"]
+    if plan.get("private_draft"):
+        entries = [p for p in entries if p["kind"] == "section"]
+    toc["toc_entries"] = [(str(p["title"]), str(p["page_id"])) for p in entries]
     return pages
 
 
