@@ -120,6 +120,26 @@ def compute_scoring_effect(
     frozen_ids.update(pending_touched)
     deleted_ids.difference_update(frozen_ids)
 
+    # 父项删除/冻结时级联子项，避免悬空 parent_id 或整视图计算失败。
+    parent_of = {
+        str(item.get("criterion_id")): str(item.get("parent_id") or "")
+        for item in criteria_items or []
+        if item.get("criterion_id")
+    }
+    changed = True
+    while changed:
+        changed = False
+        for cid, parent in parent_of.items():
+            if not parent:
+                continue
+            if parent in deleted_ids and cid not in deleted_ids:
+                deleted_ids.add(cid)
+                frozen_ids.discard(cid)
+                changed = True
+            elif parent in frozen_ids and cid not in frozen_ids and cid not in deleted_ids:
+                frozen_ids.add(cid)
+                changed = True
+
     issues: list[dict] = []
     effective_items: list[dict] = []
     effective_records: list[dict] = []

@@ -94,9 +94,18 @@ def eval_conditions(conditions: dict, profile: dict) -> tuple[str, list[str]]:
 
 
 def _in_effect(version: dict, when) -> bool:
+    if when is None:
+        return False
     eff = parse_date(version.get("effective_date"))
     exp = parse_date(version.get("expiry_date"))
-    if eff is not None and when < eff:
+    if eff is None:
+        # 允许仅有失效日的旧版在上界之前有效；无任何日期区间证据的不算生效。
+        if exp is not None and when < exp:
+            return True
+        return False
+    if when < eff:
+        return False
+    if version.get("expiry_date") and exp is None:
         return False
     if exp is not None and when >= exp:
         return False
@@ -202,6 +211,29 @@ def select(
         vid = v.get("standard_id")
         entry: dict = {"version": v, "outcome": "candidate", "reasons": [], "clause_refs": [], "clause_evals": []}
         prelim[vid] = entry
+        eff_raw = v.get("effective_date")
+        exp_raw = v.get("expiry_date")
+        if v.get("document_status") == "pending_code_conflict":
+            entry["outcome"] = "pending"
+            entry["reasons"].append(
+                "code_conflict: 编号前缀冲突，两种写法待主管部门复核后引用"
+            )
+        elif v.get("document_status") != "draft_consultation":
+            if eff_raw not in (None, "") and parse_date(eff_raw) is None:
+                entry["outcome"] = "pending"
+                entry["reasons"].append(
+                    f"effective_date_invalid: {v.get('code')} 实施日非法 {eff_raw!r}，版本输出 pending"
+                )
+            elif exp_raw not in (None, "") and parse_date(exp_raw) is None:
+                entry["outcome"] = "pending"
+                entry["reasons"].append(
+                    f"expiry_date_invalid: {v.get('code')} 失效日非法 {exp_raw!r}，版本输出 pending"
+                )
+            elif not eff_raw and not exp_raw:
+                entry["outcome"] = "pending"
+                entry["reasons"].append(
+                    f"effective_date_unknown: {v.get('code')} 无实施日/失效日证据，版本输出 pending"
+                )
         if v.get("document_status") == "draft_consultation":
             entry["outcome"] = "excluded"
             entry["reasons"].append("draft_consultation: 征求意见稿始终隔离，不作现行引用")
@@ -286,6 +318,16 @@ def select(
                     cstatus = "applicable_verified" if (c.get("page") is not None and c.get("review_status") == "verified") else "applicable_summary_only"
                 else:
                     cstatus = "pending_verification"
+                repeal = clause_status(
+                    str(e["version"].get("code") or ""),
+                    str(c.get("clause_no") or ""),
+                    decision_date,
+                    changes,
+                )
+                if repeal["status"] == "repealed":
+                    cstatus = "repealed"
+                elif repeal["status"] == "repeal_date_unknown":
+                    cstatus = "pending_repeal_date"
                 ref = {
                     "standard_code": e["version"].get("code"),
                     "standard_id": e["version"].get("standard_id"),
@@ -297,6 +339,7 @@ def select(
                     "review_status": c.get("review_status"),
                     "summary": c.get("excerpt_summary"),
                     "detail": ev["detail"],
+                    "repeal": repeal,
                 }
                 refs.append(ref)
                 clause_index.append(ref)
@@ -316,17 +359,26 @@ def select(
         if pinned_here:
             pe = pinned_here[0]
             pv = pe["version"]
-            if pe["outcome"] == "excluded":
+            if decision_date is None:
+                hard_pending.append(
+                    "missing_decision_date: 无核定项目时点，约定版本有效性待核"
+                )
+                issues.append(
+                    _issue(
+                        "missing_decision_date",
+                        f"招标约定版本 {pv.get('code')} 缺少核定项目时点，输出 pending",
+                        code=pv.get("code"),
+                    )
+                )
+            elif pe["outcome"] == "excluded":
                 hard_pending.append(f"tender_pinned_excluded: 招标约定 {pv.get('code')} 与项目条件不匹配，提交问题不改选")
                 issues.append(_issue("tender_pinned_conflict", f"招标约定版本 {pv.get('code')} 被排除，须人工裁决", code=pv.get("code")))
-            elif decision_date is not None and not _in_effect(pv, decision_date):
+            elif not _in_effect(pv, decision_date):
                 hard_pending.append(f"tender_pinned_not_effective: 招标约定 {pv.get('code')} 在 {date_raw} 不在有效区间，须按过渡/招标约定裁决，不静默切换")
                 issues.append(_issue("tender_pinned_not_effective", f"招标约定 {pv.get('code')} 在核定项目时点无效", code=pv.get("code")))
             else:
                 chosen = pe
                 chosen_reason = f"tender_pinned: 按招标约定采用 {pv.get('code')}"
-                if decision_date is None:
-                    hard_pending.append("missing_decision_date: 无核定项目时点，约定版本有效性待核")
 
         if chosen is None and not hard_pending:
             # 过渡事件优先于纯日期逻辑
@@ -344,10 +396,29 @@ def select(
                         issues.append(_issue("transition_unknown", f"{fam} 过渡条件未知，版本输出 pending", family=fam))
                         break
                     if st == "matched" and ev.get("new_code"):
-                        target = next((e for e in live if e["version"].get("code") == ev["new_code"]), None)
+                        target = next(
+                            (
+                                e
+                                for e in live
+                                if e["version"].get("code") == ev["new_code"]
+                                and e["outcome"] != "excluded"
+                            ),
+                            None,
+                        )
                         if target is not None:
                             chosen = target
                             chosen_reason = f"transition_applied: 过渡条件满足（{ev.get('note', '')}），采用 {ev['new_code']}"
+                        else:
+                            hard_pending.append(
+                                f"transition_target_unavailable: 过渡目标 {ev['new_code']} 未通过地域/专业初筛"
+                            )
+                            issues.append(
+                                _issue(
+                                    "transition_target_unavailable",
+                                    f"{fam} 过渡目标 {ev['new_code']} 不可用，版本输出 pending",
+                                    family=fam,
+                                )
+                            )
                         break
                     # 不满足则继续日期逻辑
                 elif key:
@@ -405,12 +476,30 @@ def select(
                                 add_decision("excluded", e["version"], f"not_yet_effective: {e['version'].get('code')} 尚未实施")
                         for e in excluded_es:
                             add_decision("excluded", e["version"], "; ".join(e["reasons"]))
+                        for e in pendings:
+                            refs = emit_clause_refs(e, "pending")
+                            add_decision(
+                                "pending",
+                                e["version"],
+                                "pending: 日期或适用条件未核定",
+                                unresolved=list(e["reasons"]),
+                                clause_refs=refs,
+                            )
                         continue
                     rep = sorted(candidates, key=lambda e: e["version"].get("effective_date") or "")[-1]
                     reasons = [f"version_expired: {fam} 各版本在 {date_raw} 均已失效且无登记的现行替代版本"]
                     add_decision("pending", rep["version"], reasons[0], unresolved=reasons)
                     for e in excluded_es:
                         add_decision("excluded", e["version"], "; ".join(e["reasons"]))
+                    for e in pendings:
+                        refs = emit_clause_refs(e, "pending")
+                        add_decision(
+                            "pending",
+                            e["version"],
+                            "pending: 日期或适用条件未核定",
+                            unresolved=list(e["reasons"]),
+                            clause_refs=refs,
+                        )
                     continue
 
         if hard_pending and chosen is None:

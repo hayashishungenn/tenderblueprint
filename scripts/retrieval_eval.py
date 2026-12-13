@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             index = RetrievalIndex(index_dir)
         queries = _load_queries(args.queries)
         if args.split and args.split != "all":
-            queries = [q for q in queries if str(q.get("split") or q.get("family_split") or "") in (args.split, "")]
+            queries = [q for q in queries if str(q.get("split") or q.get("family_split") or "") == args.split]
         report = evaluate_index(index, queries, limit=max(args.limit, 1))
         report["index_dir"] = index_dir
         report["index_version"] = index.index_version

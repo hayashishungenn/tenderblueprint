@@ -278,7 +278,7 @@ def _apply_effective_linkage(
     return result_items, summary, issues
 
 
-def build_scoring_report(project_dir: Path, *, use_effective: bool = True) -> dict:
+def build_scoring_report(project_dir: Path, *, use_effective: bool = False) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="score"):
         state = load_state(root)

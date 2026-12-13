@@ -1185,6 +1185,13 @@ def prepare_addendum_replay(
     analysis/effective-diff-pending.json 供核准/驳回消费。
     """
     root = Path(project_dir).expanduser().resolve()
+    existing_pending = _load_pending(root)
+    if isinstance(existing_pending, dict):
+        raise EffectiveError(
+            "pending_exists",
+            "已有待审差异，先核准或驳回后再备妥新批次",
+            {"diff_id": (existing_pending.get("diff") or {}).get("diff_id")},
+        )
     paths = [Path(batch_paths)] if isinstance(batch_paths, (str, Path)) else list(batch_paths or [])
     if not paths:
         raise EffectiveError("order_unknown", "未给出补遗批次文件，顺序不可证明")
@@ -1218,6 +1225,16 @@ def prepare_addendum_replay(
                 f"补遗批次 {header['batch_id']} 含 {len(rejected)} 项被拒条目，未提交登记",
                 {"batch_id": header["batch_id"],
                  "issues": [i for e in rejected for i in e.get("issues") or []]},
+            )
+        needs_check = [
+            e for e in report.get("entries") or [] if e.get("status") == "needs_check"
+        ]
+        if needs_check and not allow_needs_check:
+            raise EffectiveError(
+                "replay_needs_check",
+                f"补遗批次 {header['batch_id']} 含 {len(needs_check)} 项待核条目，未允许部分提交",
+                {"batch_id": header["batch_id"],
+                 "entries": [e.get("addendum_id") for e in needs_check]},
             )
         batch_reports.append({**header, "report": report})
 
@@ -1331,6 +1348,29 @@ def _restore_files(root: Path, backups: dict[str, bytes | None]) -> None:
                 path.write_bytes(content)
 
 
+def _require_pending_match(root: Path, prepared: dict, action: str) -> dict:
+    """核准/驳回前核对落盘 pending 与调用方对象一致，防止旧对象绕过状态机。"""
+    pending = _load_pending(root)
+    diff = (prepared or {}).get("diff") or {}
+    if not isinstance(pending, dict):
+        raise EffectiveError("pending_missing", f"没有待审差异，不能{action}")
+    current = pending.get("diff") or {}
+    if (
+        current.get("diff_id") != diff.get("diff_id")
+        or current.get("status") != "pending_review"
+    ):
+        raise EffectiveError(
+            "pending_mismatch",
+            f"待审差异与落盘状态不一致，不能{action}；请重新备妥",
+            {
+                "expected_diff_id": diff.get("diff_id"),
+                "actual_diff_id": current.get("diff_id"),
+                "actual_status": current.get("status"),
+            },
+        )
+    return pending
+
+
 def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
     """两阶段重放第二阶段：核准后逐批提交补遗并同步评分有效值。
 
@@ -1346,6 +1386,7 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
     if diff.get("status") != "pending_review":
         raise EffectiveError("diff_not_pending",
                              f"差异不在待审状态，不能核准: {diff.get('status')!r}")
+    _require_pending_match(root, prepared, "核准")
     batch_files = [
         ((b.get("file") or ""), b.get("batch_id") or "")
         for b in diff.get("batches") or []
@@ -1368,6 +1409,18 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
                 commit=True,
                 allow_needs_check=bool(diff.get("allow_needs_check", False)),
             )
+            not_applied = [
+                entry
+                for entry in report.get("entries") or []
+                if entry.get("status") not in ("verified", "already_applied")
+                and not entry.get("already_applied")
+            ]
+            if not_applied:
+                raise EffectiveError(
+                    "replay_not_applied",
+                    f"批次 {report.get('batch') or file_value} 存在未提交条目，整批回滚",
+                    {"entries": [e.get("addendum_id") for e in not_applied]},
+                )
             reports.append(report)
         pending_path = root / PENDING_REL
         if pending_path.is_file():
@@ -1403,6 +1456,7 @@ def approve_addendum_replay(project_dir: Path, prepared: dict) -> dict:
 def reject_addendum_replay(project_dir: Path, prepared: dict | None = None) -> dict:
     """驳回待审差异：清除 pending、解冻旧项，恢复后有效报告返回。"""
     root = Path(project_dir).expanduser().resolve()
+    _require_pending_match(root, prepared or {}, "驳回")
     frozen_snapshot = copy.deepcopy(
         ((prepared or {}).get("rollback") or {}).get("effective_snapshot") or {}
     )

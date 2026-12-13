@@ -274,7 +274,7 @@ def _conditions_from_facts(snapshot: dict | None, facts: dict, preferences: dict
     """适用条件只取项目事实显式值（快照四字段 + facts.conditions 同源登记）。"""
     conditions: list[str] = []
     for name in ("region", "engineering_type", "construction_nature", "purpose"):
-        value = field_value(snapshot or {}, name) if snapshot else None
+        value = field_value(snapshot or {}, name, verified_only=True) if snapshot else None
         if value is None:
             value = _unwrap(facts.get(name))
         if value is not None and str(value).strip():
@@ -332,10 +332,10 @@ def build_composition_request(
     if pref_limit is not None:
         parameters["user_preference_page_limit"] = pref_limit
 
-    tender_limit = field_value(snapshot or {}, "page_limit") if snapshot else None
+    tender_limit = field_value(snapshot or {}, "page_limit", verified_only=True) if snapshot else None
     if tender_limit is None:
         tender_limit = _unwrap(facts.get("page_limit"))
-    baseline = field_value(snapshot or {}, "baseline_date") if snapshot else None
+    baseline = field_value(snapshot or {}, "baseline_date", verified_only=True) if snapshot else None
     if baseline is None:
         baseline = _unwrap(facts.get("baseline_date")) or ""
 
@@ -406,6 +406,12 @@ def build_composition_request(
         "s43": {
             "project_snapshot_format_version": (snapshot or {}).get("format_version"),
             "open_questions": questions,
+            "pending_fields": [
+                name
+                for name, entry in ((snapshot or {}).get("fields") or {}).items()
+                if isinstance(entry, dict)
+                and entry.get("review_status") != "verified"
+            ],
             "separate_count": len(separate),
             "separate_req_ids": [str(r.get("req_id")) for r in separate],
             "fact_provenance": prov,

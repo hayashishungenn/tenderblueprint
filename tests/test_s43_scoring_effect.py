@@ -180,7 +180,7 @@ def test_project_effect_and_report_linkage(tmp_path):
     criteria = read_json(root / "data" / "criteria.json")
     criteria[0]["max_score"] = 99
     write_json(root / "data" / "criteria.json", criteria)
-    report = build_scoring_report(root)
+    report = build_scoring_report(root, use_effective=True)
     assert report["effective_requirements"]["applied"]["crit-scheme"] == {"from": 99, "to": 10}
     assert report["certain_score"] == 30
     assert any(i["code"] == "effective_score_applied" for i in report["issues"])
@@ -191,13 +191,13 @@ def test_project_effect_and_report_linkage(tmp_path):
     batch1 = write_addendum_batch1(root)
     approved = approve_addendum_replay(root, prepare_addendum_replay(root, [batch1]))
     new_req_id = approved["reports"][0]["entries"][0]["new_req_id"]
-    report6 = build_scoring_report(root)
+    report6 = build_scoring_report(root, use_effective=True)
     assert report6["criteria"]["crit-scheme"]["max_score"] == 6
     assert report6["certain_score"] == 20  # 旧满分分界失效，方案项转待核区间
 
     batch2 = write_addendum_batch2(root, new_req_id)
     approve_addendum_replay(root, prepare_addendum_replay(root, [batch2]))
-    report_del = build_scoring_report(root)
+    report_del = build_scoring_report(root, use_effective=True)
     assert "crit-scheme" not in report_del["criteria"]
     assert report_del["total_max"] == 30  # 进度20 + 质量待核满分10（报告口径）
     assert report_del["certain_score"] == 20

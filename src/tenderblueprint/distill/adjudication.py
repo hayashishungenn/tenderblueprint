@@ -54,6 +54,7 @@ class ClauseProfile:
     obligation: str = "may"
     part: str = ""
     material: str = ""
+    materials: tuple[str, ...] = ()
     action: str = ""
     object: str = ""
     exception: str = ""
@@ -149,10 +150,22 @@ def _parse_clause(raw: str, index: int, start: int) -> ClauseProfile:
     profile.obligation = obligation
 
     part, _ = _first_term(text, PART_TERMS)
-    material, _ = _first_term(text, MATERIAL_TERMS)
+    found: list[tuple[int, int, str]] = []
+    for term in MATERIAL_TERMS:
+        cursor = 0
+        while True:
+            index = text.find(term, cursor)
+            if index < 0:
+                break
+            found.append((index, -len(term), term))
+            cursor = index + 1
+    found.sort()
+    materials = tuple(dict.fromkeys(term for _index, _neg, term in found))
+    material = materials[0] if materials else ""
     action, _ = _first_term(text, ACTION_TERMS)
     profile.part = part
     profile.material = material
+    profile.materials = materials
     profile.action = action
     profile.object = material or action or text
     profile.exception = _exceptions(text)
@@ -253,8 +266,19 @@ def _has_alternative_or_check(text: str) -> bool:
 
 
 def _is_negated(text: str, position: int, window: int = 18) -> bool:
-    before = text[max(0, position - window):position]
+    # 否定只在同一分句内生效；跨逗号/句号的否定不得覆盖下一部位的肯定采用。
+    boundary = max(
+        text.rfind(mark, 0, position) for mark in ("，", ",", "。", "；", ";", "\n")
+    )
+    before = text[max(boundary + 1, position - window):position]
     return any(marker in before for marker in PROHIBITION_MARKERS)
+
+
+def _part_applies(profile: ClauseProfile, sentence: str) -> bool:
+    """证据句是否属于条款部位；句中出现另一明确部位时排除。"""
+    if not profile.part or profile.part in sentence:
+        return True
+    return not any(term in sentence for term in PART_TERMS)
 
 
 def _sentence_at(text: str, position: int) -> str:
@@ -320,80 +344,101 @@ def _clause_decision(
         }
 
     if profile.obligation == "must_not":
-        term = profile.material
-        if not term:
+        terms = list(profile.materials) or ([profile.material] if profile.material else [])
+        if not terms:
             return {
                 **base,
                 "status": "conditional_unknown",
                 "unresolved": base["unresolved"] + ["禁止对象未识别"],
             }
-        positives, negated = _block_evidence(texts, term)
-        if positives:
-            compliant = [
-                item
-                for item in negated
-                if _has_alternative_or_check(texts.get(item["block_id"], ""))
-            ]
-            if compliant:
-                return {
-                    **base,
-                    "status": "conflict",
-                    "trigger": positives[0]["trigger"],
-                    "block_ids": sorted({p["block_id"] for p in positives}),
-                    "unresolved": base["unresolved"]
-                    + ["模块同时出现禁用做法与排除/核查表述，需人工裁决"],
-                }
+        positive_hits: list[dict] = []
+        compliant_terms: list[str] = []
+        unresolved_terms: list[str] = []
+        all_negated: list[dict] = []
+        for term in terms:
+            positives, negated = _block_evidence(texts, term)
+            positives = [item for item in positives if _part_applies(profile, item["trigger"])]
+            negated = [item for item in negated if _part_applies(profile, item["trigger"])]
+            if positives:
+                positive_hits.extend(positives)
+            elif negated:
+                all_negated.extend(negated)
+                if any(
+                    _has_alternative_or_check(texts.get(item["block_id"], ""))
+                    for item in negated
+                ):
+                    compliant_terms.append(term)
+                else:
+                    unresolved_terms.append(term)
+            elif _has_alternative_or_check(facts["corpus"]):
+                compliant_terms.append(term)
+            else:
+                unresolved_terms.append(term)
+
+        if positive_hits:
+            has_compliant = bool(compliant_terms or all_negated)
             return {
                 **base,
-                "status": "forbidden",
-                "trigger": positives[0]["trigger"],
-                "block_ids": sorted({p["block_id"] for p in positives}),
-                "unresolved": base["unresolved"],
+                "status": "conflict" if has_compliant else "forbidden",
+                "trigger": positive_hits[0]["trigger"],
+                "block_ids": sorted({item["block_id"] for item in positive_hits}),
+                "unresolved": base["unresolved"]
+                + (
+                    ["模块同时出现禁用做法与排除/核查表述，需人工裁决"]
+                    if has_compliant
+                    else []
+                ),
             }
-        if negated:
-            if any(_has_alternative_or_check(texts.get(item["block_id"], "")) for item in negated):
-                return {
-                    **base,
-                    "status": "allowed",
-                    "trigger": negated[0]["trigger"],
-                    "block_ids": sorted({item["block_id"] for item in negated}),
-                    "compliance_note": (
-                        f"招标要求禁止采用{term}；本方案未采用该做法，"
-                        "已列替代做法或核查记录。"
-                    ),
-                }
+        if unresolved_terms:
             return {
                 **base,
                 "status": "conditional_unknown",
-                "trigger": negated[0]["trigger"],
-                "block_ids": sorted({item["block_id"] for item in negated}),
+                "trigger": (all_negated[0]["trigger"] if all_negated else ""),
+                "block_ids": sorted({item["block_id"] for item in all_negated}),
                 "unresolved": base["unresolved"]
-                + [f"引用禁令但缺少{term}的排除措施或核查记录"],
-            }
-        if _has_alternative_or_check(facts["corpus"]):
-            return {
-                **base,
-                "status": "allowed",
-                "compliance_note": (
-                    f"招标要求禁止采用{term}；本方案未列入该做法，"
-                    "替代做法与核查记录待项目核定。"
-                ),
+                + [
+                    f"未确认{term}的排除措施或核查记录"
+                    for term in unresolved_terms
+                ],
             }
         return {
             **base,
-            "status": "conditional_unknown",
-            "unresolved": base["unresolved"]
-            + [f"未找到{term}的排除措施或核查记录，不能确认未采用禁用做法"],
+            "status": "allowed",
+            "trigger": (all_negated[0]["trigger"] if all_negated else ""),
+            "block_ids": sorted({item["block_id"] for item in all_negated}),
+            "compliance_note": (
+                f"招标要求禁止采用{'、'.join(terms)}；本方案未采用该做法，"
+                "已列替代做法或核查记录。"
+            ),
         }
 
     if profile.obligation == "must":
-        if profile.material and facts["materials"] and profile.material not in facts["materials"]:
-            return {**base, "status": "not_applicable"}
-        if profile.material and not facts["materials"]:
+        terms = list(profile.materials) or ([profile.material] if profile.material else [])
+        for term in terms:
+            positives, negated = _block_evidence(texts, term)
+            positives = [item for item in positives if _part_applies(profile, item["trigger"])]
+            negated = [item for item in negated if _part_applies(profile, item["trigger"])]
+            if positives:
+                return {
+                    **base,
+                    "status": "allowed",
+                    "trigger": positives[0]["trigger"],
+                    "block_ids": sorted({item["block_id"] for item in positives}),
+                }
+            if negated:
+                return {
+                    **base,
+                    "status": "forbidden",
+                    "trigger": negated[0]["trigger"],
+                    "block_ids": sorted({item["block_id"] for item in negated}),
+                    "unresolved": base["unresolved"]
+                    + [f"模块明确不采用要求材料 {term}"],
+                }
             return {
                 **base,
                 "status": "conditional_unknown",
-                "unresolved": base["unresolved"] + ["材料体系未确认"],
+                "unresolved": base["unresolved"]
+                + [f"未找到模块肯定采用 {term} 的正文证据"],
             }
         return base
     return base

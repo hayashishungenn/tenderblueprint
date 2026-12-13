@@ -783,8 +783,7 @@ def plan_composition(
         effective_matched = [
             mid
             for mid in matched_ids
-            if decisions.get(mid, {}).get("status")
-            not in ("forbidden", "conflict", "conditional_unknown")
+            if decisions.get(mid, {}).get("status") == "allowed"
         ]
         matched_modules = [by_id[mid] for mid in effective_matched]
         theme = _theme_of(req, matched_modules)
@@ -1686,6 +1685,9 @@ def backfill_coverage(coverage: dict, pages_by_mode: dict[str, dict[str, list[in
         result.setdefault("summary", {})["page_limit_exceeded_modes"] = exceeded
         if exceeded:
             result["complete"] = False
+            result.setdefault("layers", {})["content_ready"] = False
+            result["layers"]["release_ready"] = False
+            result.setdefault("summary", {})["content_ready"] = False
     return result
 
 
@@ -1773,6 +1775,9 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
     }
     if exceeded:
         updated["complete"] = False
+        updated.setdefault("layers", {})["content_ready"] = False
+        updated["layers"]["release_ready"] = False
+        updated.setdefault("summary", {})["content_ready"] = False
     coverage_path.write_text(
         json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
@@ -2024,7 +2029,7 @@ def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
     internal.mkdir(parents=True, exist_ok=True)
     pending_doc = {
         "format": "tenderblueprint-composition-pending",
-        "format_version": "1.0",
+        "format_version": FORMAT_VERSIONS["composition_pending"],
         "count": len(plan["pending"]),
         "parameters": [
             {

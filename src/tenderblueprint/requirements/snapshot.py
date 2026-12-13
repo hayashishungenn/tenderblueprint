@@ -260,9 +260,15 @@ def validate_snapshot(snapshot: object) -> list[dict]:
     return issues
 
 
-def field_value(snapshot: dict, name: str):
-    """读取快照字段值；缺失/待核无值返回 None，不代填。"""
+def field_value(snapshot: dict, name: str, *, verified_only: bool = False):
+    """读取快照字段值；缺失/待核无值返回 None，不代填。
+
+    ``verified_only=True`` 时仅返回已核字段；未核值不得作为硬条件或
+    权威页限进入下游。
+    """
     entry = ((snapshot or {}).get("fields") or {}).get(name) or {}
+    if verified_only and entry.get("review_status") != "verified":
+        return None
     return entry.get("value")
 
 

@@ -168,6 +168,24 @@ def _normalize_words(text: str) -> str:
     return unicodedata.normalize("NFKC", str(text)).lower()
 
 
+_MATERIAL_HINTS = (
+    "卷材", "涂膜", "涂料", "保温板", "砌体", "混凝土", "钢结构", "幕墙",
+    "电缆", "风管", "管道", "桥架", "钢筋", "石材", "瓷砖",
+)
+
+
+def _term_negated(text: str, term: str) -> bool:
+    """同一分句内、词前出现禁用词才算否定提及，避免合规段被整段过滤。"""
+    position = text.find(term)
+    if position < 0:
+        return False
+    boundary = max(
+        text.rfind(mark, 0, position) for mark in ("，", ",", "。", "；", ";", "\n")
+    )
+    before = text[boundary + 1:position]
+    return any(marker in before for marker in ("禁止", "严禁", "不得", "不应", "不允许", "不能", "不可", "禁用"))
+
+
 def _base_tokens(text: str) -> set[str]:
     """CJK 二元组+三元组+短语与字母数字整词（标准库实现）。"""
     norm = _normalize_words(text)
@@ -973,7 +991,18 @@ class RetrievalIndex:
         """先过滤后召回；语义开关默认关闭，无模型显式降级。"""
         revoked = set() if include_revoked else normalize_revoked(revoked_sources)
         auto_forbidden = [m.group(1) for m in _NEGATED_USE_RE.finditer(_normalize_words(query or ""))]
-        forbidden = list(dict.fromkeys(_as_str_list(forbidden_terms) + [t.strip() for t in auto_forbidden if t.strip()]))
+        expanded_forbidden: list[str] = []
+        for term in auto_forbidden:
+            cleaned = term.strip()
+            if not cleaned:
+                continue
+            expanded_forbidden.append(cleaned)
+            for hint in _MATERIAL_HINTS:
+                if hint in cleaned:
+                    expanded_forbidden.append(hint)
+        forbidden = list(dict.fromkeys(
+            _as_str_list(forbidden_terms) + expanded_forbidden
+        ))
         norm_query = _normalize_words(query or "")
         q_tokens = set(tokenize(query or ""))
         q_alias = find_alias_hits(query or "")
@@ -990,19 +1019,37 @@ class RetrievalIndex:
         def _filter_fail(seg: dict) -> str | None:
             if _is_revoked(seg, revoked):
                 return "revoked"
+            norm_text = _normalize_words(seg.get("text") or "")
+            norm_material = _normalize_words(seg.get("material_system") or "")
+            listed = {_normalize_words(item) for item in (seg.get("forbidden") or [])}
             for term in forbidden:
-                if term in (seg.get("text") or "") or term in (seg.get("material_system") or "") \
-                        or term in set(seg.get("forbidden") or []):
+                norm_term = _normalize_words(term)
+                if not norm_term:
+                    continue
+                if norm_term in norm_text and not _term_negated(norm_text, norm_term):
                     return f"forbidden:{term}"
-            if scope and seg.get("scope") and str(scope) not in seg["scope"] and seg["scope"] not in str(scope):
-                return "scope_mismatch"
-            if material_system and seg.get("material_system") and str(material_system) not in seg["material_system"] \
-                    and seg["material_system"] not in str(material_system):
-                return "material_system_mismatch"
-            if part and seg.get("part") and str(part) not in seg["part"] and seg["part"] not in str(part):
-                return "part_mismatch"
+                if norm_term in norm_material or norm_term in listed:
+                    return f"forbidden:{term}"
+            if scope:
+                if not seg.get("scope"):
+                    return "scope_missing"
+                if str(scope) not in str(seg["scope"]) and str(seg["scope"]) not in str(scope):
+                    return "scope_mismatch"
+            if material_system:
+                if not seg.get("material_system"):
+                    return "material_system_missing"
+                if str(material_system) not in str(seg["material_system"]) \
+                        and str(seg["material_system"]) not in str(material_system):
+                    return "material_system_mismatch"
+            if part:
+                if not seg.get("part"):
+                    return "part_missing"
+                if str(part) not in str(seg["part"]) and str(seg["part"]) not in str(part):
+                    return "part_mismatch"
             if methods:
                 wanted = set(_as_str_list(methods))
+                if wanted and not seg.get("applicable_methods"):
+                    return "method_missing"
                 if wanted and seg.get("applicable_methods") and not (wanted & set(seg["applicable_methods"])):
                     return "method_mismatch"
             if permission and seg.get("permission") != permission:
@@ -1178,14 +1225,36 @@ def apply_variable_bindings(text: str, bindings: list[dict]) -> tuple[str, list[
 
 
 def make_reuse_candidate(segment: dict, kind: str = "verbatim", *, bindings=None,
-                         edited_text: str | None = None, forbidden_terms=None) -> dict:
+                         edited_text: str | None = None, forbidden_terms=None,
+                         allow_conflicted: bool = False) -> dict:
     """生成三种复用候选之一；原文改动绝不冒充 verbatim。"""
     if kind not in REUSE_CANDIDATE_KINDS:
         raise RetrievalError("reuse_kind_invalid", f"未知复用类型: {kind!r}（允许: {list(REUSE_CANDIDATE_KINDS)}）",
                              {"kind": kind})
+    review_status = str(segment.get("review_status") or "")
+    if review_status in ("rejected", "expired"):
+        raise RetrievalError(
+            "candidate_review_blocked",
+            f"分段审核状态为 {review_status}，不得生成复用候选",
+            {"segment_id": segment.get("segment_id"), "review_status": review_status},
+        )
+    if segment.get("conflict_group_id") and not allow_conflicted:
+        raise RetrievalError(
+            "candidate_conflict_blocked",
+            "分段处于冲突组，须先人工裁决再生成复用候选",
+            {"segment_id": segment.get("segment_id"), "conflict_group_id": segment.get("conflict_group_id")},
+        )
     original = str(segment.get("text") or "")
     if not original.strip():
         raise RetrievalError("segment_text_missing", "候选来源分段缺少正文")
+    segment_forbidden = [str(t) for t in (segment.get("forbidden") or []) if str(t).strip()]
+    hit_forbidden = [t for t in segment_forbidden if t in original]
+    if hit_forbidden:
+        raise RetrievalError(
+            "candidate_forbidden_blocked",
+            f"分段自身登记禁用词命中，拒绝生成候选: {hit_forbidden}",
+            {"segment_id": segment.get("segment_id"), "terms": hit_forbidden},
+        )
     requested = kind
     warnings: list[str] = []
     binding_records: list[dict] = []
@@ -1275,8 +1344,23 @@ def build_preview(items: list[dict], *, segments_by_id: dict[str, dict] | None =
             note = ""
         prev_seg = by_id.get(seg.get("prev_segment_id", ""), {})
         next_seg = by_id.get(seg.get("next_segment_id", ""), {})
-        item_facts = [f for f in facts if isinstance(f, dict) and (
-            not f.get("segment_id") or f.get("segment_id") == seg.get("segment_id"))]
+
+        def _context_text(other: dict) -> str:
+            if not other:
+                return ""
+            if mode == "public" and not other.get("synthetic"):
+                return ""
+            return _excerpt(str(other.get("text") or ""))
+
+        item_facts = [
+            f
+            for f in facts
+            if isinstance(f, dict)
+            and (
+                not f.get("segment_id")
+                or f.get("segment_id") == seg.get("segment_id")
+            )
+        ]
         entry = {
             "segment_id": seg.get("segment_id", ""),
             "original_text": shown,
@@ -1285,8 +1369,8 @@ def build_preview(items: list[dict], *, segments_by_id: dict[str, dict] | None =
             "note": note,
             "context": {
                 "chapter_path": chapter_path,
-                "prev_text": _excerpt(str(prev_seg.get("text") or "")) if prev_seg else "",
-                "next_text": _excerpt(str(next_seg.get("text") or "")) if next_seg else "",
+                "prev_text": _context_text(prev_seg),
+                "next_text": _context_text(next_seg),
                 "page": seg.get("page"), "paragraph_no": seg.get("paragraph_no"),
                 "missing_context": missing_ctx,
             },
@@ -1333,6 +1417,7 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
     first_ranks: list[int] = []
     forbidden_adopted = 0
     forbidden_hits_total = 0
+    misrecall_total = 0
     misrecall_slots = 0
     total_slots = 0
     nosolution_count = 0
@@ -1373,6 +1458,13 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
                 rank = pos
                 break
         forb_hits = sum(1 for h in hits if ({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & forbidden_ids)
+        relevant_set = set(relevant)
+        topk = hits[:limit]
+        misrecall = sum(
+            1
+            for h in topk
+            if not (({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & relevant_set)
+        )
         adopted = bool(hits) and float(hits[0].get("coverage") or 0) >= adoption_coverage
         entry = {
             "id": qid, "category": category, "type": qtype, "split": split,
@@ -1381,8 +1473,12 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
             "first_relevant_rank": rank,
             "hit_at_k": (rank is not None) if annotated and relevant else None,
             "forbidden_hits": forb_hits,
+            "misrecall_hits": misrecall if annotated else None,
             "adopted_top": adopted,
         }
+        if annotated:
+            misrecall_total += misrecall
+            misrecall_slots += len(topk)
         if annotated and relevant:
             annotated_solvable += 1
             total_slots += min(limit, len(hits)) if hits else 0
@@ -1431,7 +1527,8 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
         "target_forbidden_adopted": 0,
         "nosolution_count": nosolution_count,
         "nosolution_misadopted_count": nosolution_misadopted if any_annotated else None,
-        "misrecall_topk_hits": forbidden_hits_total,
+        "misrecall_topk_hits": misrecall_total if any_annotated else None,
+        "misrecall_topk_slots": misrecall_slots if any_annotated else None,
         "per_category": cat_report,
         "coverage_gaps_below_two": gaps,
         "split_families": {k: sorted(v) for k, v in families_by_split.items()},
