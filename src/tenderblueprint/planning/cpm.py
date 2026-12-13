@@ -260,9 +260,10 @@ def compute_cpm(activities: list[Activity]) -> CPMResult:
     for aid in order:
         act = by_id[aid]
         total_float = ls[aid] - es[aid]
-        # 自由时差：不影响任何紧后活动最早开始/完成的最大可延迟量
+        # 所有活动都受项目完工日限制，SS、SF 等关系可能允许前置晚于后继完成。
+        free_float = project_duration - ef[aid]
         if successors[aid]:
-            free_float = min(
+            successor_slack = min(
                 # FS/SS 约束紧后开始；FF/SF 约束紧后完成
                 (
                     es[succ_id] - (ef[aid] + dep.lag)
@@ -275,8 +276,7 @@ def compute_cpm(activities: list[Activity]) -> CPMResult:
                 )
                 for succ_id, dep in successors[aid]
             )
-        else:
-            free_float = project_duration - ef[aid]
+            free_float = min(free_float, successor_slack)
 
         if total_float < 0:
             issues.append(

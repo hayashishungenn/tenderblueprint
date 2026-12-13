@@ -210,7 +210,8 @@ def check_layout(site: SiteSpec, area_tolerance: float = 1e-6) -> LayoutCheckRes
         if line.length <= 0:
             raise GeometryError("degenerate_route", f"道路 {r.id} 长度为 0")
         body = line.buffer(r.width_m / 2.0)
-        route_geoms[r.id] = line
+        # 净距、越界及碰撞均采用同一道路占地面，中心线仅用于计算长度。
+        route_geoms[r.id] = body
         route_info[r.id] = {
             "kind": r.kind,
             "stage": r.stage,

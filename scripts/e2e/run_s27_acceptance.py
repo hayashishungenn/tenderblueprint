@@ -41,6 +41,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,6 +50,7 @@ _SRC = _REPO_ROOT / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from tenderblueprint.workflow.state import _existing_link_components  # noqa: E402
 from tenderblueprint.distill.compose import (  # noqa: E402
     ComposeError,
     compile_and_backfill,
@@ -155,19 +157,12 @@ def _result(case_id: str, name: str, checks: list[dict], *, codes=None,
             details=None, evidence: str = "") -> dict:
     active = [c for c in checks if not c.get("skipped")]
     skipped = [c for c in checks if c.get("skipped")]
-    if active and all(c["ok"] for c in active) and not skipped:
-        status = "passed"
-    elif active and all(c["ok"] for c in active) and skipped:
+    if any(not c["ok"] for c in active):
+        status = "failed"
+    elif skipped or not active:
         status = "skipped"
-    elif any(c["ok"] for c in active) or active:
-        status = "failed" if any(not c["ok"] and c.get("denominator", 1) > 0 for c in active) else "skipped"
-        if not active:
-            status = "skipped"
     else:
-        status = "skipped"
-    # 编译类检查被跳过（无 typst）时整项记 skipped，不伪造通过。
-    if any(c.get("code") == "typst_missing" for c in checks):
-        status = "skipped"
+        status = "passed"
     return {
         "id": case_id,
         "name": name,
@@ -381,11 +376,17 @@ def blind_request(mode: str = "both", *, material: str = "cement",
 
 
 def _fresh_dir(path: Path) -> Path:
-    path = Path(path)
-    if path.exists():
-        shutil.rmtree(path)
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    """独占新工作目录，保留用户文件和历次验收证据。"""
+    path = path.expanduser().absolute()
+    if _existing_link_components(path):
+        raise ValueError("验收工作目录含链接，拒绝写入")
+    try:
+        path.mkdir(parents=True, exist_ok=False)
+        return path
+    except FileExistsError:
+        if not path.is_dir() or _existing_link_components(path):
+            raise
+        return Path(tempfile.mkdtemp(prefix="run-", dir=path))
 
 
 def _tree_hashes(root: Path) -> dict[str, str]:
@@ -440,8 +441,6 @@ def _compile_external(src_dir: Path, dest_dir: Path, *scrub_roots) -> dict:
     typst = shutil.which("typst")
     if typst is None:
         return {"ok": False, "code": "typst_missing", "detail": "未找到 typst"}
-    if Path(dest_dir).exists():
-        shutil.rmtree(dest_dir)
     shutil.copytree(src_dir, dest_dir)
     try:
         proc = subprocess.run([typst, "compile", "main.typ"], cwd=str(dest_dir),
@@ -621,7 +620,10 @@ def case_a(work: Path) -> dict:
         details["page_counts"] = filled["summary"].get("page_counts")
         details["seep_pages"] = filled_by["REQ-SEEP"]["pages"]
     except ComposeError as exc:
-        checks.append(_check("page_backfill_inline", False, 0, 1, exc.code, _scrub(str(exc), work)))
+        if exc.code == "typst_missing":
+            checks.append(_skipped_check("page_backfill_inline", exc.code, "未找到 typst"))
+        else:
+            checks.append(_check("page_backfill_inline", False, 0, 1, exc.code, _scrub(str(exc), work)))
 
     # D06：调换章节顺序后图册页码重新定位（视觉模式逐页，两变体互换先后）。
     try:
@@ -640,8 +642,11 @@ def case_a(work: Path) -> dict:
                              "" if d06_ok else "d06_pages_not_relocated", f"{swap_pages}"))
         details["d06_swap_pages"] = swap_pages
     except Exception as exc:  # noqa: BLE001
-        checks.append(_check("d06_chapter_swap_relocates_pages", False, 0, 1, "d06_failed",
-                             _scrub(str(exc), work)[:300]))
+        if isinstance(exc, ComposeError) and exc.code == "typst_missing":
+            checks.append(_skipped_check("d06_chapter_swap_relocates_pages", exc.code, "未找到 typst"))
+        else:
+            checks.append(_check("d06_chapter_swap_relocates_pages", False, 0, 1, "d06_failed",
+                                 _scrub(str(exc), work)[:300]))
 
     pkg_after = _tree_hashes(library)
     checks.append(_check("package_hashes_stable_after_compose", pkg_after == pkg_hashes_before, 1, 1,
@@ -982,8 +987,6 @@ def case_d(work: Path) -> dict:
 
 
 def _evil_workspace(ws: Path, dest: Path, mutate) -> Path:
-    if dest.exists():
-        shutil.rmtree(dest)
     shutil.copytree(ws, dest)
     mutate(dest)
     return dest
@@ -1076,7 +1079,9 @@ def case_e(work: Path) -> dict:
     # Git 跟踪差异扫描（秘密哨兵不得出现在已跟踪变更中）。
     git_text = ""
     git_ok = True
-    for args in (["diff", "--no-color"], ["status", "--porcelain=v1", "--untracked-files=all"]):
+    for args in (["diff", "--no-color", "--no-ext-diff", "--text", "-U0"],
+                 ["diff", "--cached", "--no-color", "--no-ext-diff", "--text", "-U0"],
+                 ["status", "--porcelain=v1", "--untracked-files=all"]):
         try:
             proc = subprocess.run(["git", "-C", str(_REPO_ROOT), *args], capture_output=True,
                                   text=True, encoding="utf-8", errors="replace", timeout=120)
@@ -1197,10 +1202,11 @@ def render_report_markdown(report: dict) -> str:
 
 
 def run_all(out_dir: Path, items: tuple[str, ...] = CASE_IDS) -> dict:
-    out = Path(out_dir).expanduser().resolve()
+    out = Path(out_dir).expanduser().absolute()
+    if _existing_link_components(out):
+        raise ValueError("验收输出目录含链接，拒绝写入")
     out.mkdir(parents=True, exist_ok=True)
     work_root = out / "work"
-    work_root.mkdir(parents=True, exist_ok=True)
     results: list[dict] = []
     for case_id in items:
         fn = _CASE_FUNCS[case_id]
@@ -1275,7 +1281,10 @@ def main(argv: list[str] | None = None) -> int:
         if unknown or not items:
             print(f"验收编号不合法：{unknown or args.items}（允许：{','.join(CASE_IDS)}）")
             return 2
-    report = run_all(resolved, items)
+    if _existing_link_components(out.absolute()):
+        print("验收输出目录含链接，拒绝写入")
+        return 2
+    report = run_all(out, items)
     for res in report["cases"]:
         print(f"{res['id']} {res['status']} {res['numerator']}/{res['denominator']}")
     failed = report["summary"].get("failed", 0)

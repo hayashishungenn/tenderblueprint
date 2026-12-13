@@ -63,7 +63,7 @@ def _sample_dict(*, per_root: int = 12, roots: int = 4, books: int = 3) -> dict:
     for r in range(roots):
         root_id = f"b0{r + 1}"
         selected = [
-            {"page_id": f"dst-{root_id}#p{j + 1}", "source_id": f"dst-{root_id}",
+            {"page_id": f"dst-{root_id}-{j % books}#p{j + 1}", "source_id": f"dst-{root_id}-{j % books}",
              "root_id": root_id, "page_no": j + 1, "status": "ocr_pending",
              "category": "body", "categories": ["body"]}
             for j in range(per_root)
@@ -415,3 +415,107 @@ def test_real_k02_k03_pending_when_private_ocr_cache_exists(tmp_path):
     result_k03 = ra.run_k03(human_reference=None, cache_dir=cache_dir, out_dir=tmp_path)
     assert result_k03["status"] == "pending_human"
     assert result_k03["details"]["cer"] is None
+
+
+def test_book_fresh_work_preserves_unowned_dirs_and_rejects_links(tmp_path):
+    target = tmp_path / "unrelated"
+    target.mkdir()
+    sentinel = target / "previous"
+    sentinel.write_text("保留", encoding="utf-8")
+    assert ra.evaluate_k04(target)["status"] == "passed"
+    assert sentinel.read_text(encoding="utf-8") == "保留"
+    link = tmp_path / "_work"
+    if ra.os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(ValueError, match="链接"):
+        ra.evaluate_k04(link / "k04")
+    assert not (target / "k04").exists()
+
+
+def _bound_ocr_fixture(tmp_path):
+    from tenderblueprint.distill.book_ocr import CACHE_SCHEMA_VERSION
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    sample = _sample_dict()
+    states, references = {}, []
+    for r, root in enumerate(sample["roots"].values()):
+        for i, row in enumerate(root["selected"]):
+            digest = f"{r * 2 + (i % 2):x}" * 64
+            source = ra.book_source_id(digest)
+            pid = page_id(source, row["page_no"])
+            row.update(source_id=source, page_id=pid, split="holdout" if i < 4 else "debug")
+            key = f"{len(states) + 1:064x}"
+            entry = {"page_id": pid, "cache_key": key, "status": "ocr_ok"}
+            states[pid] = entry
+            payload = dict(entry, schema_version=CACHE_SCHEMA_VERSION, model=ra.MODEL, region="full",
+                           source_id=source, file_sha256=digest, page_no=row["page_no"],
+                           blocks=[{"kind": "caption", "text": "图1 屋面"},
+                                   {"kind": "table_row", "text": "甲", "cells": ["甲"]}])
+            (cache / (key + ".json")).write_text(json.dumps(payload), encoding="utf-8")
+            if i < 4:
+                references.append({"page_id": pid, "reference": "图1 屋面 甲", "key_checks": [True],
+                                   "figures": [{"figure_no": "图1", "caption": "屋面"}],
+                                   "table_ref": [["甲"]]})
+    for file, data in [("sample", sample), ("state", {"pages": states}), ("reference", references)]:
+        (tmp_path / f"{file}.json").write_text(json.dumps(data), encoding="utf-8")
+    return dict(cache_dir=cache, state_path=tmp_path / "state.json",
+                sample_path=tmp_path / "sample.json", out_dir=tmp_path)
+
+
+def test_ocr_state_selects_exact_version_and_rejects_orphans(tmp_path):
+    params = _bound_ocr_fixture(tmp_path)
+    cache = params["cache_dir"]
+    first = cache / (f"{1:064x}" + ".json")
+    old = json.loads(first.read_text(encoding="utf-8"))
+    old.update(cache_key="f" * 64, blocks=[{"text": "旧版"}])
+    (cache / ("f" * 64 + ".json")).write_text(json.dumps(old), encoding="utf-8")
+    ref = tmp_path / "reference.json"
+    assert ra.run_k03(human_reference=ref, **params)["status"] == "passed"
+    state = json.loads(params["state_path"].read_text(encoding="utf-8"))
+    state["pages"][old["page_id"]]["status"] = "failed"
+    params["state_path"].write_text(json.dumps(state), encoding="utf-8")
+    result = ra.run_k02(config_path=tmp_path / "config.json", inventory_path=None, **params)
+    assert result["details"]["ocr_covered"] == 47
+    assert result["status"] == "pending_human"
+    assert ra.run_k03(human_reference=ref, **params)["status"] == "blocked"
+
+
+def test_k03_self_report_without_ocr_rejected(tmp_path):
+    row = dict(reference="甲", hypothesis="甲", figure_correct=1, figure_total=1,
+               table_correct=1, table_total=1, key_checks=["false"])
+    ref = tmp_path / "reference.json"
+    ref.write_text(json.dumps([row]), encoding="utf-8")
+    assert ra.run_k03(human_reference=ref, cache_dir=None, out_dir=tmp_path)["status"] == "blocked"
+    assert ra.evaluate_k03_records([row])["status"] == "failed"
+    row.update(key_checks=[True], figure_correct=2)
+    assert ra.evaluate_k03_records([row])["status"] == "blocked"
+
+
+def test_k03_real_results_ignore_self_reported_counts_and_compare_caption(tmp_path):
+    params = _bound_ocr_fixture(tmp_path)
+    ref = tmp_path / "reference.json"
+    refs = json.loads(ref.read_text(encoding="utf-8"))
+    refs[0].update(figures=[{"figure_no": "图1", "caption": "地下室"}], figure_correct=1, figure_total=1)
+    ref.write_text(json.dumps(refs), encoding="utf-8")
+    assert ra.run_k03(human_reference=ref, **params)["status"] == "failed"
+    refs[0].update(key_checks=["false"])
+    ref.write_text(json.dumps(refs), encoding="utf-8")
+    assert ra.run_k03(human_reference=ref, **params)["status"] == "blocked"
+    ref.write_text(json.dumps(refs[1:]), encoding="utf-8")
+    assert ra.run_k03(human_reference=ref, **params)["status"] == "blocked"
+
+
+def test_k02_does_not_trust_self_declared_book_count_or_repeated_page():
+    sample = _sample_dict()
+    root = sample["roots"]["b01"]
+    for row in root["selected"]:
+        row["source_id"] = "dst-b01"
+        row["page_id"] = page_id(row["source_id"], row["page_no"])
+    assert ra.evaluate_k02_sample(sample, _all_ids(sample))["status"] == "failed"
+    sample = _sample_dict()
+    rows = sample["roots"]["b01"]["selected"]
+    rows[0] = rows[1]
+    assert ra.evaluate_k02_sample(sample, _all_ids(sample))["status"] == "failed"

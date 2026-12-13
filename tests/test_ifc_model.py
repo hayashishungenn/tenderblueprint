@@ -221,6 +221,40 @@ def test_elements_quantities_preserve_original_and_convert(tmp_path: Path) -> No
 
 
 @needs_bim
+@pytest.mark.parametrize("with_units", [True, False])
+def test_quantity_inherits_only_matching_project_unit(tmp_path: Path, with_units: bool) -> None:
+    import ifcopenshell
+
+    path = build(tmp_path)
+    model = ifcopenshell.open(str(path))
+    slab = model.by_type("IfcSlab")[0]
+    for rel in slab.IsDefinedBy:
+        if rel.RelatingPropertyDefinition.is_a("IfcElementQuantity"):
+            for quantity in rel.RelatingPropertyDefinition.Quantities:
+                quantity.Unit = None
+    if not with_units:
+        context = model.by_type("IfcProject")[0].UnitsInContext
+        context.Units = [u for u in context.Units if u.UnitType == "LENGTHUNIT"]
+    model.write(str(path))
+    report = extract_ifc_elements(path)
+    quantities = by_name(report["elements"], "Synthetic Slab")["quantities"]
+    for key, unit, value in (("NetArea", "m2", 24.0), ("NetVolume", "m3", 4.8)):
+        item = quantities[f"Qto_SlabBaseQuantities.{key}"]
+        assert item["value"] == pytest.approx(value)
+        if with_units:
+            assert item["unit_source"] == "project"
+            assert item["unit"] == item["converted_unit"] == unit
+            assert item["converted_value"] == pytest.approx(value)
+        else:
+            assert item["unit_source"] == "missing"
+            assert item["unit"] is item["converted_value"] is item["converted_unit"] is None
+            assert any(f"quantity_unit_missing: Qto_SlabBaseQuantities.{key}" in s for s in report["losses"])
+    # 墙体显式单位为平方毫米，优先于项目声明。
+    wall = by_name(report["elements"], "Synthetic Wall")["quantities"]
+    assert wall["Qto_WallBaseQuantities.NetArea"]["converted_value"] == pytest.approx(6.21)
+
+
+@needs_bim
 def test_elements_duplicate_global_id_negative(tmp_path: Path) -> None:
     path = build(tmp_path, name="dup.ifc", duplicate_global_id=True)
     report = extract_ifc_elements(path)

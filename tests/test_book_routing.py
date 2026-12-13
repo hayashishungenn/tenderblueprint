@@ -711,6 +711,7 @@ def test_script_inventory_routing_sample(tmp_path):
             text=True,
             encoding="utf-8",
             cwd=str(REPO_ROOT),
+            env={**os.environ, "PYTHONIOENCODING": "gbk"},
             timeout=180,
         )
 

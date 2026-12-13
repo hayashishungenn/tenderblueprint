@@ -232,6 +232,8 @@ def _save_plan(work_dir: Path, jobs: list[PageJob], args) -> Path:
                 "pdf_path": str(j.pdf_path) if j.pdf_path else None,
                 "task_type": j.task_type,
                 "region": j.region,
+                "rotation": j.rotation,
+                "render": j.resolved_render().to_dict(),
             }
             for j in jobs
         ],
@@ -282,6 +284,11 @@ def _cmd_resume(args: argparse.Namespace) -> int:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     jobs: list[PageJob] = []
     for item in plan.get("jobs") or []:
+        # 旧计划没有 render 字段，回退到当前任务默认值；新计划保留裁切参数。
+        saved = dict(item.get("render") or {})
+        saved.pop("renderer_version", None)  # 只使用当前渲染器版本生成缓存键
+        if args.dpi:
+            saved["dpi"] = args.dpi
         jobs.append(
             PageJob(
                 page_id_value=str(item["page_id"]),
@@ -291,7 +298,8 @@ def _cmd_resume(args: argparse.Namespace) -> int:
                 task_type=str(item.get("task_type") or args.task),
                 region=str(item.get("region") or "full"),
                 pdf_path=Path(item["pdf_path"]) if item.get("pdf_path") else None,
-                render=RenderParams(dpi=args.dpi) if args.dpi else None,
+                rotation=int(item.get("rotation", 0)),
+                render=RenderParams(**saved) if saved else None,
             )
         )
     queue = _queue(args, client)

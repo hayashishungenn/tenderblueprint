@@ -239,6 +239,91 @@ def test_same_clause_different_text_creates_conflict(tmp_path) -> None:
     assert len(conflicts[0]["requirement_ids"]) == 2
 
 
+def test_reimport_keeps_manual_rejection_and_source_revision(tmp_path) -> None:
+    project = make_project(tmp_path)
+    batch = project / "batch.json"
+    write_json(batch, candidates())
+    import_requirements(project, batch, commit=True)
+    path = project / "data" / "evidence.json"
+    evidence = json.loads(path.read_text(encoding="utf-8"))
+    assert all(e["source_sha256"] == hashlib.sha256(b"tender").hexdigest() for e in evidence)
+    evidence[0].update(review_status="rejected", notes="审核拒绝", confidence=0.1)
+    write_json(path, evidence)
+    import_requirements(project, batch, commit=True)
+    assert json.loads(path.read_text(encoding="utf-8")) == evidence
+    assert build_response_matrix(project)["evidence_rejected"] == [evidence[0]["evidence_id"]]
+
+
+def _snapshot(root):
+    return {p.name: p.read_bytes() for p in (root / "data").glob("*.json")}
+
+
+def _submit(root, *records):
+    path = root / "batch.json"
+    write_json(path, {"source_id": SOURCE_ID, "candidates": records})
+    return import_requirements(root, path, commit=True)
+
+
+@pytest.mark.parametrize("change", [
+    {"text": "提供施工方案的新要求"},
+    {"excerpt": "施工组织设计应包括进度计划与资源配置"},
+    {"mandatory": False},
+])
+def test_candidate_id_collision_does_not_inherit_review(tmp_path, change):
+    project = make_project(tmp_path)
+    candidate = dict(candidates()["candidates"][0], candidate_id="A")
+    _submit(project, candidate)
+    path = project / "data/requirements.json"
+    records = json.loads(path.read_text(encoding="utf-8"))
+    records[0].update(status="verified", notes="已核准", target_section="现场部署")
+    write_json(path, records)
+    before = _snapshot(project)
+    replay = _submit(project, candidate)
+    assert replay["candidates"][0]["already_applied"]
+    assert _snapshot(project) == before
+    with pytest.raises(RequirementImportError) as exc:
+        _submit(project, dict(candidate, **change), candidates()["candidates"][1])
+    assert exc.value.details["issues"][0]["code"] == "candidate_identity_conflict"
+    assert _snapshot(project) == before
+
+
+def test_short_ids_replacement_replay_forks_and_cycles(tmp_path):
+    project = make_project(tmp_path)
+    a = dict(candidates()["candidates"][0], candidate_id="A")
+    b = dict(a, candidate_id="B", supersedes="req-A")
+    c = dict(b, candidate_id="C")
+    assert _submit(project, a)["candidates"][0]["req_id"] == "req-A"
+    before = _snapshot(project)
+    for batch in ((b, c), (dict(a, supersedes="req-A"),), (dict(a, candidate_id="cand-A"),)):
+        with pytest.raises(RequirementImportError):
+            _submit(project, *batch)
+        assert _snapshot(project) == before
+    assert _submit(project, b)["candidates"][0]["req_id"] == "req-B"
+    before = _snapshot(project)
+    _submit(project, b)
+    assert _snapshot(project) == before
+    for record in (c, dict(a, supersedes="req-B")):
+        with pytest.raises(RequirementImportError):
+            _submit(project, record)
+        assert _snapshot(project) == before
+    assert build_response_matrix(project)["summary"]["mandatory_total"] == 1
+
+
+def test_reject_existing_cycle_before_candidate_registration(tmp_path):
+    project = make_project(tmp_path)
+    a = dict(candidates()["candidates"][0], candidate_id="A")
+    _submit(project, a)
+    path = project / "data/requirements.json"
+    records = json.loads(path.read_text(encoding="utf-8"))
+    records[0].update(supersedes="req-A", superseded_by="req-A")
+    write_json(path, records)
+    before = _snapshot(project)
+    with pytest.raises(RequirementImportError) as exc:
+        _submit(project, dict(a, candidate_id="B"))
+    assert exc.value.code == "requirement_chain_invalid"
+    assert _snapshot(project) == before
+
+
 def test_req_import_cli_dry_run(tmp_path, capsys) -> None:
     project = make_project(tmp_path)
     batch = tmp_path / "batch.json"

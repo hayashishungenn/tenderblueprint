@@ -19,9 +19,14 @@ import pytest
 
 from tenderblueprint.distill.book_contracts import block_id
 from tenderblueprint.distill.book_cards import (
+    BookCardError,
+    card_to_module,
+    find_cards_by_source,
     make_card,
     make_evidence,
     make_variable,
+    reusable_blockers,
+    revoke_source,
     standard_check_record,
     transition_card,
 )
@@ -496,7 +501,7 @@ def test_missing_card_gap_and_candidate_card_not_reusable():
     assert gap["code"] == "no_matching_card"
 
 
-def test_project_conflict_input_registered():
+def test_project_conflict_input_registered(tmp_path):
     request = _first_case_request()
     request["requirements"][0]["project_conflicts"] = [
         {
@@ -509,6 +514,101 @@ def test_project_conflict_input_registered():
     assert any(c["code"] == "drawing_conflict" for c in plan["conflicts"])
     assert plan["requirements"][0]["status"] == "partial"
     assert plan["complete"] is False
+    remaining = {"book.roof.interface", "book.finish.protection"}
+    assert set(plan["requirements"][0]["selected_cards"]) == remaining
+    assert {b["capability_id"] for b in plan["evidence"]} == remaining
+    assert not any(key.startswith("book.roof.penetration/") for key in plan["bound_blocks"])
+    out = tmp_path / "conflicted"
+    write_book_skill_project(plan, out)
+    for mode in ("document", "visual"):
+        files = list((out / "source" / mode).rglob("*.typ"))
+        assert files
+        assert "固定牢固" not in "".join(f.read_text(encoding="utf-8") for f in files)
+
+
+def test_conflict_without_affected_card_blocks_whole_requirement():
+    request = _first_case_request()
+    request["requirements"][0]["project_conflicts"] = ["节点图纸互相矛盾"]
+    plan = plan_book_skill(request, _first_case_cards())
+    assert plan["gaps"][0]["code"] == "conflict_blocked"
+    assert not plan["bound_blocks"] and not plan["evidence"]
+
+
+def test_package_preserves_node_conflicts(tmp_path):
+    cards = [_roof_card(), _alt_roof_card()]
+    before = plan_book_skill(_first_case_request(), cards)
+    build_book_package(cards, tmp_path, "1.0.0")
+    after = plan_book_skill(_first_case_request(), tmp_path)
+    assert after["conflicts"] == before["conflicts"] != []
+    assert after["bound_blocks"] == before["bound_blocks"] == {}
+    assert not after["complete"]
+
+
+def test_supplemental_figure_and_same_page_sources_survive_release(tmp_path):
+    roof = _roof_card()
+    extra = _evidence("b01", 1, 2, "同页另一块")
+    roof["evidence"].append(extra)
+    refs = [roof["evidence"][0]["block_id"], extra["block_id"]]
+    for block in roof["body_blocks"]:
+        block["sources"] = refs
+    cards = [_alt_roof_card(), roof]
+    before = plan_book_skill(_first_case_request(), cards)
+    build_book_package(cards, tmp_path, "1.0.0")
+    loaded = load_cards_from_source(tmp_path)["cards"]
+    restored = next(c for c in loaded if c["capability_id"] == roof["capability_id"])
+    assert restored["body_blocks"][0]["sources"] == refs
+    assert len(restored["evidence"]) == 4
+    after = plan_book_skill(_first_case_request(), loaded)
+    assert after["conflicts"] == before["conflicts"] != []
+    assert after["bound_blocks"] == {}
+
+
+@pytest.mark.parametrize("sources", [[], ["dst-eeeeeeeeeeee#p999#b01"]])
+def test_body_requires_reviewed_evidence_even_for_known_blocks(tmp_path, sources):
+    card = _roof_card()
+    card["body_blocks"][0]["sources"] = sources
+    known = {ev["block_id"]: {} for ev in card["evidence"]}
+    known.update({sid: {} for sid in sources})
+    assert reusable_blockers(card, known_blocks=known)
+    assert not plan_book_skill(_first_case_request(), [card])["bound_blocks"]
+    with pytest.raises(BookSkillError, match="复核失败"):
+        build_book_package([card], tmp_path, "1.0.0")
+    if sources:
+        with pytest.raises(BookCardError):
+            card_to_module(card)
+        sid = "dst-eeeeeeeeeeee"
+        assert find_cards_by_source([card], sid) == [card["capability_id"]]
+        assert revoke_source([card], sid)["cards"][0]["status"] == "retired"
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_duplicate_capability_cannot_override_reviewed_card(tmp_path, reverse):
+    live = _roof_card()
+    retired = transition_card(live, "retired")
+    retired["body_blocks"][0]["text"] = "撤销文字"
+    cards = [retired, live] if reverse else [live, retired]
+    with pytest.raises(BookSkillError) as exc:
+        plan_book_skill(_first_case_request(), cards)
+    assert exc.value.code == "duplicate_card"
+    with pytest.raises(BookSkillError) as exc:
+        build_book_package(cards, tmp_path, "1.0.0")
+    assert exc.value.code == "duplicate_card"
+
+
+def test_missing_evidence_or_changed_projection_not_reusable(tmp_path):
+    card = _roof_card()
+    build_book_package([card], tmp_path, "1.0.0")
+    projection = load_cards_from_source(tmp_path)["cards"][0]
+    assert plan_book_skill(_first_case_request(), [projection])["complete"]
+    projection["body_blocks"][0]["text"] = "复核后篡改"
+    card["evidence"] = []
+    card["package_verified"] = True
+    for invalid in (projection, card, dict(projection)):
+        plan = plan_book_skill(_first_case_request(), [invalid])
+        assert not plan["complete"] and not plan["evidence"]
+        assert not plan["bound_blocks"]
+    with pytest.raises(BookSkillError, match="复核失败"):
+        build_book_package([card], tmp_path, "2.0.0")
 
 
 # ---------------------------------------------------------------------------
@@ -548,6 +648,28 @@ def test_package_missing_gap_not_filled():
 # ---------------------------------------------------------------------------
 # 私有包：构建/加载/资产/泄漏/回退/公开拒绝
 # ---------------------------------------------------------------------------
+
+
+def test_private_request_requires_verified_release_path(tmp_path):
+    cards = [_roof_card()]
+    request = _first_case_request()
+    assert plan_book_skill(request, cards)["complete"]
+    request["expected_kind"] = "private"
+    for source in (
+        cards,
+        {"cards": cards, "package_kind": "public_synthetic"},
+        {"cards": cards, "package_kind": "private", "assets_report": {"ok": True}},
+        {"package": {"cards": cards, "expected_kind": "public_synthetic"}},
+    ):
+        result = plan_book_skill(request, source)
+        assert not result["complete"] and not result["bound_blocks"]
+        assert result["gaps"][0]["code"] == "package_kind_mismatch"
+        assert result["source_info"]["package_kind"] != "private"
+    assert not plan_book_skill(_first_case_request(), cards, expected_kind="private")["complete"]
+    build_book_package(cards, tmp_path, "1.0.0")
+    plan = plan_book_skill(request, tmp_path)
+    assert plan["complete"] and plan["source_info"]["package_kind"] == "private"
+    assert not plan_book_skill(request, plan["_cards"])["complete"]
 
 
 def test_book_package_build_load_asset_and_rollback(tmp_path):

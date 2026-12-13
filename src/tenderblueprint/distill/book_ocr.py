@@ -507,6 +507,7 @@ class OllamaClient:
         info = ModelInfo(
             name=str(hit.get("name")),
             digest=hit.get("digest"),
+            template_sha256=show.template_sha256 if show is not None else None,
             size=hit.get("size"),
             modified_at=hit.get("modified_at"),
             capabilities=capabilities,
@@ -719,6 +720,7 @@ def _parse_json_blocks(raw: str) -> list[dict] | None:
                 "rowspan": item.get("rowspan"),
                 "colspan": item.get("colspan"),
                 "cells": item.get("cells"),
+                "bbox_px": item.get("bbox_px"),
             }
         )
     return out
@@ -759,6 +761,7 @@ def parse_ocr_text(
                     "kind": item["kind"],
                     "text": text,
                     "cells": item.get("cells"),
+                    "bbox_px": item.get("bbox_px"),
                     "rowspan": item.get("rowspan"),
                     "colspan": item.get("colspan"),
                     "confidence": None,
@@ -790,29 +793,41 @@ def parse_ocr_text(
     return drafts
 
 
+def _page_box_px(tile: Tile, box: object) -> tuple[int, int, int, int] | None:
+    """只接受明确的切片局部像素框。无效或缺少定位时保留原文。"""
+    if not isinstance(box, (tuple, list)) or len(box) != 4 or any(type(v) is not int for v in box):
+        return None
+    left, top, right, bottom = box
+    if not (0 <= left < right <= tile.width_px and 0 <= top < bottom <= tile.height_px):
+        return None
+    x, y = tile.box_px[:2]
+    return left + x, top + y, right + x, bottom + y
+
+
 def merge_tile_drafts(
     per_tile: list[tuple[Tile, list[dict]]],
 ) -> list[dict]:
-    """合并多裁切块草稿：重叠区重复块只保留一份（文本完全相同且位于重叠带）。
-
-    去重键为规范化文本；非重叠区的相同文本（真实重复段落）保留，
-    由调用方按块 ID 区分——这里以 tile 索引差判断是否相邻重叠。
-    """
+    """跨切片只合并原图像素框、内容和结构一致的块，同片重复保留。"""
     merged: list[dict] = []
-    seen_in_overlap: dict[str, int] = {}
+    seen: dict[tuple, int] = {}
     for tile, drafts in per_tile:
+        # 同一框在同片出现多次时，跨片一对一匹配，不折叠同片的多个块。
+        counts: dict[tuple, int] = {}
         for draft in drafts:
-            key = _norm_text(draft["text"])
-            prev_tile_idx = seen_in_overlap.get(key)
-            is_dup = prev_tile_idx is not None and abs(tile.index - prev_tile_idx) <= 1
-            if is_dup and key:
-                continue
+            box = _page_box_px(tile, draft.get("bbox_px"))
+            if box is not None and draft["text"].strip():
+                structure = [draft.get(k) for k in ("kind", "rowspan", "colspan", "cells", "is_footnote")]
+                key = (box, draft["text"], json.dumps(structure, sort_keys=True))
+                counts[key] = counts.get(key, 0) + 1
+                if counts[key] <= seen.get(key, 0):
+                    continue
+                seen[key] = counts[key]
             entry = dict(draft)
+            if box is not None:
+                entry["page_bbox_px"] = list(box)
             entry["tile_index"] = tile.index
             entry["tile_box_px"] = list(tile.box_px)
             merged.append(entry)
-            if key:
-                seen_in_overlap[key] = tile.index
     return merged
 
 
@@ -887,6 +902,12 @@ def cache_key(
     model: str,
     prompt_version: str,
     task_type: str,
+    model_digest: str | None = None,
+    template_sha256: str | None = None,
+    rotation: int = 0,
+    api_style: str = "generate",
+    page_id: str | None = None,
+    image_sha256: str | None = None,
 ) -> str:
     """缓存键：文件哈希/页号/区域/渲染参数/模型/提示版本/任务的稳定摘要。"""
     render_dict = render.to_dict() if isinstance(render, RenderParams) else dict(render)
@@ -897,6 +918,12 @@ def cache_key(
         "region": str(region),
         "render": render_dict,
         "model": str(model),
+        "model_digest": model_digest,
+        "template_sha256": template_sha256,
+        "rotation": rotation % 360,
+        "api_style": api_style,
+        "page_id": page_id,
+        "image_sha256": image_sha256,
         "prompt_version": str(prompt_version),
         "task_type": str(task_type),
     }
@@ -1015,16 +1042,44 @@ class PageJob:
             return self.render
         return RenderParams(dpi=TASK_DEFAULT_DPI.get(self.task_type, 200))
 
-    def cache_key_value(self, config: OllamaConfig) -> str:
+    def cache_key_value(self, config: OllamaConfig, info: ModelInfo | None = None) -> str:
         return cache_key(
             file_sha256=self.file_sha256,
             page_no=self.page_no,
             region=self.region,
             render=self.resolved_render(),
             model=config.model,
+            model_digest=info.digest if info else None,
+            template_sha256=info.template_sha256 if info else None,
+            rotation=self.rotation,
+            api_style=config.api_style,
+            page_id=self.page_id_value,
+            image_sha256=hashlib.sha256(image_to_png_bytes(self.image)).hexdigest()
+            if self.image is not None else None,
             prompt_version=config.prompt_version,
             task_type=self.task_type,
         )
+
+
+def _verify_pdf_source(job: PageJob, verified: dict[Path, tuple]) -> None:
+    """同一批次按当前文件身份复用摘要。每次续跑从空表重新校验。"""
+    if job.pdf_path is None:
+        return
+    path = Path(job.pdf_path)
+    try:
+        stat = path.stat()
+        signature = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, job.file_sha256)
+        if verified.get(path) == signature:
+            return
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError as exc:
+        raise BookOcrError("book_page_unreadable", "源文件不可读，拒绝复用缓存",
+                           {"category": "source_unavailable"}) from exc
+    if digest != job.file_sha256.lower():
+        raise BookOcrError("ocr_resume_state_invalid", "源文件与计划摘要不符，请重新建册",
+                           {"category": "source_changed"})
+    verified[path] = signature
 
 
 def _process_memory_bytes() -> int | None:
@@ -1104,14 +1159,15 @@ class OcrQueue:
     # -- 单页处理 ------------------------------------------------------------
     def _load_page_image(self, job: PageJob) -> tuple[object, dict]:
         if job.image is not None:
+            image = normalize_rotation(job.image, job.rotation)
             meta = {
                 "page": job.page_no,
                 "dpi": job.resolved_render().dpi,
                 "rotation": job.rotation,
-                "width_px": int(job.image.width),  # type: ignore[attr-defined]
-                "height_px": int(job.image.height),  # type: ignore[attr-defined]
+                "width_px": int(image.width),  # type: ignore[attr-defined]
+                "height_px": int(image.height),  # type: ignore[attr-defined]
             }
-            return job.image, meta
+            return image, meta
         if job.pdf_path is None:
             raise BookOcrError(
                 "book_page_unreadable",
@@ -1127,10 +1183,11 @@ class OcrQueue:
             image = normalize_rotation(image, job.rotation)
         return image, meta
 
-    def _run_page_once(self, job: PageJob, key: str) -> dict:
+    def _run_page_once(self, job: PageJob, key: str, info: ModelInfo, verified: dict[Path, tuple]) -> dict:
         """单次尝试：渲染→分块→逐块生成→解析→落缓存。失败原样抛出归类。"""
         params = job.resolved_render()
         image, render_meta = self._load_page_image(job)
+        _verify_pdf_source(job, verified)
         tiles = split_image_tiles(image, params)
         prompt = build_prompt(job.task_type, region_label=job.region)
         per_tile: list[tuple[Tile, list[dict]]] = []
@@ -1170,6 +1227,8 @@ class OcrQueue:
                 "tile_box_px": draft.get("tile_box_px"),
                 "rotation": render_meta.get("rotation"),
             }
+            if draft.get("page_bbox_px") is not None:
+                locator["page_bbox_px"] = draft["page_bbox_px"]
             block = {
                 "block_id": contract_block_id(source_id, job.page_no, ordinal),
                 "kind": draft.get("kind") or "paragraph",
@@ -1197,6 +1256,10 @@ class OcrQueue:
             "render": params.to_dict(),
             "render_meta": render_meta,
             "model": self.client.config.model,
+            "model_digest": info.digest,
+            "template_sha256": info.template_sha256,
+            "rotation": job.rotation % 360,
+            "api_style": self.client.config.api_style,
             "prompt_version": self.client.config.prompt_version,
             "status": status,
             "blocks": blocks,
@@ -1224,14 +1287,19 @@ class OcrQueue:
         total_retries = 0
         paused = False
         state_save_error: str | None = None
+        verified: dict[Path, tuple] = {}
+        info = self.client.probe_model() if any(not job.skip for job in jobs) else None
+        if info is not None and (not isinstance(info.digest, str) or not info.digest.strip()):
+            raise BookOcrError("ocr_model_unavailable", "缺少模型摘要，无法校验缓存身份",
+                               {"category": "model_digest_missing"})
         for job in jobs:
+            key = job.cache_key_value(self.client.config, info)
             if paused:
                 # 已因取消/磁盘不足暂停：剩余页只登记 pending，不再调用模型。
-                key0 = job.cache_key_value(self.client.config)
                 state["pages"][job.page_id_value] = {
                     "page_id": job.page_id_value,
                     "status": "ocr_pending",
-                    "cache_key": key0,
+                    "cache_key": key,
                     "attempts": 0,
                     "error_code": None,
                 }
@@ -1239,7 +1307,7 @@ class OcrQueue:
                     {
                         "page_id": job.page_id_value,
                         "status": "ocr_pending",
-                        "cache_key": key0,
+                        "cache_key": key,
                         "attempts": 0,
                         "retries": 0,
                         "elapsed_s": None,
@@ -1254,7 +1322,7 @@ class OcrQueue:
                 state["pages"][job.page_id_value] = {
                     "page_id": job.page_id_value,
                     "status": "ocr_pending",
-                    "cache_key": job.cache_key_value(self.client.config),
+                    "cache_key": key,
                     "attempts": 0,
                     "error_code": None,
                 }
@@ -1262,7 +1330,7 @@ class OcrQueue:
                     {
                         "page_id": job.page_id_value,
                         "status": "ocr_pending",
-                        "cache_key": job.cache_key_value(self.client.config),
+                        "cache_key": key,
                         "attempts": 0,
                         "retries": 0,
                         "elapsed_s": None,
@@ -1271,7 +1339,6 @@ class OcrQueue:
                     }
                 )
                 continue
-            key = job.cache_key_value(self.client.config)
             if job.skip:
                 entry = {
                     "page_id": job.page_id_value,
@@ -1286,6 +1353,7 @@ class OcrQueue:
                 continue
             cached: dict | None = None
             try:
+                _verify_pdf_source(job, verified)
                 cached = self.cache.get(key)
             except BookOcrError as exc:
                 category = str(exc.details.get("category") or exc.code)
@@ -1324,7 +1392,8 @@ class OcrQueue:
             while attempts <= self.max_retries:
                 attempts += 1
                 try:
-                    payload = self._run_page_once(job, key)
+                    assert info is not None
+                    payload = self._run_page_once(job, key, info, verified)
                     break
                 except BookOcrError as exc:
                     last_error = exc

@@ -256,20 +256,26 @@ def _backward_finish_bound(
     pred_duration: int,
 ) -> date:
     """由后继最迟开始/完成反推本活动完成日上界（本历工作日）。"""
-    if dep_type is DependencyType.FS:
-        bound = shift_workdays(succ_cal, succ_start_limit - _ONE_DAY, -lag)
-        return snap_on_or_before(pred_cal, bound)
-    if dep_type is DependencyType.FF:
-        bound = shift_workdays(succ_cal, succ_finish_limit, -lag)
-        return snap_on_or_before(pred_cal, bound)
-    if dep_type is DependencyType.SS:
-        bound = shift_workdays(succ_cal, succ_start_limit, -lag)
-        cand_start = snap_on_or_before(pred_cal, bound)
-        return finish_from_start(pred_cal, cand_start, pred_duration)
-    # SF
-    bound = shift_workdays(succ_cal, succ_finish_limit, -lag)
-    cand_start = snap_on_or_before(pred_cal, bound)
-    return finish_from_start(pred_cal, cand_start, pred_duration)
+    limit = (
+        succ_start_limit
+        if dep_type in (DependencyType.FS, DependencyType.SS)
+        else succ_finish_limit
+    )
+    strict = dep_type is DependencyType.FS
+    # 正时距从基日次日计数。找到第一个必须计入的后继工作日，
+    # 再从其前一自然日按前置日历向前找，保留后继休息但前置可工作的日期。
+    if lag > 0:
+        first = shift_workdays(succ_cal, limit, -lag if strict else 1 - lag)
+        bound = first - _ONE_DAY
+    elif lag < 0:
+        # 负时距从基日前一天倒数，FS 另要求移位结果严格早于后继开始。
+        bound = shift_workdays(succ_cal, limit, -lag - 1 if strict else -lag)
+    else:
+        bound = limit - _ONE_DAY if strict else limit
+    latest = snap_on_or_before(pred_cal, bound)
+    if dep_type in (DependencyType.FS, DependencyType.FF):
+        return latest
+    return finish_from_start(pred_cal, latest, pred_duration)
 
 
 def compute_multi_calendar(
@@ -406,10 +412,8 @@ def compute_multi_calendar(
     for aid in order:
         act = by_id[aid]
         pred_cal = calendars[cal_of[aid]]
-        if not successors[aid]:
-            free_latest[aid] = late_start_of[aid]
-            continue
-        cands: list[date] = []
+        # 即使紧后关系有余量，前置活动自身也须在项目完工日前完成。
+        cands = [late_start_of[aid]]
         for succ_id, dep in successors[aid]:
             succ_cal = calendars[cal_of[succ_id]]
             lf_bound = _backward_finish_bound(

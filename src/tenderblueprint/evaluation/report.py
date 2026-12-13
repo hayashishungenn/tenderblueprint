@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
-from ..schema import validate_document
+from ..requirements.matrix import SCOREABLE_STATUS, SOURCE_UNUSABLE_STATUS
+from ..schema import RegistryError, load_registry_data, validate_document
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -48,14 +50,93 @@ def _file_sha256(path: Path) -> str | None:
     return digest.hexdigest()
 
 
-def _items(data, filename: str) -> list[dict]:
-    if data is None:
-        return []
-    if isinstance(data, dict) and isinstance(data.get("items"), list):
-        return data["items"]
-    if isinstance(data, list):
-        return data
-    raise EvaluationError("invalid_structure", f"{filename} 必须是数组或 items 数组")
+def _registry(root: Path, filename: str, schema: str) -> dict[str, dict]:
+    try:
+        rows = load_registry_data(root / "data" / filename, schema)["items"]
+    except RegistryError as exc:
+        raise EvaluationError(exc.code, str(exc), exc.details) from exc
+    result = {}
+    for row in rows:
+        key = row[f"{schema}_id"]
+        if key in result:
+            raise EvaluationError("duplicate_id", f"{filename} 重复登记 ID: {key}")
+        result[key] = row
+    return result
+
+
+def _evidence_issues(root: Path, items: list[dict]) -> dict[str, dict]:
+    """独立评分只接受已复核且来源仍有效的证据，保留缺证项的理论上界。"""
+    evidence = _registry(root, "evidence.json", "evidence")
+    sources = _registry(root, "sources.json", "source")
+    parents = {item.get("parent_id") for item in items}
+    issues = {}
+    for item in items:
+        cid = item["criterion_id"]
+        if cid in parents:
+            continue
+        reasons = []
+        status = item.get("status")
+        if status not in SCOREABLE_STATUS:
+            reasons.append("criterion_not_scored")
+        ids = item.get("evidence_ids", [])
+        if not ids:
+            reasons.append("no_evidence")
+        for eid in ids:
+            ev = evidence.get(eid)
+            if not ev:
+                reasons.append("evidence_missing")
+            elif ev.get("review_status") != "verified":
+                reasons.append("evidence_unverified")
+            else:
+                src = sources.get(ev["source_id"])
+                if not src or src.get("status") in SOURCE_UNUSABLE_STATUS:
+                    reasons.append("evidence_source_missing")
+                elif "source_sha256" in ev and ev["source_sha256"] != src["sha256"]:
+                    reasons.append("evidence_source_changed")
+        if reasons:
+            # 尚未评分的草稿允许显式保留 0 至满分区间，但不计入已知覆盖。
+            blocked = (
+                status in SCOREABLE_STATUS
+                or status == "needs_evidence"
+                or any(reason.startswith("evidence_") for reason in reasons)
+                or (item.get("score_low") or 0) > 0
+            )
+            issues[cid] = {
+                "code": "criterion_needs_review",
+                "severity": "error" if blocked else "warning",
+                "criterion_id": cid,
+                "reasons": sorted(set(reasons)),
+                "message": f"{cid} 评分状态或证据不完整，暂不计入确定分",
+            }
+    return issues
+
+
+def _resolve_groups(items: list[dict], rules_data: dict) -> list[GroupRule]:
+    """条目可为隐式分组声明封顶，也可补充显式规则未指定的封顶。"""
+    rules: dict[str, GroupRule] = {}
+    memberships: dict[str, str] = {}
+    for entry in rules_data.get("groups", []):
+        gid = entry["group_id"]
+        if gid in rules:
+            raise ScoreError("duplicate_group", f"分组规则重复: {gid}")
+        members = tuple(entry.get("members", []))
+        rules[gid] = GroupRule(gid, entry.get("mode", "sum"), entry.get("cap"), members)
+        for cid in members:
+            memberships[cid] = gid
+    for item in items:
+        if "group_cap" not in item:
+            continue
+        cid = item["criterion_id"]
+        mutex = item.get("mutex_group")
+        gid = f"__mutex__{mutex}" if mutex else item.get("group") or memberships.get(cid)
+        if not gid:
+            raise ScoreError("missing_cap_group", f"{cid} 的封顶未指定分组")
+        rule = rules.get(gid) or GroupRule(gid, "mutex" if mutex else "sum")
+        cap = item["group_cap"]
+        if rule.cap is not None and rule.cap != cap:
+            raise ScoreError("conflicting_group_cap", f"分组 {gid} 的封顶不一致")
+        rules[gid] = replace(rule, cap=cap)
+    return list(rules.values())
 
 
 def build_scoring_report(project_dir: Path) -> dict:
@@ -63,15 +144,17 @@ def build_scoring_report(project_dir: Path) -> dict:
     with ProjectLock(root, purpose="score"):
         state = load_state(root)
         crit_data = _load(root / "data" / "criteria.json", required=True)
-        rules_data = _load(root / "data" / "scoring_rules.json") or {}
+        rules_path = root / "data" / "scoring_rules.json"
+        rules_data = _load(rules_path, required=True) if rules_path.exists() else {}
 
         errors = validate_document(rules_data, "scoring_rules")
         if errors:
             raise EvaluationError(
                 "rules_schema", "评分规则未通过 schema 校验", {"errors": errors}
             )
-        criteria_items = _items(crit_data, "criteria.json")
-        criteria = []
+        criteria_items = crit_data.get("items") if isinstance(crit_data, dict) else crit_data
+        if not isinstance(criteria_items, list):
+            raise EvaluationError("invalid_structure", "criteria.json 必须是数组或 items 数组")
         for index, item in enumerate(criteria_items):
             messages = validate_document(item, "criterion")
             if messages:
@@ -80,40 +163,39 @@ def build_scoring_report(project_dir: Path) -> dict:
                     "评分项未通过 schema 校验",
                     {"index": index, "errors": messages},
                 )
-            criteria.append(
-                Criterion(
-                    id=str(item.get("criterion_id")),
-                    max_score=float(item.get("max_score")),
-                    score=None,
+        pending = _evidence_issues(root, criteria_items)
+        criteria = []
+        try:
+            for item in criteria_items:
+                criterion = Criterion(
+                    id=item["criterion_id"],
+                    max_score=item["max_score"],
                     score_low=item.get("score_low"),
                     score_high=item.get("score_high"),
-                    kind=str(item.get("kind") or "subjective"),
+                    kind=item["kind"],
                     group=item.get("group"),
                     mutex_group=item.get("mutex_group"),
                     parent_id=item.get("parent_id"),
                     is_summary=bool(item.get("is_summary")),
                     evidence_ids=tuple(item.get("evidence_ids") or ()),
                 )
-            )
-        groups = [
-            GroupRule(
-                group_id=str(g.get("group_id")),
-                mode=str(g.get("mode") or "sum"),
-                cap=g.get("cap"),
-                members=tuple(g.get("members") or ()),
-            )
-            for g in rules_data.get("groups") or []
-        ]
-        try:
+                if criterion.id in pending:
+                    criterion.bounds()  # 不因降级为待核而放过非法区间。
+                    criterion = replace(criterion, score_low=None, score_high=None)
+                criteria.append(criterion)
             report = score_criteria(
                 criteria,
-                groups=groups,
+                groups=_resolve_groups(criteria_items, rules_data),
                 declared_total=rules_data.get("declared_total"),
-                precision=int(rules_data.get("precision") or 2),
+                precision=int(rules_data.get("precision", 2)),
             )
         except ScoreError as exc:
             raise EvaluationError(exc.code, str(exc), exc.details) from exc
 
+        report.issues.extend(pending.values())
+        for cid in pending:
+            detail = report.criteria[cid]
+            detail.update(status="needs_review", score_low=0, score_high=detail["max_score"])
         blockers = any(i.get("severity") in ("blocker", "error") for i in report.issues)
         input_names = (
             "criteria.json",

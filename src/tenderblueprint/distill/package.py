@@ -351,14 +351,26 @@ def _read_revocation_records(library: Path | None, release: Path | None) -> list
     for base in (library, release):
         if base is None:
             continue
-        doc, errs = _load_json(base / "revocations.json") if (base / "revocations.json").is_file() else (None, [])
-        if errs or not isinstance(doc, dict):
+        path = base / "revocations.json"
+        # 首次撤销前库根允许没有累计清单，但每个发布版都必须携带快照。
+        if base == library and not _lexists(path):
             continue
-        for record in doc.get("revocations") or []:
-            if isinstance(record, dict) and record.get("module_id"):
-                mid = str(record["module_id"])
-                if mid not in merged:
-                    merged[mid] = copy.deepcopy(record)
+        if _is_link(path) or not path.is_file():
+            raise PackageError("revocation_invalid", "撤销清单缺失或非普通文件")
+        doc, errs = _load_json(path)
+        if (errs or not isinstance(doc, dict) or doc.get("format_version") != FORMAT_VERSION
+                or not isinstance(doc.get("revocations"), list)):
+            raise PackageError("revocation_invalid", "撤销清单损坏或格式不符", {"errors": errs})
+        for record in doc["revocations"]:
+            fields = ("module_id", "reason", "revoked_at", "release_version")
+            if (not isinstance(record, dict)
+                    or any(not isinstance(record.get(k), str) or not record[k].strip() for k in fields)
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", record["module_id"])
+                    or not _VERSION_RE.fullmatch(record["release_version"])):
+                raise PackageError("revocation_invalid", "撤销记录缺少有效的模块、原因、时间或版本")
+            mid = record["module_id"]
+            if mid not in merged:
+                merged[mid] = copy.deepcopy(record)
     return [merged[mid] for mid in sorted(merged)]
 
 
@@ -1237,7 +1249,11 @@ def _validate_release_dir(release_dir: Path, library: Path | None = None) -> dic
                     )
 
     # ---- 撤销隔离 ------------------------------------------------------------
-    records = _read_revocation_records(library, release_dir)
+    try:
+        records = _read_revocation_records(library, release_dir)
+    except PackageError as exc:
+        errors.append(_err(exc.code, "revocations.json", str(exc)))
+        return report(package_version, package_kind)
     revoked = {str(r["module_id"]) for r in records}
     available = _available_ids(list(catalog_entries.values()), revoked) if catalog_entries else []
     catalog_available = catalog.get("available_module_ids")
@@ -1769,45 +1785,40 @@ def rollback_release(
     if old_errs or not isinstance(old_doc, dict):
         raise PackageError("current_invalid", "current.json 不可读，拒绝回退", {"errors": old_errs})
     from_version = str(old_doc.get("package_version") or old_doc.get("version") or "")
-    target = library / "releases" / target_version
+    if _is_link(current_path):
+        raise PackageError("symlink_forbidden", "当前版本指针不允许链接")
+    releases = library / "releases"
+    if _is_link(releases) or releases.resolve() != releases:
+        raise PackageError("symlink_forbidden", "发布版本根目录不允许链接")
+
+    def version_dir(version: str) -> Path:
+        if not isinstance(version, str) or not _VERSION_RE.fullmatch(version) or version.endswith("."):
+            raise PackageError("version_invalid", "回退只接受单段合法版本号")
+        path = releases / version
+        if _is_link(path) or path.resolve() != path:
+            raise PackageError("symlink_forbidden", "发布版本目录不允许链接")
+        return path
+
+    target = version_dir(target_version)
     if not target.is_dir():
         raise PackageError(
             "release_not_found", f"目标发布版本不存在: {target_version}（当前指针未变）",
             {"target_version": target_version},
         )
-    if target_version == from_version:
-        records = _read_revocation_records(library, target)
-        revoked = {str(r["module_id"]) for r in records}
-        _apply_revocations(target, revoked)
-        catalog_doc, _cerrs = _load_json(target / "catalog.json")
-        entries = [
-            e for e in (catalog_doc.get("modules") or []) if isinstance(e, dict)
-        ] if isinstance(catalog_doc, dict) else []
-        return {
-            "ok": True,
-            "rolled_back": False,
-            "from_version": from_version,
-            "target_version": target_version,
-            "applied_revocations": sorted(revoked),
-            "revoked_excluded": sorted(revoked),
-            "available_module_ids": _available_ids(entries, revoked),
-            "preserved_keys": sorted(set(old_doc) - _CURRENT_MANAGED_KEYS),
-            "affected_projects": _affected_projects(projects, "", target_version) if projects else [],
-            "current_path": str(current_path),
-        }
-
-    library_records = _read_revocation_records(library, None)
-    revoked = {str(r["module_id"]) for r in library_records} | _revoked_ids(None, target)
-    _write_revocation_records(None, target, _read_revocation_records(library, target))
-    _apply_revocations(target, revoked)
-    report = _validate_release_dir(target, library)
-    if not report["ok"]:
+    # 先验证原始快照（旧版可能尚未应用库级撤销），防止重算哈希掩盖损坏。
+    original = _validate_release_dir(target)
+    if not original["ok"] or original["package_version"] != target_version:
         raise PackageError(
-            "rollback_validation_failed",
-            f"目标发布版 {target_version} 校验未通过，拒绝回退（当前指针未变）",
-            {"errors": report["errors"]},
+            "rollback_validation_failed", "目标发布版校验失败，未写入任何变更",
+            {"errors": original["errors"]},
         )
-    target_manifest, _errs = _load_json(target / "manifest.json")
+    records = _read_revocation_records(library, target)
+    revoked = {r["module_id"] for r in records}
+    # 累计清单若被移走或清空，当前快照里的撤销记录也必须继续生效。
+    if from_version and from_version != target_version:
+        active = version_dir(from_version)
+        if active.is_dir() and _revoked_ids(None, active) - revoked:
+            raise PackageError("revocation_invalid", "累计清单缺少当前版本的撤销记录，拒绝回退")
     extras = {
         k: copy.deepcopy(v) for k, v in old_doc.items() if k not in _CURRENT_MANAGED_KEYS
     }
@@ -1816,22 +1827,46 @@ def rollback_release(
         "version": target_version,
         "package_version": target_version,
         "release": f"releases/{target_version}",
-        "package_kind": target_manifest.get("package_kind") if isinstance(target_manifest, dict) else None,
-        "parent_version": target_manifest.get("parent_version") if isinstance(target_manifest, dict) else None,
+        "package_kind": original["package_kind"],
+        "parent_version": original["parent_version"],
         "previous_version": from_version or None,
         "updated_at": _now_iso(),
         "applied_revocations": sorted(revoked),
         "rolled_back_from": from_version,
     }
     new_doc.update(extras)
-    _atomic_write_json(current_path, new_doc)
     affected: list[dict] = []
     if projects:
         for mid in sorted(revoked):
             affected.extend(_affected_projects(projects, mid, target_version))
+    # 只在撤销范围变化时更新目标。指针最后提交，异常时恢复全部已改写的快照。
+    changed = revoked != set(original["revoked_module_ids"])
+    report = original
+    originals: dict[Path, bytes] = {}
+    try:
+        if changed:
+            originals = {
+                (target / name): (target / name).read_bytes()
+                for name in ("revocations.json", "catalog.json", "manifest.json")
+            }
+            _write_revocation_records(None, target, records)
+            _apply_revocations(target, revoked)
+            report = _validate_release_dir(target, library)
+            if not report["ok"]:
+                raise PackageError(
+                    "rollback_validation_failed", "应用撤销后目标发布版校验失败",
+                    {"errors": report["errors"]},
+                )
+        if target_version != from_version:
+            _atomic_write_json(current_path, new_doc)
+    except BaseException:
+        for path, data in originals.items():
+            if path.read_bytes() != data:
+                _atomic_write_bytes(path, data)
+        raise
     return {
         "ok": True,
-        "rolled_back": True,
+        "rolled_back": target_version != from_version,
         "from_version": from_version,
         "target_version": target_version,
         "applied_revocations": sorted(revoked),

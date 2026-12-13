@@ -19,7 +19,7 @@
    需要超时隔离时应使用 worker 路径。
 2. ``tool="worker"``：外部子进程 worker（用户自备的 Java 程序/JAR 或脚本），
    子进程隔离、支持 ``timeout_s`` 超时。worker 契约：以输入文件路径为
-   最后一个命令行参数运行，stdout 输出原始 payload 的 JSON（字段见
+   最后一个命令行参数运行，stdout 以 UTF-8 输出原始 payload 的 JSON（字段见
    ``normalize_mpp_payload`` 的 docstring）。本项目不捆绑、不自动下载
    任何第三方二进制。
 
@@ -38,6 +38,7 @@ import hashlib
 import importlib.metadata
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -434,9 +435,8 @@ def _read_raw_via_worker(
         completed = subprocess.run(
             command,
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"}
+            if worker_path.suffix.lower() == ".py" else None,
             timeout=timeout_s,
             check=False,
         )
@@ -463,17 +463,21 @@ def _read_raw_via_worker(
             f"外部 worker 非零退出（{completed.returncode}）: {worker_path.name}",
             {
                 **provenance_extra,
-                "stderr_tail": (completed.stderr or "")[-500:],
-                "stdout_tail": (completed.stdout or "")[-500:],
+                "stderr_bytes": len(completed.stderr),
+                "stdout_bytes": len(completed.stdout),
             },
         )
     try:
-        raw = json.loads(completed.stdout or "")
+        raw = json.loads(completed.stdout.decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        raise MppAdapterError(
+            "parse_failed", "外部 worker 的 JSON 输出必须使用 UTF-8", provenance_extra
+        ) from exc
     except json.JSONDecodeError as exc:
         raise MppAdapterError(
             "parse_failed",
             f"外部 worker 输出不是合法 JSON: {exc}",
-            {**provenance_extra, "stdout_tail": (completed.stdout or "")[-500:]},
+            provenance_extra,
         ) from exc
     if not isinstance(raw, dict):
         raise MppAdapterError(

@@ -275,6 +275,24 @@ def test_coordination_backend_available_report() -> None:
 
 
 @needs_bim
+@pytest.mark.parametrize("rotated, expected", [(False, [12., 0., 0.]), (True, [10., 2., 0.])])
+def test_world_origin_applies_parent_once(rotated, expected) -> None:
+    from tenderblueprint.models.coordination import _world_origin_m
+
+    model = _base_model(site_offset_mm=(2000, 0, 0))["model"]
+    site = model.by_type("IfcSite")[0]
+    origin = model.createIfcCartesianPoint((10000., 0., 0.))
+    x_axis = model.createIfcDirection((0., 1., 0.)) if rotated else None
+    z_axis = model.createIfcDirection((0., 0., 1.)) if rotated else None
+    axis = model.createIfcAxis2Placement3D(origin, z_axis, x_axis)
+    site.ObjectPlacement.PlacementRelTo = model.createIfcLocalPlacement(None, axis)
+    point, method, losses = _world_origin_m(model, 0.001)
+    assert point == pytest.approx(expected)
+    assert method == "placement_chain"
+    assert any("world_origin_chain_has_rotation" in s for s in losses) == rotated
+
+
+@needs_bim
 def test_alignment_same_origin_passes(tmp_path: Path) -> None:
     arch, struct, _gids = make_pair(tmp_path)
     report = check_model_alignment(

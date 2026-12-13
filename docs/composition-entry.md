@@ -17,6 +17,10 @@ report = compose(request_dict, "out-dir", compile_pdf=True)  # 编译并回填�
 coverage = compile_and_backfill("out-dir")           # 已写出后补编译回填
 ```
 
+## 输出目录与换版
+
+每次在独立暂存目录构建，只编译本次模式的入口。目标目录应为空或含本工具的有效组稿标识。替换后的旧项目保存在同级 `.compose-backup-*` 目录，返回值 `backup_dir` 提供位置。备份可能含旧明标信息，留在内部，禁止将父目录整体交付。内容包校验失败时先恢复有效版本，再重新组稿。
+
 ## 输入契约（composition request）
 
 顶层字段（括号内为等价别名）：
@@ -45,7 +49,8 @@ coverage = compile_and_backfill("out-dir")           # 已写出后补编译回�
 | `category` | 如 `MAND`/`SCORE`/`FORMAT`（对应 `schemas/requirement.schema.json` 口径） |
 | `criterion_id`/`criteria_refs`（`评分关联`） | 评分项关联（对应 `schemas/criterion.schema.json` 的 `criterion_id` 口径） |
 | `topics`（`keywords`） | 主题词，缺省用正文与模块 topics 匹配 |
-| `module_ids`（`modules`） | 显式指定模块；未被条件选中则记缺口 |
+| `module_ids`（`modules`） | 显式指定模块，缺失或未被选中时列缺口 |
+| `module_match` | 默认 `all`，全部显式模块均须贡献内容。仅条款允许任选时指定 `any` |
 | `block_ids` | 限定到具体块（块 id 或 `模块id/块id`） |
 | `required_figures`（`所需图表`） | 指定图表未取得时记部分响应并列缺口 |
 | `response_depth` | `full` 等；`title_only`/`仅标题` 不计响应 |

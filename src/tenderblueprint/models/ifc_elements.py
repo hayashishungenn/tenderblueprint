@@ -105,11 +105,26 @@ def _quantity_value(quantity, attr: str):
     return finite_float(getattr(quantity, attr, None))
 
 
-def _extract_quantities(entity, length_info: dict) -> tuple[dict, list[str]]:
+def _project_quantity_units(model, length_info: dict) -> dict:
+    """沿用项目长度声明，独立取面积、体积声明，缺失量纲留空。"""
+    projects = model.by_type("IfcProject")
+    context = getattr(projects[0], "UnitsInContext", None) if projects else None
+    dimensions = {"AREAUNIT": 2, "VOLUMEUNIT": 3}
+    units = {}
+    if length_info.get("declared"):
+        units[1] = (length_info["symbol"], length_info["scale_to_m"])
+    for unit in getattr(context, "Units", None) or ():
+        dimension = dimensions.get(getattr(unit, "UnitType", None))
+        if dimension is not None:
+            units[dimension] = unit_symbol_and_factor(unit, dimension)
+    return units
+
+
+def _extract_quantities(entity, length_info: dict, *, project_units: dict | None = None) -> tuple[dict, list[str]]:
+    if project_units is None:
+        project_units = _project_quantity_units(entity.file, length_info)
     quantities: dict = {}
     losses: list[str] = []
-    length_scale = length_info.get("scale_to_m")
-    length_symbol = length_info.get("symbol")
     for rel in getattr(entity, "IsDefinedBy", None) or ():
         try:
             if not rel.is_a("IfcRelDefinesByProperties"):
@@ -176,15 +191,15 @@ def _extract_quantities(entity, length_info: dict) -> tuple[dict, list[str]]:
                 elif dimension == 0:
                     symbol, factor, converted = "count", 1.0, value
                     unit_source = "count"
-                elif dimension in (1, 2, 3) and length_scale is not None:
-                    # IFC 语义：数量未带单位时按项目单位（长度单位的幂次）。
-                    factor = length_scale ** dimension
-                    symbol = (length_symbol or "") + ("" if dimension == 1 else str(dimension))
-                    converted = value * factor
+                elif dimension in project_units:
+                    symbol, factor = project_units[dimension]
+                    converted = value * factor if factor is not None else None
                     unit_source = "project"
                 else:
                     converted = None
-                if converted is None and unit_source == "quantity" and factor is None:
+                    if dimension in (1, 2, 3):
+                        losses.append(f"quantity_unit_missing: {key}")
+                if converted is None and unit_source in ("quantity", "project") and factor is None:
                     losses.append(f"quantity_unit_not_convertible: {key}")
                 quantities[key] = {
                     "value": value,
@@ -274,6 +289,7 @@ def extract_ifc_elements(
         }
 
     losses: list[str] = list(unit_info.get("losses") or [])
+    project_units = _project_quantity_units(model, unit_info)
 
     projects = model.by_type("IfcProject")
     spatial_entities = []
@@ -319,7 +335,7 @@ def extract_ifc_elements(
                 element_id = f"{element_id}-d{occ + 1}"
         properties, pset_losses = _properties(entity, element_util.get_psets, element_util.get_type)
         losses.extend(pset_losses)
-        quantities, q_losses = _extract_quantities(entity, unit_info)
+        quantities, q_losses = _extract_quantities(entity, unit_info, project_units=project_units)
         losses.extend(q_losses)
         record_el = {
             "element_id": element_id,

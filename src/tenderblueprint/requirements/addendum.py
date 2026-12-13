@@ -39,6 +39,7 @@ from .candidates import (
     _excerpt_in,
     _issue,
     _load_index,
+    _merge_evidence,
     _normalize,
     _read_page_texts,
 )
@@ -70,7 +71,7 @@ def _coerce_page(value: object) -> tuple[int | None, bool]:
     """返回 (页码, 是否非法)。数字字符串按整数接受，布尔值拒绝。"""
     if value is None:
         return None, False
-    if isinstance(value, str) and value.strip().isdigit():
+    if isinstance(value, str) and value.strip().isdecimal() and len(value.strip()) <= 12:
         value = int(value.strip())
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return None, True
@@ -78,17 +79,47 @@ def _coerce_page(value: object) -> tuple[int | None, bool]:
 
 
 def _parse_locator(raw: dict) -> dict:
-    """归一化 locator：兼容 locator 对象与条目顶层 page/page_start/page_end/clause。"""
+    """统一顶层和嵌套页码；单页、区间起点及连续页列表的首项必须相同。"""
     loc_raw = raw.get("locator")
     locator: dict = dict(loc_raw) if isinstance(loc_raw, dict) else {}
-    for key in ("page", "page_start", "page_end", "pages", "clause", "printed_page"):
+    for key in ("clause", "printed_page"):
         if key not in locator and raw.get(key) is not None:
             locator[key] = raw[key]
-    if "page" not in locator:
-        for key in ("page_start", "start_page"):
-            if locator.get(key) is not None:
-                locator["page"] = locator[key]
-                break
+    starts: set[int] = set()
+    ends: set[int] = set()
+
+    def parse(value: object) -> int:
+        page, invalid = _coerce_page(value)
+        if invalid or page is None:
+            raise ValueError("page_invalid")
+        return page
+
+    for group in (raw, locator):
+        for field in ("page", "page_start", "start_page"):
+            if group.get(field) is not None:
+                starts.add(parse(group[field]))
+        for field in ("page_end", "end_page"):
+            if group.get(field) is not None:
+                ends.add(parse(group[field]))
+        pages = group.get("pages")
+        if pages is not None:
+            if not isinstance(pages, list) or not pages:
+                raise ValueError("page_invalid")
+            values = [parse(p) for p in pages]
+            if any(p != values[0] + i for i, p in enumerate(values)):
+                raise ValueError("page_range_invalid")
+            starts.add(values[0])
+            ends.add(values[-1])
+    for key in ("page", "page_start", "start_page", "page_end", "end_page", "pages"):
+        locator.pop(key, None)
+    if len(starts) > 1 or len(ends) > 1:
+        raise ValueError("page_conflict")
+    if ends and (not starts or min(ends) < min(starts)):
+        raise ValueError("page_range_invalid")
+    if starts:
+        locator["page"] = min(starts)
+    if ends:
+        locator.update(page_start=min(starts), page_end=min(ends))
     return locator
 
 
@@ -138,8 +169,10 @@ def _new_req_id(source_id: str, action: str, target: str, new_text: str, excerpt
     )
 
 
-def _evidence_id(source_id: str, page: int | None, clause: str, excerpt: str) -> str:
-    return "ev-add-" + _digest(f"{source_id}|{page}|{clause}|{_normalize(excerpt)}")
+def _evidence_id(source_id: str, page: int | None, clause: str, excerpt: str,
+                 page_end: int | None = None) -> str:
+    location = f"{page}-{page_end}" if page_end and page_end != page else str(page)
+    return "ev-add-" + _digest(f"{source_id}|{location}|{clause}|{_normalize(excerpt)}")
 
 
 def _validate_entry(
@@ -241,18 +274,14 @@ def _validate_entry(
     ):
         error("replace_unchanged", "replace 的 new_text 与原要求文本相同，不构成替换")
 
-    locator = _parse_locator(raw)
-    page, page_invalid = _coerce_page(locator.get("page"))
-    page_start, start_invalid = _coerce_page(
-        locator.get("page_start") or locator.get("start_page")
-    )
-    page_end, end_invalid = _coerce_page(locator.get("page_end") or locator.get("end_page"))
-    if page_invalid or start_invalid or end_invalid:
-        error("page_invalid", "locator 页码必须是正整数")
-    if page_start is not None and page is None:
-        page = page_start
-    if page_start is not None and page_end is not None and page_end < page_start:
-        error("page_range_invalid", "locator 页码范围结束页小于起始页")
+    try:
+        locator = _parse_locator(raw)
+    except ValueError as exc:
+        error(str(exc), "页码必须为正整数，单页、范围与页码列表须一致且连续")
+        locator = {}
+    page = locator.get("page")
+    page_start = locator.get("page_start")
+    page_end = locator.get("page_end")
     clause = str(locator.get("clause") or "").strip()
     if page is None and not clause:
         error("locator_missing", "至少需要 locator.page、页码范围或 locator.clause 之一")
@@ -261,6 +290,8 @@ def _validate_entry(
     if source and isinstance(source.get("page_count"), int):
         page_count = source["page_count"]
     index_source = index_sources.get(source_id)
+    if source and index_source and index_source.get("sha256") not in (None, source["sha256"]):
+        error("source_index_mismatch", "来源登记与文本索引版本不一致，请重新索引")
     if index_source and isinstance(index_source.get("page_count"), int):
         page_count = page_count or index_source["page_count"]
     for candidate_page in (page, page_start, page_end):
@@ -322,7 +353,7 @@ def _validate_entry(
         if texts:
             if page_start is not None and page_end is not None:
                 haystack = "\n".join(
-                    texts.get(p, "") for p in range(page_start, page_end + 1)
+                    texts[p] for p in sorted(texts) if page_start <= p <= page_end
                 )
             elif page is not None:
                 haystack = texts.get(page, "")
@@ -361,7 +392,7 @@ def _validate_entry(
     evidence_id = (
         ""
         if has_error
-        else _evidence_id(source_id, page, clause, excerpt)
+        else _evidence_id(source_id, page, clause, excerpt, page_end)
     )
     needs_check = any(
         w["code"]
@@ -372,15 +403,8 @@ def _validate_entry(
         )
         for w in warnings
     )
-    norm_locator = dict(locator)
-    if page is not None:
-        norm_locator["page"] = page
-    if page_start is not None:
-        norm_locator["page_start"] = page_start
-    if page_end is not None:
-        norm_locator["page_end"] = page_end
     if clause:
-        norm_locator["clause"] = clause
+        locator["clause"] = clause
 
     return {
         "addendum_id": addendum_id,
@@ -393,7 +417,7 @@ def _validate_entry(
         "supersedes": target_id if action == "replace" else "",
         "new_req_id": new_req_id,
         "new_text": new_text,
-        "locator": norm_locator,
+        "locator": locator,
         "excerpt": excerpt,
         "evidence_id": evidence_id,
         "category": category,
@@ -412,11 +436,39 @@ def _validate_entry(
     }
 
 
-def _merge_by_id(items: list[dict], new_items: list[dict], key: str) -> list[dict]:
-    merged = {str(item.get(key)): dict(item) for item in items}
-    for item in new_items:
-        merged[str(item.get(key))] = dict(item)
-    return [merged[k] for k in sorted(merged)]
+def _check_replay(result: dict, known: dict[str, dict]) -> None:
+    """仅允许原操作幂等重放，禁止从已替代或已删除的版本分叉。"""
+    if result["status"] == "rejected":
+        return
+    target = known.get(result["target_req_id"], {})
+    prior = known.get(result["new_req_id"])
+    if prior is not None:
+        same = (
+            prior.get("addendum_id") == result["addendum_id"]
+            and result["evidence_id"] in prior.get("evidence_ids", [])
+            and prior.get("text") == result["new_text"]
+            and prior.get("supersedes", "") == result["target_req_id"]
+            and (not target or target.get("superseded_by") == result["new_req_id"])
+            and all(
+                result[k] in (None, "") or result[k] == prior.get(k)
+                for k in ("mandatory", "category", "applicability", "target_section",
+                          "max_score", "scoring_method")
+            )
+        )
+    elif result["action"] == "delete" and target.get("deleted_by_addendum"):
+        same = (target["deleted_by_addendum"] == result["addendum_id"]
+                and result["evidence_id"] in target.get("evidence_ids", []))
+    elif target.get("superseded_by") or target.get("deleted_by_addendum"):
+        same = False
+    else:
+        return
+    if same:
+        result["already_applied"] = True
+    else:
+        result["status"] = "rejected"
+        result["issues"].append(_issue(
+            "addendum_version_conflict", "error", "目标已失效或与已登记补遗冲突，请核对当前版本"
+        ))
 
 
 def _merge_conflicts(items: list[dict], new_items: list[dict]) -> list[dict]:
@@ -533,10 +585,13 @@ def apply_addendums(
             seen_addendum_ids.add(result["addendum_id"])
             if result["action"] in ("replace", "delete") and result["target_req_id"]:
                 seen_targets.add(result["target_req_id"])
+            _check_replay(result, known_reqs)
             results.append(result)
 
             # 批次内版本链：已校验通过的新要求登记为可引用目标，供后续条目替代。
-            if result["status"] != "rejected" and result["new_req_id"]:
+            if (result["new_req_id"] and not result.get("already_applied")
+                    and (result["status"] == "verified"
+                         or (allow_needs_check and result["status"] == "needs_check"))):
                 planned = {
                     "req_id": result["new_req_id"],
                     "text": result["new_text"],
@@ -613,6 +668,12 @@ def apply_addendums(
                 {"report": str(report_path).replace("\\", "/")},
             )
 
+        promotable = [r for r in promotable if not r.get("already_applied")]
+        if not promotable:
+            report.update(committed=True, skipped=len(results))
+            atomic_write_json(report_path, report)
+            return report
+
         now = utc_now()
         working: dict[str, dict] = {
             str(item.get("req_id")): dict(item)
@@ -627,18 +688,18 @@ def apply_addendums(
             page_value = locator.get("page") or locator.get("page_start")
             if page_value is not None:
                 evidence_locator["page"] = page_value
+            if "page_end" in locator:
+                evidence_locator.update(page_start=locator["page_start"], page_end=locator["page_end"])
             if locator.get("clause"):
                 evidence_locator["clause"] = locator["clause"]
             if locator.get("printed_page") is not None:
                 evidence_locator["printed_page"] = locator["printed_page"]
-            evidence_id = result["evidence_id"] or _evidence_id(
-                result["source_id"], page_value, str(locator.get("clause") or ""), result["excerpt"]
-            )
-            result["evidence_id"] = evidence_id
+            evidence_id = result["evidence_id"]
             new_evidence.append(
                 {
                     "evidence_id": evidence_id,
                     "source_id": result["source_id"],
+                    "source_sha256": source_map[result["source_id"]]["sha256"],
                     "locator": evidence_locator,
                     "excerpt": result["excerpt"],
                     "confidence": 1.0 if result["status"] == "verified" else 0.5,
@@ -689,7 +750,7 @@ def apply_addendums(
                 )
                 continue
 
-            base = working.get(result["target_req_id"], {}) if result["action"] == "replace" else {}
+            base = working[result["target_req_id"]] if result["action"] == "replace" else {}
             record = dict(base)
             record.update(
                 {
@@ -739,7 +800,7 @@ def apply_addendums(
                     working[result["target_req_id"]] = old
 
         all_requirements = [working[key] for key in sorted(working)]
-        all_evidence = _merge_by_id(evidence["items"], new_evidence, "evidence_id")
+        all_evidence = _merge_evidence(evidence["items"], new_evidence)
         all_conflicts = _merge_conflicts(conflicts["items"], new_conflicts)
 
         atomic_write_json(root / "data" / "requirements.json", all_requirements)

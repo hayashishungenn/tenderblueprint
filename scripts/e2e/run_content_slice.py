@@ -1071,11 +1071,12 @@ def _verify_scoring_report(
     assert _num_eq(report.get("optimistic_high"), expected_high), (
         f"review/scoring-report.json 字段 optimistic_high={report.get('optimistic_high')} 与 data/criteria.json score_high 合计 {expected_high} 不一致"
     )
-    assert _num_eq(report.get("coverage"), 1.0), (
-        f"review/scoring-report.json 字段 coverage={report.get('coverage')} 与期望 1.0（全部评分项区间已知）不一致"
+    # 合成样稿只声明理论区间，所有评分项均未提供经复核的证据。
+    assert _num_eq(report.get("coverage"), 0.0), (
+        f"review/scoring-report.json 无证据样稿覆盖率应为 0，实际 {report.get('coverage')}"
     )
-    assert report.get("unknown_ids") == [], (
-        f"review/scoring-report.json 字段 unknown_ids={report.get('unknown_ids')} 与期望 [] 不一致"
+    assert sorted(report.get("unknown_ids", [])) == sorted(criteria_by_id), (
+        f"review/scoring-report.json 待核项与样稿评分项不一致：{report.get('unknown_ids')}"
     )
     detail = report.get("criteria")
     assert isinstance(detail, dict), "review/scoring-report.json 字段 criteria 必须是对象"

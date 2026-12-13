@@ -308,6 +308,36 @@ def test_plan_cli_accepts_calendar(tmp_path, capsys) -> None:
     assert "2026-12-11" in capsys.readouterr().out
 
 
+def test_leveling_preserves_prior_moves_with_explicit_intervals(tmp_path) -> None:
+    init_project(tmp_path, name="连续平移")
+    loads = {"A": 2, "B": 4, "C": 3}
+    write_json(
+        tmp_path / "data" / "activities.json",
+        [{"id": aid, "name": aid, "duration_days": 1} for aid in loads]
+        + [{"id": "D", "name": "D", "duration_days": 2}],
+    )
+    write_json(
+        tmp_path / "data" / "resource_assignments.json",
+        [
+            {"assignment_id": f"r{aid}", "activity_id": aid, "resource_kind": "labor",
+             "trade": "管道工", "quantity": qty, "unit": "人", "start_day": 0, "end_day": 1}
+            for aid, qty in loads.items()
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "resource_limits.json",
+        [{"limit_id": "max", "resource_kind": "labor", "max_quantity": 5, "unit": "人"}],
+    )
+    leveling = build_plan(tmp_path, level_resources=True)["resource_leveling"]
+    daily = [0, 0]
+    for row in leveling["activities"]:
+        daily[row["leveled_start"]] += loads.get(row["id"], 0)
+    # 局部搜索先后移动 A、B，只能降至 6 人，仍需如实报告 1 项超限。
+    assert daily == [3, 6]
+    assert leveling["leveled"]["peak_max"] == max(daily)
+    assert leveling["leveled"]["violations"] == 1
+
+
 def test_resource_leveling_reduces_peak_without_changing_duration(tmp_path) -> None:
     init_project(tmp_path, name="资源平衡测试")
     project = tmp_path

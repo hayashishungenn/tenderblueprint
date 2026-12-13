@@ -299,3 +299,46 @@ def test_markdown_identifiers_with_underscore_and_star(tmp_path) -> None:
         for page in PdfReader(str(project / "build" / "document" / "main.pdf")).pages
     )
     assert "AHU_01" in text and "2*3" in text
+
+
+def test_mixed_document_reconciles_only_markdown(tmp_path) -> None:
+    project = make_doc_project(tmp_path)
+    path = project / "data" / "document_config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config["chapters"].append({"id": "ch2", "title": "工序", "path": "chapters/02.md"})
+    write_json(path, config)
+    (project / "chapters" / "02.md").write_text(
+        "# 工序\n\n7. 校验\n8) 检验\n", encoding="utf-8"
+    )
+    report = build_document(project, compile_pdf=False)
+    check = report["markdown_reconciliation"]
+    assert check["expected"] == check["actual"] == {
+        "headings": 1, "list_items": 2, "tables": 0, "images": 0,
+    }
+    assert check["mismatches"] == []
+    assert not any(i["code"] == "markdown_content_mismatch" for i in report["issues"])
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@NEEDS_SIMSUN_SIMHEI
+def test_slashes_and_explicit_numbers_survive_pdf(tmp_path) -> None:
+    from pypdf import PdfReader
+
+    project = make_doc_project(tmp_path)
+    path = project / "data" / "document_config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config["chapters"][0]["path"] = "chapters/01.md"
+    write_json(path, config)
+    (project / "chapters" / "01.md").write_text(
+        "# 工程概况\n\nA区 // 未经验收严禁覆盖\n\n"
+        "**复检 // 记录**\n\n7. 校验\n8) 检验\n", encoding="utf-8"
+    )
+    report = build_document(project)
+    text = "".join(
+        (page.extract_text() or "") for page in PdfReader(project / report["pdf"]).pages
+    )
+    text = "".join(text.split())
+    assert "A区//未经验收严禁覆盖" in text
+    assert "复检//记录" in text
+    assert "7.校验" in text and "8.检验" in text
+    assert report["markdown_reconciliation"]["mismatches"] == []

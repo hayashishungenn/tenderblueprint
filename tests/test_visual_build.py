@@ -144,3 +144,64 @@ def test_visual_cli_strict(tmp_path, capsys) -> None:
     assert main(["build", "--project", str(project), "--mode", "visual", "--json"]) == 0
     capsys.readouterr()
     assert main(["build", "--project", str(project), "--mode", "visual", "--strict"]) == 1
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+@pytest.mark.parametrize("resource", ["assets", "plans"])
+def test_visual_rebuild_discards_removed_resources(tmp_path, resource) -> None:
+    from pypdf import PdfReader
+
+    project = make_visual_project(tmp_path)
+    source = project / resource
+    source.mkdir(exist_ok=True)
+    (source / "obsolete.txt").write_text("OLD-PROJECT", encoding="utf-8")
+    (project / "pages" / "02.typ").write_text(
+        f'#read("../{resource}/obsolete.txt")', encoding="utf-8"
+    )
+    report = build_visual(project)
+    pdf = project / report["pdf"]
+    assert "OLD-PROJECT" in PdfReader(pdf).pages[1].extract_text()
+    source.rename(project / "moved")
+    with pytest.raises(VisualBuildError) as exc:
+        build_visual(project)
+    assert exc.value.code == "pdf_build_failed"
+    assert not (project / "typesetting" / "visual" / resource / "obsolete.txt").exists()
+    assert not pdf.exists()
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_visual_overflow_blocks_and_uses_real_page_anchor(tmp_path) -> None:
+    from pypdf import PdfReader
+
+    project = make_visual_project(tmp_path)
+    (project / "pages" / "01.typ").write_text(
+        "项目概况\n\n" + "LongText " * 4000, encoding="utf-8"
+    )
+    (project / "pages" / "02.typ").write_text("ENDMARK", encoding="utf-8")
+    report = build_visual(project)
+    assert report["pages"] > 2
+    assert report["blockers"] is True
+    assert any(
+        i["code"] == "visual_page_count_mismatch" and i["severity"] == "error"
+        for i in report["issues"]
+    )
+    pdf = PdfReader(project / report["pdf"])
+    assert "ENDMARK" in pdf.pages[-1].extract_text()
+    assert report["page_index"][1]["pdf_page"] == len(pdf.pages)
+    assert report["page_index"][1]["title_found"] is False
+
+
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
+def test_visual_empty_text_across_pages_blocks(tmp_path) -> None:
+    project = make_visual_project(tmp_path)
+    path = project / "data" / "visual_config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config["page_numbering"] = False
+    write_json(path, config)
+    for page in config["pages"]:
+        (project / page["path"]).write_text("#rect(width: 1cm, height: 1cm)", encoding="utf-8")
+    report = build_visual(project)
+    assert report["pages"] == 2
+    assert report["text_chars"] == 0
+    assert report["blockers"] is True
+    assert any(i["code"] == "pdf_no_text" for i in report["issues"])

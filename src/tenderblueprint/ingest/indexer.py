@@ -426,6 +426,30 @@ def _load_sources(path: Path) -> list[dict]:
     return data if isinstance(data, list) else []
 
 
+def _invalidate_changed_evidence(path: Path, previous: dict[str, str]) -> None:
+    """发布新来源前撤销旧版本的审核效力，保留旧版摘要、驳回意见与登记格式。"""
+    if not previous or not path.exists():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise IngestError("evidence_invalid", "证据登记不可读，已停止更新来源") from exc
+    items = data.get("items") if isinstance(data, dict) else data
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise IngestError("evidence_invalid", "证据登记格式错误，已停止更新来源")
+    changed = False
+    for item in items:
+        sid = item.get("source_id")
+        if sid not in previous:
+            continue
+        item.setdefault("source_sha256", previous[sid])
+        if item.get("review_status") == "verified":
+            item["review_status"] = "needs_check"
+        changed = True
+    if changed:
+        atomic_write_json(path, data)
+
+
 def index_inputs(
     project_dir: Path,
     ocr: bool = False,
@@ -441,6 +465,7 @@ def index_inputs(
         sources_path = root / "data" / "sources.json"
         existing = {item.get("path"): item for item in _load_sources(sources_path)}
         state_inputs = {item.get("source_id"): item for item in state.get("inputs", [])}
+        changed_sources: dict[str, str] = {}
         index_entries: list[dict] = []
         seen_paths: set[str] = set()
         by_type: dict[str, int] = {}
@@ -505,6 +530,9 @@ def index_inputs(
             if isinstance(extracted.get("page_count"), int):
                 record["page_count"] = extracted["page_count"]
             existing_item = existing.get(rel)
+            old = existing_item if existing_item and existing_item.get("source_id") == sid else state_inputs.get(sid)
+            if old and old.get("sha256") != digest:
+                changed_sources[sid] = old.get("sha256") or ""
             if existing_item and existing_item.get("source_id") == sid:
                 base = dict(existing_item)
                 base.update(record)
@@ -554,6 +582,7 @@ def index_inputs(
                 item["notes"] = (item["notes"] + "; 输入文件未找到").strip("; ")
 
         sources = sorted(existing.values(), key=lambda x: x.get("path", ""))
+        _invalidate_changed_evidence(root / "data" / "evidence.json", changed_sources)
         atomic_write_json(sources_path, sources)
         state["inputs"] = sorted(state_inputs.values(), key=lambda x: x.get("path", ""))
         now = utc_now()
