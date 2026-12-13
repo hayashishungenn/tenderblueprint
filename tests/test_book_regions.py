@@ -388,6 +388,21 @@ def test_record_attempt_partial_regions_stay_pending(tmp_path):
     conn.close()
 
 
+def test_record_attempt_coverage_accumulates_across_rounds(tmp_path):
+    # 覆盖可跨轮累计：第 1 轮部分区 + 第 2 轮其余区补齐后按第 2 轮问题定论
+    conn, _, plan, _ = _regions_db(tmp_path)
+    regs = plan["pages"][1]["regions"]
+    active = [r for r in regs if not r["pending"]]
+    assert len(active) > 1
+    first = regions.record_attempt(conn, "dst-t#p2", 1, active[0]["id"], "首区返回", issues=[])
+    assert first == "pending_review"
+    outcome = "pending_review"
+    for reg in active[1:]:
+        outcome = regions.record_attempt(conn, "dst-t#p2", 2, reg["id"], "其余区返回", issues=[])
+    assert outcome == "repaired"
+    conn.close()
+
+
 def test_attempts_retained_and_stats_channels(tmp_path):
     conn, _, plan, _ = _regions_db(tmp_path)
     _register_round(conn, "dst-t#p1", plan["pages"][0]["regions"], 1, [])

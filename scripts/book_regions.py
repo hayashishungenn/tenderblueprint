@@ -945,10 +945,15 @@ def record_attempt(conn, page_id, round_no, region_id, response, issues=(), elap
         expected = {r["id"] for r in regions if not r.get("pending")}
         covered: set[str] = set()
         round_issues: set[str] = set(issues)
+        # 覆盖判定跨轮累计（第 1 轮部分区 + 第 2 轮其余区可补齐）；
+        # 问题并集只取本轮，避免上一轮问题改写本轮结论。
+        for rid, raw in conn.execute(
+                "SELECT region_id, issues FROM attempts WHERE page_id=?",
+                (page_id,)):
+            covered.add(rid)
         for rid, raw in conn.execute(
                 "SELECT region_id, issues FROM attempts WHERE page_id=? AND round_no=?",
                 (page_id, round_no)):
-            covered.add(rid)
             round_issues.update(json.loads(raw))
         if expected and covered >= expected:
             outcome = classify_outcome(json.loads(row[1]), sorted(round_issues))
