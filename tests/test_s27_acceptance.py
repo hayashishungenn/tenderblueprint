@@ -328,3 +328,45 @@ def test_runner_report_redacts_absolute_paths(tmp_path) -> None:
     assert str(tmp_path) not in blob
     for tok in ra.SECRET_TOKENS:
         assert tok not in blob
+
+
+def test_s27_fresh_work_preserves_unowned_sentinels(tmp_path):
+    case = tmp_path / "work" / "case-d"
+    case.mkdir(parents=True)
+    sentinel = case / "keep.txt"
+    sentinel.write_text("原目录", encoding="utf-8")
+    assert ra.case_d(case)["status"] == "passed"
+    assert sentinel.read_text(encoding="utf-8") == "原目录"
+
+
+def test_s27_linked_work_root_rejected(tmp_path):
+    external = tmp_path / "outside"
+    external.mkdir()
+    link = tmp_path / "work"
+    if ra.os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(external)], check=True, capture_output=True)
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    result = ra.run_all(tmp_path, items=("D",))
+    assert result["summary"]["failed"] == 1
+    assert not list(external.iterdir())
+
+
+def test_s27_failure_beats_typst_skip_and_nonzero_exit(tmp_path, monkeypatch):
+    skip = ra._skipped_check("compile", "typst_missing", "no")
+    assert ra._result("A", "case", [skip])["status"] == "skipped"
+    checks = [ra._check("gap", False, 0, 1, "bad"), skip]
+    monkeypatch.setitem(ra._CASE_FUNCS, "A", lambda work: ra._result("A", "case", checks))
+    assert ra.main(["--items", "A", "--out", str(tmp_path)]) == 1
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="需 Git")
+def test_s27_tracks_staged_only_sentinel(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "fixture.txt").write_text(ra.SECRET_TOKENS[0], encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "fixture.txt"], check=True)
+    monkeypatch.setattr(ra, "_REPO_ROOT", repo)
+    result = ra.case_e(tmp_path / "work")
+    assert result["status"] == "failed"
+    assert "git_leak" in result["codes"]
