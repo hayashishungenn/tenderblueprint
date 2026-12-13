@@ -141,11 +141,13 @@ def load_holdout_page_ids(path) -> frozenset[str]:
 
     文件格式（与既有 held 清册兼容）：
     - JSON 对象：``{"holdout_page_ids": [...]}`` 或 ``{"pages": [...]}``
-      或 ``{"held_page_ids": [...]}``，页条目可为字符串页 ID 或含
+      或 ``{"held_page_ids": [...]}`` 或本机真实清册的
+      ``{"jobs": [{"page_id": ...}, ...]}``，页条目可为字符串页 ID 或含
       ``page_id`` 的对象；
     - JSON 数组：页 ID 字符串或 ``{"page_id": ...}`` 对象列表。
     缺失/损坏/格式不符一律抛 ``pilot_holdout_set_unavailable``（fail-closed），
-    绝不返回空集冒充已校验。本函数只读调用方显式传入的路径。
+    加载结果为空时同样抛该错误（空清册不得退化为仅标记判定），绝不返回
+    空集冒充已校验。本函数只读调用方显式传入的路径。
     """
     target = Path(path)
     try:
@@ -158,14 +160,14 @@ def load_holdout_page_ids(path) -> frozenset[str]:
         ) from exc
     entries: list = []
     if isinstance(raw, dict):
-        for key in ("holdout_page_ids", "held_page_ids", "pages"):
+        for key in ("holdout_page_ids", "held_page_ids", "pages", "jobs"):
             if isinstance(raw.get(key), list):
                 entries = list(raw[key])
                 break
         else:
             raise PilotError(
                 "pilot_holdout_set_unavailable",
-                "留验页清册格式不符（须含 holdout_page_ids/held_page_ids/pages 列表），fail-closed",
+                "留验页清册格式不符（须含 holdout_page_ids/held_page_ids/pages/jobs 列表），fail-closed",
                 {"path_name": target.name},
             )
     elif isinstance(raw, list):
@@ -184,11 +186,17 @@ def load_holdout_page_ids(path) -> frozenset[str]:
             pid = str(entry or "").strip()
         if pid:
             page_ids.add(pid)
+    if not page_ids:
+        raise PilotError(
+            "pilot_holdout_set_unavailable",
+            "留验页清册为空，fail-closed 拒绝制卡（空清册不得退化为仅标记判定）",
+            {"path_name": target.name},
+        )
     return frozenset(page_ids)
 
 
 def _require_holdout_set(holdout_page_ids):
-    """fail-closed：制卡必须显式传入留验集合（None=未传入，直接拒绝）。"""
+    """fail-closed：制卡必须显式传入非空留验集合（None 或空集合均直接拒绝）。"""
     if holdout_page_ids is None:
         raise PilotError(
             "pilot_holdout_set_unavailable",
@@ -196,7 +204,14 @@ def _require_holdout_set(holdout_page_ids):
             "加载 held.json），缺失时 fail-closed 拒绝制卡",
             {},
         )
-    return normalize_holdout_page_ids(holdout_page_ids)
+    held = normalize_holdout_page_ids(holdout_page_ids)
+    if not held:
+        raise PilotError(
+            "pilot_holdout_set_unavailable",
+            "留验页集合为空，fail-closed 拒绝制卡（空清册不得退化为仅标记判定）",
+            {},
+        )
+    return held
 
 
 def is_holdout_block(block: dict, holdout_page_ids: Collection[str] | None = None) -> bool:
@@ -480,13 +495,8 @@ def build_pilot_card(
     证据未全部复核时停在 candidate 内部草稿。生成结果恒带 17 字段与
     待核清单，且 ``formal_write_allowed=False``。
     """
-    if holdout_page_ids is None:
-        raise PilotError(
-            "pilot_holdout_set_unavailable",
-            "制卡须显式传入留验页集合 holdout_page_ids（无缺省），缺失 fail-closed",
-            {},
-        )
-    held = normalize_holdout_page_ids(holdout_page_ids)
+    # 无缺省必填 + 非空 fail-closed（None/空集合同一闸门，与 assert_no_holdout 一致）
+    held = _require_holdout_set(holdout_page_ids)
     if discipline not in PILOT_DISCIPLINES:
         raise PilotError(
             "pilot_discipline_invalid",

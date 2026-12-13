@@ -536,6 +536,63 @@ def test_body_fingerprint_detects_inplace_mutation():
     assert views_stale(legacy, card) is True
 
 
+def test_held_json_jobs_shape_and_empty_set_rejected(tmp_path):
+    # 本机真实 held.json 形状：{"jobs": [{"page_id": ...}]}（合成文件，不读真实私有）
+    jobs_path = tmp_path / "held_jobs.json"
+    jobs_path.write_text(
+        json.dumps(
+            {"jobs": [{"page_id": "dst-aaaaaaaaaaaa#p41"}, {"page_id": "dst-bbbbbbbbbbbb#p42"}]},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    assert load_holdout_page_ids(jobs_path) == frozenset(
+        {"dst-aaaaaaaaaaaa#p41", "dst-bbbbbbbbbbbb#p42"}
+    )
+    # 现有三种形状保持兼容
+    for name, doc in (
+        ("a.json", {"holdout_page_ids": ["dst-cccccccccccc#p43"]}),
+        ("b.json", {"held_page_ids": ["dst-cccccccccccc#p44"]}),
+        ("c.json", {"pages": [{"page_id": "dst-cccccccccccc#p45"}]}),
+        ("d.json", ["dst-cccccccccccc#p46"]),
+    ):
+        path = tmp_path / name
+        path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        assert len(load_holdout_page_ids(path)) == 1
+    # 空清册一律 fail-closed：空对象 / 空列表 / 仅空 jobs / 数组空
+    for name, doc in (
+        ("e.json", {}),
+        ("f.json", {"holdout_page_ids": []}),
+        ("g.json", {"jobs": []}),
+        ("h.json", []),
+        ("i.json", {"jobs": [{"page_id": ""}]}),
+    ):
+        path = tmp_path / name
+        path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        with pytest.raises(PilotError) as excinfo:
+            load_holdout_page_ids(path)
+        assert excinfo.value.code == "pilot_holdout_set_unavailable", name
+    # 显式空集合同样拒绝（不得退化为仅标记判定）
+    block = _blk("dst-dddddddddddd", 26, 1, "paragraph", "合成正文：防水层收头应固定牢固。")
+    fields = _fields("屋面防水细部施工", "防水", "屋面防水", "屋面")
+    for empty in (set(), frozenset(), [], ()):
+        with pytest.raises(PilotError) as excinfo:
+            build_pilot_card(
+                capability_id="pilot.held.empty",
+                discipline="防水",
+                blocks=[block],
+                holdout_page_ids=empty,
+                card_fields=copy.deepcopy(fields),
+                source_meta=SOURCE_META,
+            )
+        assert excinfo.value.code == "pilot_holdout_set_unavailable"
+        with pytest.raises(PilotError) as excinfo:
+            assert_no_holdout([block], holdout_page_ids=empty)
+        assert excinfo.value.code == "pilot_holdout_set_unavailable"
+    with pytest.raises(PilotError):
+        build_four_discipline_drafts(_specs(), holdout_page_ids=set())
+
+
 def test_locator_kind_consistency_validation():
     card = _four()["防水"]
     assert card["locator_kind"] == "block"
