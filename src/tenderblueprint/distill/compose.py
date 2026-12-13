@@ -36,7 +36,7 @@ internal/gaps.json       缺口清单（含强制未响应的 req_id）
 
 纯 Python API，不注册 CLI（脚本入口见 ``examples/compose-sample/build_example.py``）。
 不改 ``modules.py``/``package.py``/``album.py`` 既有语义，只复用其函数；
-读取内容包走 ``package.rebuild_catalog`` 的可用清单。不读真实资料根、不联网。
+读取内容包走 ``package.validate_release`` 的可用清单。不读真实资料根、不联网。
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from ..resources import resource_root
@@ -57,7 +58,7 @@ from .modules import (
     escape_typst_literal,
     select_modules,
 )
-from .package import PackageError, rebuild_catalog
+from .package import PackageError, validate_release
 
 MODES = ("document", "visual", "both")
 _BID_MODES = {
@@ -149,6 +150,9 @@ def _param_layer(raw: dict, *keys) -> dict:
 def _normalize_requirement(item, index: int) -> dict:
     if not isinstance(item, dict):
         raise ComposeError("requirement_invalid", f"第 {index + 1} 条要求须为对象: {item!r}", {"index": index})
+    module_match = item.get("module_match", "all")
+    if module_match not in ("all", "any"):
+        raise ComposeError("requirement_invalid", "module_match 仅支持 all 或 any", {"index": index})
     req_id = str(_first(item, "req_id", "id", "requirement_id", "code") or "").strip()
     if not req_id:
         raise ComposeError("requirement_invalid", f"第 {index + 1} 条要求缺少 req_id（须用稳定条款 ID）", {"index": index})
@@ -175,6 +179,7 @@ def _normalize_requirement(item, index: int) -> dict:
         "criterion_id": str(criterion) if criterion else "",
         "criteria_refs": criteria_refs,
         "topics": _as_str_list(_first(item, "topics", "keywords", "主题词")),
+        "module_match": module_match,
         "module_ids": _as_str_list(_first(item, "module_ids", "modules", "module_id")),
         "block_ids": _as_str_list(_first(item, "block_ids", "blocks", "block_id")),
         "required_figures": _as_str_list(_first(item, "required_figures", "figures", "required_charts", "所需图表")),
@@ -225,11 +230,14 @@ def _normalize_source(raw: dict, base_dir: Path | None) -> dict | None:
     path_value = _first(source, "workspace", "package", "path", "dir", "location")
     if path_value is None:
         raise ComposeError("source_missing", "source 未给出工作区/内容包路径（workspace 或 package）", {})
-    expected_kind = _first(source, "expected_kind", "package_kind", "kind")
-    if expected_kind is not None and str(expected_kind) not in ("private", "public_synthetic"):
-        # kind 若不是包类型（例如 "workspace"）则忽略，不误报。
-        expected_kind = str(expected_kind) if str(expected_kind) in ("private", "public_synthetic") else None
-    source_kind = _first(source, "source_kind", "type")
+    expected_kind = _first(source, "expected_kind", "package_kind")
+    if expected_kind is None and source.get("kind") in ("private", "public_synthetic"):
+        expected_kind = source["kind"]
+    if expected_kind is not None and expected_kind not in ("private", "public_synthetic"):
+        raise ComposeError("package_kind_invalid", "来源包类型无效", {})
+    source_kind = _first(source, "source_kind", "type", "kind")
+    if "package" in source or (raw.get("source") is None and _first(raw, "package", "content_package") is not None):
+        source_kind = "package"
     resolved = Path(str(path_value)).expanduser()
     if not resolved.is_absolute() and base_dir is not None:
         resolved = base_dir / resolved
@@ -369,40 +377,18 @@ def normalize_request(raw: dict | str | Path, *, base_dir: Path | str | None = N
 # ---------------------------------------------------------------------------
 
 
-def _resolve_package_release(path: Path) -> Path:
-    if (path / "manifest.json").is_file():
-        return path
-    if path.name == "current.json":
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        version = str(doc.get("package_version") or doc.get("version") or "")
-        return path.parent / "releases" / version
-    current = path / "current.json"
-    if current.is_file():
-        doc = json.loads(current.read_text(encoding="utf-8"))
-        version = str(doc.get("package_version") or doc.get("version") or "")
-        return path / "releases" / version
-    raise ComposeError("source_invalid", "内容包路径无法定位发布版（缺 manifest.json/current.json 指针）", {"path": str(path)})
-
-
 def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | None = None) -> dict:
     """加载模块工作区或内容包，返回 ``{modules, texts_by_module, source_info}``。
 
-    内容包只保留 ``rebuild_catalog`` 的 ``available_module_ids``（已撤销
+    内容包只保留 ``validate_release`` 的 ``available_module_ids``（已撤销
     模块隔离）；``expected_kind`` 与包实际类型不符时 fail-closed 报错，
     不以公共样例填充（D10）。``source_info`` 不含绝对路径。
     """
-    if isinstance(source, dict):
-        path_value = _first(source, "workspace", "package", "path", "dir")
-        expected_kind = _first(source, "expected_kind", "package_kind")
-    else:
-        path_value = source
-        expected_kind = None
-    if path_value is None:
-        raise ComposeError("source_missing", "未给出内容包或模块工作区路径（source.workspace/package）", {})
-    path = Path(str(path_value)).expanduser()
-    if not path.is_absolute() and base_dir is not None:
-        path = Path(base_dir) / path
-    path = path.resolve() if path.exists() else path
+    spec = _normalize_source({"source": source}, Path(base_dir) if base_dir else None)
+    if not spec:
+        raise ComposeError("source_missing", "未给出内容包或模块工作区路径", {})
+    expected_kind = spec["expected_kind"]
+    path = Path(spec["path"]).resolve()
 
     is_package = (
         (path / "manifest.json").is_file()
@@ -410,13 +396,19 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
         or (path / "releases").is_dir()
         or (path / "current.json").is_file()
     )
+    if not is_package and (expected_kind or spec["source_kind"] in ("package", "content_package")):
+        raise ComposeError("package_required", "已指定内容包，拒绝回退到普通工作区", {})
     if is_package:
-        release_dir = _resolve_package_release(path)
         try:
-            rebuilt = rebuild_catalog(release_dir)
+            # 仅解析一次 current 指针，校验与加载使用同一发布目录。
+            checked = validate_release(path)
         except PackageError as exc:
             raise ComposeError(exc.code, str(exc), exc.details) from exc
-        actual_kind = rebuilt.get("package_kind")
+        if not checked["ok"]:
+            raise ComposeError("package_validation_failed", "内容包校验未通过，停止组稿",
+                               {"errors": checked["errors"]})
+        release_dir = Path(checked["release_dir"])
+        actual_kind = checked.get("package_kind")
         if expected_kind and actual_kind != expected_kind:
             raise ComposeError(
                 "package_kind_mismatch",
@@ -424,10 +416,17 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
                 {"expected_kind": expected_kind, "actual_kind": actual_kind},
             )
         try:
+            # 工作区读取会重新打开文件，若期间发生修订或撤销，废弃本轮内存结果。
+            manifest = release_dir / "manifest.json"
+            before = manifest.read_bytes()
             loaded = load_module_workspace(release_dir)
-        except AlbumError as exc:
+            if validate_release(release_dir) != checked or manifest.read_bytes() != before:
+                raise ComposeError("package_changed", "读取期间内容包发生变化，请重新组稿", {})
+        except (AlbumError, PackageError) as exc:
             raise ComposeError(exc.code, str(exc), exc.details) from exc
-        available = set(rebuilt.get("available_module_ids") or [])
+        except OSError as exc:
+            raise ComposeError("package_changed", "读取期间内容包文件不可用", {}) from exc
+        available = set(checked.get("available_module_ids") or [])
         modules = [m for m in loaded["modules"] if str(m.get("module_id")) in available]
         texts = {
             mid: loaded["texts_by_module"][mid]
@@ -437,10 +436,10 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
         info = {
             "kind": "package",
             "name": release_dir.name,
-            "package_version": rebuilt.get("package_version"),
+            "package_version": checked.get("package_version"),
             "package_kind": actual_kind,
             "available_module_ids": sorted(available),
-            "revoked_module_ids": list(rebuilt.get("revoked_module_ids") or []),
+            "revoked_module_ids": list(checked.get("revoked_module_ids") or []),
         }
         return {"modules": modules, "texts_by_module": texts, "source_info": info}
 
@@ -582,10 +581,19 @@ def plan_composition(
     显示序号，不作选材逻辑。
     """
     req_norm = normalize_request(request, base_dir=base_dir)
+    declared = req_norm.get("source") or {}
     if source is not None:
-        if isinstance(source, (str, Path)):
-            source = {"path": str(source)}
-        req_norm["source"] = _normalize_source({"source": source}, Path(base_dir).resolve() if base_dir else None)
+        override = _normalize_source({"source": source}, Path(base_dir).resolve() if base_dir else None)
+        if declared.get("expected_kind"):
+            if override.get("expected_kind") not in (None, declared["expected_kind"]):
+                raise ComposeError("package_kind_mismatch", "覆盖路径与请求的内容包类型冲突", {})
+            override["expected_kind"] = declared["expected_kind"]
+        if declared.get("source_kind") in ("package", "content_package"):
+            override["source_kind"] = "package"
+        req_norm["source"] = override
+    spec = req_norm.get("source") or {}
+    if modules is not None and (spec.get("expected_kind") or spec.get("source_kind") in ("package", "content_package")):
+        raise ComposeError("package_required", "请求要求校验内容包，拒绝用内存模块替代", {})
     source_info: dict = {"kind": "provided_modules", "name": "in_memory"}
     if modules is None:
         if not req_norm.get("source"):
@@ -704,6 +712,7 @@ def plan_composition(
 
         delivered: list[dict] = []
         seen_qualified: set[str] = set()
+        contributing: set[str] = set()
         for mid in matched_ids:
             module = by_id[mid]
             for bid in _module_block_order(module, bound_all.get(mid) or {}):
@@ -719,6 +728,8 @@ def plan_composition(
                 else:
                     continue
                 qualified = f"{owner_mid}/{owner_bid}"
+                # 即使相同正文归入其他模块，也记住这一模块提供了可用块。
+                contributing.add(mid)
                 if qualified in seen_qualified:
                     continue
                 seen_qualified.add(qualified)
@@ -734,6 +745,17 @@ def plan_composition(
                         "snippet": _snippet(text),
                     }
                 )
+
+        missing_modules = [mid for mid in explicit if mid not in contributing]
+        if req["module_match"] == "any" and contributing:
+            missing_modules = []
+        if delivered and missing_modules:
+            gaps.append(_gap_entry(
+                req, theme, code="explicit_module_incomplete",
+                reason=f"显式指定模块未提供可用正文：{'、'.join(missing_modules)}",
+                needed=missing_modules,
+                next_step="逐项核对模块、适用条件与正文块，补齐后重跑",
+            ))
 
         figure_gap = None
         if req.get("required_figures"):
@@ -793,7 +815,7 @@ def plan_composition(
             delivered_for_status = []
         else:
             delivered_for_status = delivered
-            status = "partial" if figure_gap else "responded"
+            status = "partial" if figure_gap or missing_modules else "responded"
 
         if req.get("mandatory") and status == "gap":
             status = "mandatory_gap"
@@ -830,6 +852,8 @@ def plan_composition(
             "chapter_title": req.get("chapter_title") or "",
             "pages": {},
         }
+        if req["module_match"] == "any":
+            entry["module_match"] = "any"
         req_coverage.append(entry)
         # 内部字段（渲染用，不直接写入 coverage.json 的 blocks 文本全文之外另存）
         entry["_delivered"] = delivered_for_status
@@ -1442,12 +1466,9 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
     pages_by_mode: dict[str, dict[str, list[int]]] = {}
     page_counts: dict[str, int] = {}
     for mode in modes:
-        project_dir = root / "source" if len(modes) == 1 and mode == modes[0] and not (root / "source" / mode).is_dir() else root / "source" / mode
-        if not (project_dir / "main.typ").is_file():
-            # both 布局或单模式回退：按存在性定位
-            alt = root / "source" / mode
-            if (alt / "main.typ").is_file():
-                project_dir = alt
+        if mode not in ("document", "visual"):
+            raise ComposeError("mode_invalid", "覆盖报告中的编译模式无效", {})
+        project_dir = root / "source" if len(modes) == 1 else root / "source" / mode
         pdf_path = compile_project(project_dir)
         try:
             from pypdf import PdfReader
@@ -1623,7 +1644,41 @@ compose_from_workspace = compose
 
 
 def _write_plan(plan: dict, out_dir: Path | str, *, compile_pdf: bool = False) -> dict:
-    root = Path(out_dir).expanduser().resolve()
+    """独立构建并交换整套输出，失败保留上次成果；旧版备份与新稿隔离。"""
+    target = Path(out_dir).expanduser()
+    if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
+        raise ComposeError("output_unowned", "输出目录不能是链接", {})
+    target = target.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and not target.is_dir():
+        raise ComposeError("output_unowned", "组稿输出必须是独立目录", {})
+    if target.exists() and any(target.iterdir()):
+        try:
+            marker = json.loads((target / "internal" / "coverage.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            marker = None
+        if not isinstance(marker, dict) or marker.get("format") != "tenderblueprint-composition-coverage":
+            raise ComposeError("output_unowned", "非空目录缺少组稿标记，请使用独立输出目录", {})
+
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".compose-") as temp:
+        staged = Path(temp) / "result"
+        report = _stage_plan(plan, staged, compile_pdf=compile_pdf)
+        previous = None
+        if target.exists():
+            previous = Path(tempfile.mkdtemp(dir=target.parent, prefix=".compose-backup-")) / target.name
+            target.rename(previous)
+        try:
+            staged.rename(target)
+        except OSError:
+            if previous is not None:
+                previous.rename(target)
+            raise
+    report.update(out_dir=str(target), source_dir=str(target / "source"),
+                  backup_dir=str(previous) if previous is not None else None)
+    return report
+
+
+def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
     mode = plan["request"]["mode"]
     modes = ["document", "visual"] if mode == "both" else [mode]
     source_root = root / "source"
