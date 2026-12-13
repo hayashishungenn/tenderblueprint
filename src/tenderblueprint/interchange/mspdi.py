@@ -556,6 +556,23 @@ def mspdi_to_internal(source: str | bytes) -> dict:
             "invalid_root", f"根元素必须为 Project: {_local(root.tag)!r}"
         )
     _check_unsupported_elements(root, "Project")
+    # Project.MinutesPerDay 可省略。工期和 LinkLag 均按固定日长换算。
+    declarations = _children(root, "MinutesPerDay")
+    if declarations:
+        raw_minutes = (declarations[0].text or "").strip()
+        if (
+            len(declarations) != 1
+            or len(declarations[0])
+            or not re.fullmatch(r"[+-]?[0-9]+", raw_minutes)
+        ):
+            raise MspdiError("invalid_workday", "Project.MinutesPerDay 应为唯一的整数")
+        minutes = _parse_int(raw_minutes, code="invalid_workday", label="Project.MinutesPerDay")
+        if minutes != WORK_MINUTES_PER_DAY:
+            raise MspdiError(
+                "unsupported_workday",
+                f"Project.MinutesPerDay 仅支持 {WORK_MINUTES_PER_DAY} 分钟，实际为 {minutes}",
+                {"minutes_per_day": minutes},
+            )
 
     tasks_elem = _child(root, "Tasks")
     task_elems = _children(tasks_elem, "Task") if tasks_elem is not None else []

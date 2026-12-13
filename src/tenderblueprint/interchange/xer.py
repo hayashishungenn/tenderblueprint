@@ -24,6 +24,7 @@ import json
 import os
 import tempfile
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from ..schema import validate_document
@@ -638,6 +639,19 @@ def xer_to_internal(source: str | bytes) -> dict:
         raise _invalid("缺少 TASK 表", {"table": "TASK"})
     if "TASKPRED" not in tables:
         raise _invalid("缺少 TASKPRED 表", {"table": "TASKPRED"})
+
+    # TASK 子集没有日历引用，无法从异制日历中确定各活动的工期和时距。
+    for calendar in _rows(tables, "CALENDAR"):
+        raw_hours = calendar["day_hr_cnt"].strip()
+        try:
+            hours_per_day = Decimal(raw_hours)
+        except InvalidOperation as exc:
+            raise _invalid("CALENDAR.day_hr_cnt 必须为数值") from exc
+        if not hours_per_day.is_finite() or "_" in raw_hours or hours_per_day != HOURS_PER_WORKDAY:
+            raise _invalid(
+                f"CALENDAR.day_hr_cnt 仅支持 {HOURS_PER_WORKDAY} 小时，实际为 {raw_hours}",
+                {"clndr_id": calendar["clndr_id"], "day_hr_cnt": raw_hours},
+            )
 
     task_rows = _rows(tables, "TASK")
     if not task_rows:
