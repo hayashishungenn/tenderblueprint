@@ -316,3 +316,51 @@ def test_aoa_rejects_non_fs_dependency(tmp_path) -> None:
         draw_schedule(tmp_path, require_aoa=True)
     assert exc.value.code == "aoa_unsupported_dependency"
     assert main(["draw", "--project", str(tmp_path), "--aoa", "--json"]) == 1
+
+
+@pytest.mark.parametrize("boundary_unit", ["m", "mm"])
+def test_calibrated_coordinates_use_individual_units(tmp_path, boundary_unit) -> None:
+    project = make_site_project(tmp_path)
+    path = project / "data" / "layout_features.json"
+    site, office, store, road = json.loads(path.read_text(encoding="utf-8"))
+    site["coordinate_system"] = "local-" + boundary_unit
+    if boundary_unit == "mm":
+        site["geometry"]["coordinates"][0] = [
+            [1000 * x, 1000 * y] for x, y in site["geometry"]["coordinates"][0]
+        ]
+    office["unit"] = "m"
+    store["coordinate_system"] = "mm"
+    store["geometry"]["coordinates"][0] = [
+        [1000 * x, 1000 * y] for x, y in store["geometry"]["coordinates"][0]
+    ]
+    road["unit"] = "mm"
+    road["geometry"]["coordinates"] = [[10000, 40000], [90000, 40000]]
+    write_json(path, [site, office, store, road])
+    draw_all(project)
+    checks = json.loads((project / "plans" / "site-checks.json").read_text(encoding="utf-8"))
+    assert checks["boundary_area_m2"] == 8000
+    assert checks["features"]["office"]["area_m2"] == 300
+    assert checks["features"]["store"]["area_m2"] == 225
+    assert checks["routes"]["road"]["length_m"] == 80
+    assert checks["routes"]["road"]["width_m"] == 4
+    assert any(i["code"] == "feature_overlap" for i in checks["issues"])
+
+
+@pytest.mark.parametrize(
+    ("feature", "code"),
+    [
+        ({"unit": "mm"}, "calibration_unit_missing"),
+        ({"coordinate_system": "local-mm", "unit": "m"}, "unit_mismatch"),
+        ({"coordinate_system": "unknown"}, "unsupported_coordinate_system"),
+    ],
+)
+def test_ambiguous_calibrated_coordinates_rejected(tmp_path, feature, code) -> None:
+    project = make_site_project(tmp_path)
+    path = project / "data" / "layout_features.json"
+    items = json.loads(path.read_text(encoding="utf-8"))
+    items[1].update(feature)
+    write_json(path, items)
+    with pytest.raises(GraphicsError) as exc:
+        draw_all(project)
+    assert exc.value.code == code
+    assert not (project / "plans" / "site-checks.json").exists()
