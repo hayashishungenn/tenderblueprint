@@ -220,3 +220,30 @@
 | S48 Skill 与交接 | 完成并合并 | 一句话路由、八步断点、私有库探测、演示/真实入口隔离；33 通过/1 跳过；仓外 wheel 安装 2 例通过；六类交接演练 passed | 未注册 CLI 子命令；正式导出仍走既有闸门与签认 |
 
 OCR 未启动；本轮不处理招标补遗/评分表 OCR、扫描页补遗、班次/时区。整合分支与 main 全量按三段执行：`639 passed, 4 skipped`、`551 passed, 9 skipped`、`460 passed, 2 skipped`，合计 1650 passed、15 skipped、0 failed；跳过项为既有 Windows 符号链接、缺少真实 OCR/GPU/真实篇幅等条件。
+
+## S49–S55 夜间 OCR 续跑与技术标实编（2026-12-14）
+
+任务书 `docs/requirements/2026-12-13-s49-s55-night-taskbook.md`，基线 `0aacfce`。真实 OCR 结果、页图与私有清单只存本机 `%LOCALAPPDATA%\TenderBlueprint`，仓内只保留代码、合成测试与脱敏统计。
+
+| 批次 | 状态 | 实测证据 | 未完成/限制 |
+|---|---|---|---|
+| S49 开跑前核对与运行时恢复 | 完成 | 交接 42 册/18,822 页、OCR 队列 13,736 页、队列 6,854 条逐条 checksum 通过、清册签名与 meta 一致；Ollama 模型库与 `lib\ollama` 运行时缺失，按 `D:\LocalOCR` 的 `recognition.gguf`（sha256 `01583c92…`）与 `projection.gguf`（`7562bdda…`）重建，官方 0.40.17 CPU/Vulkan 运行时按需提取；`OLLAMA_VULKAN=1` 后 919 MB 模型全入显存，合成 OCR 与真实页抽测一致；队列模型摘要 `d5c8b754…` → `b559c334…` 迁移，备份 `queue.sqlite.bak-20261214-004121` 与 `s50-model-migration.json`；修正 `book_batch.validate_inventory` 允许留验页来自原生文字页（16 页中 9 页为 `native_ok`），补 2 例回归 | 模型库被清空原因未查明；摘要变化属清单重建、权重层哈希未变；未下载替代模型 |
+| S50 首轮断点续跑 | 进行中 | 13,736 页互斥合计；本晚新增约 1,000+ 页（见 `s55/acceptance-tables.md`）；Vulkan 下约 20 页/分；隔离原因以 `truncated`、`repeat_run`、`repeat_blocks`、`repeat_inline`、`garbled`、`empty_output` 为主；1 页 `URLError` 待首轮后 `--retry-failed`；内存低于 3 GiB 时自动暂停一次，恢复后续跑 | 首轮未完成；失败页未重试；真实页人工抽查与逐页视觉签认未做 |
+| S51 隔离页重识别 | 完成工具与合成测试，真实试跑待 | `scripts/book_regions.py` + 51 例：只读 s38、同文件/硬链接/大小写别名拒绝、按 rotation/双栏/通栏/跨栏重算分区、旧坐标只作对照、两轮上限、分区齐全门控、独立 `regions.sqlite`、仓外输出守卫；私有计划 1,422 条隔离记录、40 页分层清单、对照全部 `pending_review` | 首轮结束后才允许真实模型试跑；跨栏表格/图注位置需人工注入版面提示 |
+| S52 留验与质量 | 完成工具与合成测试，真实评测阻塞 | `scripts/book_quality.py` + 27 例：冻结模型/提示/渲染/评测版本、16 页留验分层、CER 与图注/单元格指标、0 分母 `unavailable`、人工转录模板 pending、非字典记录/重复页拒绝、报告不留全文；私有报告 16 页 pending，三项指标 unavailable | 无人工对照稿；7 页留验仍待 OCR；模型自评被禁止 |
+| S53 书籍方法卡与私有方案 | 完成内部草稿工具，真实卡 0 | `distill/book_pilot.py` + 17 例：四专业各一张内部草稿、25/17 字段、证据未复核恒 candidate、正式写入拒绝、留验白名单与显式清册 fail-closed、重复块拒绝、外部撤销后正文与图表同步失效、42 类新增/修订/暂缓 | 真实已复核页为 0，不生成真实卡；规范号/图名/复核人待人工 |
+| S54 技术标实编与反例 | 完成合成范围，真实样本阻塞 | `scripts/e2e/s54_trial.py` + 15 例：合成 A4 4 页、16:9 13 页、检查图册 10 页（逐章 2/6/2，28 条引用、21 个唯一块）、21/21 块正文与图册命中、页码回填、8 类反例全部阻断（任选、禁止工法、补遗篡改、标准失效、撤销图源、摘要变化、草稿误导出、编译恢复）；私有报告脱敏 | 清册无“逐件授权+文字层”标记，真实样本不可用；真实参数与专家复核未做 |
+| S55 次晨验收 | 完成（机械验收） | 全量 `1858 passed, 0 failed, 15 skipped`（排除 `real_ocr`，520 s，JUnit 口径）；独立复审 2 高 5 中，S51/S52/S53 已修复并复跑聚焦 51/27/17 例；四根逐册表、隔离原因表、留验表、卡片来源表、S54 三类试稿均在私有区 | 人工转录/CER、真实分区试跑、真实招标样本、逐页视觉签认、失败页重试待办 |
+
+本晚异常与处置：
+- Ollama 模型目录与 `lib\ollama` 同时为空，服务报 `llama-server binary not found`；由同哈希 GGUF 重建模型并从官方 0.40.17 zip 按需提取 CPU/Vulkan 运行时，未整包下载。
+- `book_batch` 原要求 16 页留验全部属于 OCR 队列，与 `held.json` 中 9 页 `native_ok` 冲突；改为按清册全集核对，队列签名不变，已补测试。
+- 全量回归期间内存低于 3 GiB，S50 自动暂停；回归结束后恢复。首轮结束后执行一次 `--limit 0 --retry-failed`，保留 attempts。
+
+下次恢复命令（PowerShell 7，仓库根目录）：
+```powershell
+$w = "$env:LOCALAPPDATA\TenderBlueprint\book-workspace\s38"
+if (Test-Path "$w\PAUSE") { Rename-Item -LiteralPath "$w\PAUSE" -NewName ("PAUSE-" + (Get-Date -Format yyyyMMdd-HHmmss-fff)) }
+$env:PYTHONPATH = "D:\tenderblueprint\src"; $env:PYTHONUTF8 = "1"
+& .\.venv\Scripts\python.exe -B scripts\book_batch.py --limit 0
+```
