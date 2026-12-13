@@ -403,6 +403,17 @@ def test_record_attempt_coverage_accumulates_across_rounds(tmp_path):
     conn.close()
 
 
+def test_record_attempt_partial_second_round_keeps_other_region_issues(tmp_path):
+    # 第 2 轮只重试部分区：其余区沿用第 1 轮问题，不得因局部无问题判修复
+    conn, _, plan, _ = _regions_db(tmp_path)
+    regs = [r for r in plan["pages"][1]["regions"] if not r["pending"]]
+    assert len(regs) > 1
+    _register_round(conn, "dst-t#p2", regs, 1, ["garbled"])
+    outcome = regions.record_attempt(conn, "dst-t#p2", 2, regs[0]["id"], "局部重试", issues=[])
+    assert outcome == "new_errors"
+    conn.close()
+
+
 def test_attempts_retained_and_stats_channels(tmp_path):
     conn, _, plan, _ = _regions_db(tmp_path)
     _register_round(conn, "dst-t#p1", plan["pages"][0]["regions"], 1, [])

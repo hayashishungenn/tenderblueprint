@@ -943,20 +943,19 @@ def record_attempt(conn, page_id, round_no, region_id, response, issues=(), elap
              float(elapsed) if elapsed is not None else None,
              datetime.now(timezone.utc).isoformat()))
         expected = {r["id"] for r in regions if not r.get("pending")}
-        covered: set[str] = set()
-        round_issues: set[str] = set(issues)
-        # 覆盖判定跨轮累计（第 1 轮部分区 + 第 2 轮其余区可补齐）；
-        # 问题并集只取本轮，避免上一轮问题改写本轮结论。
+        # 每个分区取最近一次尝试的问题；覆盖可跨轮累计（第 1 轮部分区 +
+        # 第 2 轮其余区可补齐），第二轮只重试部分区时其余区沿用第 1 轮问题。
+        latest: dict[str, list[str]] = {}
         for rid, raw in conn.execute(
-                "SELECT region_id, issues FROM attempts WHERE page_id=?",
+                "SELECT region_id, issues FROM attempts WHERE page_id=? ORDER BY round_no, id",
                 (page_id,)):
-            covered.add(rid)
-        for rid, raw in conn.execute(
-                "SELECT region_id, issues FROM attempts WHERE page_id=? AND round_no=?",
-                (page_id, round_no)):
-            round_issues.update(json.loads(raw))
+            latest[rid] = json.loads(raw)
+        covered = set(latest)
+        page_issues: set[str] = set()
+        for issues_of_region in latest.values():
+            page_issues.update(issues_of_region)
         if expected and covered >= expected:
-            outcome = classify_outcome(json.loads(row[1]), sorted(round_issues))
+            outcome = classify_outcome(json.loads(row[1]), sorted(page_issues))
         else:
             outcome = "pending_review"
         conn.execute("UPDATE pages SET status='attempted', outcome=? WHERE page_id=?",
