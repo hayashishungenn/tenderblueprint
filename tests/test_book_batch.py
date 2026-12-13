@@ -47,3 +47,26 @@ def test_recovery(tmp_path, monkeypatch):
     monkeypatch.setattr(batch,"digest",lambda:"changed")
     with pytest.raises(ValueError,match="配置变化"):
         run(limit=0)
+
+
+def test_repeat_limit_is_page_local(monkeypatch, tmp_path):
+    import io
+    from urllib.error import HTTPError
+    pdf = pytest.importorskip("pypdfium2")
+    pytest.importorskip("PIL")
+    path = tmp_path / "sample.pdf"
+    with pdf.PdfDocument.new() as doc:
+        doc.new_page(300, 400)
+        doc.save(path)
+
+    def fail(*args):
+        raise HTTPError("local", 500, "error", {}, io.BytesIO(msg))
+
+    monkeypatch.setattr(batch, "api", fail)
+    msg = b'{"error":"prediction aborted, token repeat limit reached"}'
+    result, size, attempts = batch.recognize(path, 1)
+    assert result["done_reason"] == "token_repeat_limit"
+    assert not result["response"] and attempts == 1
+    msg = b'{"error":"out of memory"}'
+    with pytest.raises(HTTPError):
+        batch.recognize(path, 1)

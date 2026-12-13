@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import time
 import urllib.request
+from urllib.error import HTTPError
 
 from tenderblueprint.distill.batch_screen import flags, retry_boxes
 
@@ -90,6 +91,11 @@ def recognize(path, page):
             if r.get("error") or not r.get("done"):
                 raise RuntimeError("模型返回异常")
             return r, img.size, attempt+1
+        except HTTPError as exc:
+            if exc.code != 500 or b"token repeat limit reached" not in exc.read(4096):
+                raise
+            # Ollama 对重复生成主动中断。只隔离当前页，保留原图尺寸供分区复核。
+            return {"response": "", "done_reason": "token_repeat_limit"}, img.size, attempt+1
         except TimeoutError:
             if attempt == 2:
                 raise
@@ -163,6 +169,8 @@ def run(root, out, limit, retry_failed=False):
             try:
                 response,size,attempts=recognize(path,j["page_no"])
                 issues=flags(response.get("response",""),response.get("done_reason",""))
+                if response.get("done_reason") == "token_repeat_limit":
+                    issues.append("token_repeat_limit")
                 status="isolated" if issues else "review"
                 record.update(response=response, size=size, issues=issues, attempts=attempts)
                 if issues:
