@@ -90,3 +90,33 @@ def test_invalid_geometry_rejected() -> None:
         check_layout(SiteSpec(boundary=((0, 0), (1, 1), (2, 2))))
     with pytest.raises(GeometryError):
         check_layout(SiteSpec(boundary=SITE, routes=(RouteSpec(id="r", points=((0, 0),), width_m=1),)))
+
+
+@pytest.mark.parametrize("y", [8, 9])
+def test_clearance_from_road_edges(y) -> None:
+    site = SiteSpec(
+        boundary=((0, 0), (20, 0), (20, 20), (0, 20)),
+        features=(FeatureSpec(id="F", kind="facility", exterior=(
+            (5, y), (7, y), (7, y + 2), (5, y + 2),
+        )),),
+        routes=(RouteSpec(id="R", points=((3, 5), (15, 5)), width_m=4),),
+        clearance_rules=(ClearanceRule("facility", "route", 2.0),),
+    )
+    result = check_layout(site)
+    assert "clearance:F:R" in result.checks_executed
+    if y == 8:
+        assert [(i.code, i.value) for i in result.issues] == [("clearance_violation", 1.0)]
+    else:
+        assert result.issues == []
+
+
+def test_clearance_between_roads_uses_both_widths() -> None:
+    result = check_layout(SiteSpec(
+        boundary=SITE,
+        routes=(
+            RouteSpec(id="R1", points=((3, 5), (15, 5)), width_m=4),
+            RouteSpec(id="R2", points=((3, 9), (15, 9)), width_m=2),
+        ),
+        clearance_rules=(ClearanceRule("route", "route", 2.0),),
+    ))
+    assert [(i.code, i.value) for i in result.issues] == [("clearance_violation", 1.0)]
