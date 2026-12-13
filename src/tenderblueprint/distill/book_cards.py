@@ -990,7 +990,8 @@ def _locatable_evidence(ev: dict) -> bool:
         return False
     return (
         bool(ev.get("source_id")) and str(ev.get("source_id")) == source_id
-        and ev.get("page_no") == page_no and not _is_missing(ev.get("region"))
+        and type(ev.get("page_no")) is int and ev["page_no"] == page_no > 0
+        and _ordinal > 0 and bool(ev.get("region")) and not _is_missing(ev["region"])
     )
 
 
@@ -1023,7 +1024,10 @@ def validate_card(card: dict, *, known_blocks: dict[str, dict] | None = None) ->
     for ev in card.get("evidence") or []:
         if not _locatable_evidence(ev):
             errors.append(f"证据不可定位: block_id={ev.get('block_id')!r} source_id={ev.get('source_id')!r} page_no={ev.get('page_no')!r}")
-        evidence_ids.add(str(ev.get("block_id") or ""))
+        evidence_id = str(ev.get("block_id") or "")
+        if evidence_id in evidence_ids:
+            errors.append(f"证据块 ID 重复: {evidence_id}")
+        evidence_ids.add(evidence_id)
         if known_blocks is not None and ev.get("block_id") not in known_blocks:
             errors.append(f"证据块不在已知页块中: {ev.get('block_id')!r}")
     body_ids: set[str] = set()
@@ -1035,8 +1039,12 @@ def validate_card(card: dict, *, known_blocks: dict[str, dict] | None = None) ->
         if bid in body_ids:
             errors.append(f"正文块 id 重复: {bid}")
         body_ids.add(bid)
-        for sid in (block.get("sources") or []) if isinstance(block, dict) else []:
-            if sid not in evidence_ids and known_blocks is not None and sid not in known_blocks:
+        sources = block.get("sources")
+        if not isinstance(sources, list) or not sources:
+            errors.append(f"正文块 {bid} 缺少来源块")
+            continue
+        for sid in sources:
+            if not isinstance(sid, str) or sid not in evidence_ids:
                 errors.append(f"正文块 {bid} 来源块无证据支撑: {sid}")
     var_keys: list[str] = []
     for var in card.get("variables") or []:
@@ -1184,11 +1192,22 @@ def register_project_conflict(card: dict, *, kind: str, location: str, detail: s
     return updated
 
 
+def _references_source(card: dict, source_id: str) -> bool:
+    """旧卡的正文引用可能缺少对应证据，撤销仍须覆盖这些历史记录。"""
+    if any(ev.get("source_id") == source_id for ev in card.get("evidence") or []):
+        return True
+    return any(
+        str(ref).partition("#")[0] == source_id
+        for block in card.get("body_blocks") or []
+        for ref in block.get("sources") or []
+    )
+
+
 def find_cards_by_source(cards: list[dict], source_id: str) -> list[str]:
     return [
         str(c.get("capability_id") or "")
         for c in cards
-        if any(ev.get("source_id") == source_id for ev in c.get("evidence") or [])
+        if _references_source(c, source_id)
     ]
 
 
@@ -1204,7 +1223,7 @@ def revoke_source(
     affected: list[str] = []
     invalidated_refs: list[dict] = []
     for card in updated_cards:
-        hit = any(ev.get("source_id") == source_id for ev in card.get("evidence") or [])
+        hit = _references_source(card, source_id)
         if not hit:
             continue
         affected.append(str(card.get("capability_id") or ""))
@@ -1302,13 +1321,12 @@ def card_to_module(card: dict) -> dict:
         seen_sources: set[str] = set()
         for bid in body.get("sources") or []:
             ev = evidence_by_block.get(bid)
-            source_id = ev.get("source_id") if ev else parse_block_ref(bid)[0]
-            page_no = ev.get("page_no") if ev else parse_block_ref(bid)[1]
-            marker = (str(source_id), int(page_no))
-            if marker in seen_sources:
+            if not ev or not _locatable_evidence(ev):
+                raise BookCardError("card_evidence_missing", f"正文来源块缺少可定位证据: {bid}")
+            if bid in seen_sources:
                 continue
-            seen_sources.add(marker)
-            sources.append({"source_id": str(source_id), "locator": {"page": page_no, "block_id": bid}})
+            seen_sources.add(bid)
+            sources.append({"source_id": ev["source_id"], "locator": {"page": ev["page_no"], "block_id": bid}})
         origin = "pending" if (body.get("unbacked_numbers") or not sources) else "edited"
         blocks.append(make_block_record(
             str(body.get("id") or "b01"), origin, sources,
