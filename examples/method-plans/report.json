@@ -1,0 +1,1561 @@
+{
+  "format": "tenderblueprint-plan-quality",
+  "format_version": "1.0",
+  "synthetic": true,
+  "draft": true,
+  "release_ready": false,
+  "pilots": [
+    {
+      "format": "tenderblueprint-plan-quality",
+      "format_version": "1.0",
+      "pilot_id": "s46-js-roof-waterproof",
+      "title": "江苏屋面防水（合成样板）",
+      "region": "JS",
+      "synthetic": true,
+      "draft": true,
+      "release_ready": false,
+      "sections": [
+        {
+          "section_key": "scope",
+          "label": "工程概况",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 188,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "basis",
+          "label": "编制依据",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 196,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "preparation",
+          "label": "施工准备",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 189,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "materials",
+          "label": "材料机具",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 179,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "process",
+          "label": "工艺流程",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 169,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "method",
+          "label": "具体方法",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 196,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "details",
+          "label": "细部节点",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 175,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "acceptance",
+          "label": "质量验收",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 172,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "protection",
+          "label": "成品保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 160,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "defects",
+          "label": "通病防治",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 179,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "safety",
+          "label": "安全文明",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 156,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "environment",
+          "label": "环境保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 163,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "records",
+          "label": "过程记录",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 164,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "required": 13,
+        "complete": 13,
+        "incomplete": 0,
+        "excluded": 0,
+        "merged": 0,
+        "addressed_required": 13,
+        "content_ready": true
+      },
+      "complete_draft": true,
+      "blockers": [],
+      "missing_drawings": [
+        {
+          "drawing_id": "JS-DWG-ROOF-01",
+          "title": "屋面构造层图（合成）",
+          "status": "missing",
+          "needed_for": "构造层厚度与层间做法核定；缺图不填层厚",
+          "note": "缺图清单：须补齐图纸后重新核定，不推算尺寸、不预填层厚"
+        }
+      ],
+      "prefilled_records": []
+    },
+    {
+      "format": "tenderblueprint-plan-quality",
+      "format_version": "1.0",
+      "pilot_id": "s46-sh-renovation",
+      "title": "上海装修改造（合成样板）",
+      "region": "SH",
+      "synthetic": true,
+      "draft": true,
+      "release_ready": false,
+      "sections": [
+        {
+          "section_key": "scope",
+          "label": "工程概况",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 194,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "basis",
+          "label": "编制依据",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 184,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "preparation",
+          "label": "施工准备",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 168,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "materials",
+          "label": "材料机具",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 175,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "process",
+          "label": "工艺流程",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 180,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "method",
+          "label": "具体方法",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 178,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "details",
+          "label": "细部节点",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 145,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "acceptance",
+          "label": "质量验收",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 162,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "protection",
+          "label": "成品保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 138,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "defects",
+          "label": "通病防治",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 149,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "safety",
+          "label": "安全文明",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 142,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "environment",
+          "label": "环境保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 147,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "records",
+          "label": "过程记录",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 134,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "required": 13,
+        "complete": 13,
+        "incomplete": 0,
+        "excluded": 0,
+        "merged": 0,
+        "addressed_required": 13,
+        "content_ready": true
+      },
+      "complete_draft": true,
+      "blockers": [],
+      "missing_drawings": [
+        {
+          "drawing_id": "SH-DWG-MEP-01",
+          "title": "既有管线探测图（合成）",
+          "status": "missing",
+          "needed_for": "拆改前管线定位；缺图部位按不可拆保守处理",
+          "note": "缺图清单：须补齐图纸后重新核定，不推算尺寸、不预填层厚"
+        }
+      ],
+      "prefilled_records": []
+    },
+    {
+      "format": "tenderblueprint-plan-quality",
+      "format_version": "1.0",
+      "pilot_id": "s46-zj-steel-residential",
+      "title": "浙江装配式钢结构住宅（合成样板）",
+      "region": "ZJ",
+      "synthetic": true,
+      "draft": true,
+      "release_ready": false,
+      "sections": [
+        {
+          "section_key": "scope",
+          "label": "工程概况",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 183,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "basis",
+          "label": "编制依据",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 173,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "preparation",
+          "label": "施工准备",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 156,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "materials",
+          "label": "材料机具",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 142,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "process",
+          "label": "工艺流程",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 152,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "method",
+          "label": "具体方法",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 160,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "details",
+          "label": "细部节点",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 139,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "acceptance",
+          "label": "质量验收",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 153,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "protection",
+          "label": "成品保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 121,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "defects",
+          "label": "通病防治",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 134,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "safety",
+          "label": "安全文明",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 148,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "environment",
+          "label": "环境保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 124,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "records",
+          "label": "过程记录",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 122,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "required": 13,
+        "complete": 13,
+        "incomplete": 0,
+        "excluded": 0,
+        "merged": 0,
+        "addressed_required": 13,
+        "content_ready": true
+      },
+      "complete_draft": true,
+      "blockers": [],
+      "missing_drawings": [
+        {
+          "drawing_id": "ZJ-DWG-JOINT-01",
+          "title": "节点深化计算图（合成）",
+          "status": "missing",
+          "needed_for": "专项设计节点核定；缺图列审核缺口",
+          "note": "缺图清单：须补齐图纸后重新核定，不推算尺寸、不预填层厚"
+        }
+      ],
+      "prefilled_records": []
+    },
+    {
+      "format": "tenderblueprint-plan-quality",
+      "format_version": "1.0",
+      "pilot_id": "s46-mep-duct-insulation",
+      "title": "机电风管与保温交接（合成样板）",
+      "region": "CN",
+      "synthetic": true,
+      "draft": true,
+      "release_ready": false,
+      "sections": [
+        {
+          "section_key": "scope",
+          "label": "工程概况",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 176,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "basis",
+          "label": "编制依据",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 168,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "preparation",
+          "label": "施工准备",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 179,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "materials",
+          "label": "材料机具",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 145,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "process",
+          "label": "工艺流程",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 157,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "method",
+          "label": "具体方法",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 154,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "details",
+          "label": "细部节点",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 129,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "acceptance",
+          "label": "质量验收",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 162,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "protection",
+          "label": "成品保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 128,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "defects",
+          "label": "通病防治",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 133,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "safety",
+          "label": "安全文明",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 137,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "environment",
+          "label": "环境保护",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 129,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        },
+        {
+          "section_key": "records",
+          "label": "过程记录",
+          "required": true,
+          "status": "complete",
+          "complete": true,
+          "addressed": true,
+          "reasons": [
+            "substantive_with_source"
+          ],
+          "paragraph_count": 2,
+          "char_count": 132,
+          "has_source": true,
+          "numeric_claims": [],
+          "unsupported_numeric": false
+        }
+      ],
+      "summary": {
+        "total": 13,
+        "required": 13,
+        "complete": 13,
+        "incomplete": 0,
+        "excluded": 0,
+        "merged": 0,
+        "addressed_required": 13,
+        "content_ready": true
+      },
+      "complete_draft": true,
+      "blockers": [],
+      "missing_drawings": [
+        {
+          "drawing_id": "MEP-DWG-INS-01",
+          "title": "保温构造图（合成）",
+          "status": "missing",
+          "needed_for": "保温厚度与做法核定；缺图不填数值",
+          "note": "缺图清单：须补齐图纸后重新核定，不推算尺寸、不预填层厚"
+        }
+      ],
+      "prefilled_records": []
+    }
+  ],
+  "category_stats": {
+    "format": "tenderblueprint-plan-quality",
+    "format_version": "1.0",
+    "denominator": 42,
+    "summary": {
+      "has_candidate": {
+        "count": 10,
+        "total": 42
+      },
+      "complete_draft": {
+        "count": 4,
+        "total": 42
+      },
+      "reviewed": {
+        "count": 0,
+        "total": 42
+      },
+      "self_contained": {
+        "count": 4,
+        "total": 42
+      },
+      "callable": {
+        "count": 0,
+        "total": 42
+      }
+    },
+    "categories": [
+      {
+        "category": "施工组织",
+        "total": 8,
+        "has_candidate": 1,
+        "complete_draft": 0,
+        "reviewed": 0,
+        "self_contained": 0,
+        "callable": 0
+      },
+      {
+        "category": "分部分项",
+        "total": 10,
+        "has_candidate": 3,
+        "complete_draft": 1,
+        "reviewed": 0,
+        "self_contained": 1,
+        "callable": 0
+      },
+      {
+        "category": "专业工程",
+        "total": 8,
+        "has_candidate": 3,
+        "complete_draft": 3,
+        "reviewed": 0,
+        "self_contained": 3,
+        "callable": 0
+      },
+      {
+        "category": "安全质量环境",
+        "total": 8,
+        "has_candidate": 3,
+        "complete_draft": 0,
+        "reviewed": 0,
+        "self_contained": 0,
+        "callable": 0
+      },
+      {
+        "category": "季节及应急",
+        "total": 8,
+        "has_candidate": 0,
+        "complete_draft": 0,
+        "reviewed": 0,
+        "self_contained": 0,
+        "callable": 0
+      }
+    ],
+    "units": [
+      {
+        "category": "施工组织",
+        "unit": "施工准备",
+        "unit_id": "施工组织/施工准备",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "总体部署",
+        "unit_id": "施工组织/总体部署",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "区段流水",
+        "unit_id": "施工组织/区段流水",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "进度保障",
+        "unit_id": "施工组织/进度保障",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "资源计划",
+        "unit_id": "施工组织/资源计划",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "阶段平面",
+        "unit_id": "施工组织/阶段平面",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "施工组织",
+        "unit": "专业交接",
+        "unit_id": "施工组织/专业交接",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "施工组织",
+        "unit": "移交保修",
+        "unit_id": "施工组织/移交保修",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "土方",
+        "unit_id": "分部分项/土方",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "钢筋",
+        "unit_id": "分部分项/钢筋",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "模板",
+        "unit_id": "分部分项/模板",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "混凝土",
+        "unit_id": "分部分项/混凝土",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "砌体",
+        "unit_id": "分部分项/砌体",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "屋面防水",
+        "unit_id": "分部分项/屋面防水",
+        "has_candidate": true,
+        "complete_draft": true,
+        "reviewed": false,
+        "self_contained": true,
+        "callable": false,
+        "pilot_id": "s46-js-roof-waterproof",
+        "gap": ""
+      },
+      {
+        "category": "分部分项",
+        "unit": "隔墙",
+        "unit_id": "分部分项/隔墙",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "吊顶",
+        "unit_id": "分部分项/吊顶",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "分部分项",
+        "unit": "地坪",
+        "unit_id": "分部分项/地坪",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "分部分项",
+        "unit": "成品保护",
+        "unit_id": "分部分项/成品保护",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "专业工程",
+        "unit": "暖通",
+        "unit_id": "专业工程/暖通",
+        "has_candidate": true,
+        "complete_draft": true,
+        "reviewed": false,
+        "self_contained": true,
+        "callable": false,
+        "pilot_id": "s46-mep-duct-insulation",
+        "gap": ""
+      },
+      {
+        "category": "专业工程",
+        "unit": "给排水",
+        "unit_id": "专业工程/给排水",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "专业工程",
+        "unit": "电气",
+        "unit_id": "专业工程/电气",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "专业工程",
+        "unit": "弱电",
+        "unit_id": "专业工程/弱电",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "专业工程",
+        "unit": "消防",
+        "unit_id": "专业工程/消防",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "专业工程",
+        "unit": "钢结构",
+        "unit_id": "专业工程/钢结构",
+        "has_candidate": true,
+        "complete_draft": true,
+        "reviewed": false,
+        "self_contained": true,
+        "callable": false,
+        "pilot_id": "s46-zj-steel-residential",
+        "gap": ""
+      },
+      {
+        "category": "专业工程",
+        "unit": "幕墙",
+        "unit_id": "专业工程/幕墙",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "专业工程",
+        "unit": "装修改造",
+        "unit_id": "专业工程/装修改造",
+        "has_candidate": true,
+        "complete_draft": true,
+        "reviewed": false,
+        "self_contained": true,
+        "callable": false,
+        "pilot_id": "s46-sh-renovation",
+        "gap": ""
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "安全文明",
+        "unit_id": "安全质量环境/安全文明",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "作业风险",
+        "unit_id": "安全质量环境/作业风险",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "质量计划",
+        "unit_id": "安全质量环境/质量计划",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "样板管理",
+        "unit_id": "安全质量环境/样板管理",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "质量通病",
+        "unit_id": "安全质量环境/质量通病",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "环境保护",
+        "unit_id": "安全质量环境/环境保护",
+        "has_candidate": true,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "仅登记候选，未达完整样稿"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "扬尘治理",
+        "unit_id": "安全质量环境/扬尘治理",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "安全质量环境",
+        "unit": "绿色施工",
+        "unit_id": "安全质量环境/绿色施工",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "防疫",
+        "unit_id": "季节及应急/防疫",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "防暑降温",
+        "unit_id": "季节及应急/防暑降温",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "防寒防冻",
+        "unit_id": "季节及应急/防寒防冻",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "冬期施工",
+        "unit_id": "季节及应急/冬期施工",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "防台风",
+        "unit_id": "季节及应急/防台风",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "防汛",
+        "unit_id": "季节及应急/防汛",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "雨季施工",
+        "unit_id": "季节及应急/雨季施工",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      },
+      {
+        "category": "季节及应急",
+        "unit": "应急组织",
+        "unit_id": "季节及应急/应急组织",
+        "has_candidate": false,
+        "complete_draft": false,
+        "reviewed": false,
+        "self_contained": false,
+        "callable": false,
+        "pilot_id": null,
+        "gap": "无候选，登记缺口"
+      }
+    ],
+    "registry_errors": [],
+    "note": "四样板之外只登记候选/缺口；complete_draft 仅试点方案；synthetic 方案不计 reviewed/callable。",
+    "release_ready": false
+  },
+  "pilot_count": 4
+}

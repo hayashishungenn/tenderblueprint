@@ -1,0 +1,164 @@
+{
+  "pilot_id": "s46-sh-renovation",
+  "title": "上海装修改造（合成样板）",
+  "region": "SH",
+  "synthetic": true,
+  "draft": true,
+  "review_status": "pending_review",
+  "category_units": ["装修改造"],
+  "primary_unit": "装修改造",
+  "required_sections": ["scope", "basis", "preparation", "materials", "process", "method", "details", "acceptance", "protection", "defects", "safety", "environment", "records"],
+  "organizing_note": "围绕既有条件、拆改边界、样板确认、工种移交、地坪和成品保护编排；住宅与公共建筑资料分开登记。",
+  "special_design": { "required": false, "description": "本样板不含结构拆改专项设计；涉及承重与管线改动的部位另行核定", "inputs": [], "gaps": [] },
+  "drawings": [
+    { "drawing_id": "SH-DWG-EXIST-01", "title": "既有平面与拆改范围图（合成）", "status": "available", "needed_for": "拆改边界与地坪范围核定" },
+    { "drawing_id": "SH-DWG-MEP-01", "title": "既有管线探测图（合成）", "status": "missing", "needed_for": "拆改前管线定位；缺图部位按不可拆保守处理" }
+  ],
+  "figures": [
+    { "figure_id": "SH-FIG-01", "title": "拆改边界与阶段移交图", "kind": "diagram", "section_key": "process", "depends_materials": [], "depends_sources": ["synthetic-sh-renovation-001"], "depends_schedule": ["SH-SCH-01"] },
+    { "figure_id": "SH-FIG-02", "title": "地坪构造与接口图", "kind": "detail", "section_key": "details", "depends_materials": ["地坪面层材料"], "depends_sources": ["synthetic-sh-renovation-003"], "depends_schedule": [] },
+    { "figure_id": "SH-FIG-03", "title": "样板确认与工种移交检查表", "kind": "checklist", "section_key": "acceptance", "depends_materials": [], "depends_sources": ["synthetic-sh-renovation-004"], "depends_schedule": ["SH-SCH-01"] }
+  ],
+  "blocks": [
+    { "block_id": "SH-B-SCOPE", "section_key": "scope", "depends_materials": [], "depends_sources": ["synthetic-sh-renovation-001"], "depends_schedule": [], "figure_ids": [], "checklist_ids": [] },
+    { "block_id": "SH-B-PRE", "section_key": "preparation", "depends_materials": [], "depends_sources": ["synthetic-sh-renovation-001"], "depends_schedule": ["SH-SCH-01"], "figure_ids": [], "checklist_ids": [] },
+    { "block_id": "SH-B-METHOD", "section_key": "method", "depends_materials": ["地坪面层材料"], "depends_sources": ["synthetic-sh-renovation-002", "synthetic-sh-renovation-003"], "depends_schedule": ["SH-SCH-01"], "figure_ids": ["SH-FIG-02"], "checklist_ids": [], "depends_on_blocks": ["SH-B-PRE"] },
+    { "block_id": "SH-B-ACC", "section_key": "acceptance", "depends_materials": [], "depends_sources": ["synthetic-sh-renovation-004"], "depends_schedule": ["SH-SCH-01"], "figure_ids": ["SH-FIG-03"], "checklist_ids": ["SH-CHK-01"], "depends_on_blocks": ["SH-B-METHOD"] }
+  ],
+  "sections": [
+    {
+      "section_key": "scope", "title": "工程概况",
+      "paragraphs": [
+        "本样板适用于上海既有建筑装修改造，施工部位按楼层与使用功能分区登记，界面包括拆改范围、地坪范围与在用区域的隔离边界。住宅用途与公共建筑用途分开建册：两类资料的适用条件、样板做法与验收口径分别登记，不得混用。",
+        "排除项包括结构加固设计、消防系统改造专项设计与外立面幕墙工程；涉及上述内容时另行引用对应专业样板。营业区域与在用区域的作业时间、噪声与通行条件须经使用方确认后登记，未确认前只列待核。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-001", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：既有条件与用途分册" },
+        { "source_id": "STD-60a5d14f849e", "kind": "standard", "standard_code": "DG/TJ08-2135-2025", "review_status": "pending_review", "locator": "上海公告摘要登记，实施日以登记为准", "unresolved": ["强制属性待核实", "条文级原文页码待核"] }
+      ]
+    },
+    {
+      "section_key": "basis", "title": "编制依据",
+      "paragraphs": [
+        "编制依据分开登记：招标目录与补遗、既有建筑图纸与现场探测记录、清单中的改造项目，以及上海地方现行依据。地方依据按实施日期与废止关系核定版本；命中旧版段落时整段退回复核，不得以旧版数值支撑现行做法。",
+        "住宅与公共建筑两册的依据分别标注适用用途，跨册引用时必须重新核定适用性并记录理由。营业区域作业条件（时间窗口、隔离方式、噪声许可）作为独立依据项登记，缺确认记录时保留待核。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-001", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：依据分册与旧版退回口径" },
+        { "source_id": "STD-42c933c94f9c", "kind": "standard", "standard_code": "DG/TJ08-2008-2025", "review_status": "pending_review", "locator": "建筑地面工程施工标准公告登记", "unresolved": ["强制属性待核实"] }
+      ]
+    },
+    {
+      "section_key": "preparation", "title": "施工准备",
+      "paragraphs": [
+        "开工前完成既有条件核查：原有管线、结构可拆范围与在用设施状态逐项登记，探测图缺失的部位按不可拆保守处理并标记待核。拆改边界经现场复核后与变更登记同步，未复核部位不得进入拆除工序。",
+        "样板确认在开工前完成：选定样板区域覆盖拆改收口、地坪接口与成品保护做法，样板结论按用途分册登记。工种移交条件（上道完成标准、下道准入检查）在样板阶段一并确认。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-001", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：既有核查与样板确认" }
+      ]
+    },
+    {
+      "section_key": "materials", "title": "材料机具",
+      "paragraphs": [
+        "改造材料按拆改后剩余构造与新作地坪分别登记来源、规格与进场验收方式；既有可利用材料的保留范围在清单中逐项注明，不以新材料规格冒充既有构造。住宅与公共建筑两册的材料规格分别核定，跨册借用须重新核定并记录。",
+        "机具配置结合在用区域隔离与噪声约束登记：拆除、切割与搬运机具的作业时段须服从业主确认的窗口。材料到货与拆改进度同源引用，窗口变化时同步更新资源计划。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-003", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：改造材料与机具登记" }
+      ]
+    },
+    {
+      "section_key": "process", "title": "工艺流程",
+      "paragraphs": [
+        "工艺流程按区段与阶段组织：既有核查为第一暂停点，拆改边界未复核不得拆除；样板确认通过后进入分区分段施工；工种移交检查为第二暂停点，交接未确认的区域不得进入地坪工序。暂停点与继续条件在流程图上标示并与进度节点同源。",
+        "在用区域的施工顺序服从使用方窗口：隔离封闭、噪声作业与恢复使用分别成段登记。阶段工期变更时，仅受影响区段的流程引用失效，未受影响区段可复用已核事实。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-002", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：拆改与移交暂停点" }
+      ]
+    },
+    {
+      "section_key": "method", "title": "具体方法",
+      "paragraphs": [
+        "拆改按边界图分区分段进行：先行断水断电与管线确认，再拆除非承重隔断与面层，拆除物清运路线与在用通道分离。遇探测结果与图纸不符时立即停工复核并登记变更，不按原边界继续施工。",
+        "地坪施工在移交检查通过后展开：基层处理、面层施工与收口保护分别成段，接口部位按节点图逐处检查；样板确认的地坪做法未获确认前不得大面积展开。工种移交记录注明上道完成范围与下道准入结论栏位。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-002", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：拆改与地坪方法" },
+        { "source_id": "synthetic-sh-renovation-003", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：地坪接口做法" }
+      ]
+    },
+    {
+      "section_key": "details", "title": "细部节点",
+      "paragraphs": [
+        "细部节点按图号与部位登记：拆改收口、地坪与墙面接口、管线穿行部位分别引用节点图号与版次。住宅册与公共建筑册的同名节点图分别编号，图题注明用途册别，跨册套图视为无效引用。",
+        "探测图缺失部位的节点只登记为待核清单，不补画推测管线走向。图文关系逐图回指正文段落，节点版本变化时图册与正文同步重新定位。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-003", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：节点图号与册别" }
+      ]
+    },
+    {
+      "section_key": "acceptance", "title": "质量验收",
+      "paragraphs": [
+        "质量验收按对象组织：拆改边界复核、样板确认、工种移交检查与地坪完工验收分别登记方法、记录样式与复验路径。样板确认结论以现场确认记录为准，两册样板结论不得互相引用。",
+        "验收频次与判定数值的依据以核准条文和招标约定为准，本样板不填无依据的经验数值。移交检查结论栏位留空待现场填写；不合格区段退出并复验，记录编号按区段与版本重新生成。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-004", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：样板与移交验收口径" }
+      ]
+    },
+    {
+      "section_key": "protection", "title": "成品保护",
+      "paragraphs": [
+        "成品保护覆盖三类对象：既有保留构造、在用设施与已完地坪面层。保护范围在分区图上标示，交接时注明保护责任工种与后续作业限制；未设保护的保留部位不得进入拆除工序。",
+        "后续工种进入已完区域前须经保护交接确认，破损部位按节点图修复并复检。成品保护记录与验收记录分开编号，不预填结论与签字。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-004", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：成品保护三类对象" }
+      ]
+    },
+    {
+      "section_key": "defects", "title": "通病防治",
+      "paragraphs": [
+        "通病防治逐项绑定表现与核查：拆改定位偏差、管线误伤风险、地坪接口空鼓与收口开裂，分别登记核查方法、处置输出与复查记录。防治措施以现场复查为准，无记录支撑的表述只登记为待核提示。",
+        "同类问题在同一区段重复出现时暂停展开，回到样板确认环节重新核定做法。在用区域的通病处置还须登记对使用功能的影响与恢复条件。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-004", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：通病表现与复查" }
+      ]
+    },
+    {
+      "section_key": "safety", "title": "安全文明",
+      "paragraphs": [
+        "安全措施按改造风险选择：拆除作业的临边与坠物防护、切割打磨的消防与噪声控制、在用区域的人流隔离与通道保洁。作业许可与使用方确认状态只引用真实记录，不预填审批结论。",
+        "营业区域作业条件未核实时，噪声与夜间作业措施只登记为待核项，不写成已落实承诺。临时用电与拆除机具的检查记录按区段编号留存。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-001", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：改造安全风险选册" },
+        { "source_id": "STD-f6f6e24e73e2", "kind": "standard", "standard_code": "GB 55034-2022", "review_status": "pending_review", "locator": "安全卫生通用规范，仅摘要登记", "unresolved": ["属地预警和停工复工条件另核"] }
+      ]
+    },
+    {
+      "section_key": "environment", "title": "环境保护",
+      "paragraphs": [
+        "环境保护结合在用建筑敏感点登记：拆除扬尘控制、建筑垃圾分类清运、噪声作业时段管理与出入口保洁。属地噪声与扬尘管理要求按上海项目所在地另行核定，本样板不填其他地区的管理数值。",
+        "营业与在用区域的环保措施须与使用方确认的作业窗口同步登记；窗口未确认的区段只列控制原则与待核项。清运与保洁记录按区段留存。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-001", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：在用建筑环境约束" }
+      ]
+    },
+    {
+      "section_key": "records", "title": "过程记录",
+      "paragraphs": [
+        "过程记录逐项对应前文：既有条件核查单、拆改边界复核单、样板确认单、工种移交单与地坪验收单分别编号，结论、签字与日期栏位留空待现场填写。本样板不预填合格结论。",
+        "住宅册与公共建筑册的记录单分别编号、分别归档，跨册记录不互相引用。探测图补齐后，缺图部位的记录重新核定并补编号。"
+      ],
+      "sources": [
+        { "source_id": "synthetic-sh-renovation-004", "kind": "synthetic", "review_status": "verified", "locator": "合成夹具：记录分册与留空口径" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "format": "tenderblueprint-method-plans-index",
+  "format_version": "1.0",
+  "synthetic": true,
+  "draft": true,
+  "release_ready": false,
+  "note": "四样板为全合成内容，不含真实历史标书原文。complete_draft 仅四试点单元；其余单元只登记候选或缺口，不报完成。",
+  "pilots": [
+    { "pilot_id": "s46-js-roof-waterproof", "dir": "js-roof-waterproof", "title": "江苏屋面防水（合成样板）", "primary_unit": "屋面防水", "region": "JS" },
+    { "pilot_id": "s46-sh-renovation", "dir": "sh-renovation", "title": "上海装修改造（合成样板）", "primary_unit": "装修改造", "region": "SH" },
+    { "pilot_id": "s46-zj-steel-residential", "dir": "zj-steel-residential", "title": "浙江装配式钢结构住宅（合成样板）", "primary_unit": "钢结构", "region": "ZJ" },
+    { "pilot_id": "s46-mep-duct-insulation", "dir": "mep-duct-insulation", "title": "机电风管与保温交接（合成样板）", "primary_unit": "暖通", "region": "CN" }
+  ],
+  "candidate_registry": [
+    { "unit": "地坪", "has_candidate": true, "basis": "上海样板地坪段落形成候选，未独立成册" },
+    { "unit": "成品保护", "has_candidate": true, "basis": "四样板均有成品保护段落，尚未独立成册" },
+    { "unit": "质量通病", "has_candidate": true, "basis": "四样板均有通病防治段落，尚未独立成册" },
+    { "unit": "安全文明", "has_candidate": true, "basis": "四样板均有安全文明段落，尚未独立成册" },
+    { "unit": "环境保护", "has_candidate": true, "basis": "四样板均有环境保护段落，尚未独立成册" },
+    { "unit": "专业交接", "has_candidate": true, "basis": "四样板均有交接段落，尚未独立成册" }
+  ]
+}

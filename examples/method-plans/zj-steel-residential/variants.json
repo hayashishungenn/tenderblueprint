@@ -1,0 +1,20 @@
+{
+  "pilot_id": "s46-zj-steel-residential",
+  "synthetic": true,
+  "variants": [
+    {
+      "variant_id": "ZJ-V-RES",
+      "name": "新建钢结构住宅条件",
+      "conditions": ["用途登记为住宅", "结构为主体钢结构", "性质为新建"],
+      "effect": "住宅专用依据与验收口径可用（条文页码仍待核）；专项设计缺口单独登记",
+      "affected_blocks": ["ZJ-B-SCOPE", "ZJ-B-ACC"]
+    },
+    {
+      "variant_id": "ZJ-V-FACTORY",
+      "name": "改为厂房条件",
+      "conditions": ["用途登记改为厂房"],
+      "effect": "撤销住宅专用依据与对应验收检查表，改按厂房适用依据重新核定，旧记录整套退出",
+      "affected_blocks": ["ZJ-B-SCOPE", "ZJ-B-METHOD", "ZJ-B-ACC"]
+    }
+  ]
+}

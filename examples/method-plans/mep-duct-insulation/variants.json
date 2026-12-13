@@ -1,0 +1,20 @@
+{
+  "pilot_id": "s46-mep-duct-insulation",
+  "synthetic": true,
+  "variants": [
+    {
+      "variant_id": "MEP-V-PURE",
+      "name": "净化系统条件",
+      "conditions": ["图纸系统号登记为净化系统", "检验依据已核定"],
+      "effect": "启用净化口径的检验组织、洁净现场管理与对应检查表",
+      "affected_blocks": ["MEP-B-SCOPE", "MEP-B-TEST"]
+    },
+    {
+      "variant_id": "MEP-V-ORDINARY",
+      "name": "普通系统条件（净化改普通重新判定）",
+      "conditions": ["系统类别改为普通系统"],
+      "effect": "原净化检验口径、检查表与洁净管理要求整套退出，按普通系统重新判定；检验依据未核时保留待核",
+      "affected_blocks": ["MEP-B-SCOPE", "MEP-B-INST", "MEP-B-TEST", "MEP-B-INSUL"]
+    }
+  ]
+}

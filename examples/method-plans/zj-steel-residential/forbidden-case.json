@@ -1,0 +1,11 @@
+{
+  "pilot_id": "s46-zj-steel-residential",
+  "synthetic": true,
+  "forbidden_case": {
+    "case_id": "ZJ-FORBIDDEN-01",
+    "title": "禁止使用案例：厂房套用住宅依据与桥梁标准误用",
+    "description": "工程改为厂房后仍引用住宅专用验收口径，并将桥梁钢结构防腐蚀依据套用于房建构件，以投标说明代替节点计算书。",
+    "why_forbidden": "用途变更后住宅专用依据必须撤销；桥梁依据不得升格为房建要求；专项设计与计算须列专业输入与审核缺口。",
+    "expected_blocker": "依据栏目判误用，受影响块在重新核定前不得标完成；计算缺口保持 pending。"
+  }
+}
