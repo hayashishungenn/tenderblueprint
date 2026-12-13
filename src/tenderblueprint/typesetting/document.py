@@ -345,10 +345,10 @@ _MD_UNSUPPORTED_BLOCKS = (
 def _md_escape(text: str) -> str:
     """将普通文本转义为 Typst markup：先处理反斜杠，再处理其余特殊字符。"""
     text = text.replace("\\", r"\\")
-    for ch in "#$@*_`[]<>":
+    for ch in "#$@*_`[]<>/":
         text = text.replace(ch, "\\" + ch)
     # 行首字符需避免被 Typst 解析为列表/编号/标题标记
-    if text[:1] in ("-", "+", "=", "/"):
+    if text[:1] in ("-", "+", "="):
         text = "\\" + text
     return text
 
@@ -475,7 +475,8 @@ def _md_inline(text: str, filename: str, lineno: int) -> str:
 
 
 def _md_escape_char(ch: str) -> str:
-    if ch in "\\#$@*_`[]<>":
+    # 斜线会开启 Typst 的行注释或块注释，普通文字和链接标题均需转义。
+    if ch in "\\#$@*_`[]<>/":
         return "\\" + ch
     return ch
 
@@ -527,35 +528,35 @@ def _md_count(text: str, filename: str) -> dict:
 
 
 def _reconcile_markdown(
-    expected: dict[str, int], chapters_dir: Path | None
+    expected: dict[str, int], markdown_paths: list[Path]
 ) -> dict:
     actual = {"headings": 0, "list_items": 0, "tables": 0, "images": 0}
     if not any(int(value) for value in expected.values()):
         return {"expected": expected, "actual": actual, "mismatches": []}
-    if chapters_dir is not None and chapters_dir.is_dir():
-        for path in sorted(chapters_dir.glob("*.typ")):
-            in_fence = False
-            fence_char = ""
-            for line in path.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if stripped.startswith(("```", "~~~")):
-                    marker = stripped[:3]
-                    if not in_fence:
-                        in_fence = True
-                        fence_char = marker[0]
-                    elif marker[0] == fence_char:
-                        in_fence = False
-                    continue
-                if in_fence:
-                    continue
-                if re.match(r"^=+\s", line):
-                    actual["headings"] += 1
-                if re.match(r"^\s*(?:-|\+)\s", line):
-                    actual["list_items"] += 1
-                if "#table(" in line:
-                    actual["tables"] += 1
-                if "#figure(image(" in line or "#image(" in line:
-                    actual["images"] += 1
+    # 仅核对本轮由 Markdown 生成的章节，跳过原生 Typst 章节。
+    for path in markdown_paths:
+        in_fence = False
+        fence_char = ""
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("```", "~~~")):
+                marker = stripped[:3]
+                if not in_fence:
+                    in_fence = True
+                    fence_char = marker[0]
+                elif marker[0] == fence_char:
+                    in_fence = False
+                continue
+            if in_fence:
+                continue
+            if re.match(r"^=+\s", line):
+                actual["headings"] += 1
+            if re.match(r"^\s*(?:-|\+|\d+\.)\s", line):
+                actual["list_items"] += 1
+            if "#table(" in line:
+                actual["tables"] += 1
+            if "#figure(image(" in line or "#image(" in line:
+                actual["images"] += 1
     mismatches = []
     for key in actual:
         if int(expected.get(key, 0)) != actual[key]:
@@ -890,7 +891,9 @@ def _markdown_to_typst(
                 else:
                     out.append(prefix + "- " + _md_inline(ul.group(3), filename, lineno))
             else:
-                out.append(prefix + "+ " + _md_inline(ol.group(3), filename, lineno))  # type: ignore[union-attr]
+                assert ol is not None
+                # 显式编号保留原稿的起始序号，括号分隔也转成 Typst 的数字标记。
+                out.append(prefix + ol.group(2) + ". " + _md_inline(ol.group(3), filename, lineno))
             i += 1
             continue
         # 续行（缩进段落延续上一列表项）：保持前缀缩进输出
@@ -938,7 +941,8 @@ def _find_bold_markup(text: str) -> str | None:
 
 def _prepare_chapters(
     root: Path, config: dict, out_dir: Path
-) -> tuple[list[str], list[str], dict]:
+) -> tuple[list[str], list[str], dict, list[Path]]:
+    markdown_paths: list[Path] = []
     chapters_dir = out_dir / "chapters"
     chapters_dir.mkdir(parents=True, exist_ok=True)
     includes: list[str] = []
@@ -995,13 +999,14 @@ def _prepare_chapters(
                         {"file": rel},
                     )
             target.write_text(fixed_text, encoding="utf-8", newline="\n")
+            markdown_paths.append(target)
             warnings.extend(chapter_warnings)
         else:
             raise DocumentBuildError(
                 "chapter_unsupported", f"不支持的章节格式: {rel}"
             )
         includes.append(f'#include "chapters/{target.name}"')
-    return includes, warnings, totals
+    return includes, warnings, totals, markdown_paths
 
 
 # ---------------------------------------------------------------------------
@@ -1962,7 +1967,7 @@ def build_document(
             reset_project_output_directory(root, "typesetting/document/chapters")
         except ProjectError as exc:
             raise DocumentBuildError(exc.code, str(exc), exc.details) from exc
-        includes, warnings, md_totals = _prepare_chapters(root, config, out_dir)
+        includes, warnings, md_totals, markdown_paths = _prepare_chapters(root, config, out_dir)
 
         template = resource_root("templates") / "document" / "base.typ"
         if not template.is_file():
@@ -2280,7 +2285,7 @@ def build_document(
                 }
             )
         # 构建后对账：源 Markdown 预期结构 vs 生成 Typst 实际结构
-        reconciliation = _reconcile_markdown(md_totals, out_dir / "chapters" if (out_dir / "chapters").exists() else None)
+        reconciliation = _reconcile_markdown(md_totals, markdown_paths)
         if reconciliation["mismatches"]:
             issues.append(
                 {
