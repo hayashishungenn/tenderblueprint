@@ -453,8 +453,13 @@ def build_review_plan(project_dir: Path) -> dict:
                     **signoff,
                 }
             )
+        required_keys = list(REQUIRED_ARTIFACT_KEYS)
+        if present.get("visual_pdf") and not present.get("document_pdf"):
+            required_keys = [
+                "visual_pdf", "visual_page_index", "scoring_report", "response_matrix"
+            ]
         required_present = all(
-            present[key] for key in REQUIRED_ARTIFACT_KEYS
+            present[key] for key in required_keys
         )
         blockers = bool(
             blocking_issues

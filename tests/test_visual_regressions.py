@@ -400,8 +400,9 @@ __LONG6__章末标记TAILONE。
         "工序表", "检查表", "风险表", "人员表", "证据表",
     ):
         assert _norm(needle) in full_norm, f"缺失文本: {needle}"
-    # 连续章节：三章标记依次出现且页索引递增（无插页打乱顺序）
-    positions = [full_norm.index(m) for m in ("TAILONE", "附件索引回归", "LANDSCAPEONE")]
+    # 连续章节：三章标记依次出现且页索引递增（无插页打乱顺序）。
+    # 前置图表目录也会列出题注，取最后一次出现判断正文顺序。
+    positions = [full_norm.rindex(m) for m in ("TAILONE", "附件索引回归", "LANDSCAPEONE")]
     assert positions == sorted(positions)
     starts = [entry["start_page"] for entry in report["page_index"] if entry["start_page"]]
     assert len(starts) == 3 and starts == sorted(starts), starts

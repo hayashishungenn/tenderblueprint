@@ -125,10 +125,6 @@
       outline(title: [表 目录], target: figure.where(kind: table))
     }
     pagebreak()
-  } else if show-figure-index {
-    outline(title: [图 目录], target: figure.where(kind: image))
-    outline(title: [表 目录], target: figure.where(kind: table))
-    pagebreak()
   }
   body
 }

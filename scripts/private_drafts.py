@@ -68,21 +68,35 @@ def make_draft(root, name, titles=(), *, edited=False, group=None):
                              dest / "双模式", compile_pdf=True)
     if set(report["selected"]) != keys:
         raise ValueError("入选章节与请求不一致")
-    cards = json.loads(snapshot)
-    index = {r["title"]: r for r in cards}
+    # 检查图册只取本次已绑定计划，不重读原卡；外部卡片变化不影响已生成页。
+    from tenderblueprint.typesetting.delivery import build_check_album_pages
+
+    check_pages = build_check_album_pages({
+        "chapters": report["chapters"],
+        "basis_version": "draft",
+    })
     chart = dest / "检查图册"
     chart.mkdir()
-    write(chart / "cards.json", [{k: index[m["title"]][k] for k in
-          ("title","when","body","fields","avoid","steps","checks","exceptions","figure") if k in index[m["title"]]} for m in chosen])
+    write(chart / "cards.json", [
+        {
+            "title": page["title"],
+            "when": "本批次已绑定正文（内部草稿）",
+            "body": "\n".join(page.get("items") or []),
+            "fields": "正文块、检查记录",
+            "avoid": "以内部缺口清单和复核记录为准",
+        }
+        for page in check_pages
+    ])
     shutil.copyfile(Path(__file__).with_name("private_checks.typ"), chart / "main.typ")
     subprocess.run(["typst","compile","main.typ"],cwd=chart,check=True)
-    pages = PdfReader(chart / "main.pdf").pages
-    if len(pages) != len(chosen) or any(
-        "".join(m["title"].split()) not in "".join(page.extract_text().split())
-        for page, m in zip(pages, chosen)
+    pdf_pages = PdfReader(chart / "main.pdf").pages
+    expected_titles = [page["title"] for page in check_pages]
+    if len(pdf_pages) != len(expected_titles) or any(
+        "".join(title.split()) not in "".join(page.extract_text().split())
+        for page, title in zip(pdf_pages, expected_titles)
     ):
-        raise ValueError("检查图册与所选章节顺序或页数不符")
-    result = {"check_pages": len(pages), "draft_only": True, "approved": False, "modules": len(keys),
+        raise ValueError("检查图册与已绑定计划顺序或页数不符")
+    result = {"check_pages": len(pdf_pages), "draft_only": True, "approved": False, "modules": len(keys),
               "pending": report["summary"]["pending_parameters"],
               "pages": report["coverage"]["page_limit"]["pages_by_mode"]}
     write(dest / "编制记录.json", result)

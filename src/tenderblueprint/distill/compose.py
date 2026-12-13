@@ -53,6 +53,7 @@ from pathlib import Path
 from ..contracts import FORMAT_VERSIONS, coverage_layers
 from ..resources import resource_root
 from ..typesetting.album import render_main_typ, render_page_typ, slugify
+from ..typesetting.delivery import wrap_heading_first_paragraph
 from .adjudication import adjudicate_requirement
 from .album import AlbumError, load_module_workspace
 from .modules import (
@@ -1404,11 +1405,11 @@ def _render_document_project(plan: dict) -> dict[str, str | bytes]:
                 )
                 lines.append("+ " + esc(_pending_label_text(label)))
             lines.append("")
+        chapter_text = "\n".join(lines)
         if plan.get("private_draft") and len(chapter["render_blocks"]) <= 3:
-            # 短章与末尾的适用条件同页，长章仍可自然分页。
-            lines.insert(4, "#block(breakable: false)[")
-            lines.append("]")
-        files[f"chapters/{fname}"] = "\n".join(lines)
+            # 短章只绑定标题与首段，长章与末尾适用条件仍可自然分页。
+            chapter_text = wrap_heading_first_paragraph(chapter_text)
+        files[f"chapters/{fname}"] = chapter_text
 
     files["README.md"] = _project_readme(plan, "document")
     templates_dir = resource_root("templates") / "document"
