@@ -1,5 +1,7 @@
 # 开发状态
 
+2026-12-13 · [全仓审查整改](audit/2026-12-13-repository-remediation.md) 已合入 main。13 个模块分支和整合分支完成 49 项修复。db33684 本机回归 1357 项通过、13 项跳过、0 失败。旧方法卡包缺图号定位字段时需从原卡重建。
+
 2026-12-13 · [S28–S32 建筑书籍 OCR 与私有施工知识蒸馏](requirements/2026-12-12-book-ocr-distillation-taskbook.md) 已执行：S28 四根清册 42 件/18,822 页与页路由完成，S29 本地 Ollama OCR 4/4 调试页成功，S30 合成方法卡与 S31 双模式调用完成，S32 K01–K08 运行器与报告完成；K01/K04/K07/K08 passed，K02/K03/K05/K06 待真实 OCR/人工对照/盲验/视觉签认。仅书籍范围开放识别，招标补遗和评分表 OCR 继续冻结。
 
 2026-12-13 · [Phase 11–15](requirements/tenderblueprint-taskbook.md) 开放格式与商业格式适配已执行：DOCX/PPTX/DXF 原生输出、MPP 只读、DWG→DXF、IFC/STEP、BIM 协同、点云与商业探针均已实现可选切片；目标软件打开、MPP/DWG 写回、真实 IFC/DWG/点云样本仍未验证。第三方复用见 `docs/third-party.md`。
