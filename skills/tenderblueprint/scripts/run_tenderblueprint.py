@@ -5,6 +5,8 @@
 命令、当前 Python 可导入的 ``tenderblueprint.cli:main``。
 全部定位不到时退出码 2 并打印安装办法，禁止假定当前目录为源码仓库。
 参数与退出码原样透传；命令清单见 ``references/tool-usage.md``。
+S48 一句话入口走同目录 ``s48_entry.py``（核心在 ``tenderblueprint.skill`` 包，
+无同名 CLI 子命令），本调用器不处理 S48 参数。
 """
 
 from __future__ import annotations

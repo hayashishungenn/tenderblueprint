@@ -5,7 +5,7 @@ license: MIT
 metadata:
   version: "0.1.0"
   typst_version: "0.15.1"
-  updated: "2026-12-11"
+  updated: "2026-12-13"
 ---
 
 # TenderBlueprint（标书蓝图）
@@ -36,7 +36,23 @@ metadata:
 | 只做排版（已有底稿或内容块） | `references/typst-document.md`、`references/typst-visual.md`、`references/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
 | 修改已有底稿 / 中断续作 | `references/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
 
-规范与专业工艺手册（standards-index、discipline-index 及 disciplines 分册）为后续批次落盘内容；落盘后按路由加载，落盘前遇到规范版本问题列入未核实事项，禁止凭记忆引用条文数值。
+规范与专业工艺手册已落盘：`references/standards-index.md`（由 S44 维护现行版本与适用性，本 Skill 只读取不改写）、`references/discipline-index.md`、`references/disciplines/`（building/hvac-mechanical/renovation）及施工组织、流水、平面、劳动力、工程图册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
+
+### 一句话调用（S48）
+
+用户只给一句话时，先用包内 `tenderblueprint.skill.parse_intent` 解析（项目类型、所在地、输入件、编制类型、输出模式、重点、篇幅、私有权限），再用 `route_intent` 路由；细则见 `references/s48-routing-and-state.md`。脚本 `scripts/s48_entry.py` 只转发参数，核心在可安装包，当前无同名 CLI 子命令，不得虚构。
+
+| 路由 | 触发 | 先读 |
+|---|---|---|
+| `pure_template` | 纯模板/只要模板 | `references/s48-routing-and-state.md` §2、`references/typst-document.md` |
+| `single_plan` | 只做单方案/单章/进度/平面 | `references/s48-routing-and-state.md`、`references/discipline-index.md` |
+| `whole_bid` | 技术标/施工组织设计/整本 | `references/s48-routing-and-state.md`、`references/workflow.md` |
+| `modify_continue` | 修改已有/续编/接着做 | `references/s48-routing-and-state.md` §4（断点比较后局部失效） |
+| `review` | 审核/评审/模拟评分 | `references/scoring-review.md` |
+| `export` | 正式导出/交付发布 | `references/scoring-review.md`（无授权与签认只出草稿） |
+| `missing_inputs_draft` | 无招标文件的编制意图 | `references/s48-routing-and-state.md` §1（缺项草稿，禁止伪招标要求） |
+
+未提供招标文件时只走纯模板或缺项草稿，`pseudo_requirements_generated` 恒假。用户偏好与招标硬约束冲突时输出差异并以硬约束为准。默认本机草稿，关闭外部上传与不必要模型加载；私有库只读探测，缺库仍可用纯模板，撤销模块拒用，演示入口必须显式标记。
 
 ## 工具解析（先查能力，禁止虚构命令）
 
@@ -97,7 +113,7 @@ metadata:
 ## 审查与恢复
 
 - 校验链：`validate` 查引用完整性与输入哈希，`analyze` 查覆盖与冲突，`score` / `review` 查评分与问题，`export` 做交付闸门；P0 / P1 未关闭时正式交付保持 fail-closed。
-- 恢复：中断后先读 `project-state.json` 与任务锁，确认锁归属后再继续；输入版本变化只使受影响产物失效，逐项列出失效范围。
+- 恢复：中断后先读 `project-state.json` 与任务锁，确认锁归属后再继续；输入版本变化只使受影响产物失效，逐项列出失效范围。S48 分步状态（`tenderblueprint.skill.state`）同理：按摘要类别只失效受影响步骤及下游，人工修改保留并在三方冲突时交用户裁决。
 - 跨 Harness 接续：先 `status` 与 `validate` 对齐状态，再声明本次范围续作；换 Harness 不改登记与证据链。
 
 ## 参考文件（按需加载）
@@ -116,6 +132,9 @@ metadata:
 | `references/scoring-review.md` | 评分汇总、整改分级、交付闸门 |
 | `references/infographic.md` | 信息图场景路由与当前限制 |
 | `references/spatial-modeling.md` | 可选三维能力的边界与契约 |
+| `references/s48-routing-and-state.md` | S48 一句话解析、六路由、包内资源/私有库探测、分步状态与恢复、六类交接演练（Python API `tenderblueprint.skill`，无同名 CLI） |
+| `references/standards-index.md` | 标准索引（S44 维护，现行版本/适用性以该文件与 S44 核查为准） |
+| `references/discipline-index.md` 及 `references/disciplines/` | 专业分册索引（房建/机电暖通/改造），按路由按需读取 |
 
 ## 交付前自检
 

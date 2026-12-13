@@ -1,0 +1,330 @@
+"""S48 一句话调用解析与入口路由（纯函数，无网络、无模型加载）。
+
+解析字段：项目/建筑类型、所在地、输入件、编制类型（路由）、输出模式、
+重点、篇幅、私有资料权限。用户偏好与招标硬约束冲突时只输出差异并以
+硬约束为准（``resolution=hard_constraint_wins``）。未提供招标文件时按
+用户意图给出 ``pure_template`` 或 ``missing_inputs_draft``，且
+``pseudo_requirements_generated`` 恒为 False——本模块不生成任何
+招标要求条目，真实入口拒绝反向构造（见 capability.py）。
+"""
+from __future__ import annotations
+
+import re
+
+FORMAT_NAME = "tenderblueprint-s48-intent"
+FORMAT_VERSION = "1.0"
+
+ROUTES = (
+    "pure_template",
+    "single_plan",
+    "whole_bid",
+    "modify_continue",
+    "review",
+    "export",
+    "missing_inputs_draft",
+)
+
+_LOCATION_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
+    ("上海", ("上海", "沪上", "沪项目")),
+    ("江苏", ("江苏", "苏州", "南京", "无锡", "常州", "徐州", "南通", "扬州", "盐城", "泰州")),
+    ("浙江", ("浙江", "杭州", "宁波", "温州", "嘉兴", "绍兴", "金华", "台州")),
+]
+_OTHER_PROVINCES = ("北京", "广东", "四川", "湖北", "湖南", "安徽", "福建", "山东", "河南", "天津", "重庆", "陕西", "河北", "山西", "江西", "辽宁", "吉林", "黑龙江", "云南", "贵州", "广西", "海南", "甘肃", "青海", "新疆", "西藏", "宁夏", "内蒙古")
+
+_FOCUS_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
+    ("屋面防水", ("屋面防水", "防水做法", "屋面工程")),
+    ("进度计划", ("进度计划", "施工进度", "工期计划")),
+    ("施工平面", ("施工平面", "平面布置")),
+    ("劳动力资源", ("劳动力", "资源计划")),
+    ("质量", ("质量控制", "质量管理", "质量")),
+    ("安全", ("安全文明", "安全生产", "安全")),
+    ("机电暖通", ("机电", "暖通", "给排水", "消防", "电气")),
+    ("土建主体", ("土建", "主体结构", "混凝土")),
+    ("装修装饰", ("装修", "装饰")),
+    ("季节措施", ("雨季", "冬季施工", "季节措施", "夏季施工")),
+    ("防水", ("防水",)),
+]
+
+# 常见材料词：仅用于与硬约束 forbidden_materials 做差异提示，不做选材裁决。
+_MATERIAL_WORDS = (
+    "防水卷材", "改性沥青卷材", "SBS卷材", "卷材", "聚氨酯涂料", "涂料",
+    "铝模", "盘扣", "扣件式", "碗扣", "预拌砂浆", "现场搅拌",
+)
+
+_ROUTE_REFERENCES = {
+    "pure_template": ["references/typst-document.md", "references/typst-visual.md", "references/page-types.md"],
+    "single_plan": ["references/tender-analysis.md", "references/discipline-index.md", "references/content-authoring.md"],
+    "whole_bid": ["references/workflow.md", "references/content-authoring.md", "references/reference-library.md"],
+    "modify_continue": ["references/workflow.md", "references/evidence-model.md"],
+    "review": ["references/scoring-review.md", "references/typst-document.md", "references/typst-visual.md"],
+    "export": ["references/scoring-review.md", "references/workflow.md"],
+    "missing_inputs_draft": ["references/workflow.md", "references/tender-analysis.md"],
+}
+
+
+def _contains(text: str, *words: str) -> bool:
+    return any(w in text for w in words)
+
+
+def _detect_location(text: str) -> str | None:
+    for name, words in _LOCATION_PATTERNS:
+        if _contains(text, *words):
+            return name
+    for name in _OTHER_PROVINCES:
+        if f"{name}项目" in text or f"{name}的" in text or f"{name}工程" in text:
+            return name
+    return None
+
+
+def _detect_building_type(text: str) -> str | None:
+    for word in ("住宅", "厂房", "医院", "学校", "办公楼", "综合楼", "市政", "桥梁", "管廊"):
+        if word in text:
+            return word
+    return None
+
+
+def _detect_inputs(text: str) -> list[str]:
+    found: list[str] = []
+    checks = [
+        ("招标文件", ("招标文件",)),
+        ("补遗答疑", ("补遗", "答疑", "澄清")),
+        ("工程量清单", ("工程量清单", "清单")),
+        ("图纸", ("图纸", "施工图")),
+        ("合同", ("合同文件", "合同条款")),
+    ]
+    for label, words in checks:
+        if _contains(text, *words):
+            found.append(label)
+    # 仅出现“技术标”不算提供了招标文件。
+    return found
+
+
+def _detect_focus(text: str) -> list[str]:
+    hits: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    for label, words in _FOCUS_KEYWORDS:
+        for w in words:
+            idx = text.find(w)
+            if idx >= 0 and label not in seen:
+                # “屋面防水”已命中时不再单列“防水”。
+                if label == "防水" and "屋面防水" in seen:
+                    continue
+                seen.add(label)
+                hits.append((idx, label))
+                break
+    hits.sort()
+    return [label for _, label in hits]
+
+
+def _detect_modes(text: str) -> list[str]:
+    modes: list[str] = []
+    if _contains(text, "A4", "文字型", "文字稿", "文字版"):
+        modes.append("document")
+    if _contains(text, "图册", "图文型", "16:9", "16：9"):
+        modes.append("visual")
+    return modes
+
+
+def _detect_requested_route(text: str) -> str | None:
+    if _contains(text, "纯模板", "只要模板", "空模板", "先给模板", "模板就行", "要个模板"):
+        return "pure_template"
+    if _contains(text, "正式导出", "导出交付", "正式交付", "交付发布", "正式发布"):
+        return "export"
+    if _contains(text, "导出") and _contains(text, "草稿"):
+        return "export"
+    if _contains(text, "审核", "评审一下", "审查这份", "帮我评审", "模拟评标", "模拟评分"):
+        # “审核后导出”以主要动词顺序判定：审核在前且无正式授权词时先审核。
+        return "review"
+    if _contains(text, "修改已有", "在原稿上改", "续编", "接着做", "继续上一份", "断点继续", "接着上一"):
+        return "modify_continue"
+    if _contains(
+        text,
+        "单方案", "单个方案", "只做", "这一章", "单章", "专项方案",
+        "只编制", "只写一章",
+    ):
+        return "single_plan"
+    if _contains(text, "技术标", "施工组织设计", "整本", "完整标书", "全套标书"):
+        return "whole_bid"
+    return None
+
+
+def _detect_page_limit(text: str) -> tuple[int | None, int | None]:
+    limit_match = re.search(r"(?:不超过|总页数不超过|限|以内|不得超过)\D{0,4}?(\d{1,4})\s*页", text)
+    if limit_match:
+        return int(limit_match.group(1)), None
+    approx_match = re.search(r"(?:约|大约|左右)\s*(\d{1,4})\s*页", text)
+    if approx_match:
+        return None, int(approx_match.group(1))
+    plain = re.search(r"(\d{1,4})\s*页以内", text)
+    if plain:
+        return int(plain.group(1)), None
+    return None, None
+
+
+def _detect_private_permission(text: str, focus: list[str]) -> tuple[str, list[str]]:
+    if _contains(text, "不用本机", "不要用本机", "不用历史标书", "不要用历史", "不用私有", "不要使用私有", "禁止使用私有"):
+        return "denied", []
+    if _contains(text, "沿用本机", "用本机", "本机历史", "历史标书", "私有库", "本机屋面", "沿用"):
+        return "allowed", list(focus)
+    return "unknown", []
+
+
+def diff_against_hard_constraints(intent: dict, hard: dict | None) -> list[dict]:
+    """用户偏好与招标硬约束的差异列表；硬约束优先（不改写用户原文）。"""
+    if not hard:
+        return []
+    text = str(intent.get("raw_text") or "")
+    diffs: list[dict] = []
+    for material in hard.get("forbidden_materials") or []:
+        token = str(material)
+        if token and token in text:
+            diffs.append({
+                "kind": "forbidden_material",
+                "field": "materials",
+                "user_preference": token,
+                "hard_constraint": f"禁止采用:{token}",
+                "resolution": "hard_constraint_wins",
+                "action": f"移除{token}候选，不生成对应做法正文",
+            })
+    max_pages = hard.get("max_pages")
+    if isinstance(max_pages, int) and intent.get("page_limit") is not None and intent["page_limit"] > max_pages:
+        diffs.append({
+            "kind": "page_limit_exceeded",
+            "field": "page_limit",
+            "user_preference": intent["page_limit"],
+            "hard_constraint": max_pages,
+            "resolution": "hard_constraint_wins",
+            "action": "按硬性页限调整目录与篇幅预算",
+        })
+    required_modes = [str(m) for m in (hard.get("required_modes") or [])]
+    user_modes = list(intent.get("output_modes") or [])
+    if required_modes and user_modes and not (set(required_modes) & set(user_modes)):
+        diffs.append({
+            "kind": "required_mode_missing",
+            "field": "output_modes",
+            "user_preference": user_modes,
+            "hard_constraint": required_modes,
+            "resolution": "hard_constraint_wins",
+            "action": "补齐招标要求的输出模式",
+        })
+    if hard.get("private_allowed") is False and intent.get("private_permission") == "allowed":
+        diffs.append({
+            "kind": "private_permission_denied_by_tender",
+            "field": "private_permission",
+            "user_preference": "allowed",
+            "hard_constraint": "denied",
+            "resolution": "hard_constraint_wins",
+            "action": "不读取本机私有库，仅使用本次招标资料与纯模板",
+        })
+    return diffs
+
+
+def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
+    """一句话解析。未提供招标文件时不生成伪招标要求。"""
+    raw = str(text or "").strip()
+    inputs = _detect_inputs(raw)
+    tender_provided = "招标文件" in inputs
+    requested = _detect_requested_route(raw)
+    focus = _detect_focus(raw)
+    modes = _detect_modes(raw)
+    page_limit, target_pages = _detect_page_limit(raw)
+    private_permission, private_scope = _detect_private_permission(raw, focus)
+
+    if requested is None:
+        effective = "whole_bid" if tender_provided else "missing_inputs_draft"
+        requested_label = effective
+    elif requested == "pure_template":
+        effective = "pure_template"
+        requested_label = requested
+    elif tender_provided or requested in ("review", "export", "modify_continue"):
+        effective = requested
+        requested_label = requested
+    else:
+        # 无招标文件：有模板意图走纯模板，否则缺项草稿，不补造要求。
+        effective = "missing_inputs_draft"
+        requested_label = requested
+
+    missing_inputs: list[str] = []
+    if effective in ("whole_bid", "single_plan", "missing_inputs_draft") and not tender_provided:
+        missing_inputs.append("招标文件")
+    if effective == "modify_continue" and not _contains(raw, "原稿", "已有底稿", "上一份", "项目目录"):
+        missing_inputs.append("已有底稿/项目目录")
+
+    intent: dict = {
+        "format": FORMAT_NAME,
+        "format_version": FORMAT_VERSION,
+        "raw_text": raw,
+        "project": {
+            "building_type": _detect_building_type(raw),
+            "name_hint": None,
+        },
+        "location": _detect_location(raw),
+        "inputs": inputs,
+        "tender_provided": tender_provided,
+        "requested_route": requested_label,
+        "route": effective,
+        "output_modes": modes,
+        "focus": focus,
+        "materials_mentioned": [w for w in _MATERIAL_WORDS if w in raw],
+        "page_limit": page_limit,
+        "target_pages": target_pages,
+        "private_permission": private_permission,
+        "private_scope": private_scope,
+        "formal_authorization": _contains(raw, "已授权正式", "授权正式导出", "签认完成", "正式授权"),
+        "demo": _contains(raw, "演示入口", "demo", "样例项目"),
+        "external_upload": False,
+        "load_local_model": False,
+        "use_ocr": False,
+        "missing_inputs": missing_inputs,
+        "pseudo_requirements_generated": False,
+        "tender_requirements": [],
+    }
+    intent["conflicts"] = diff_against_hard_constraints(intent, hard_constraints)
+    must_confirm: list[str] = []
+    if intent["location"] is None and effective != "pure_template":
+        must_confirm.append("项目所在地未提供，标准适用性待确认")
+    if missing_inputs:
+        must_confirm.append(f"缺失输入：{'、'.join(missing_inputs)}")
+    if effective == "export" and not intent["formal_authorization"]:
+        must_confirm.append("正式导出需明确授权与签认，当前仅出本机草稿")
+    intent["must_confirm"] = must_confirm
+    return intent
+
+
+def route_intent(intent: dict) -> dict:
+    """由解析结果给出入口路由、缺省模式与按需手册（不执行编译）。"""
+    route = str(intent.get("route") or "missing_inputs_draft")
+    modes = list(intent.get("output_modes") or [])
+    assumed_modes: list[str] = []
+    if not modes:
+        if route in ("pure_template", "single_plan", "whole_bid", "missing_inputs_draft"):
+            modes = ["document"]
+            assumed_modes = ["document"]
+        elif route == "review":
+            modes = ["document"]
+            assumed_modes = ["document"]
+    step_map = {
+        "pure_template": ["input_registration", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+        "single_plan": ["input_registration", "effective_requirements", "standard_check", "material_selection", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+        "whole_bid": ["input_registration", "effective_requirements", "standard_check", "material_selection", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+        "modify_continue": ["input_registration", "effective_requirements", "standard_check", "material_selection", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+        "review": ["compile_review", "delivery_record"],
+        "export": ["compile_review", "delivery_record"],
+        "missing_inputs_draft": ["input_registration", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+    }
+    return {
+        "route": route,
+        "requested_route": intent.get("requested_route"),
+        "output_modes": modes,
+        "assumed_output_modes": assumed_modes,
+        "references": list(_ROUTE_REFERENCES.get(route, _ROUTE_REFERENCES["missing_inputs_draft"])),
+        "steps": list(step_map.get(route, step_map["missing_inputs_draft"])),
+        "requires_tender": route in ("whole_bid", "single_plan", "modify_continue"),
+        "tender_provided": bool(intent.get("tender_provided")),
+        "missing_inputs": list(intent.get("missing_inputs") or []),
+        "template_usable_without_tender": route in ("pure_template", "missing_inputs_draft"),
+        "formal_ready": False,
+        "default_draft": True,
+        "conflicts": list(intent.get("conflicts") or []),
+        "must_confirm": list(intent.get("must_confirm") or []),
+    }
