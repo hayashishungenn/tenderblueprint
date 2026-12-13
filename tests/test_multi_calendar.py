@@ -12,10 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from tenderblueprint.planning.cpm import Activity, Dependency
+from tenderblueprint.planning.cpm import Activity, Dependency, DependencyType
 from tenderblueprint.planning.multi_calendar import (
     MultiCalendarError,
+    _forward_candidate_start,
     compute_multi_calendar,
+    finish_from_start,
     shift_workdays,
     workdays_between,
 )
@@ -159,6 +161,55 @@ def test_fs_positive_and_negative_lag():
     # FS lag -1：shift 六历 (9日,-1)=8日，严格晚于 8 日 = 9 日开始
     result = run([act("A", 3, "five"), act("B", 2, "six", [("A", "FS", -1)])])
     assert dates(result)["B"] == ("2026-12-09", "2026-12-10")
+
+
+@pytest.mark.parametrize("kind", ["FS", "SS", "FF", "SF"])
+def test_lag_allows_saturday_predecessor_before_monday(kind):
+    sat = date(2026, 12, 12)
+    result = run([act("A", 1, "six"), act("B", 1, "five", [("A", kind, 1)])], sat)
+    a, b = result.activities["A"], result.activities["B"]
+    assert b.start_date == date(2026, 12, 15 if kind == "FS" else 14)
+    assert a.start_date == a.late_start_date == a.free_latest_start_date == sat
+    assert a.total_float_days == a.free_float_days == 0
+    assert all(issue["severity"] == "info" for issue in result.issues)
+
+
+@pytest.mark.parametrize("kind", list(DependencyType))
+@pytest.mark.parametrize("lag", [-2, -1, 0, 1, 2])
+def test_backward_bounds_match_forward_enumeration(kind, lag):
+    # 以前推逐日穷举独立核对最迟可行日，覆盖休息日、补班日和两种时差。
+    special = WorkCalendar(
+        calendar_id="special",
+        workweek=FIVE.workweek,
+        holidays=frozenset({date(2026, 12, 14)}),
+        extra_workdays=frozenset({date(2026, 12, 13)}),
+    )
+    result = compute_multi_calendar(
+        [act("A", 2, "six"), act("B", 3, "special", [("A", kind, lag)]),
+         act("C", 8, "six")],
+        {"six": SIX, "special": special}, date(2026, 12, 11), "six",
+    )
+    a, b = result.activities["A"], result.activities["B"]
+    for limit, expected in (
+        (b.start_date, a.free_latest_start_date),
+        (b.late_start_date, a.late_start_date),
+    ):
+        feasible = []
+        start = a.start_date
+        while start <= result.project_finish_date:
+            finish = finish_from_start(SIX, start, a.duration)
+            candidate = _forward_candidate_start(kind, lag, start, finish, special, b.duration)
+            if finish <= result.project_finish_date and candidate <= limit:
+                feasible.append(start)
+            start = shift_workdays(SIX, start, 1)
+        assert expected == max(feasible)
+
+
+def test_multiple_calendars_free_float_respects_project_finish():
+    result = run([act("A", 10, "six"), act("B", 1, "five", [("A", "SS", -2)])])
+    a = result.activities["A"]
+    assert a.critical and a.free_float_days == a.total_float_days == 0
+    assert a.free_latest_start_date == a.start_date
 
 
 def test_ss_lag():
