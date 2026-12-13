@@ -70,3 +70,29 @@ def test_repeat_limit_is_page_local(monkeypatch, tmp_path):
     msg = b'{"error":"out of memory"}'
     with pytest.raises(HTTPError):
         batch.recognize(path, 1)
+
+
+def _inventory_fixture(statuses):
+    from tenderblueprint.distill.book_contracts import page_id
+    source, total = "dst-test", len(statuses)
+    book = {"source_id": source, "page_count": total, "sha256": "b" * 64, "root_id": "r"}
+    pages = [
+        {"page_id": page_id(source, no), "source_id": source, "page_no": no,
+         "root_id": "r", "status": status}
+        for no, status in enumerate(statuses, 1)
+    ]
+    return {"books": [book], "pages": pages}
+
+
+def test_held_pages_may_be_native_text():
+    data = _inventory_fixture(["ocr_pending", "native_ok"])
+    held = {"dst-test#p2"}
+    jobs = batch.validate_inventory(data, held, expected=(1, 2, 1, 1))
+    assert [j["page_id"] for j in jobs] == ["dst-test#p1"]
+
+
+def test_held_page_must_exist_in_inventory():
+    data = _inventory_fixture(["ocr_pending", "native_ok"])
+    with pytest.raises(ValueError, match="留验页不在清册"):
+        batch.validate_inventory(data, {"dst-test#p9"}, expected=(1, 2, 1, 1))
+

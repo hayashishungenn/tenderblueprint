@@ -92,16 +92,24 @@ def page_retry_boxes(page, size):
     return retry_boxes(*size, columns=2 if two_columns else 1)
 
 
+def validate_inventory(data, held, expected=(42, 18822, 13736, 16)):
+    """核对清册计数、物理页完整性与留验页归属，返回 OCR 队列。"""
+    jobs = schedule(data["pages"], held)
+    if (len(data["books"]), len(data["pages"]), len(jobs), len(held)) != expected:
+        raise ValueError("清册数量变化")
+    validate_pages(data["books"], data["pages"])
+    # 留验页可来自 OCR 队列，也可来自原生文字页（留验记录自带 status）。
+    # 要求全部落在 OCR 队列会把原生页误判为缺页，按清册全集核对。
+    if not held.issubset(p["page_id"] for p in data["pages"]):
+        raise ValueError("留验页不在清册")
+    return jobs
+
+
 def inventory(root):
     data = read(root/"book-workspace/s28/inventory.json")
     roots = {r["id"]: Path(r["path"]).resolve() for r in read(root/"reference-library-books.json")["roots"]}
     held = {j["page_id"] for j in read(root/"distill-six/ocr/held.json")["jobs"]}
-    jobs = schedule(data["pages"], held)
-    if (len(data["books"]), len(data["pages"]), len(jobs), len(held)) != (42, 18822, 13736, 16):
-        raise ValueError("清册数量变化")
-    validate_pages(data["books"], data["pages"])
-    if not held.issubset(j["page_id"] for j in jobs):
-        raise ValueError("留验页未纳入队列")
+    jobs = validate_inventory(data, held)
     files = {}
     for book in data["books"]:
         base = roots[book["root_id"]]
