@@ -37,7 +37,6 @@ from ..workflow.state import (
     guarded_rmtree,
     guarded_rmtree_quiet,
     load_state,
-    reset_project_output_directory,
     save_state,
     utc_now,
 )
@@ -521,8 +520,18 @@ def _bid_mode(config: object, label: str) -> str:
     return mode
 
 
+def _write_rejected_scan(root: Path, report: dict) -> str:
+    """保留已交付清单引用的审核报告，另存本次阻断原因。"""
+    if (root / "deliverables/public/manifest.json").exists():
+        path = root / "review/anonymity-rejected.json"
+        atomic_write_json(path, report)
+    else:
+        path = write_anonymity_report(root, report)
+    return path.relative_to(root).as_posix()
+
+
 def _publish_staged(
-    staging: Path, output_dir: Path, manifest: dict
+    staging: Path, output_dir: Path, manifest: dict, record_path: Path, state: dict
 ) -> list[dict]:
     output_dir.mkdir(parents=True, exist_ok=True)
     old_manifest_path = output_dir / "manifest.json"
@@ -541,87 +550,73 @@ def _publish_staged(
     except Exception:
         old_files = []
 
-    backup_dir = output_dir / f".backup-{uuid.uuid4().hex[:12]}"
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    # 备份目录与公开目录平级，避免内部记录和旧明标暂时出现在公开目录。
+    backup_dir = output_dir.parent / f".backup-{uuid.uuid4().hex}"
+    backup_dir.mkdir()
     backups: dict[Path, Path] = {}
-    staged_files = {
-        item.name: item for item in staging.iterdir() if item.is_file()
-    }
     published: list[Path] = []
+    root = output_dir.parent.parent
 
     def backup(target: Path) -> None:
         if target.exists():
+            if not target.is_file():
+                raise ExportError("export_publish_failed", f"交付目标并非常规文件: {target}")
             saved = backup_dir / target.name
-            shutil.move(str(target), str(saved))
+            os.replace(target, saved)
             backups[target] = saved
 
+    def publish(source: Path, target: Path) -> None:
+        backup(target)
+        os.replace(source, target)
+        published.append(target)
+
     try:
-        for name, source in staged_files.items():
-            if name == "manifest.json":
-                continue
+        current = {item["output"] for item in manifest["files"]}
+        for name in old_files:
+            if name not in current:
+                backup(output_dir / name)
+        for item in manifest["files"]:
+            name = item["output"]
             target = output_dir / name
-            backup(target)
-            os.replace(source, target)
-            published.append(target)
-        manifest_source = staged_files.get("manifest.json")
-        if manifest_source is not None:
-            backup(old_manifest_path)
-            os.replace(manifest_source, old_manifest_path)
+            publish(staging / name, target)
+            if _sha256(target) != item["sha256"]:
+                raise ExportError("export_publish_failed", "发布 PDF 与审核快照不一致")
+        publish(staging / "internal" / record_path.name, record_path)
+        if manifest["anonymity"] is not None:
+            publish(staging / "review" / "anonymity-report.json",
+                    root / "review" / "anonymity-report.json")
+        publish(staging / "manifest.json", old_manifest_path)
+        # save_state 以原子替换结束。此前任一步失败均保留原状态并回滚文件。
+        save_state(root, state)
     except Exception as exc:
-        for target in published:
-            try:
-                target.unlink()
-            except OSError:
-                pass
         restore_errors = []
-        for target, saved in backups.items():
+        for target in reversed(published):
+            if target not in backups:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError as restore_exc:
+                    restore_errors.append({"target": str(target), "error": str(restore_exc)})
+        for target, saved in reversed(backups.items()):
             try:
-                if target.exists():
-                    target.unlink()
-                shutil.move(str(saved), str(target))
+                os.replace(saved, target)
             except OSError as restore_exc:
-                restore_errors.append(
-                    {"target": str(target), "error": str(restore_exc)}
-                )
-        try:
-            _cleanup_quiet(backup_dir, output_dir.parent)
-        except ExportError as cleanup_exc:
-            restore_errors.append(
-                {"target": str(backup_dir), "error": str(cleanup_exc)}
-            )
+                restore_errors.append({"target": str(target), "error": str(restore_exc)})
+        # 恢复失败必须保留备份，供人工恢复。
+        if not restore_errors:
+            try:
+                _cleanup_quiet(backup_dir, output_dir.parent)
+            except ExportError as cleanup_exc:
+                restore_errors.append({"target": str(backup_dir), "error": str(cleanup_exc)})
         raise ExportError(
             "export_publish_failed",
-            f"公开交付发布失败: {exc}",
-            {"restore_errors": restore_errors},
+            f"交付发布失败: {exc}",
+            {"restore_errors": restore_errors, "backup_dir": str(backup_dir)},
         ) from exc
-    finally:
-        try:
-            _cleanup_quiet(staging, output_dir.parent)
-        except ExportError:
-            pass
     try:
         _cleanup_quiet(backup_dir, output_dir.parent)
-    except ExportError:
-        pass
-
-    warnings: list[dict] = []
-    current = {Path(item["output"]).name for item in manifest.get("files") or []}
-    for name in old_files:
-        if Path(name).name in current:
-            continue
-        stale = output_dir / Path(name).name
-        if stale.is_file():
-            try:
-                stale.unlink()
-            except OSError as exc:
-                warnings.append(
-                    {
-                        "code": "export_stale_cleanup_failed",
-                        "file": str(stale),
-                        "message": str(exc),
-                    }
-                )
-    return warnings
+    except ExportError as exc:
+        return [{"code": exc.code, "message": str(exc)}]
+    return []
 
 
 def export_project(
@@ -669,14 +664,14 @@ def export_project(
             "sha256": _sha256(document_pdf),
             "pages": document_info["pages"],
         }
-        current_hashes["document_pdf"] = _sha256(document_pdf)
+        current_hashes["document_pdf"] = expected_modes["document"]["sha256"]
         if include_visual:
             visual_info = _pdf_info(visual_pdf)
             expected_modes["visual"] = {
                 "sha256": _sha256(visual_pdf),
                 "pages": visual_info["pages"],
             }
-            current_hashes["visual_pdf"] = _sha256(visual_pdf)
+            current_hashes["visual_pdf"] = expected_modes["visual"]["sha256"]
 
         if not draft:
             review_plan = _load_json_strict(
@@ -789,44 +784,6 @@ def export_project(
         anonymity_report = None
         anonymous = any(mode == "anonymous" for mode in bid_modes.values())
         scan_required = anonymous or require_anonymity
-        if scan_required and not draft:
-            pdfs = [document_pdf] + ([visual_pdf] if include_visual else [])
-            try:
-                anonymity_report = scan_anonymity(root, pdf_paths=pdfs)
-            except AnonymityError as exc:
-                raise ExportError(exc.code, str(exc), exc.details) from exc
-            write_anonymity_report(root, anonymity_report)
-            summary = anonymity_report["summary"]
-            if summary["P0"] or summary["P1"]:
-                raise ExportError(
-                    "anonymity_hits",
-                    "公开 PDF 命中姓名/证书号等身份信息，不能正式导出",
-                    {"summary": summary, "report": "review/anonymity-report.json"},
-                )
-            blocking_unknowns = [
-                unknown
-                for item in anonymity_report["files"]
-                for unknown in item.get("unknowns") or []
-                if not isinstance(unknown, dict)
-                or unknown.get("kind") != "image_unscanned"
-            ]
-            # 严格暗标（anonymous 或 require_anonymity 时才走到这里）：
-            # image_unscanned 必须有绑定同一 PDF SHA 的逐页图像审查证据；
-            # 报告先行写盘记录未知项，有证据才放行，无证据阻断。
-            image_without_evidence = _image_unknowns_without_evidence(
-                anonymity_report, visual_review
-            )
-            if blocking_unknowns or image_without_evidence:
-                raise ExportError(
-                    "anonymity_unknown",
-                    "身份排查存在未完成的检查项，不能正式导出",
-                    {
-                        "unknowns": blocking_unknowns + image_without_evidence,
-                        "image_unknowns_without_evidence": image_without_evidence,
-                        "report": "review/anonymity-report.json",
-                    },
-                )
-
         output_root = (
             root / "deliverables" / "draft"
             if draft
@@ -853,17 +810,75 @@ def export_project(
             name = _slug(str(state.get("name") or "tender"))
             files = []
             internal_files = []
+            snapshots = []
             for kind, source, suffix in (
                 ("document", document_pdf, "technical-document"),
                 ("visual", visual_pdf if include_visual else None, "technical-visual"),
             ):
                 if source is None:
                     continue
-                digest = _sha256(source)
-                info = _pdf_info(source)
+                digest = expected_modes[kind]["sha256"]
+                prefix = "" if scan_required else f"{name}-"
+                stem = f"{prefix}{suffix}-{digest[:8]}" + (
+                    "-DRAFT" if draft else ""
+                )
+                target = staging / f"{stem}.pdf"
+                shutil.copy2(source, target)
+                if _sha256(target) != digest:
+                    raise ExportError(
+                        "export_publish_failed",
+                        f"{kind} PDF 与审核时的 PDF 哈希不一致",
+                    )
+                snapshots.append((kind, source, target, digest))
+
+            if scan_required and not draft:
+                pdfs = [target for _, _, target, _ in snapshots]
+                try:
+                    anonymity_report = scan_anonymity(root, pdf_paths=pdfs)
+                except AnonymityError as exc:
+                    raise ExportError(exc.code, str(exc), exc.details) from exc
+                summary = anonymity_report["summary"]
+                if summary["P0"] or summary["P1"]:
+                    failure_report = _write_rejected_scan(root, anonymity_report)
+                    raise ExportError(
+                        "anonymity_hits",
+                        "公开 PDF 命中姓名/证书号等身份信息，不能正式导出",
+                        {"summary": summary, "report": failure_report},
+                    )
+                blocking_unknowns = [
+                    unknown
+                    for item in anonymity_report["files"]
+                    for unknown in item.get("unknowns") or []
+                    if not isinstance(unknown, dict)
+                    or unknown.get("kind") != "image_unscanned"
+                ]
+                # 严格暗标（anonymous 或 require_anonymity 时才走到这里）：
+                # image_unscanned 必须有绑定同一 PDF SHA 的逐页图像审查证据；
+                # 报告先行写盘记录未知项，有证据才放行，无证据阻断。
+                image_without_evidence = _image_unknowns_without_evidence(
+                    anonymity_report, visual_review
+                )
+                if blocking_unknowns or image_without_evidence:
+                    failure_report = _write_rejected_scan(root, anonymity_report)
+                    raise ExportError(
+                        "anonymity_unknown",
+                        "身份排查存在未完成的检查项，不能正式导出",
+                        {
+                            "unknowns": blocking_unknowns + image_without_evidence,
+                            "image_unknowns_without_evidence": image_without_evidence,
+                            "report": failure_report,
+                        },
+                    )
+
+                for item, pdf in zip(anonymity_report["files"], pdfs):
+                    item["file"] = (output_root / pdf.name).as_posix()
+                write_anonymity_report(staging, anonymity_report)
+
+            for kind, source, target, digest in snapshots:
+                info = _pdf_info(target)
                 mode = bid_modes.get(kind, "bright")
                 try:
-                    checks = inspect_pdf(source, anonymous=mode == "anonymous")
+                    checks = inspect_pdf(target, anonymous=mode == "anonymous")
                 except PdfQualityError as exc:
                     raise ExportError(
                         "pdf_quality_failed",
@@ -878,17 +893,6 @@ def export_project(
                         "pdf_quality_failed",
                         f"{kind} PDF 未通过机器检查",
                         {"issues": quality_errors},
-                    )
-                prefix = "" if anonymous else f"{name}-"
-                stem = f"{prefix}{suffix}-{digest[:8]}" + (
-                    "-DRAFT" if draft else ""
-                )
-                target = staging / f"{stem}.pdf"
-                shutil.copy2(source, target)
-                if _sha256(target) != digest:
-                    raise ExportError(
-                        "export_publish_failed",
-                        f"{kind} PDF 复制后哈希不一致",
                     )
                 files.append(
                     {
@@ -961,7 +965,7 @@ def export_project(
                         "summary": anonymity_report["summary"],
                         "report": "review/anonymity-report.json",
                         "report_sha256": _sha256(
-                            root / "review" / "anonymity-report.json"
+                            staging / "review" / "anonymity-report.json"
                         ),
                     }
                     if anonymity_report is not None
@@ -993,12 +997,30 @@ def export_project(
             atomic_write_json(staging / "manifest.json", public_manifest)
             internal_dir = root / "deliverables" / "internal"
             internal_dir.mkdir(parents=True, exist_ok=True)
-            publish_warnings = _publish_staged(
-                staging, output_root, public_manifest
+            record_name = "draft-export-record.json" if draft else "export-record.json"
+            record_path = internal_dir / record_name
+            internal_manifest["publish_warnings"] = []
+            atomic_write_json(staging / "internal" / record_name, internal_manifest)
+            stage = state.setdefault("stages", {}).setdefault(
+                "delivery",
+                {"status": "not_started", "started_at": None, "finished_at": None,
+                 "artifacts": [], "errors": []},
             )
-            internal_manifest["publish_warnings"] = publish_warnings
-            atomic_write_json(
-                internal_dir / "export-record.json", internal_manifest
+            if not draft or stage.get("status") != "completed":
+                stage["status"] = "needs_review" if draft else "completed"
+                stage["started_at"] = stage.get("started_at") or utc_now()
+                stage["finished_at"] = None if draft else utc_now()
+            # 仅更新本模式的条目，保留另一模式的清单及内审记录。
+            artifacts = {a["path"]: a for a in stage.get("artifacts", [])}
+            for artifact_id, path in (
+                ("draft-manifest" if draft else "public-manifest", output_root / "manifest.json"),
+                ("draft-export-record" if draft else "export-record", record_path),
+            ):
+                rel = path.relative_to(root).as_posix()
+                artifacts[rel] = {"artifact_id": artifact_id, "path": rel}
+            stage["artifacts"] = list(artifacts.values())
+            internal_manifest["publish_warnings"] = _publish_staged(
+                staging, output_root, public_manifest, record_path, state
             )
         except Exception as exc:
             try:
@@ -1006,32 +1028,8 @@ def export_project(
             except ExportError as cleanup_exc:
                 exc.add_note(str(cleanup_exc))
             raise
-
-        stage = state.setdefault("stages", {}).setdefault(
-            "delivery",
-            {"status": "not_started", "started_at": None, "finished_at": None, "artifacts": [], "errors": []},
-        )
-        stage["status"] = "needs_review" if draft else "completed"
-        stage["started_at"] = stage.get("started_at") or utc_now()
-        stage["finished_at"] = None if draft else utc_now()
-        existing = [
-            a
-            for a in stage.get("artifacts", [])
-            if a.get("path") not in (
-                "deliverables/public/manifest.json",
-                "deliverables/draft/manifest.json",
-            )
-        ]
-        stage["artifacts"] = existing + [
-            {
-                "artifact_id": "public-manifest" if not draft else "draft-manifest",
-                "path": (
-                    "deliverables/public/manifest.json"
-                    if not draft
-                    else "deliverables/draft/manifest.json"
-                ),
-            },
-            {"artifact_id": "export-record", "path": "deliverables/internal/export-record.json"},
-        ]
-        save_state(root, state)
+        try:
+            _cleanup_quiet(staging, root / "deliverables")
+        except ExportError as exc:
+            internal_manifest["publish_warnings"].append({"code": exc.code, "message": str(exc)})
         return internal_manifest
