@@ -29,8 +29,8 @@
   等价 ASCII 标点、移除全部空白；不做大小写折叠。
 - 图号图注配对：以人工标注的图/表条目为分母；同一规范化标签
   （``图 x-y`` / ``表 x-y``，全半角与空格不计）下图注文本归一化相等
-  （人工未给图注文本时以识别侧图注非空为准）计为正确；缺图、缺注、
-  图注不符分别列出，多出的识别标签单列 ``extra_labels``。
+  （人工未给图注文本时不计正确，只单列未核实计数，避免虚假通过）；
+  缺图、缺注、图注不符分别列出，多出的识别标签单列 ``extra_labels``。
 - 表格单元格：以人工标注单元格（行/列/文本）为分母，同坐标文本
   按 CER 归一化后相等计为正确；多出、缺失、不符分别列出。
   单元格坐标重复属于标注歧义，直接报错。
@@ -622,7 +622,11 @@ def load_s38_queue(path: Path | str | None = None) -> dict:
                     "queue_unreadable", "s38 队列记录不是合法 JSON", {"page_id": str(page_id)}
                 ) from exc
             if not isinstance(record, dict):
-                continue
+                raise BookQualityError(
+                    "queue_unreadable",
+                    "s38 队列记录不是 JSON 对象，拒绝使用（不静默跳过预测记录）",
+                    {"page_id": str(page_id), "category": "corrupt_record"},
+                )
             response = record.get("response")
             if isinstance(response, dict):
                 text = str(response.get("response") or "")
@@ -869,10 +873,13 @@ def evaluate_caption_pairing(
 ) -> dict:
     """图号图注配对正确率：正确配对数 / 人工标注条目数。
 
-    有标签的标注条目为分母；无标签标注计入分母但不可能正确，
-    并列入 ``uncovered_items``。图注文本比较用 CER 归一化；当人工
-    未给图注文本时，仅以识别侧图注非空计正确，文本本身标未核实
-    （``unverified_caption_text``）。分母为 0 时 unavailable。
+    有标签的标注条目为分母；无标签标注计入分母但不可能正确。
+    图注文本比较用 CER 归一化。人工未给图注文本时，该条不计正确，
+    只计入 ``unverified_count`` 并列入未覆盖类型
+    （``unverified_caption_text``），因此不以未核实文本虚增分子；
+    若全部条目皆未核实则正确率为 0 且不通过（分母非 0 时 available
+    但 passed=False）。不落全文：仅输出规范化标签与状态计数。
+    分母为 0 时 unavailable。
     """
     reference = flatten_caption_items(reference_items)
     hypothesis = flatten_caption_items(hypothesis_items)
@@ -883,6 +890,7 @@ def evaluate_caption_pairing(
     ref_labels = {i["label"] for i in reference if i.get("label")}
 
     correct = 0
+    unverified_count = 0
     missing_figure: list[str] = []
     missing_caption: list[str] = []
     mismatched: list[dict] = []
@@ -900,7 +908,7 @@ def evaluate_caption_pairing(
         if label:
             by_kind[kind_key]["denominator"] += 1
         if not label:
-            uncovered_items.append({"caption": ref_caption, "reason": "unlabeled_reference"})
+            uncovered_items.append({"label": None, "reason": "unlabeled_reference"})
             continue
         candidates = hyp_by_label.get(label, [])
         if not candidates:
@@ -915,19 +923,12 @@ def evaluate_caption_pairing(
             elif all(not hc.strip() for hc in hyp_captions):
                 missing_caption.append(label)
             else:
-                mismatched.append(
-                    {
-                        "label": label,
-                        "reference_caption": ref_caption,
-                        "hypothesis_caption": hyp_captions[0],
-                    }
-                )
+                mismatched.append({"label": label, "status": "caption_text_mismatch"})
         else:
+            # 人工图注为空：文本未核实，不计正确（识别侧非空也只是单列计数）。
             unverified_text = True
-            if any(hc.strip() for hc in hyp_captions):
-                correct += 1
-                by_kind[kind_key]["correct"] += 1
-            else:
+            unverified_count += 1
+            if not any(hc.strip() for hc in hyp_captions):
                 missing_caption.append(label)
 
     denominator = len(reference)
@@ -967,6 +968,8 @@ def evaluate_caption_pairing(
         "numerator": correct,
         "denominator": denominator,
         "rate": float(rate) if rate is not None else None,
+        "unverified_count": unverified_count,
+        "verified_rate": float(rate) if rate is not None else None,
         "missing_figure_labels": missing_figure,
         "missing_caption_labels": missing_caption,
         "mismatched_labels": mismatched,
@@ -1231,23 +1234,19 @@ def evaluate_table_cells(
     for key, cell in ref_by_key.items():
         hyp = hyp_by_key.get(key)
         if hyp is None:
-            missing.append({"table": key[0], "row": key[1], "col": key[2], "text": cell["text"]})
+            missing.append(
+                {"table": key[0], "row": key[1], "col": key[2], "status": "missing"}
+            )
         elif normalize_for_cer(cell["text"]) == normalize_for_cer(hyp["text"]):
             correct += 1
         else:
             mismatched.append(
-                {
-                    "table": key[0],
-                    "row": key[1],
-                    "col": key[2],
-                    "reference": cell["text"],
-                    "hypothesis": hyp["text"],
-                }
+                {"table": key[0], "row": key[1], "col": key[2], "status": "mismatched"}
             )
     extra: list[dict] = []
-    for key, cell in hyp_by_key.items():
+    for key in hyp_by_key:
         if key not in ref_by_key:
-            extra.append({"table": key[0], "row": key[1], "col": key[2], "text": cell["text"]})
+            extra.append({"table": key[0], "row": key[1], "col": key[2], "status": "extra"})
     denominator = len(ref_by_key)
     rate = _fraction_rate(correct, denominator)
     precision = _fraction_rate(correct, len(hyp_by_key))
@@ -1834,6 +1833,14 @@ def _aggregate_metrics(case_results: Sequence[dict], config: FrozenEvalConfig) -
     pairing["extra_labels"] = sorted(
         {label for c in case_results if c.get("_pairing") for label in c["_pairing"].get("extra_labels", [])}
     )
+    pairing["unverified_count"] = sum(
+        int(c["_pairing"].get("unverified_count", 0) or 0)
+        for c in case_results if c.get("_pairing")
+    )
+    pairing["mismatched_count"] = sum(
+        len(c["_pairing"].get("mismatched_labels", []))
+        for c in case_results if c.get("_pairing")
+    )
     by_kind_pairing: dict[str, dict] = {}
     for kind_key in ("figure", "table"):
         num = sum(
@@ -1939,6 +1946,7 @@ def evaluate_cases(
     case_results: list[dict] = []
     pending_items: list[dict] = []
     source_counts: Counter = Counter()
+    seen_page_ids: set[str] = set()
 
     for case in cases:
         if not isinstance(case, Mapping):
@@ -1946,6 +1954,13 @@ def evaluate_cases(
         page_id = case.get("page_id")
         if not isinstance(page_id, str) or not page_id.strip():
             raise BookQualityError("case_invalid", "评测用例缺少 page_id")
+        if page_id in seen_page_ids:
+            raise BookQualityError(
+                "case_invalid",
+                f"评测用例 page_id 重复：{page_id}（拒绝重复计数）",
+                {"page_id": page_id, "category": "duplicate_page_id"},
+            )
+        seen_page_ids.add(page_id)
         held = held_by_page.get(page_id, {})
         stratum = (
             case.get("status")
@@ -2288,7 +2303,7 @@ def _cmd_template(args: argparse.Namespace) -> int:
                 "page_count": summary["record_count"],
                 "by_status": summary["by_status"],
                 "by_category": summary["by_category"],
-                "output": str(written),
+                "output_file": written.name,
             },
             ensure_ascii=False,
         )
@@ -2378,8 +2393,8 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
                     for name, metric in report["metrics"].items()
                 },
                 "pending_count": len(report.get("pending_items", [])),
-                "report": str(report_path),
-                "template": str(template_path) if has_pending else None,
+                "report_file": report_path.name,
+                "template_file": template_path.name if has_pending else None,
                 "template_written": template_written,
             },
             ensure_ascii=False,

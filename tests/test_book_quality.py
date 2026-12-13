@@ -172,6 +172,39 @@ def test_caption_pairing_from_text_blocks_extra_and_unlabeled() -> None:
     assert bq.flatten_caption_items(blocks) == [{"label": "图1-1", "caption": "系统结构"}]
 
 
+def test_caption_unverified_human_text_not_counted_correct() -> None:
+    """M3：人工图注为空时识别侧非空只算未核实，不得计正确或使 passed=True。"""
+    reference = [
+        {"label": "图1-1", "caption": ""},
+        {"label": "图1-2", "caption": "系统结构示意图说明文字"},
+    ]
+    hypothesis = [
+        {"label": "图1-1", "caption": "识别侧图注全文XYZ"},
+        {"label": "图1-2", "caption": "系统结构示意图说明文字"},
+    ]
+    result = bq.evaluate_caption_pairing(reference, hypothesis)
+    assert result["numerator"] == 1 and result["denominator"] == 2
+    assert result["unverified_count"] == 1
+    assert result["rate"] == pytest.approx(0.5)
+    assert result["passed"] is False
+    assert "unverified_caption_text" in result["uncovered_types"]
+    # 图注全文不得进入结果（M5）。
+    blob = json.dumps(result, ensure_ascii=False)
+    assert "识别侧图注全文XYZ" not in blob
+    assert "系统结构示意图说明文字" not in blob
+
+    # 全部未核实时：分母非 0、分子 0，不通过（不是 unavailable，也不是通过）。
+    only_unverified = bq.evaluate_caption_pairing(
+        [{"label": "图1-1", "caption": ""}],
+        [{"label": "图1-1", "caption": "只有识别侧的文字"}],
+    )
+    assert only_unverified["status"] == "available"
+    assert only_unverified["numerator"] == 0
+    assert only_unverified["rate"] == 0.0
+    assert only_unverified["passed"] is False
+    assert only_unverified["unverified_count"] == 1
+
+
 def test_caption_and_cell_zero_denominator_unavailable() -> None:
     pairing = bq.evaluate_caption_pairing([], [{"label": "图1-1", "caption": "x"}])
     assert pairing["status"] == "unavailable"
@@ -222,8 +255,11 @@ def test_table_cells_missing_extra_and_mismatched() -> None:
     assert [(c["row"], c["col"]) for c in result["missing_cells"]] == [(2, 1)]
     assert [(c["row"], c["col"]) for c in result["extra_cells"]] == [(3, 0)]
     assert len(result["mismatched_cells"]) == 1
-    assert result["mismatched_cells"][0]["reference"] == "投资"
-    assert result["mismatched_cells"][0]["hypothesis"] == "投资额"
+    assert result["mismatched_cells"][0]["status"] == "mismatched"
+    assert result["mismatched_cells"][0]["table"] == "表2-1"
+    assert "text" not in result["missing_cells"][0]
+    assert "text" not in result["extra_cells"][0]
+    assert "reference" not in result["mismatched_cells"][0]
     assert {"missing_cells", "mismatched_cells", "extra_cells"} <= set(result["uncovered_types"])
 
 
@@ -425,6 +461,36 @@ def test_s38_queue_meta_freezes_config_and_text_is_only_for_private_use(tmp_path
     assert from_file.fingerprint() == cfg.fingerprint()
 
 
+def test_s38_queue_non_dict_record_fails_closed(tmp_path: Path) -> None:
+    """M2：队列中合法 JSON 但非字典的记录不得静默跳过（fail-closed）。"""
+    import hashlib
+    import sqlite3
+
+    db_path = tmp_path / "bad-queue.sqlite"
+    meta = {"model": _SYNTH_MODEL["name"], "digest": "f" * 64, "prompt": "OCR:"}
+
+    def sig(pid: str, status: str, raw: str) -> str:
+        blob = json.dumps([pid, status, raw], sort_keys=True).encode("utf-8")
+        return hashlib.sha256(blob).hexdigest()
+
+    with sqlite3.connect(db_path) as db:
+        db.executescript(
+            "CREATE TABLE meta(config TEXT);"
+            "CREATE TABLE pages(id TEXT PRIMARY KEY,root TEXT,book TEXT,status TEXT,record TEXT,checksum TEXT);"
+        )
+        db.execute("INSERT INTO meta VALUES (?)", (json.dumps(meta),))
+        pid, status = "synth-source#p1", "review"
+        raw = json.dumps(["not", "a", "dict"], ensure_ascii=False)  # checksum 合法、类型非法
+        db.execute(
+            "INSERT INTO pages VALUES (?,?,?,?,?,?)",
+            (pid, "r", "b", status, raw, sig(pid, status, raw)),
+        )
+    with pytest.raises(bq.BookQualityError) as ei:
+        bq.load_s38_queue(db_path)
+    assert ei.value.code == "queue_unreadable"
+    assert "不是 JSON 对象" in str(ei.value)
+
+
 # ---------------------------------------------------------------------------
 # 留验记录：16 条、分层、计数、脱敏
 # ---------------------------------------------------------------------------
@@ -622,6 +688,74 @@ def test_merge_human_template_filled_case_evaluates() -> None:
     assert report["reference_sources"] == {"human_transcription": 1}
 
 
+def test_evaluate_cases_rejects_duplicate_page_id() -> None:
+    """M3：重复 page_id 入口报错，禁止聚合重复计数。"""
+    case = {
+        "page_id": "synth-source#p1",
+        "status": "native_ok",
+        "reference_source": "human_transcription",
+        "reference_text": "人工正文",
+        "hypothesis_text": "人工正文",
+    }
+    with pytest.raises(bq.BookQualityError) as ei:
+        bq.evaluate_cases([case, dict(case)], _config())
+    assert ei.value.code == "case_invalid"
+    assert "重复" in str(ei.value)
+
+
+def test_report_contains_no_long_caption_or_cell_text() -> None:
+    """M5：报告(私有目录落盘内容)只留标签/坐标/状态与计数，不留图注/单元格全文。"""
+    long_caption_ref = "人工图注长文本甲乙丙丁戊己庚辛壬癸共十字符余"
+    long_caption_hyp = "识别图注长文本完全不同的另一段说明文字"
+    long_cell_ref = "人工单元格长文本一二三四五六七八九十"
+    long_cell_hyp = "识别单元格长文本完全不同的一段内容"
+    cases = [
+        {
+            "page_id": "synth-source#p1",
+            "status": "native_ok",
+            "category": "table",
+            "reference_source": "human_transcription",
+            "reference_text": "正文人工对照短句。",
+            "hypothesis_text": "正文人工对照短句。",
+            "reference_captions": [{"label": "图1-1", "caption": long_caption_ref}],
+            "hypothesis_captions": [{"label": "图1-1", "caption": long_caption_hyp}],
+            "reference_cells": [
+                {"table": "表2-1", "row": 0, "col": 0, "text": long_cell_ref},
+                {"table": "表2-1", "row": 0, "col": 1, "text": "仅在参考侧的长单元格文本"},
+            ],
+            "hypothesis_cells": [
+                {"table": "表2-1", "row": 0, "col": 0, "text": long_cell_hyp},
+                {"table": "表2-1", "row": 5, "col": 5, "text": "仅在识别侧多出的长单元格文本"},
+            ],
+        }
+    ]
+    report = bq.evaluate_cases(cases, _config())
+    blob = json.dumps(report, ensure_ascii=False)
+    for forbidden in (
+        long_caption_ref,
+        long_caption_hyp,
+        long_cell_ref,
+        long_cell_hyp,
+        "仅在参考侧的长单元格文本",
+        "仅在识别侧多出的长单元格文本",
+    ):
+        assert forbidden not in blob
+    # 分子/分母、差异计数、标签与状态仍在。
+    assert report["metrics"]["caption_pairing"]["denominator"] == 1
+    assert report["metrics"]["caption_pairing"]["mismatched_count"] == 1
+    assert report["metrics"]["table_cells"]["denominator"] == 2
+    assert report["metrics"]["table_cells"]["missing_cell_count"] == 1
+    assert report["metrics"]["table_cells"]["mismatched_cell_count"] == 1
+    assert report["metrics"]["table_cells"]["extra_cell_count"] == 1
+    case_metric = report["cases"][0]["metrics"]
+    assert case_metric["caption_pairing"]["mismatched_labels"] == [
+        {"label": "图1-1", "status": "caption_text_mismatch"}
+    ]
+    assert case_metric["table_cells"]["missing_cells"][0]["status"] == "missing"
+    assert case_metric["table_cells"]["extra_cells"][0]["status"] == "extra"
+    assert case_metric["table_cells"]["mismatched_cells"][0]["status"] == "mismatched"
+
+
 def test_evaluate_zero_denominator_case_does_not_fake_pass() -> None:
     case = {
         "page_id": "synth-source#p1",
@@ -642,7 +776,7 @@ def test_evaluate_zero_denominator_case_does_not_fake_pass() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_cli_template_and_evaluate_with_synthetic_files(tmp_path: Path) -> None:
+def test_cli_template_and_evaluate_with_synthetic_files(tmp_path: Path, capsys) -> None:
     held_path = _write_held(tmp_path, _synth_held_jobs())
     out_dir = tmp_path / "private-out"
     rc = bq.main(
@@ -655,6 +789,11 @@ def test_cli_template_and_evaluate_with_synthetic_files(tmp_path: Path) -> None:
     assert rc == 0
     template = json.loads((out_dir / "template.json").read_text(encoding="utf-8"))
     assert template["status"] == "pending" and template["page_count"] == 16
+    # L1：stdout 只回文件名，不打印绝对路径。
+    out_cli = capsys.readouterr().out
+    payload_cli = json.loads(out_cli)
+    assert payload_cli["output_file"] == "template.json"
+    assert str(out_dir) not in out_cli and str(tmp_path) not in out_cli
 
     queue_path = _make_s38_queue(tmp_path, held_ids=set())
     report_dir = tmp_path / "report-out"
@@ -668,6 +807,11 @@ def test_cli_template_and_evaluate_with_synthetic_files(tmp_path: Path) -> None:
     )
     # 缺人工对照 -> unavailable 的诚实退出码 2（不冒充通过）。
     assert rc == 2
+    eval_cli = capsys.readouterr().out
+    eval_payload = json.loads(eval_cli)
+    assert eval_payload["report_file"] == "book-quality-report.json"
+    assert eval_payload["template_file"] == "human-transcription-template.json"
+    assert str(report_dir) not in eval_cli and str(tmp_path) not in eval_cli
     report = json.loads((report_dir / "book-quality-report.json").read_text(encoding="utf-8"))
     assert report["status"] == "unavailable"
     assert report["frozen_config"]["model_summary"]["digest_prefix"] == "f" * 16
