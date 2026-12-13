@@ -11,22 +11,36 @@ import copy
 import pytest
 
 from tenderblueprint.distill.book_contracts import CARD_REQUIRED_FIELDS, block_id
+import json
+
 from tenderblueprint.distill.book_pilot import (
     PILOT_DISCIPLINES,
     PILOT_REQUIRED_FIELDS,
     PilotError,
     assert_no_holdout,
+    body_fingerprint,
     build_42_class_report,
     build_derived_views,
     build_four_discipline_drafts,
     build_pilot_card,
     formal_write,
     is_holdout_block,
+    load_holdout_page_ids,
     mark_sources_revoked,
     promote_to_pending,
     summarize_pilot_cards,
     validate_pilot_card,
     views_stale,
+)
+
+# 合成留验清册：每本合成书留一页作留验（页文本仍为合成，不参与制卡）
+HELD = frozenset(
+    {
+        "dst-aaaaaaaaaaaa#p99",
+        "dst-bbbbbbbbbbbb#p99",
+        "dst-cccccccccccc#p99",
+        "dst-dddddddddddd#p99",
+    }
 )
 
 SOURCE_META = {
@@ -127,6 +141,10 @@ def _specs(reviewed: bool = False) -> dict[str, dict]:
     }
 
 
+def _four(reviewed: bool = False):
+    return build_four_discipline_drafts(_specs(reviewed), holdout_page_ids=HELD)
+
+
 def test_four_professions_one_card_each_and_17_fields():
     assert PILOT_REQUIRED_FIELDS == (
         "capability_id", "version", "discipline", "process", "source_summary",
@@ -135,7 +153,7 @@ def test_four_professions_one_card_each_and_17_fields():
         "visual_intent", "review", "status",
     )
     assert len(PILOT_REQUIRED_FIELDS) == 17
-    cards = build_four_discipline_drafts(_specs())
+    cards = _four()
     assert set(cards) == set(PILOT_DISCIPLINES) == {"房建", "改造", "机电", "防水"}
     for discipline, card in cards.items():
         assert card["discipline"] == discipline
@@ -153,6 +171,12 @@ def test_four_professions_one_card_each_and_17_fields():
     waterproof = cards["防水"]
     assert waterproof["figure_name"].startswith("图 3-2")
     assert waterproof["figure_locator"] == waterproof["evidence"][-1]["block_id"]
+    # L2：图定位为块级
+    assert waterproof["locator_kind"] == "block"
+    # L2：无图卡定位为页级（figure_locator 仍为原页 ID 口径，向后兼容）
+    assert cards["房建"]["locator_kind"] == "page"
+    assert cards["房建"]["figure_locator"] == "dst-aaaaaaaaaaaa#p3"
+    assert "#b" not in cards["房建"]["figure_locator"]
 
 
 def test_four_discipline_gate_requires_exactly_four():
@@ -165,7 +189,7 @@ def test_four_discipline_gate_requires_exactly_four():
 
 
 def test_evidence_unverified_stays_internal_draft_candidate():
-    cards = build_four_discipline_drafts(_specs(reviewed=False))
+    cards = _four(False)
     for card in cards.values():
         assert card["status"] == "candidate"
         assert card["draft_tier"] == "internal_draft"
@@ -183,7 +207,7 @@ def test_evidence_unverified_stays_internal_draft_candidate():
 
 
 def test_verified_candidate_can_go_pending_but_never_reusable_automatically():
-    card = build_four_discipline_drafts(_specs(reviewed=True))["防水"]
+    card = _four(True)["防水"]
     assert card["evidence_verified"] is True
     assert card["draft_tier"] == "verified_candidate"
     assert card["status"] == "candidate"  # 复核齐全也不自动晋级
@@ -194,14 +218,14 @@ def test_verified_candidate_can_go_pending_but_never_reusable_automatically():
 
 
 def test_formal_write_always_rejected():
-    cards = build_four_discipline_drafts(_specs(reviewed=True))
+    cards = _four(True)
     for card in cards.values():
         assert card["formal_write_allowed"] is False
         with pytest.raises(PilotError) as excinfo:
             formal_write(card, destination="正式库（测试虚拟目标，不落盘）")
         assert excinfo.value.code == "pilot_formal_write_forbidden"
         assert excinfo.value.details["formal_write_allowed"] is False
-    unverified = build_four_discipline_drafts(_specs(reviewed=False))["房建"]
+    unverified = _four(False)["房建"]
     with pytest.raises(PilotError) as excinfo:
         formal_write(unverified)
     assert excinfo.value.details["evidence_verified"] is False
@@ -217,12 +241,13 @@ def test_holdout_pages_rejected_in_all_markings():
     ]
     good = _blk("dst-aaaaaaaaaaaa", 11, 2, "paragraph", "防水层收头应固定牢固，密封材料封边。")
     for held in variants:
-        assert is_holdout_block(held) is True
+        assert is_holdout_block(held, HELD) is True
         with pytest.raises(PilotError) as excinfo:
             build_pilot_card(
                 capability_id="pilot.holdout.test",
                 discipline="防水",
                 blocks=[held, good],
+                holdout_page_ids=HELD,
                 card_fields=_fields("屋面防水细部施工", "防水", "屋面防水", "屋面"),
                 source_meta=SOURCE_META,
             )
@@ -243,22 +268,25 @@ def test_evidence_missing_and_unusable_pages_rejected():
             capability_id="pilot.empty.test",
             discipline="防水",
             blocks=[],
+            holdout_page_ids=HELD,
             card_fields=_fields("屋面防水细部施工", "防水", "屋面防水", "屋面"),
         )
     assert excinfo.value.code == "card_evidence_missing"
     blank = _blk("dst-dddddddddddd", 12, 1, "paragraph", "", status="blank")
-    with pytest.raises(PilotError):
+    with pytest.raises(PilotError) as excinfo:
         build_pilot_card(
             capability_id="pilot.blank.test",
             discipline="防水",
             blocks=[blank],
+            holdout_page_ids=HELD,
             card_fields=_fields("屋面防水细部施工", "防水", "屋面防水", "屋面"),
             source_meta=SOURCE_META,
         )
+    assert excinfo.value.code == "pilot_page_status_ineligible"
 
 
 def test_revocation_invalidates_body_and_figures_together():
-    cards = build_four_discipline_drafts(_specs(reviewed=True))
+    cards = _four(True)
     roof = cards["防水"]
     views_before = {cid: build_derived_views(c) for cid, c in cards.items()}
     assert views_before["防水"]["valid"] is True and views_before["防水"]["body"]
@@ -279,7 +307,7 @@ def test_revocation_invalidates_body_and_figures_together():
 
 
 def test_42_class_report_structure_new_revise_defer_and_overlap():
-    cards = build_four_discipline_drafts(_specs())
+    cards = _four()
     history = [
         {"module_id": "hist.roof", "topics": ["屋面防水"]},
         {"module_id": "hist.pipe", "topics": ["给排水"]},
@@ -326,8 +354,194 @@ def test_42_class_report_structure_new_revise_defer_and_overlap():
 
 
 def test_pilot_card_private_path_guard():
-    card = build_four_discipline_drafts(_specs())["房建"]
+    card = _four()["房建"]
     broken = copy.deepcopy(card)
     broken["source_summary"] = "来源 D:\\private\\book.pdf"
     errors = validate_pilot_card(broken)
     assert any("私有路径" in e for e in errors)
+
+
+# --- H1：白名单执法、留验大小写/字段变体、缺清册 fail-closed、held.json 入口 ---
+
+
+def test_holdout_case_and_field_variants_rejected():
+    base = _blk("dst-aaaaaaaaaaaa", 21, 1, "paragraph", "合成正文：基层应平整干燥。")
+    variants = [
+        {**copy.deepcopy(base), "split": "HOLDOUT"},
+        {**copy.deepcopy(base), "split": " Holdout "},
+        {**copy.deepcopy(base), "page_status": "HoldOut"},
+        {**copy.deepcopy(base), "source_status": "HOLDOUT"},
+        {**copy.deepcopy(base), "status": "HOLDOUT"},
+        {**copy.deepcopy(base), "flags": ["Holdout"]},
+        {**copy.deepcopy(base), "holdout": "true"},
+        {**copy.deepcopy(base), "is_holdout": "YES"},
+        {**copy.deepcopy(base), "held": True},
+    ]
+    for held in variants:
+        assert is_holdout_block(held, HELD) is True, held
+        with pytest.raises(PilotError) as excinfo:
+            build_pilot_card(
+                capability_id="pilot.holdout.variant",
+                discipline="防水",
+                blocks=[held],
+                holdout_page_ids=HELD,
+                card_fields=_fields("屋面防水细部施工", "防水", "屋面防水", "屋面"),
+                source_meta=SOURCE_META,
+            )
+        assert excinfo.value.code == "pilot_holdout_page_forbidden"
+    # 大小写变体的清册条目同样命中（归一比对）
+    assert is_holdout_block(copy.deepcopy(base), holdout_page_ids={" DST-AAAAAAAAAAAA#P21 "}) is True
+    # 正常调试页不误拦
+    assert is_holdout_block(base, HELD) is False
+    assert is_holdout_block({**copy.deepcopy(base), "split": "Debug"}, HELD) is False
+
+
+def test_page_status_whitelist_rejects_pending_review_and_unknown():
+    good_fields = _fields("屋面防水细部施工", "防水", "屋面防水", "屋面")
+    for status in ("ocr_pending", "review_required", "image_plate", "skipped", "weird_state", ""):
+        block = _blk("dst-dddddddddddd", 22, 1, "paragraph", "合成正文：防水层收头应固定牢固。", status=status)
+        with pytest.raises(PilotError) as excinfo:
+            build_pilot_card(
+                capability_id="pilot.status.test",
+                discipline="防水",
+                blocks=[block],
+                holdout_page_ids=HELD,
+                card_fields=copy.deepcopy(good_fields),
+                source_meta=SOURCE_META,
+            )
+        assert excinfo.value.code == "pilot_page_status_ineligible", status
+    # 混合：好块 + ocr_pending 块整卡拒绝（不静默丢块凑卡）
+    good = _blk("dst-dddddddddddd", 22, 1, "paragraph", "合成正文一：防水层收头应固定牢固。")
+    pending = _blk("dst-dddddddddddd", 22, 2, "paragraph", "合成正文二：附加层应压实。", status="ocr_pending")
+    with pytest.raises(PilotError):
+        build_pilot_card(
+            capability_id="pilot.status.mix",
+            discipline="防水",
+            blocks=[good, pending],
+            holdout_page_ids=HELD,
+            card_fields=copy.deepcopy(good_fields),
+            source_meta=SOURCE_META,
+        )
+    # 大小写变体白名单：OCR_OK 放行
+    upper = _blk("dst-dddddddddddd", 23, 1, "paragraph", "合成正文：防水层收头应固定牢固。", status="OCR_OK")
+    card = build_pilot_card(
+        capability_id="pilot.status.upper",
+        discipline="防水",
+        blocks=[upper],
+        holdout_page_ids=HELD,
+        card_fields=copy.deepcopy(good_fields),
+        source_meta=SOURCE_META,
+    )
+    assert card["evidence"]
+
+
+def test_missing_holdout_set_fails_closed_and_held_json_entry(tmp_path):
+    block = _blk("dst-dddddddddddd", 24, 1, "paragraph", "合成正文：防水层收头应固定牢固。")
+    fields = _fields("屋面防水细部施工", "防水", "屋面防水", "屋面")
+    # 显式 None（未提供集合）fail-closed
+    with pytest.raises(PilotError) as excinfo:
+        build_pilot_card(
+            capability_id="pilot.held.missing",
+            discipline="防水",
+            blocks=[block],
+            holdout_page_ids=None,
+            card_fields=copy.deepcopy(fields),
+            source_meta=SOURCE_META,
+        )
+    assert excinfo.value.code == "pilot_holdout_set_unavailable"
+    # assert_no_holdout 同样 fail-closed
+    with pytest.raises(PilotError) as excinfo:
+        assert_no_holdout([block])
+    assert excinfo.value.code == "pilot_holdout_set_unavailable"
+    # 四专业入口缺清册亦 fail-closed
+    with pytest.raises(PilotError):
+        build_four_discipline_drafts(_specs())
+    # 合成 held.json 显式加载入口
+    held_path = tmp_path / "held.json"
+    held_path.write_text(
+        json.dumps({"holdout_page_ids": ["dst-dddddddddddd#p99"]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    loaded = load_holdout_page_ids(held_path)
+    assert loaded == frozenset({"dst-dddddddddddd#p99"})
+    card = build_pilot_card(
+        capability_id="pilot.held.loaded",
+        discipline="防水",
+        blocks=[block],
+        holdout_page_ids=loaded,
+        card_fields=copy.deepcopy(fields),
+        source_meta=SOURCE_META,
+    )
+    assert card["evidence"]
+    # 缺失文件 fail-closed，不返回空集
+    with pytest.raises(PilotError) as excinfo:
+        load_holdout_page_ids(tmp_path / "missing.json")
+    assert excinfo.value.code == "pilot_holdout_set_unavailable"
+
+
+# --- M4：重复块、外部撤销清单、正文原地修改检出 ---
+
+
+def test_duplicate_block_ids_rejected_before_card_build():
+    first = _blk("dst-dddddddddddd", 25, 1, "paragraph", "合成正文一：防水层收头应固定牢固。")
+    duplicate = copy.deepcopy(first)
+    with pytest.raises(PilotError) as excinfo:
+        build_pilot_card(
+            capability_id="pilot.dup.test",
+            discipline="防水",
+            blocks=[first, duplicate],
+            holdout_page_ids=HELD,
+            card_fields=_fields("屋面防水细部施工", "防水", "屋面防水", "屋面"),
+            source_meta=SOURCE_META,
+        )
+    assert excinfo.value.code == "pilot_duplicate_block"
+    # 终检同样拦手工拼装的重复证据卡
+    card = _four()["防水"]
+    broken = copy.deepcopy(card)
+    broken["evidence"] = [card["evidence"][0], copy.deepcopy(card["evidence"][0])]
+    assert any("证据 block_id 重复" in e for e in validate_pilot_card(broken))
+
+
+def test_external_revoked_sources_invalidate_views():
+    card = _four(True)["防水"]
+    before = build_derived_views(card)
+    assert before["valid"] is True and before["body"]
+    # 外部撤销清单单独传入即失效（卡内 revoked_sources 为空）
+    assert card.get("revoked_sources") in ([], None)
+    after = build_derived_views(card, revoked_sources=["dst-dddddddddddd"])
+    assert after["valid"] is False and after["invalidated"] is True
+    assert after["body"] == [] and after["figures"] == []
+    assert "dst-dddddddddddd" in after["revoked_sources"]
+    # 旧视图对外部撤销清单变化判陈旧；无外部清单时不误判
+    assert views_stale(before, card, revoked_sources=["dst-dddddddddddd"]) is True
+    assert views_stale(before, card) is False
+
+
+def test_body_fingerprint_detects_inplace_mutation():
+    card = _four()["防水"]
+    view = build_derived_views(card)
+    assert view["body_fingerprint"] == body_fingerprint(card)
+    assert views_stale(view, card) is False
+    mutated = copy.deepcopy(card)
+    mutated["body_blocks"][0]["text"] = "合成正文被原地篡改。"
+    assert body_fingerprint(mutated) != body_fingerprint(card)
+    assert views_stale(view, mutated) is True
+    grown = copy.deepcopy(card)
+    grown["body_blocks"].append(copy.deepcopy(grown["body_blocks"][0]))
+    grown["body_blocks"][-1]["id"] = "b99"
+    assert views_stale(view, grown) is True
+    # 无指纹旧视图按陈旧处理（须重建）
+    legacy = copy.deepcopy(view)
+    del legacy["body_fingerprint"]
+    assert views_stale(legacy, card) is True
+
+
+def test_locator_kind_consistency_validation():
+    card = _four()["防水"]
+    assert card["locator_kind"] == "block"
+    broken = copy.deepcopy(card)
+    broken["locator_kind"] = "page"
+    assert any("locator_kind=page" in e for e in validate_pilot_card(broken))
+    broken_value = copy.deepcopy(card)
+    broken_value["locator_kind"] = "weird"
+    assert any("locator_kind 不合法" in e for e in validate_pilot_card(broken_value))
