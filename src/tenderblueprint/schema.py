@@ -57,6 +57,10 @@ SCHEMAS = {
     "calendar": "calendar.schema.json",
     "review_plan": "review-plan.schema.json",
     "derive_result": "derive-result.schema.json",
+    "standard_version": "standard-version.schema.json",
+    "standard_change": "standard-change.schema.json",
+    "standard_clause": "standard-clause.schema.json",
+    "project_standard_decision": "project-standard-decision.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
