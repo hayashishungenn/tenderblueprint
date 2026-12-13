@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/standard-clause.schema.json",
+  "title": "StandardClause",
+  "description": "条文证据（S44）。只存定位与核查摘要（excerpt_summary），不存标准全文。数值 value/unit 未核实时为 null，不得填经验值。review_status 取 contracts.REVIEW_STATUSES。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["clause_id", "standard_id", "standard_code", "clause_no", "discipline", "process", "project_types", "include_conditions", "exclude_conditions", "page", "unit", "excerpt_summary", "review_status"],
+  "properties": {
+    "clause_id": { "type": "string", "minLength": 1 },
+    "standard_id": { "type": "string", "minLength": 1 },
+    "standard_code": { "type": "string", "minLength": 1 },
+    "clause_no": { "type": "string", "minLength": 1 },
+    "chapter": { "type": ["string", "null"] },
+    "discipline": { "type": "string", "minLength": 1 },
+    "process": { "type": "string", "minLength": 1 },
+    "project_types": { "type": "array", "items": { "type": "string" } },
+    "include_conditions": { "type": "object", "additionalProperties": true },
+    "exclude_conditions": { "type": "object", "additionalProperties": true },
+    "page": { "type": ["integer", "string", "null"] },
+    "printed_page": { "type": ["integer", "string", "null"] },
+    "unit": { "type": ["string", "null"] },
+    "value": { "type": ["number", "string", "null"] },
+    "excerpt_summary": { "type": "string" },
+    "review_status": { "enum": ["unreviewed", "pending_review", "verified", "rejected", "expired"] }
+  }
+}

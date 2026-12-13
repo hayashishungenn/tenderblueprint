@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/standard-change.schema.json",
+  "title": "StandardChange",
+  "description": "标准变更事件（S44）。event_type 取 contracts.STANDARD_EVENT_TYPES。replace/revision 须关联新旧版本；partial_repeal 须列受影响条号；transition 须给条件说明，条件未知时选取输出 pending。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["event_id", "event_type", "new_standard_id", "new_code", "old_standard_id", "old_code", "affected_clauses", "effective_date", "announcement_url", "note"],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "event_type": { "enum": ["publish", "revision", "partial_repeal", "replace", "transition"] },
+    "new_standard_id": { "type": ["string", "null"] },
+    "new_code": { "type": ["string", "null"] },
+    "old_standard_id": { "type": ["string", "null"] },
+    "old_code": { "type": ["string", "null"] },
+    "affected_clauses": { "type": "array", "items": { "type": "string" } },
+    "effective_date": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "announcement_url": { "type": ["string", "null"] },
+    "note": { "type": "string" },
+    "condition": { "type": ["object", "null"], "additionalProperties": true },
+    "condition_key": { "type": ["string", "null"] }
+  }
+}

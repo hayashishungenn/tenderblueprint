@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/project-standard-decision.schema.json",
+  "title": "ProjectStandardDecision",
+  "description": "项目决定（S44）。status 取 contracts.STANDARD_DECISION_STATUSES；pending 必须在 unresolved 中保留原因。check_stage 取 contracts.STANDARD_CHECK_STAGES。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["decision_id", "project_id", "lot_id", "standard_id", "code", "status", "decision_date", "reason", "unresolved", "affected_block_ids", "affected_chart_ids"],
+  "properties": {
+    "decision_id": { "type": "string", "minLength": 1 },
+    "project_id": { "type": "string", "minLength": 1 },
+    "lot_id": { "type": ["string", "null"] },
+    "standard_id": { "type": ["string", "null"] },
+    "code": { "type": ["string", "null"] },
+    "family": { "type": ["string", "null"] },
+    "status": { "enum": ["selected", "excluded", "pending"] },
+    "decision_date": { "anyOf": [{ "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }, { "type": "null" }] },
+    "check_stage": { "enum": ["selection", "content", "formal_export", null] },
+    "reason": { "type": "string" },
+    "unresolved": { "type": "array", "items": { "type": "string" } },
+    "affected_block_ids": { "type": "array", "items": { "type": "string" } },
+    "affected_chart_ids": { "type": "array", "items": { "type": "string" } },
+    "clause_refs": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+  }
+}
