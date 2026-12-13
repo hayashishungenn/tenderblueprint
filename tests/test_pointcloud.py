@@ -181,6 +181,22 @@ def test_bounding_box_exact_for_known_points() -> None:
     assert bbox["point_count"] == 3
 
 
+def test_voxel_density_max_boundary_belongs_to_last_cell() -> None:
+    from tenderblueprint.pointcloud.stats import voxel_density
+
+    corners = np.indices((2, 2, 2)).reshape(3, -1).T
+    density = voxel_density(corners, 1.0, low_density_max_points=2)
+    assert density["total_grid_voxels"] == density["occupied_voxels"] == 1
+    assert density["occupancy_fraction"] == 1.0
+    assert density["max_points_per_voxel"] == 8
+    assert density["low_density_voxel_count"] == 0
+    assert sum(density["points_per_voxel_histogram"]["counts"]) == 1
+    line = voxel_density([(-1, 0, 0), (0, 0, 0), (1, 0, 0)], 1.0)
+    assert line["grid_dims"] == [2, 1, 1]
+    assert line["occupied_voxels"] == 2
+    assert line["max_points_per_voxel"] == 2
+
+
 def test_voxel_density_requires_caller_threshold_for_low_density() -> None:
     from tenderblueprint.pointcloud.stats import voxel_density
 

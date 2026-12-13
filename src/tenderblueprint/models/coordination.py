@@ -252,17 +252,9 @@ def _world_origin_m(model, scale_to_m):
         import numpy as np
         import ifcopenshell.util.placement as placement_util
 
-        # 布置链通过 PlacementRelTo 逐级收集（根对象自身布置在链尾）：
-        placements = []
+        # get_local_placement 已递归合成 PlacementRelTo，重复累乘会重复计入父级变换。
         placement = getattr(root, "ObjectPlacement", None)
-        seen_p = set()
-        while placement is not None and placement.id() not in seen_p:
-            seen_p.add(placement.id())
-            placements.append(placement_util.get_local_placement(placement))
-            placement = getattr(placement, "PlacementRelTo", None)
-        matrix = np.eye(4)
-        for local in reversed(placements):
-            matrix = np.asarray(local, dtype=float) @ matrix
+        matrix = placement_util.get_local_placement(placement)
         origin = matrix[:3, 3]
         # 检测链上旋转：存在非单位旋转时原点平移仍可比，但朝向不做配准。
         linear = matrix[:3, :3]
