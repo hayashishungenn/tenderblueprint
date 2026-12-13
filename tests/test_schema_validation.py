@@ -9,6 +9,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from tenderblueprint.cli import main
 from tenderblueprint.schema import SCHEMAS, load_schema, validate_document, validate_project
 from tenderblueprint.workflow.state import init_project, load_state, save_state
 
@@ -361,3 +362,32 @@ def test_conflict_source_dangling(tmp_path) -> None:
     write_json(path, data)
     report = validate_project(project)
     assert any(e["code"] == "dangling_reference" for e in report["errors"])
+
+
+@pytest.mark.parametrize("missing_file", [False, True])
+def test_evidence_requires_registered_source(tmp_path, capsys, missing_file) -> None:
+    project = build_project(tmp_path)
+    path = project / "data" / "sources.json"
+    if missing_file:
+        path.rename(path.with_suffix(".backup"))
+    else:
+        write_json(path, [])
+    assert main(["validate", "--project", str(project), "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert not report["valid"]
+    assert any(item["code"] == "dangling_reference" and
+               item["path"] == "data/evidence.json[0].source_id" for item in report["errors"])
+
+
+@pytest.mark.parametrize("bad", [None, [], {"req_id": "x", "evidence_ids": [{}]}])
+def test_ignored_invalid_row_keeps_indices(tmp_path, bad) -> None:
+    project = build_project(tmp_path)
+    path = project / "data" / "requirements.json"
+    valid = json.loads(path.read_text(encoding="utf-8"))[0]
+    valid["evidence_ids"] = ["ev-missing"]
+    write_json(path, [bad, valid])
+    report = validate_project(project)
+    assert not report["valid"]
+    errors = {(e["code"], e["path"]) for e in report["errors"]}
+    assert ("registry_schema", "data/requirements.json[0]") in errors
+    assert ("dangling_reference", "data/requirements.json[1].evidence_ids") in errors

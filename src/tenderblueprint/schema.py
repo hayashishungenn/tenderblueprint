@@ -257,15 +257,22 @@ def validate_project(project_dir: Path) -> dict:
             continue
         field = id_field[schema_name]
         ids: set[str] = set()
+        # 保留原数组下标，非法记录不参与后续引用解析或提供有效 ID。
+        checked: list[dict] = []
         for index, item in enumerate(items):
-            for message in validate_document(item, schema_name):
-                err("registry_schema", f"{rel}[{index}]", message)
-            value = item.get(field) if isinstance(item, dict) else None
+            messages = validate_document(item, schema_name)
+            if messages:
+                for message in messages:
+                    err("registry_schema", f"{rel}[{index}]", message)
+                checked.append({})
+                continue
+            checked.append(item)
+            value = item.get(field)
             if isinstance(value, str):
                 if value in ids:
                     err("duplicate_id", f"{rel}[{index}]", f"ID 重复: {value}")
                 ids.add(value)
-        registries[schema_name] = items
+        registries[schema_name] = checked
         id_sets[schema_name] = ids
 
     def check_refs(
@@ -317,11 +324,14 @@ def validate_project(project_dir: Path) -> dict:
             )
 
     def check_single(
-        owner: str, items: list[dict], field: str, target: str, target_field: str
+        owner: str, items: list[dict], field: str, target: str, target_field: str,
+        *, require_target: bool = False,
     ) -> None:
         known = id_sets.get(target)
         if known is None:
-            return
+            if not require_target:
+                return
+            known = set()
         for index, item in enumerate(items):
             ref = item.get(field)
             if isinstance(ref, str) and ref and ref not in known:
@@ -349,6 +359,8 @@ def validate_project(project_dir: Path) -> dict:
                         f"引用了不存在的 {target_field}: {ref}",
                     )
 
+    check_single("evidence.json", registries.get("evidence", []), "source_id", "source", "source_id",
+                 require_target=True)
     check_single("model_revisions.json", registries.get("model_revision", []), "model_id", "model_source", "model_id")
     check_single("model_elements.json", registries.get("model_element", []), "model_id", "model_source", "model_id")
     check_single("model_elements.json", registries.get("model_element", []), "revision_id", "model_revision", "revision_id")
@@ -394,7 +406,10 @@ def validate_project(project_dir: Path) -> dict:
             )
 
     # 输入文件哈希复核
-    for index, record in enumerate(state.get("inputs", []) if isinstance(state, dict) else []):
+    inputs = state.get("inputs") if isinstance(state, dict) else None
+    for index, record in enumerate(inputs if isinstance(inputs, list) else []):
+        if not isinstance(record, dict):
+            continue
         rel = record.get("path")
         expected = record.get("sha256")
         if not isinstance(rel, str):
@@ -405,7 +420,7 @@ def validate_project(project_dir: Path) -> dict:
         except ValueError:
             err("input_path_outside_project", f"inputs[{index}]", f"输入路径越界: {rel}")
             continue
-        if not input_path.exists():
+        if not input_path.is_file():
             err("input_missing", f"inputs[{index}]", f"登记输入不存在: {rel}")
             continue
         if expected and _sha256(input_path) != expected:
