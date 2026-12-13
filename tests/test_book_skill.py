@@ -650,6 +650,28 @@ def test_package_missing_gap_not_filled():
 # ---------------------------------------------------------------------------
 
 
+def test_private_request_requires_verified_release_path(tmp_path):
+    cards = [_roof_card()]
+    request = _first_case_request()
+    assert plan_book_skill(request, cards)["complete"]
+    request["expected_kind"] = "private"
+    for source in (
+        cards,
+        {"cards": cards, "package_kind": "public_synthetic"},
+        {"cards": cards, "package_kind": "private", "assets_report": {"ok": True}},
+        {"package": {"cards": cards, "expected_kind": "public_synthetic"}},
+    ):
+        result = plan_book_skill(request, source)
+        assert not result["complete"] and not result["bound_blocks"]
+        assert result["gaps"][0]["code"] == "package_kind_mismatch"
+        assert result["source_info"]["package_kind"] != "private"
+    assert not plan_book_skill(_first_case_request(), cards, expected_kind="private")["complete"]
+    build_book_package(cards, tmp_path, "1.0.0")
+    plan = plan_book_skill(request, tmp_path)
+    assert plan["complete"] and plan["source_info"]["package_kind"] == "private"
+    assert not plan_book_skill(request, plan["_cards"])["complete"]
+
+
 def test_book_package_build_load_asset_and_rollback(tmp_path):
     library = tmp_path / "book-library"
     asset_bytes = b"<svg><text>synthetic</text></svg>"
