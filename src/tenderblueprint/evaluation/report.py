@@ -10,6 +10,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+from ..contracts import FORMAT_VERSIONS
 from ..requirements.matrix import SCOREABLE_STATUS, SOURCE_UNUSABLE_STATUS
 from ..schema import RegistryError, load_registry_data, validate_document
 from ..workflow.state import (
@@ -139,7 +140,145 @@ def _resolve_groups(items: list[dict], rules_data: dict) -> list[GroupRule]:
     return list(rules.values())
 
 
-def build_scoring_report(project_dir: Path) -> dict:
+def _apply_effective_linkage(
+    root: Path, criteria_items: list[dict]
+) -> tuple[list[dict], dict, list[dict]]:
+    """有效要求联动（S43）：冻结/删除退出、核准分值覆盖、未核分值待核。
+
+    读取 analysis/effective-requirements.json（不存在返回原样）。
+    删除项与待审冻结项（含其子项）退出本次汇总并保留在报告
+    ``effective_requirements`` 分组备查；核准有效分值与 criteria
+    基线不一致时以有效值为准并记 effective_score_applied；
+    分值未核项清空确定分界、标 needs_evidence，走既有待核区间
+    口径（确定分 0）。本函数不写任何登记文件。
+    """
+    path = root / "analysis" / "effective-requirements.json"
+    if not path.is_file():
+        return criteria_items, {}, []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise EvaluationError(
+            "effective_invalid_json", f"有效要求报告解析失败: {path}: {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise EvaluationError("effective_invalid", "有效要求报告须为 JSON 对象")
+    all_reqs: list[dict] = []
+    for key in ("requirements", "frozen", "history"):
+        rows = data.get(key)
+        if isinstance(rows, list):
+            all_reqs.extend(r for r in rows if isinstance(r, dict))
+    deleted_ids: set[str] = set()
+    frozen_ids: set[str] = set()
+    for rec in all_reqs:
+        refs = [str(c) for c in (rec.get("criterion_refs") or [])]
+        if rec.get("deleted"):
+            deleted_ids.update(refs)
+        elif rec.get("frozen"):
+            frozen_ids.update(refs)
+    pending = data.get("pending_diff")
+    if isinstance(pending, dict):
+        for entry in pending.get("entries") or []:
+            if isinstance(entry, dict):
+                frozen_ids.update(str(c) for c in (entry.get("criterion_ids") or []))
+    frozen_ids.difference_update(deleted_ids)
+    removed = set(deleted_ids) | set(frozen_ids)
+    # 父项被移除时子项一并退出，避免悬空 parent 报错冒充正常汇总
+    changed = True
+    while changed:
+        changed = False
+        for item in criteria_items:
+            parent = item.get("parent_id")
+            cid = str(item.get("criterion_id") or "")
+            if parent and str(parent) in removed and cid and cid not in removed:
+                removed.add(cid)
+                frozen_ids.add(cid)
+                changed = True
+    active_by_criterion: dict[str, list[dict]] = {}
+    for rec in all_reqs:
+        if rec.get("effective") is False or rec.get("frozen") or rec.get("deleted"):
+            continue
+        for cid in rec.get("criterion_refs") or []:
+            active_by_criterion.setdefault(str(cid), []).append(rec)
+    issues: list[dict] = []
+    applied: dict[str, dict] = {}
+    unverified: list[str] = []
+    result_items: list[dict] = []
+    for item in criteria_items:
+        cid = str(item.get("criterion_id") or "")
+        if cid in removed:
+            continue
+        new_item = dict(item)
+        linked = active_by_criterion.get(cid) or []
+        values = {
+            float(r["score_value"]) for r in linked
+            if isinstance(r.get("score_value"), (int, float))
+            and not isinstance(r.get("score_value"), bool)
+        }
+        if len(values) > 1:
+            issues.append({
+                "code": "conflicting_effective_score", "severity": "error",
+                "criterion_id": cid,
+                "message": f"{cid} 多条有效要求给出不同满分 {sorted(values)!r}，需人工裁决",
+            })
+        elif len(values) == 1:
+            new_max = next(iter(values))
+            new_max = int(new_max) if new_max == int(new_max) else new_max
+            old_max = item.get("max_score")
+            if isinstance(old_max, (int, float)) and float(new_max) != float(old_max):
+                applied[cid] = {"from": old_max, "to": new_max}
+                issues.append({
+                    "code": "effective_score_applied", "severity": "warning",
+                    "criterion_id": cid,
+                    "message": f"{cid} 有效满分 {new_max} 覆盖 criteria 基线 {old_max}",
+                })
+                new_item["max_score"] = new_max
+                for bound in ("score_low", "score_high"):
+                    value = new_item.get(bound)
+                    if isinstance(value, (int, float)) and float(value) > float(new_max):
+                        new_item[bound] = None
+                if new_item.get("score_high") is None and item.get("score_high") is not None:
+                    new_item["status"] = "needs_evidence"
+        elif linked and all(r.get("score_value") is None for r in linked):
+            unverified.append(cid)
+            new_item["status"] = "needs_evidence"
+            new_item["score_low"] = None
+            new_item["score_high"] = None
+        for rec in linked:
+            if rec.get("mutex_group"):
+                new_item["mutex_group"] = rec["mutex_group"]
+            if rec.get("group_cap") is not None:
+                new_item["group_cap"] = rec["group_cap"]
+        result_items.append(new_item)
+    deleted_max_sum = 0.0
+    for item in criteria_items:
+        if str(item.get("criterion_id") or "") in deleted_ids and isinstance(
+            item.get("max_score"), (int, float)
+        ):
+            deleted_max_sum += float(item["max_score"])
+    applied_delta = sum(float(v["to"]) - float(v["from"]) for v in applied.values())
+    summary = {
+        "format_version": FORMAT_VERSIONS["effective_requirements"],
+        "source_format_version": data.get("format_version"),
+        "applied": applied,
+        "frozen_criterion_ids": sorted(frozen_ids & {str(i.get("criterion_id")) for i in criteria_items}),
+        "deleted_criterion_ids": sorted(deleted_ids & {str(i.get("criterion_id")) for i in criteria_items}),
+        "unverified_criterion_ids": sorted(set(unverified)),
+        "declared_delta": applied_delta - deleted_max_sum,
+        "old_simple_total": sum(
+            float(i["max_score"]) for i in criteria_items
+            if isinstance(i.get("max_score"), (int, float))
+        ),
+        "new_simple_total": sum(
+            float(i["max_score"]) for i in result_items
+            if isinstance(i.get("max_score"), (int, float))
+        ),
+        "has_frozen": bool(frozen_ids & {str(i.get("criterion_id")) for i in criteria_items}),
+    }
+    return result_items, summary, issues
+
+
+def build_scoring_report(project_dir: Path, *, use_effective: bool = True) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="score"):
         state = load_state(root)
@@ -163,6 +302,44 @@ def build_scoring_report(project_dir: Path) -> dict:
                     "评分项未通过 schema 校验",
                     {"index": index, "errors": messages},
                 )
+        effective_summary: dict = {}
+        effective_issues: list[dict] = []
+        if use_effective:
+            criteria_items, effective_summary, effective_issues = _apply_effective_linkage(
+                root, criteria_items
+            )
+        if effective_summary:
+            kept_ids = {str(i.get("criterion_id")) for i in criteria_items}
+            if isinstance(rules_data.get("groups"), list):
+                rules_data = {
+                    **rules_data,
+                    "groups": [
+                        {**g, "members": [m for m in (g.get("members") or []) if str(m) in kept_ids]}
+                        if isinstance(g, dict) else g
+                        for g in rules_data["groups"]
+                    ],
+                }
+            declared = rules_data.get("declared_total")
+            if isinstance(declared, (int, float)) and not isinstance(declared, bool):
+                if effective_summary.get("has_frozen"):
+                    rules_data = {**rules_data, "declared_total": None}
+                elif effective_summary.get("declared_delta"):
+                    old_simple = float(effective_summary.get("old_simple_total") or 0)
+                    if abs(float(declared) - old_simple) <= 0.005:
+                        adjusted = float(declared) + float(effective_summary["declared_delta"])
+                    else:
+                        # 基线本身已被改坏（如满分被篡改）：按有效满分重算
+                        # 简单合计，不对失配的旧声明套用增量以免为负。
+                        adjusted = float(effective_summary.get("new_simple_total") or 0)
+                    if adjusted < 0:
+                        adjusted = None
+                    rules_data = {
+                        **rules_data,
+                        "declared_total": (
+                            int(adjusted) if isinstance(adjusted, (int, float))
+                            and adjusted == int(adjusted) else adjusted
+                        ),
+                    }
         pending = _evidence_issues(root, criteria_items)
         criteria = []
         try:
@@ -192,6 +369,7 @@ def build_scoring_report(project_dir: Path) -> dict:
         except ScoreError as exc:
             raise EvaluationError(exc.code, str(exc), exc.details) from exc
 
+        report.issues.extend(effective_issues)
         report.issues.extend(pending.values())
         for cid in pending:
             detail = report.criteria[cid]
@@ -207,7 +385,13 @@ def build_scoring_report(project_dir: Path) -> dict:
             "generated_at": utc_now(),
             "mode": "tender_simulation",
             "input_sha256": {
-                name: _file_sha256(root / "data" / name) for name in input_names
+                **{name: _file_sha256(root / "data" / name) for name in input_names},
+                **(
+                    {"effective-requirements.json": _file_sha256(
+                        root / "analysis" / "effective-requirements.json"
+                    )}
+                    if effective_summary else {}
+                ),
             },
             "criteria_count": len(criteria),
             "declared_total": report.declared_total,
@@ -220,6 +404,7 @@ def build_scoring_report(project_dir: Path) -> dict:
             "issues": report.issues,
             "criteria": report.criteria,
             "blockers": blockers,
+            **({"effective_requirements": effective_summary} if effective_summary else {}),
             "limitations": [
                 "仅汇总已登记评分项，不自动抽取评分规则",
                 "主观分需评委证据审查，不由本程序判定",
