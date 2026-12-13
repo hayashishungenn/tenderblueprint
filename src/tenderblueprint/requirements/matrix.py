@@ -78,6 +78,30 @@ def _reg(root: Path, filename: str, schema: str, required: bool = False) -> dict
         raise MatrixError(exc.code, str(exc), exc.details) from exc
 
 
+def _active_requirements(records: list[dict]) -> list[dict]:
+    """核对替代链的双向引用。仅链尾参与响应与否决项检查。"""
+    by_id = {r["req_id"]: r for r in records}
+    complete: set[str] = set()
+    for req in records:
+        rid = req["req_id"]
+        parent = req.get("supersedes")
+        if parent and (not isinstance(parent, str) or by_id.get(parent, {}).get("superseded_by") != rid):
+            raise MatrixError("requirement_chain_invalid", f"要求 {rid} 的前序版本登记不一致")
+        path: set[str] = set()
+        while rid not in complete:
+            if rid in path:
+                raise MatrixError("requirement_chain_invalid", f"要求 {rid} 的替代链存在循环")
+            path.add(rid)
+            child = by_id[rid].get("superseded_by")
+            if not child:
+                break
+            if not isinstance(child, str) or by_id.get(child, {}).get("supersedes") != rid:
+                raise MatrixError("requirement_chain_invalid", f"要求 {rid} 的后续版本登记不一致")
+            rid = child
+        complete.update(path)
+    return [item for item in records if not item.get("superseded_by")]
+
+
 def build_response_matrix(project_dir: Path) -> dict:
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="analyze"):
@@ -95,7 +119,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         boq_reg = _reg(root, "boq_items.json", "boq_item")
         unit_reg = _reg(root, "units.json", "unit")
 
-        requirements = req_reg["items"]
+        requirements = _active_requirements(req_reg["items"])
         criteria = crit_reg["items"]
         blocks = block_reg["items"]
         evidence = evidence_reg["items"]
@@ -109,12 +133,18 @@ def build_response_matrix(project_dir: Path) -> dict:
         # 证据审核状态分列（按 evidence_id 去重；同 id 多条取任一未 verified 即不算 verified——
         # 无法保证一致时按最严处理：任一非 verified 阻断整组）
         evidence_status_by_id: dict[str, set] = {}
+        source_versions: dict[str, set[str]] = {}
+        for source in sources:
+            source_versions.setdefault(source["source_id"], set()).add(source["sha256"])
         for entry in evidence:
             eid = entry.get("evidence_id")
             if eid:
-                evidence_status_by_id.setdefault(str(eid), set()).add(
-                    entry.get("review_status")
-                )
+                status = entry.get("review_status")
+                if status == "verified" and "source_sha256" in entry:
+                    digests = source_versions.get(entry["source_id"])
+                    if digests and (len(digests) != 1 or entry["source_sha256"] != next(iter(digests))):
+                        status = "needs_check"
+                evidence_status_by_id.setdefault(str(eid), set()).add(status)
         evidence_unreviewed: list[str] = []
         evidence_needs_check: list[str] = []
         evidence_missing_status: list[str] = []
@@ -260,7 +290,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                 {page for bid in block_ids for page in block_page_map.get(bid, [])}
             )
             return pages
-        req_ids = {r.get("req_id") for r in requirements}
+        # 原要求仍登记在历史中，引用旧版的内容块不会自动覆盖新版。
+        req_ids = {r.get("req_id") for r in req_reg["items"]}
         crit_ids = {c.get("criterion_id") for c in criteria}
 
         issues: list[dict] = []

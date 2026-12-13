@@ -239,6 +239,21 @@ def test_same_clause_different_text_creates_conflict(tmp_path) -> None:
     assert len(conflicts[0]["requirement_ids"]) == 2
 
 
+def test_reimport_keeps_manual_rejection_and_source_revision(tmp_path) -> None:
+    project = make_project(tmp_path)
+    batch = project / "batch.json"
+    write_json(batch, candidates())
+    import_requirements(project, batch, commit=True)
+    path = project / "data" / "evidence.json"
+    evidence = json.loads(path.read_text(encoding="utf-8"))
+    assert all(e["source_sha256"] == hashlib.sha256(b"tender").hexdigest() for e in evidence)
+    evidence[0].update(review_status="rejected", notes="审核拒绝", confidence=0.1)
+    write_json(path, evidence)
+    import_requirements(project, batch, commit=True)
+    assert json.loads(path.read_text(encoding="utf-8")) == evidence
+    assert build_response_matrix(project)["evidence_rejected"] == [evidence[0]["evidence_id"]]
+
+
 def test_req_import_cli_dry_run(tmp_path, capsys) -> None:
     project = make_project(tmp_path)
     batch = tmp_path / "batch.json"

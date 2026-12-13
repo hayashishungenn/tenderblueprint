@@ -17,6 +17,7 @@ from tenderblueprint.requirements.addendum import (
     apply_addendums,
 )
 from tenderblueprint.workflow.state import init_project
+from tenderblueprint.requirements.matrix import MatrixError, build_response_matrix
 
 
 SOURCE_ID = "src-tender"
@@ -310,6 +311,80 @@ def test_add_creates_requirement(tmp_path) -> None:
     assert reqs[new_id]["text"] == "施工总平面应实行动态管理并留存变更记录"
     assert reqs[new_id]["version"] == "1"
     assert "supersedes" not in reqs[new_id]
+
+
+def test_pending_parent_blocks_child_until_explicitly_allowed(tmp_path) -> None:
+    root = make_project(tmp_path)
+    parent = replace_entry(merged_cells=True)
+    trial = apply_addendums(root, write_addendums(root, [parent]))
+    pid = trial["entries"][0]["new_req_id"]
+    child = replace_entry(base_requirement_id=pid, new_text="增加其他内容")
+    batch = write_addendums(root, [parent, child])
+    before = requirements_by_id(root)
+    with pytest.raises(AddendumError, match="补遗校验失败"):
+        apply_addendums(root, batch, commit=True)
+    assert requirements_by_id(root) == before
+    report = apply_addendums(root, batch, commit=True, allow_needs_check=True)
+    assert report["imported"] == 2
+    latest = requirements_by_id(root)[report["entries"][1]["new_req_id"]]
+    assert latest["mandatory"] is True and latest["category"] == "REQ"
+    assert latest["supersedes"] == pid
+
+
+@pytest.mark.parametrize("overrides", [
+    {"locator": {"page": 1, "page_start": 2, "page_end": 2}},
+    {"locator": {"start_page": 1, "page_start": 2}},
+    {"locator": {"page": 2}, "page": 1},
+    {"locator": {"page": 2, "pages": [1, 2]}},
+    {"locator": {"page": 2, "page_end": 0}},
+    {"locator": {"page": 2, "page_end": 1}},
+])
+def test_conflicting_locator_rejected(tmp_path, overrides):
+    root = make_project(tmp_path)
+    batch = write_addendums(root, [replace_entry(**overrides)])
+    entry = apply_addendums(root, batch)["entries"][0]
+    assert entry["status"] == "rejected"
+    assert not entry["evidence_id"]
+
+
+def test_page_range_roundtrip_and_identity(tmp_path):
+    root = make_project(tmp_path)
+    def batch(locator):
+        return write_addendums(root, [replace_entry(locator=locator)])
+    single = apply_addendums(root, batch({"page": 2}))["entries"][0]
+    assert single["evidence_id"] == apply_addendums(
+        root, batch({"pages": ["2"]}))["entries"][0]["evidence_id"]
+    report = apply_addendums(root, batch({"page": 2, "end_page": "3"}),
+                             commit=True, allow_needs_check=True)
+    entry = report["entries"][0]
+    assert entry["evidence_id"] != single["evidence_id"]
+    assert entry["status"] == "needs_check"
+    saved = read_json(root / "data/evidence.json")[0]
+    assert saved["locator"] == entry["locator"] == {"page": 2, "page_start": 2, "page_end": 3}
+
+
+def test_replayed_chain_preserves_latest_version_and_only_counts_leaf(tmp_path):
+    root = make_project(tmp_path)
+    batch = write_addendums(root, [replace_entry()], "first.json")
+    first = apply_addendums(root, batch, commit=True)["entries"][0]["new_req_id"]
+    child = replace_entry(base_requirement_id=first, new_text="增加其他内容")
+    second = apply_addendums(root, write_addendums(root, [child]), commit=True)
+    latest = second["entries"][0]["new_req_id"]
+    before = requirements_by_id(root)
+    replayed = apply_addendums(root, batch, commit=True)
+    assert replayed["imported"] == 0
+    assert requirements_by_id(root) == before
+    assert before[first]["superseded_by"] == latest
+    matrix = build_response_matrix(root)
+    assert matrix["summary"]["mandatory_total"] == 1
+    assert [r["req_id"] for r in matrix["unaddressed_mandatory"]] == [latest]
+    changed = write_addendums(root, [replace_entry(new_text="非法分叉")])
+    with pytest.raises(AddendumError):
+        apply_addendums(root, changed, commit=True)
+    before[latest]["superseded_by"] = latest
+    write_json(root / "data/requirements.json", list(before.values()))
+    with pytest.raises(MatrixError):
+        build_response_matrix(root)
 
 
 def test_corrupted_json_raises(tmp_path) -> None:
