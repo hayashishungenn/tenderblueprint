@@ -33,6 +33,8 @@
   margin-y: 2.5,
   show-cover: true,
   show-toc: true,
+  // S47：自动图表目录（图/表 outline）；缺省关闭，build 按配置显式开启。
+  show-figure-index: false,
   heading-bold: true,
   body,
 ) = {
@@ -66,24 +68,26 @@
   show enum.item: set par(first-line-indent: 0em)
   show figure.caption: set par(first-line-indent: 0em)
   set heading(numbering: "1.1")
-  show heading.where(level: 1): it => {
-    set text(font: font-heading, size: 16pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
-    v(10pt)
-    it
-    v(4pt)
-  }
-  show heading.where(level: 2): it => {
-    set text(font: font-heading, size: 13pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
-    v(8pt)
-    it
-    v(3pt)
-  }
-  show heading.where(level: 3): it => {
-    set text(font: font-heading, size: 11pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
-    v(6pt)
-    it
-    v(2pt)
-  }
+  // S47：标题 sticky 与紧随其后的首段绑定（替代短章整块不可断）：
+  // block(sticky: true) 使标题不与下一块内容被分页拆开；标题本身仍可整体移动。
+  show heading.where(level: 1): it => block(sticky: true)[
+    #set text(font: font-heading, size: 16pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
+    #v(10pt)
+    #it
+    #v(4pt)
+  ]
+  show heading.where(level: 2): it => block(sticky: true)[
+    #set text(font: font-heading, size: 13pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
+    #v(8pt)
+    #it
+    #v(3pt)
+  ]
+  show heading.where(level: 3): it => block(sticky: true)[
+    #set text(font: font-heading, size: 11pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)
+    #v(6pt)
+    #it
+    #v(2pt)
+  ]
   set figure.caption(separator: "  ")
   set table(
     stroke: (x, y) => (
@@ -116,6 +120,14 @@
   }
   if show-toc {
     outline(title: [目 录], indent: auto, depth: 2)
+    if show-figure-index {
+      outline(title: [图 目录], target: figure.where(kind: image))
+      outline(title: [表 目录], target: figure.where(kind: table))
+    }
+    pagebreak()
+  } else if show-figure-index {
+    outline(title: [图 目录], target: figure.where(kind: image))
+    outline(title: [表 目录], target: figure.where(kind: table))
     pagebreak()
   }
   body

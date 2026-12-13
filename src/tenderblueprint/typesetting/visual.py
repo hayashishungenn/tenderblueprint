@@ -248,6 +248,34 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             text_chars = sum(len(text.strip()) for text in page_texts)
 
         issues: list[dict] = []
+        # S47 九页型声明校验：未知 kind 显式报错，不静默当普通页。
+        from .delivery import NINE_PAGE_KINDS
+
+        _known_page_kinds = set(NINE_PAGE_KINDS) | {
+            "cover", "toc", "section", "process", "checklist", "table", "kpi", "bigimage",
+        }
+        for page_cfg in config.get("pages") or []:
+            declared_kind = str(page_cfg.get("kind") or page_cfg.get("page_kind") or "")
+            if declared_kind and declared_kind not in _known_page_kinds:
+                issues.append(
+                    {
+                        "code": "visual_page_kind_unknown",
+                        "severity": "error",
+                        "page_id": page_cfg.get("id"),
+                        "kind": declared_kind,
+                        "message": f"未知图册页型: {declared_kind}（支持九页型与 cover/toc/section/process/checklist/table/kpi/bigimage）",
+                    }
+                )
+            if declared_kind in ("node_index", "site_plan") and page_cfg.get("asset") is None and not page_cfg.get("missing_assets") and not page_cfg.get("missing"):
+                issues.append(
+                    {
+                        "code": "figure_missing_asset",
+                        "severity": "error",
+                        "page_id": page_cfg.get("id"),
+                        "kind": declared_kind,
+                        "message": f"{declared_kind} 页缺授权原图且未给出缺图清单",
+                    }
+                )
         expected_pages = len(config["pages"])
         starts: list[int | None] = list(range(1, expected_pages + 1))
         if pages is not None and pages != expected_pages:

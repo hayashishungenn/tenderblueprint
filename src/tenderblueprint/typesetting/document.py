@@ -51,6 +51,9 @@ DEFAULTS = {
     "first_line_indent_em": 2,
     "allow_cover": True,
     "allow_toc": True,
+    # S47：自动图表目录与 A3 插页开关（A3 仅招标允许时启用，默认关）。
+    "show_figure_index": True,
+    "allow_a3_insert": False,
     "allow_bold": True,
     "header_text": "",
     "page_numbering": "1",
@@ -807,14 +810,14 @@ def _markdown_to_typst(
                         )
                 rows.append(cells)
                 i += 1
-            cols = ", ".join("align(left)[1fr]" if a == "left" else f"align({a})[1fr]" for a in aligns)
-            # Typst table 列宽：用 (1fr, ...) 仅表达列数，对齐交给单元格内容标记的默认左对齐
-            col_spec = "(" + ", ".join("1fr" for _ in aligns) + ("," if len(aligns) == 1 else "") + ")"
-            head = ", ".join("[" + _md_inline(c, filename, lineno) + "]" for c in rows[0])
+            # S47 长表：重复表头（repeat: true）+ 保留行号首列，续页题行重现作续表标识。
+            col_spec = "(" + ", ".join("1fr" for _ in range(len(aligns) + 1)) + ")"
+            head = "[序号], " + ", ".join("[" + _md_inline(c, filename, lineno) + "]" for c in rows[0])
             body_rows = []
             for r_idx, row in enumerate(rows[1:], 2):
-                body_rows.append(", ".join("[" + _md_inline(c, filename, lineno + r_idx - 1) + "]" for c in row))
-            parts = [f"table.header({head})"] + body_rows
+                cells = [f"[{r_idx - 1}]"] + ["[" + _md_inline(c, filename, lineno + r_idx - 1) + "]" for c in row]
+                body_rows.append(", ".join(cells))
+            parts = [f"table.header(repeat: true, {head})"] + body_rows
             out.append(f"#table(columns: {col_spec}, " + ", ".join(parts) + ")")
             out.append("")
             continue
@@ -989,7 +992,10 @@ def _prepare_chapters(
                 )
             except DocumentBuildError:
                 raise
-            fixed_text = converted
+            # S47：Markdown 首标题与首段 sticky 绑定（原生 .typ 由 base.typ 标题规则承担）。
+            from .delivery import wrap_heading_first_paragraph
+
+            fixed_text = wrap_heading_first_paragraph(converted)
             if not allow_bold:
                 hit = _find_bold_markup(fixed_text)
                 if hit is not None:
@@ -2001,23 +2007,38 @@ def build_document(
             "  margin-y: config.margin_y_cm,",
             "  show-cover: config.allow_cover,",
             "  show-toc: config.allow_toc,",
+            f"  show-figure-index: {str(bool(config.get('show_figure_index', True))).lower()},",
             "  heading-bold: config.allow_bold,",
             ")",
             "",
-            *[
-                line
-                for chapter, include in zip(config["chapters"], includes)
-                for line in (
-                    '#metadata((chapter_id: '
-                    + json.dumps(str(chapter.get("id") or ""), ensure_ascii=False)
-                    + ', title: '
-                    + json.dumps(str(chapter.get("title") or ""), ensure_ascii=False)
-                    + "))",
-                    include,
-                )
-            ],
-            "",
         ]
+        for chapter, include in zip(config["chapters"], includes):
+            insert_paper = str(chapter.get("paper") or chapter.get("insert_paper") or "").lower()
+            if insert_paper == "a3" and not bool(config.get("allow_a3_insert")):
+                raise DocumentBuildError(
+                    "a3_insert_not_allowed",
+                    f"章节 {chapter.get('id') or chapter.get('path') or ''} 请求 A3 插页，但招标未允许（allow_a3_insert=false），拒绝启用",
+                    {"chapter_id": chapter.get("id")},
+                )
+            main.append(
+                '#metadata((chapter_id: '
+                + json.dumps(str(chapter.get("id") or ""), ensure_ascii=False)
+                + ', title: '
+                + json.dumps(str(chapter.get("title") or ""), ensure_ascii=False)
+                + "))"
+            )
+            if insert_paper == "a3":
+                main.append(
+                    '#page(paper: "a3", flipped: '
+                    + str(bool(config.get("landscape"))).lower()
+                    + f", margin: (x: {float(config.get('margin_x_cm') or 2.5)}cm, y: {float(config.get('margin_y_cm') or 2.5)}cm))["
+                )
+                main.append(include)
+                main.append("]")
+            else:
+                main.append(include)
+            main.append("")
+        main.append("")
         (out_dir / "main.typ").write_text(
             "\n".join(main), encoding="utf-8", newline="\n"
         )
