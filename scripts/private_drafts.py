@@ -44,11 +44,15 @@ def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 
 
-def make_draft(root, name, titles=(), *, edited=False):
+def make_draft(root, name, titles=(), *, edited=False, group=None):
     root = Path(root).resolve(strict=True)
     if not name or not all(x.isalnum() or x in "-_" for x in name):
         raise ValueError("请给本批次指定新的目录名")
     cards_path = root / ("专项方案改写.json" if edited else "专项编制卡.json")
+    if group:
+        if group not in ("civil","decor","mep","manage","other") or edited:
+            raise ValueError("专业组与改写模式冲突或组名无效")
+        cards_path = root / "s40" / (group+".json")
     snapshot = cards_path.read_bytes()
     modules, texts, refs = build_modules(cards_path, root / "施工素材.sqlite")
     chosen = select(modules, titles)
@@ -69,7 +73,7 @@ def make_draft(root, name, titles=(), *, edited=False):
     chart = dest / "检查图册"
     chart.mkdir()
     write(chart / "cards.json", [{k: index[m["title"]][k] for k in
-          ("title","when","body","fields","avoid")} for m in chosen])
+          ("title","when","body","fields","avoid","steps","checks","exceptions","figure") if k in index[m["title"]]} for m in chosen])
     shutil.copyfile(Path(__file__).with_name("private_checks.typ"), chart / "main.typ")
     subprocess.run(["typst","compile","main.typ"],cwd=chart,check=True)
     pages = PdfReader(chart / "main.pdf").pages
@@ -91,5 +95,6 @@ if __name__ == "__main__":
     parser.add_argument("name")
     parser.add_argument("--chapter", action="append", default=[])
     parser.add_argument("--edited", action="store_true", help="使用本机专项方案改写.json")
+    parser.add_argument("--group",choices=["civil","decor","mep","manage","other"])
     args = parser.parse_args()
-    print(json.dumps(make_draft(args.root, args.name, args.chapter, edited=args.edited), ensure_ascii=False))
+    print(json.dumps(make_draft(args.root, args.name, args.chapter, edited=args.edited, group=args.group), ensure_ascii=False))

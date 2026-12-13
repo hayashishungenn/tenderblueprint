@@ -172,3 +172,11 @@ def test_private_typst_batch(sample):
     assert len(json.loads((dest / "内部来源.json").read_bytes())) == 11
     with pytest.raises(FileExistsError):
         make_draft(root, "样稿")
+
+
+@pytest.mark.parametrize("key", ["steps", "checks", "figure", "exceptions"])
+def test_draft_extra_field_privacy(sample, key):
+    src, db, card = sample
+    card[key] = "D:/private/example.png"
+    with pytest.raises(ValueError, match="私有"):
+        _build(src, db, card)

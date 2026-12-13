@@ -79,7 +79,8 @@ def build_modules(
             raise ValueError(f"第 {n} 张编制卡的必需文字缺失")
         if card.get("status") != "pending_review" or card.get("allow_auto_insert") is not False:
             raise ValueError(f"第 {n} 张编制卡缺少待审与禁用自动入稿标记")
-        if any(_PRIVATE.search(card[k]) for k in _CARD_KEYS):
+        extra = tuple(k for k in ("steps","checks","exceptions","figure") if k in card)
+        if not _strings(card, extra) or any(_PRIVATE.search(card[k]) for k in _CARD_KEYS + extra):
             raise ValueError(f"第 {n} 张编制卡含私有标识、控制字符或未声明的变量")
         refs = card.get("refs")
         if not isinstance(refs, list) or not refs or not all(_strings(r, _REF_KEYS) for r in refs):
