@@ -15,7 +15,8 @@
 | S46 | codex/s46-plans | `1610cde` | 并入 `25d1584` |
 | S47 | codex/s47-layout | `339ed8d` | 并入 `e766f99` |
 | S48 | codex/s48-skill | `47db98d` | 并入 `9c2f190` |
-| 整合收口 | codex/s42-s48-integration | `1bc6325` | S47 检查图册接入、模板副本同步、排版回归 |
+| 整合收口 | codex/s42-s48-integration | `1bc6325`、`af9ba96` | S47 检查图册接入、模板副本同步、排版回归、交付记录 |
+| 合入 main | main | `af49eb9` | 整合分支合入；main 全量 1650 passed, 15 skipped, 0 failed |
 
 ## 分批交付
 
