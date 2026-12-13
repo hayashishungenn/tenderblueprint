@@ -28,6 +28,7 @@ from ..workflow.state import (
     save_state,
     utc_now,
 )
+from .matrix import MatrixError, _active_requirements
 
 CATEGORIES = {
     "MAND",
@@ -66,7 +67,8 @@ def _candidate_id(source_id: str, category: str, text: str, clause: str) -> str:
 
 
 def _req_id(candidate_id: str) -> str:
-    return "req-" + candidate_id[5:]
+    # 仅裁掉系统前缀，外部短标识也须保留完整身份。
+    return "req-" + (candidate_id.removeprefix("cand-") or candidate_id)
 
 
 def _evidence_id(source_id: str, locator: dict, excerpt: str) -> str:
@@ -297,10 +299,12 @@ def _validate_candidate(
                         f"摘录未在第 {page} 页原文中找到" if page is not None else "摘录未在来源原文中找到",
                     )
         if req_id in existing_req_ids:
-            warn("duplicate_existing", f"要求 {req_id} 已存在，提交时将合并证据")
+            warn("duplicate_existing", f"要求 {req_id} 已存在，核对原始候选后保留审核记录")
 
     supersedes = str(raw.get("supersedes") or "").strip()
-    if supersedes and supersedes not in existing_req_ids:
+    if supersedes == req_id:
+        error("supersedes_self", "要求禁止替代自身")
+    elif supersedes and supersedes not in existing_req_ids:
         error("supersedes_unknown", f"supersedes 指向不存在的要求 {supersedes}")
 
     if clause and source_id:
@@ -356,6 +360,49 @@ def _merge_by_id(items: list[dict], new_items: list[dict], key: str) -> list[dic
     for item in new_items:
         merged[str(item.get(key))] = item
     return [merged[k] for k in sorted(merged)]
+
+
+def _check_candidate_versions(
+    results: list[dict], requirements: list[dict], registered: list[dict]
+) -> None:
+    """提交前检查身份和版本。只有全新要求可追加到有效版本的链尾。"""
+    prior = {c.get("candidate_id"): c for c in registered}
+    existing = {r["req_id"]: r for r in requirements}
+    if len(existing) != len(requirements) or len(prior) != len(registered):
+        raise RequirementImportError("duplicate_registry_id", "已有候选或要求登记包含重复 ID")
+    try:
+        _active_requirements(requirements)
+    except MatrixError as exc:
+        raise RequirementImportError(exc.code, str(exc)) from exc
+    # 排除每次校验生成的字段，其他候选输入（包括原始摘录与定位）均参与比对。
+    generated = {"status", "warnings", "issues", "allowed_needs_check", "evidence_id"}
+    claimed: set[str] = set()
+    for result in results:
+        if result["status"] == "rejected":
+            continue
+        cid, rid = result["candidate_id"], result["req_id"]
+        previous = prior.get(cid)
+        target = result["supersedes"]
+        if previous is not None and any(
+            value != previous.get(key) for key, value in result.items() if key not in generated
+        ):
+            issue = _issue("candidate_identity_conflict", "error", f"候选 {cid} 与已登记内容不一致")
+        elif rid in existing:
+            if previous is not None and existing[rid].get("supersedes", "") == target:
+                result["already_applied"] = True
+                continue
+            issue = _issue("requirement_identity_conflict", "error", f"要求 {rid} 已被其他记录占用")
+        elif target and (
+            target in claimed or existing[target].get("superseded_by")
+            or existing[target].get("deleted_by_addendum")
+        ):
+            issue = _issue("supersedes_inactive", "error", f"要求 {target} 已失效或被重复替代")
+        else:
+            if target:
+                claimed.add(target)
+            continue
+        result["issues"].append(issue)
+        result["status"] = "rejected"
 
 
 def _merge_evidence(items: list[dict], new_items: list[dict]) -> list[dict]:
@@ -490,6 +537,8 @@ def import_requirements(
             seen_req_ids.add(rid)
             results.append(result)
 
+        registered = _load_existing_candidates(root)
+        _check_candidate_versions(results, existing_reqs, registered)
         counts = {
             "total": len(results),
             "verified": sum(1 for r in results if r["status"] == "verified"),
@@ -540,13 +589,18 @@ def import_requirements(
                 {"report": str(report_path).replace("\\", "/")},
             )
 
+        # 原有 imported 口径包含已接受的幂等重放；重放只更新审计报告。
+        report["imported"] = len(promotable)
+        promotable = [r for r in promotable if not r.get("already_applied")]
+        if not promotable:
+            report.update(committed=True, artifacts=["analysis/requirement-import.json"])
+            atomic_write_json(report_path, report)
+            return report
         now = utc_now()
         new_evidence: list[dict] = []
         new_requirements: list[dict] = []
         new_conflicts: list[dict] = []
-        promoted_ids: list[str] = []
         for result in promotable:
-            promoted_ids.append(result["req_id"])
             locator = result["locator"] or {}
             if result["evidence_id"]:
                 new_evidence.append(
@@ -567,32 +621,23 @@ def import_requirements(
                         else "req-import 生成；摘录未做字面校验",
                     }
                 )
-            previous = next(
-                (r for r in existing_reqs if r.get("req_id") == result["req_id"]),
-                None,
-            )
-            record = dict(previous or {})
-            record.update(
-                {
-                    "req_id": result["req_id"],
-                    "text": result["text"],
-                    "category": result["category"],
-                    "mandatory": bool(result["mandatory"]),
-                    "applicability": result["applicability"],
-                    "evidence_ids": sorted(
-                        set(record.get("evidence_ids") or [])
-                        | ({result["evidence_id"]} if result["evidence_id"] else set())
-                    ),
-                    "target_section": result["target_section"],
-                    "applicability_basis": result["applicability_basis"],
-                    "priority_basis": result["priority_basis"],
-                    "source_id": result["source_id"],
-                    "locator": locator,
-                    "version": result["version"],
-                    "import_batch": batch_name,
-                    "imported_at": now,
-                }
-            )
+            record = {
+                "req_id": result["req_id"],
+                "text": result["text"],
+                "category": result["category"],
+                "mandatory": bool(result["mandatory"]),
+                "applicability": result["applicability"],
+                "evidence_ids": [result["evidence_id"]] if result["evidence_id"] else [],
+                "target_section": result["target_section"],
+                "applicability_basis": result["applicability_basis"],
+                "priority_basis": result["priority_basis"],
+                "source_id": result["source_id"],
+                "locator": locator,
+                "version": result["version"],
+                "import_batch": batch_name,
+                "imported_at": now,
+                "status": "open",
+            }
             if result["supersedes"]:
                 record["supersedes"] = result["supersedes"]
             if result["max_score"] is not None:
@@ -600,7 +645,6 @@ def import_requirements(
                 record["scoring_method"] = result["scoring_method"]
             if result["notes"]:
                 record["notes"] = result["notes"]
-            record.setdefault("status", "open")
             new_requirements.append(record)
 
         by_req_id = {str(r.get("req_id")): r for r in new_requirements}
@@ -650,7 +694,7 @@ def import_requirements(
         all_evidence = _merge_evidence(evidence["items"], new_evidence)
         all_conflicts = _merge_conflicts(conflicts["items"], new_conflicts)
         registry = _merge_by_id(
-            _load_existing_candidates(root), results, "candidate_id"
+            registered, [r for r in results if not r.get("already_applied")], "candidate_id"
         )
 
         atomic_write_json(root / "data" / "requirements.json", all_requirements)
@@ -659,8 +703,6 @@ def import_requirements(
         atomic_write_json(root / "data" / "requirement_candidates.json", registry)
 
         report["committed"] = True
-        report["imported"] = len(promoted_ids)
-        report["skipped"] = len(results) - len(promoted_ids)
         report["artifacts"] = [
             "analysis/requirement-import.json",
             "data/requirement_candidates.json",
@@ -716,4 +758,6 @@ def _load_existing_candidates(root: Path) -> list[dict]:
         raise RequirementImportError(
             "candidate_registry_invalid", "候选登记必须是数组"
         )
-    return [item for item in data if isinstance(item, dict)]
+    if any(not isinstance(item, dict) or not isinstance(item.get("candidate_id"), str) for item in data):
+        raise RequirementImportError("candidate_registry_invalid", "候选登记缺少有效标识")
+    return data
