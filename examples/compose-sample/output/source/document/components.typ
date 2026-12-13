@@ -51,8 +51,12 @@
 // 续页题行文字与首页相同（无「续」字，Typst 无首/续页分支题注），
 // 「续表」识别靠同一题行重现；number 供手工编号（如 [3-1]），编号一致性须全文检索。
 // columns 不传时保持旧行为（header 列数个 auto 列）；caption 旧调用只传题注文本亦可。
-#let tb-long-table(header, rows, caption: none, number: none, columns: none) = {
-  let cols = if columns == none { header.len() } else { columns }
+#let tb-long-table(header, rows, caption: none, number: none, columns: none, row-numbers: false) = {
+  let display-header = if row-numbers { ([序号], ..header) } else { header }
+  let display-rows = if row-numbers {
+    rows.enumerate().map(((i, row)) => ([#(i + 1)], ..row))
+  } else { rows }
+  let cols = if columns == none { display-header.len() } else { columns }
   let title-text = if number == none and caption == none {
     none
   } else if number == none {
@@ -63,19 +67,26 @@
     [表 #number　#caption]
   }
   if title-text == none {
-    table(columns: cols, table.header(repeat: true, ..header), ..rows.flatten())
+    table(columns: cols, table.header(repeat: true, ..display-header), ..display-rows.flatten())
   } else {
     table(
       columns: cols,
       table.header(
         repeat: true,
-        table.cell(colspan: header.len(), align(center)[#text(weight: "bold")[#title-text]]),
-        ..header,
+        table.cell(colspan: display-header.len(), align(center)[#text(weight: "bold")[#title-text]]),
+        ..display-header,
       ),
-      ..rows.flatten(),
+      ..display-rows.flatten(),
     )
   }
 }
+
+// 标题与首段绑定（S47）：sticky 块使标题不被分页与首段拆开，续页题行由
+// tb-long-table 的重复表头承担跨页续表标识；图题与图形绑定见 tb-image-caption。
+#let tb-bind-heading-first(heading-content, first-content) = block(sticky: true)[
+  #heading-content
+  #first-content
+]
 
 #let tb-note(body) = block(
   fill: rgb("#F4F6F8"),

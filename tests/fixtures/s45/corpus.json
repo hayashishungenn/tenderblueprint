@@ -1,0 +1,912 @@
+{
+  "format": "s45-synthetic-corpus",
+  "segments": [
+    {
+      "segment_id": "s45-01",
+      "source_id": "synthetic-doc-01",
+      "family": "proj-01",
+      "project_id": "proj-01",
+      "title": "施工准备",
+      "chapter_path": [
+        "合成施工方案",
+        "施工准备"
+      ],
+      "text": "施工准备阶段应完成现场临设搭设、测量放线与开工前手续办理，明确施工准备清单并复核图纸会审记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-02",
+      "source_id": "synthetic-doc-02",
+      "family": "proj-02",
+      "project_id": "proj-02",
+      "title": "总体部署",
+      "chapter_path": [
+        "合成施工方案",
+        "总体部署"
+      ],
+      "text": "总体部署应明确各区段施工顺序与里程碑节点，总体部署图须与进度计划保持一致并动态复核。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-03",
+      "source_id": "synthetic-doc-03",
+      "family": "proj-03",
+      "project_id": "proj-03",
+      "title": "区段流水",
+      "chapter_path": [
+        "合成施工方案",
+        "区段流水"
+      ],
+      "text": "区段流水施工按流水段组织均衡作业，相邻区段保持工序穿插与资源连续投入。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-04",
+      "source_id": "synthetic-doc-04",
+      "family": "proj-04",
+      "project_id": "proj-04",
+      "title": "进度保障",
+      "chapter_path": [
+        "合成施工方案",
+        "进度保障"
+      ],
+      "text": "进度保障措施包括进度计划纠偏、关键线路监控与资源增补，进度计划须按周滚动更新。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-05",
+      "source_id": "synthetic-doc-05",
+      "family": "proj-05",
+      "project_id": "proj-05",
+      "title": "资源计划",
+      "chapter_path": [
+        "合成施工方案",
+        "资源计划"
+      ],
+      "text": "资源计划应列明劳动力、材料与机械需求峰值，资源计划曲线须与总体进度匹配。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-06",
+      "source_id": "synthetic-doc-06",
+      "family": "proj-06",
+      "project_id": "proj-06",
+      "title": "阶段平面",
+      "chapter_path": [
+        "合成施工方案",
+        "阶段平面"
+      ],
+      "text": "阶段平面布置随结构与装饰阶段动态调整，施工平面图须标明道路、堆场与临时设施位置。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-07",
+      "source_id": "synthetic-doc-07",
+      "family": "proj-07",
+      "project_id": "proj-07",
+      "title": "专业交接",
+      "chapter_path": [
+        "合成施工方案",
+        "专业交接"
+      ],
+      "text": "专业交接应办理工序交接记录，交接前由总包组织各专业联合验收并确认预留预埋完成。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-08",
+      "source_id": "synthetic-doc-08",
+      "family": "proj-08",
+      "project_id": "proj-08",
+      "title": "移交保修",
+      "chapter_path": [
+        "合成施工方案",
+        "移交保修"
+      ],
+      "text": "移交保修阶段完成竣工移交与质量回访，保修期内按合同约定响应并记录维修闭环。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-09",
+      "source_id": "synthetic-doc-09",
+      "family": "proj-09",
+      "project_id": "proj-09",
+      "title": "土方",
+      "chapter_path": [
+        "合成施工方案",
+        "土方"
+      ],
+      "text": "土方工程施工包括机械开挖、边坡支护与土方外运，土方回填须分层夯实并检测压实度。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "基坑",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-10",
+      "source_id": "synthetic-doc-10",
+      "family": "proj-10",
+      "project_id": "proj-10",
+      "title": "钢筋",
+      "chapter_path": [
+        "合成施工方案",
+        "钢筋"
+      ],
+      "text": "钢筋工程施工包括钢筋下料、绑扎与定位，钢筋工程须核对保护层厚度并留存隐蔽验收记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-11",
+      "source_id": "synthetic-doc-11",
+      "family": "proj-11",
+      "project_id": "proj-11",
+      "title": "模板",
+      "chapter_path": [
+        "合成施工方案",
+        "模板"
+      ],
+      "text": "模板工程施工包括模板支设、加固与拆除，模板工程须控制轴线与标高偏差并复核支撑体系。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-12",
+      "source_id": "synthetic-doc-12",
+      "family": "proj-12",
+      "project_id": "proj-12",
+      "title": "混凝土",
+      "chapter_path": [
+        "合成施工方案",
+        "混凝土"
+      ],
+      "text": "混凝土工程施工包括混凝土浇筑、振捣与养护，商混泵送前须复核配合比与坍落度。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "混凝土",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-13",
+      "source_id": "synthetic-doc-13",
+      "family": "proj-13",
+      "project_id": "proj-13",
+      "title": "砌体",
+      "chapter_path": [
+        "合成施工方案",
+        "砌体"
+      ],
+      "text": "砌体工程施工包括砖砌体组砌、灰缝控制与构造柱留置，砌体墙身须按皮数杆挂线施工。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-14a",
+      "source_id": "synthetic-roof-membrane",
+      "family": "proj-14a",
+      "project_id": "proj-14a",
+      "title": "屋面防水卷材",
+      "chapter_path": [
+        "合成施工方案",
+        "屋面防水"
+      ],
+      "text": "屋面防水卷材施工包括卷材热熔铺贴与搭接密封，防水卷材进场须复核出厂检验报告与搭接宽度。",
+      "page": 1,
+      "paragraph_no": 1,
+      "material_system": "防水卷材",
+      "part": "屋面",
+      "applicable_methods": [
+        "热熔铺贴"
+      ],
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-14b",
+      "source_id": "synthetic-roof-coating",
+      "family": "proj-14b",
+      "project_id": "proj-14b",
+      "title": "屋面防水涂膜",
+      "chapter_path": [
+        "合成施工方案",
+        "屋面防水"
+      ],
+      "text": "屋面防水涂膜施工包括基层处理、涂膜防水与保护层，涂膜防水须按遍数与厚度复核并留存记录。",
+      "page": 1,
+      "paragraph_no": 2,
+      "material_system": "涂膜防水",
+      "part": "屋面",
+      "applicable_methods": [
+        "涂膜"
+      ],
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-15",
+      "source_id": "synthetic-doc-15",
+      "family": "proj-15",
+      "project_id": "proj-15",
+      "title": "隔墙",
+      "chapter_path": [
+        "合成施工方案",
+        "隔墙"
+      ],
+      "text": "隔墙工程施工包括轻质隔墙板安装与节点处理，隔墙工程须控制垂直度与接缝密封。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-16",
+      "source_id": "synthetic-doc-16",
+      "family": "proj-16",
+      "project_id": "proj-16",
+      "title": "吊顶",
+      "chapter_path": [
+        "合成施工方案",
+        "吊顶"
+      ],
+      "text": "吊顶工程施工包括吊杆布置、龙骨安装与面板封板，吊顶标高须与机电管线综合排布。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-17",
+      "source_id": "synthetic-doc-17",
+      "family": "proj-17",
+      "project_id": "proj-17",
+      "title": "地坪",
+      "chapter_path": [
+        "合成施工方案",
+        "地坪"
+      ],
+      "text": "地坪工程施工包括基层处理、地坪浇筑与面层收光，地面工程须控制平整度与伸缩缝设置。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-18",
+      "source_id": "synthetic-doc-18",
+      "family": "proj-18",
+      "project_id": "proj-18",
+      "title": "成品保护",
+      "chapter_path": [
+        "合成施工方案",
+        "成品保护"
+      ],
+      "text": "成品保护措施包括覆盖隔离、警示标识与专人巡查，成品保护须在工序交接时同步移交责任。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-19",
+      "source_id": "synthetic-doc-19",
+      "family": "proj-19",
+      "project_id": "proj-19",
+      "title": "暖通",
+      "chapter_path": [
+        "合成施工方案",
+        "暖通"
+      ],
+      "text": "暖通工程施工包括暖通空调风管安装、设备就位与系统调试，暖通空调须复核风量平衡记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-20",
+      "source_id": "synthetic-doc-20",
+      "family": "proj-20",
+      "project_id": "proj-20",
+      "title": "给排水",
+      "chapter_path": [
+        "合成施工方案",
+        "给排水"
+      ],
+      "text": "给排水工程施工包括给水排水管道安装、试压与冲洗，给排水系统须完成通水试验记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-21",
+      "source_id": "synthetic-doc-21",
+      "family": "proj-21",
+      "project_id": "proj-21",
+      "title": "电气",
+      "chapter_path": [
+        "合成施工方案",
+        "电气"
+      ],
+      "text": "电气工程施工包括建筑电气配管、电缆敷设与开关插座安装，电气工程须完成绝缘测试。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-22",
+      "source_id": "synthetic-doc-22",
+      "family": "proj-22",
+      "project_id": "proj-22",
+      "title": "弱电",
+      "chapter_path": [
+        "合成施工方案",
+        "弱电"
+      ],
+      "text": "弱电工程施工包括智能化综合布线、桥架安装与点位调试，弱电系统须逐点测试并留存记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-23",
+      "source_id": "synthetic-doc-23",
+      "family": "proj-23",
+      "project_id": "proj-23",
+      "title": "消防",
+      "chapter_path": [
+        "合成施工方案",
+        "消防"
+      ],
+      "text": "消防工程施工包括消防管道安装、喷淋试压与报警联动，消防工程须通过消防验收。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-24",
+      "source_id": "synthetic-doc-24",
+      "family": "proj-24",
+      "project_id": "proj-24",
+      "title": "钢结构",
+      "chapter_path": [
+        "合成施工方案",
+        "钢结构"
+      ],
+      "text": "钢结构工程施工包括钢构件进场、高强螺栓连接与焊缝检测，钢结构须复核安装偏差。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "钢结构",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-25",
+      "source_id": "synthetic-doc-25",
+      "family": "proj-25",
+      "project_id": "proj-25",
+      "title": "幕墙",
+      "chapter_path": [
+        "合成施工方案",
+        "幕墙"
+      ],
+      "text": "幕墙工程施工包括建筑幕墙龙骨安装、玻璃幕墙板块吊装与打胶密封，幕墙工程须进行淋水试验。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-26",
+      "source_id": "synthetic-doc-26",
+      "family": "proj-26",
+      "project_id": "proj-26",
+      "title": "装修改造",
+      "chapter_path": [
+        "合成施工方案",
+        "装修改造"
+      ],
+      "text": "装修改造工程施工包括原墙面拆除、装饰改造基层处理与面层施工，装修工程须做好降尘与成品保护。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-27",
+      "source_id": "synthetic-doc-27",
+      "family": "proj-27",
+      "project_id": "proj-27",
+      "title": "安全文明",
+      "chapter_path": [
+        "合成施工方案",
+        "安全文明"
+      ],
+      "text": "安全文明施工管理包括文明施工围挡、场容管理与安全检查，安全文明须落实分区责任与整改复查。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-28",
+      "source_id": "synthetic-doc-28",
+      "family": "proj-28",
+      "project_id": "proj-28",
+      "title": "作业风险",
+      "chapter_path": [
+        "合成施工方案",
+        "作业风险"
+      ],
+      "text": "作业风险识别包括危险源辨识、风险分级管控与作业交底，作业风险须按高风险清单逐项销项。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-29",
+      "source_id": "synthetic-doc-29",
+      "family": "proj-29",
+      "project_id": "proj-29",
+      "title": "质量计划",
+      "chapter_path": [
+        "合成施工方案",
+        "质量计划"
+      ],
+      "text": "质量计划编制包括质量管理计划、检验批划分与旁站安排，质量计划须明确各工序验收标准。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-30",
+      "source_id": "synthetic-doc-30",
+      "family": "proj-30",
+      "project_id": "proj-30",
+      "title": "样板管理",
+      "chapter_path": [
+        "合成施工方案",
+        "样板管理"
+      ],
+      "text": "样板管理实施样板引路制度，先做样板间与样板段验收，样板管理合格后方可大面积施工。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-31",
+      "source_id": "synthetic-doc-31",
+      "family": "proj-31",
+      "project_id": "proj-31",
+      "title": "质量通病",
+      "chapter_path": [
+        "合成施工方案",
+        "质量通病"
+      ],
+      "text": "质量通病防治包括通病防治清单、样板先行与专项检查，质量通病须在月度质量分析会上闭环。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-32",
+      "source_id": "synthetic-doc-32",
+      "family": "proj-32",
+      "project_id": "proj-32",
+      "title": "环境保护",
+      "chapter_path": [
+        "合成施工方案",
+        "环境保护"
+      ],
+      "text": "环境保护措施包括环保措施落实、扬尘与噪声控制，环境保护须建立检查与整改记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-33",
+      "source_id": "synthetic-doc-33",
+      "family": "proj-33",
+      "project_id": "proj-33",
+      "title": "扬尘治理",
+      "chapter_path": [
+        "合成施工方案",
+        "扬尘治理"
+      ],
+      "text": "扬尘治理措施包括洒水降尘、密目网覆盖与出入口冲洗，扬尘治理须按重污染天气预警升级管控。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-34",
+      "source_id": "synthetic-doc-34",
+      "family": "proj-34",
+      "project_id": "proj-34",
+      "title": "绿色施工",
+      "chapter_path": [
+        "合成施工方案",
+        "绿色施工"
+      ],
+      "text": "绿色施工管理包括绿色工地创建、节水节电与绿色建材选用，绿色施工须留存能耗与垃圾减量记录。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-35",
+      "source_id": "synthetic-doc-35",
+      "family": "proj-35",
+      "project_id": "proj-35",
+      "title": "防疫",
+      "chapter_path": [
+        "合成施工方案",
+        "防疫"
+      ],
+      "text": "防疫措施包括疫情防控登记、测温消杀与应急隔离，防疫物资须按在场人数配发并建账。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-36",
+      "source_id": "synthetic-doc-36",
+      "family": "proj-36",
+      "project_id": "proj-36",
+      "title": "防暑降温",
+      "chapter_path": [
+        "合成施工方案",
+        "防暑降温"
+      ],
+      "text": "防暑降温措施包括高温错峰作业、防暑饮品供应与中暑处置，防暑降温须落实午间休息制度。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-37",
+      "source_id": "synthetic-doc-37",
+      "family": "proj-37",
+      "project_id": "proj-37",
+      "title": "防寒防冻",
+      "chapter_path": [
+        "合成施工方案",
+        "防寒防冻"
+      ],
+      "text": "防寒防冻措施包括保温覆盖、防冻剂使用与水管防冻，防寒防冻须在寒潮预警时加强巡查。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-38",
+      "source_id": "synthetic-doc-38",
+      "family": "proj-38",
+      "project_id": "proj-38",
+      "title": "冬期施工",
+      "chapter_path": [
+        "合成施工方案",
+        "冬期施工"
+      ],
+      "text": "冬期施工措施包括保温覆盖、混凝土测温与暖棚覆盖，冬期施工须按低温预警调整浇筑安排。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-39",
+      "source_id": "synthetic-doc-39",
+      "family": "proj-39",
+      "project_id": "proj-39",
+      "title": "防台风",
+      "chapter_path": [
+        "合成施工方案",
+        "防台风"
+      ],
+      "text": "防台风措施包括抗台风加固、临设检查与人员转移预案，防台风须在台风预警期间停止高空作业。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-40",
+      "source_id": "synthetic-doc-40",
+      "family": "proj-40",
+      "project_id": "proj-40",
+      "title": "防汛",
+      "chapter_path": [
+        "合成施工方案",
+        "防汛"
+      ],
+      "text": "防汛措施包括防洪排水、沙袋储备与汛期值守，防汛须在暴雨橙色预警时启用应急排水。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-41",
+      "source_id": "synthetic-doc-41",
+      "family": "proj-41",
+      "project_id": "proj-41",
+      "title": "雨季施工",
+      "chapter_path": [
+        "合成施工方案",
+        "雨季施工"
+      ],
+      "text": "雨季施工措施包括雨施排水、基坑防泡与材料苫盖，雨季施工须按降雨量调整土方作业。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    },
+    {
+      "segment_id": "s45-42",
+      "source_id": "synthetic-doc-42",
+      "family": "proj-42",
+      "project_id": "proj-42",
+      "title": "应急组织",
+      "chapter_path": [
+        "合成施工方案",
+        "应急组织"
+      ],
+      "text": "应急组织包括应急预案启动、应急处置队伍集结与物资调拨，应急组织须定期开展演练并复盘。",
+      "page": 1,
+      "paragraph_no": 1,
+      "scope": "合成房建工程",
+      "material_system": "",
+      "part": "",
+      "synthetic": true,
+      "review_status": "verified",
+      "source_version": "合成版1",
+      "published_at": "2024"
+    }
+  ]
+}

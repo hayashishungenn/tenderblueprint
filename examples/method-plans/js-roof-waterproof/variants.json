@@ -1,0 +1,20 @@
+{
+  "pilot_id": "s46-js-roof-waterproof",
+  "synthetic": true,
+  "variants": [
+    {
+      "variant_id": "JS-V-COIL",
+      "name": "卷材候选条件",
+      "conditions": ["招标与图纸允许卷材体系", "基层交接检查通过", "节点图为卷材版次"],
+      "effect": "启用卷材配套材料、卷材节点图与卷材层间检查表；涂膜候选整套退出本区段",
+      "affected_blocks": ["JS-B-ROLL", "JS-B-DETAIL", "JS-B-ACC"]
+    },
+    {
+      "variant_id": "JS-V-COAT",
+      "name": "涂膜候选条件",
+      "conditions": ["招标与图纸允许涂膜体系", "基层交接检查通过", "节点图为涂膜版次"],
+      "effect": "启用涂膜配套材料、涂膜节点图与涂膜层间检查表；卷材候选整套退出本区段",
+      "affected_blocks": ["JS-B-COAT", "JS-B-DETAIL", "JS-B-ACC"]
+    }
+  ]
+}

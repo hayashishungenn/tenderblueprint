@@ -1,6 +1,6 @@
 {
   "format": "tenderblueprint-composition-pending",
-  "format_version": "1.0",
+  "format_version": "1.1",
   "count": 3,
   "parameters": [
     {
@@ -11,6 +11,7 @@
       "source": "drawing",
       "needed_from": "drawing",
       "missing": "pending",
+      "required": true,
       "module_id": "roof.waterproof",
       "blocks": [
         "roof.waterproof/b02"
@@ -28,6 +29,7 @@
       "source": "tender",
       "needed_from": "tender",
       "missing": "pending",
+      "required": true,
       "module_id": "roof.waterproof",
       "blocks": [
         "roof.waterproof/b02"
@@ -45,6 +47,7 @@
       "source": "standard",
       "needed_from": "standard",
       "missing": "pending",
+      "required": true,
       "module_id": "seasonal.rainy",
       "blocks": [
         "seasonal.rainy/b02"

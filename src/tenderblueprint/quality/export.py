@@ -161,7 +161,7 @@ def _validate_review_plan(
     # document_report 为可选绑定：review 时报告存在才绑定；绑定后删改/过期一律阻断，
     # 未绑定（历史/合成项目无 build 报告）不因此阻断，由排版门禁按报告存在性判定。
     bound_report = bound.get("document_report")
-    if isinstance(bound_report, str):
+    if isinstance(bound_report, str) and "document_report" in current:
         if bound_report != current.get("document_report"):
             mismatches.append(
                 {
@@ -198,6 +198,7 @@ def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
             {"tasks": tasks if isinstance(tasks, list) else None},
         )
     document_sha = current.get("document_pdf")
+    check_document = "document_pdf" in current
     check_visual = "visual_pdf" in current
     visual_sha = current.get("visual_pdf") if check_visual else None
     for index, task in enumerate(tasks):
@@ -253,6 +254,8 @@ def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
             ("document_pdf_sha256", document_sha),
             ("visual_pdf_sha256", visual_sha if check_visual else None),
         ):
+            if field == "document_pdf_sha256" and not check_document:
+                continue
             if field == "visual_pdf_sha256" and not check_visual:
                 continue
             bound = task.get(field)
@@ -669,12 +672,28 @@ def export_project(
     draft: bool = False,
     require_visual_review: bool = False,
     require_anonymity: bool = False,
+    delivery_mode: str | None = None,
 ) -> dict:
+    """按有效模式导出（S47）：delivery_mode=document/visual/both 时按该模式检查当前产物。
+
+    纯图册（visual）不要求文字 PDF 与文字页码索引；旧模式残留条目由交付清单
+    校验阻断。delivery_mode 为 None 时保持旧口径（文字必备，include_visual 增图册）。
+    """
+    if delivery_mode is not None and delivery_mode not in ("document", "visual", "both"):
+        raise ExportError(
+            "delivery_mode_invalid",
+            f"未知交付模式: {delivery_mode!r}（支持 document/visual/both）",
+            {"delivery_mode": delivery_mode},
+        )
+    want_document = delivery_mode in (None, "document", "both")
+    want_visual = (delivery_mode in ("visual", "both")) if delivery_mode else include_visual
+    effective_mode = "both" if (want_document and want_visual) else ("visual" if want_visual else "document")
+    include_visual = want_visual
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="export"):
         state = load_state(root)
         document_pdf = root / "build" / "document" / "main.pdf"
-        if not document_pdf.is_file():
+        if want_document and not document_pdf.is_file():
             raise ExportError("document_pdf_missing", "缺少 build/document/main.pdf")
         visual_pdf = root / "build" / "visual" / "main.pdf"
         if include_visual and not visual_pdf.is_file():
@@ -697,18 +716,20 @@ def export_project(
         typography_summary: dict | None = None
         scoring_report = None
         matrix_report = None
+        page_index = None
         document_config = None
         visual_config = None
         current_hashes: dict[str, str] = {}
         expected_modes: dict[str, dict] = {}
         bid_modes: dict[str, str] = {}
 
-        document_info = _pdf_info(document_pdf)
-        expected_modes["document"] = {
-            "sha256": _sha256(document_pdf),
-            "pages": document_info["pages"],
-        }
-        current_hashes["document_pdf"] = expected_modes["document"]["sha256"]
+        document_info = _pdf_info(document_pdf) if want_document else {"pages": 0}
+        if want_document:
+            expected_modes["document"] = {
+                "sha256": _sha256(document_pdf),
+                "pages": document_info["pages"],
+            }
+            current_hashes["document_pdf"] = expected_modes["document"]["sha256"]
         if include_visual:
             visual_info = _pdf_info(visual_pdf)
             expected_modes["visual"] = {
@@ -727,16 +748,18 @@ def export_project(
             matrix_report = _load_json_strict(
                 matrix_path, "response_matrix", "响应矩阵"
             )
-            page_index = _load_json_strict(
-                page_index_path, "page_index", "页码索引"
-            )
+            page_index = None
+            if want_document:
+                page_index = _load_json_strict(
+                    page_index_path, "page_index", "页码索引"
+                )
+                document_config = _load_json_strict(
+                    document_config_path, "document_config", "文档配置"
+                )
+                bid_modes["document"] = _bid_mode(document_config, "document_config.json")
             visual_review = _load_json_strict(
                 visual_path, "visual_review", "视觉审核记录"
             )
-            document_config = _load_json_strict(
-                document_config_path, "document_config", "文档配置"
-            )
-            bid_modes["document"] = _bid_mode(document_config, "document_config.json")
             if include_visual:
                 visual_config = _load_json_strict(
                     visual_config_path, "visual_config", "图册配置"
@@ -744,7 +767,7 @@ def export_project(
                 bid_modes["visual"] = _bid_mode(
                     visual_config, "visual_config.json"
                 )
-                if bid_modes["document"] != bid_modes["visual"]:
+                if want_document and bid_modes["document"] != bid_modes["visual"]:
                     raise ExportError(
                         "bid_mode_conflict",
                         "文字型与图片型暗标策略不一致",
@@ -753,17 +776,18 @@ def export_project(
             current_hashes["review_plan"] = _sha256(review_path)
             current_hashes["scoring_report"] = _sha256(scoring_path)
             current_hashes["response_matrix"] = _sha256(matrix_path)
-            current_hashes["page_index"] = _sha256(page_index_path)
-            current_hashes["document_config"] = _sha256(document_config_path)
+            if want_document:
+                current_hashes["page_index"] = _sha256(page_index_path)
+                current_hashes["document_config"] = _sha256(document_config_path)
             if include_visual:
                 current_hashes["visual_config"] = _sha256(visual_config_path)
-            required_artifacts = [
-                "document_pdf",
-                "scoring_report",
-                "response_matrix",
-                "page_index",
-                "document_config",
-            ]
+            required_artifacts = ["scoring_report", "response_matrix"]
+            if want_document:
+                required_artifacts += [
+                    "document_pdf",
+                    "page_index",
+                    "document_config",
+                ]
             if include_visual:
                 required_artifacts.append("visual_pdf")
                 required_artifacts.append("visual_config")
@@ -777,7 +801,7 @@ def export_project(
                 current_hashes["visual_page_index"] = _sha256(
                     visual_page_index_path
                 )
-            if document_report_path.is_file():
+            if want_document and document_report_path.is_file():
                 current_hashes["document_report"] = _sha256(document_report_path)
             _validate_review_plan(review_plan, current_hashes, required_artifacts)
             _validate_scoring(scoring_report)
@@ -804,7 +828,8 @@ def export_project(
                     "units.json",
                 ),
             )
-            _validate_page_index(page_index, document_info["pages"])
+            if want_document:
+                _validate_page_index(page_index, document_info["pages"])
             issues = validate_visual_review(
                 root, visual_review, expected_modes
             )
@@ -823,7 +848,35 @@ def export_project(
                 prescreen_report, expected_modes, review_plan
             )
             current_hashes["machine_prescreen"] = _sha256(prescreen_path)
-            typography_summary = _validate_typography_gate(root)
+            typography_summary = _validate_typography_gate(root) if want_document else None
+            # S47 compose→build 正式验证绑定：项目含组稿 coverage 时，
+            # 当前模式必须有 build 报告且页数与 PDF 一致，禁止复制文件冒充有效构建。
+            if (root / "internal" / "coverage.json").is_file():
+                from ..typesetting.delivery import check_build_binding
+
+                for _mode in expected_modes:
+                    _report_path = root / "build" / _mode / "report.json"
+                    _report = None
+                    if _report_path.is_file():
+                        try:
+                            _report = json.loads(_report_path.read_text(encoding="utf-8"))
+                        except json.JSONDecodeError as _exc:
+                            raise ExportError(
+                                "build_report_invalid",
+                                f"build/{_mode}/report.json 解析失败: {_exc}",
+                            ) from _exc
+                    _check = check_build_binding(
+                        report=_report,
+                        mode=_mode,
+                        pdf_pages=expected_modes[_mode]["pages"],
+                    )
+                    if not _check["ok"]:
+                        _first = _check["errors"][0]
+                        raise ExportError(
+                            str(_first["code"]),
+                            str(_first["message"]),
+                            {"mode": _mode, "errors": _check["errors"]},
+                        )
 
         anonymity_report = None
         anonymous = any(mode == "anonymous" for mode in bid_modes.values())
@@ -858,10 +911,12 @@ def export_project(
             files = []
             internal_files = []
             snapshots = []
-            for kind, source, suffix in (
-                ("document", document_pdf, "technical-document"),
-                ("visual", visual_pdf if include_visual else None, "technical-visual"),
-            ):
+            _snapshot_kinds = []
+            if want_document:
+                _snapshot_kinds.append(("document", document_pdf, "technical-document"))
+            if include_visual:
+                _snapshot_kinds.append(("visual", visual_pdf, "technical-visual"))
+            for kind, source, suffix in _snapshot_kinds:
                 if source is None:
                     continue
                 digest = expected_modes[kind]["sha256"]
@@ -963,9 +1018,91 @@ def export_project(
                     }
                 )
 
+            # S47 统一交付清单：源入口/成品/页数/摘要/页码索引/审核记录，按有效模式生成并校验。
+            from ..typesetting.delivery import (
+                build_delivery_manifest,
+                validate_delivery_manifest,
+            )
+
+            _page_indexes: dict[str, list[int]] = {}
+            if want_document and isinstance(page_index, list):
+                _page_indexes["document"] = [
+                    int(item["start_page"])
+                    for item in page_index
+                    if isinstance(item, dict) and type(item.get("start_page")) is int
+                ]
+            if include_visual and (root / "build" / "visual" / "page-index.json").is_file():
+                try:
+                    _vindex = json.loads(
+                        (root / "build" / "visual" / "page-index.json").read_text(encoding="utf-8")
+                    )
+                except json.JSONDecodeError:
+                    _vindex = None
+                if isinstance(_vindex, list):
+                    _page_indexes["visual"] = [
+                        int(item["pdf_page"])
+                        for item in _vindex
+                        if isinstance(item, dict) and type(item.get("pdf_page")) is int
+                    ]
+            _delivery_entries = [
+                {
+                    "kind": item["kind"],
+                    "source_entry": str(
+                        next(
+                            (src for k, src, _t, _d in snapshots if k == item["kind"]),
+                            "",
+                        )
+                    ).replace("\\", "/"),
+                    "output": item["output"],
+                    "sha256": item["sha256"],
+                    "pages": item["pages"],
+                }
+                for item in internal_files
+            ]
+            _delivery_manifest = build_delivery_manifest(
+                mode=effective_mode,
+                bid_mode=next(iter(bid_modes.values()), "bright") if bid_modes else "bright",
+                entries=_delivery_entries,
+                page_indexes=_page_indexes,
+                review={
+                    "review_plan_sha256": current_hashes.get("review_plan"),
+                    "machine_prescreen": prescreen_summary,
+                    "typography": typography_summary,
+                    "visual_review_status": (visual_review or {}).get("status") if isinstance(visual_review, dict) else None,
+                },
+            )
+            _expected_entries = [
+                {"kind": e["kind"], "sha256": e["sha256"], "pages": e["pages"]}
+                for e in _delivery_entries
+            ]
+            _manifest_check = validate_delivery_manifest(
+                _delivery_manifest,
+                expected_mode=effective_mode,
+                expected_entries=_expected_entries,
+            )
+            if not _manifest_check["ok"]:
+                _first = _manifest_check["errors"][0]
+                raise ExportError(
+                    str(_first["code"]),
+                    str(_first["message"]),
+                    {"errors": _manifest_check["errors"]},
+                )
+
             public_manifest = {
                 "generated_at": utc_now(),
                 "draft": draft,
+                "delivery_mode": effective_mode,
+                "delivery_manifest": {
+                    "format": _delivery_manifest["format"],
+                    "format_version": _delivery_manifest["format_version"],
+                    "delivery_mode": effective_mode,
+                    "effective_modes": _delivery_manifest["effective_modes"],
+                    "bid_mode": _delivery_manifest["bid_mode"],
+                    "entries": [
+                        {"kind": e["kind"], "output": e["output"], "sha256": e["sha256"], "pages": e["pages"]}
+                        for e in _delivery_entries
+                    ],
+                },
                 "files": files,
                 "review_plan_sha256": current_hashes.get("review_plan"),
                 "scoring_report_sha256": current_hashes.get("scoring_report")
@@ -1034,6 +1171,8 @@ def export_project(
                 "project_id": state.get("project_id"),
                 "name": state.get("name"),
                 "draft": draft,
+                "delivery_mode": effective_mode,
+                "delivery_manifest": _delivery_manifest,
                 "files": internal_files,
                 "hashes": current_hashes,
                 "bid_modes": bid_modes,

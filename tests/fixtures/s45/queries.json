@@ -1,0 +1,1111 @@
+{
+  "format": "s45-synthetic-queries",
+  "queries": [
+    {
+      "id": "q-01a",
+      "category": "施工准备",
+      "kind": "term",
+      "text": "施工准备清单与开工手续",
+      "relevant": [
+        "s45-01"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-01"
+    },
+    {
+      "id": "q-01b",
+      "category": "施工准备",
+      "kind": "synonym",
+      "text": "开工准备与测量放线",
+      "relevant": [
+        "s45-01"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-01"
+    },
+    {
+      "id": "q-02a",
+      "category": "总体部署",
+      "kind": "term",
+      "text": "总体部署与里程碑节点",
+      "relevant": [
+        "s45-02"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-02"
+    },
+    {
+      "id": "q-02b",
+      "category": "总体部署",
+      "kind": "synonym",
+      "text": "施工部署与区段顺序",
+      "relevant": [
+        "s45-02"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-02"
+    },
+    {
+      "id": "q-03a",
+      "category": "区段流水",
+      "kind": "term",
+      "text": "区段流水与流水段划分",
+      "relevant": [
+        "s45-03"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-03"
+    },
+    {
+      "id": "q-03b",
+      "category": "区段流水",
+      "kind": "synonym",
+      "text": "流水施工组织",
+      "relevant": [
+        "s45-03"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-03"
+    },
+    {
+      "id": "q-04a",
+      "category": "进度保障",
+      "kind": "term",
+      "text": "进度保障与关键线路",
+      "relevant": [
+        "s45-04"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-04"
+    },
+    {
+      "id": "q-04b",
+      "category": "进度保障",
+      "kind": "synonym",
+      "text": "进度计划纠偏",
+      "relevant": [
+        "s45-04"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-04"
+    },
+    {
+      "id": "q-05a",
+      "category": "资源计划",
+      "kind": "term",
+      "text": "资源计划与劳动力峰值",
+      "relevant": [
+        "s45-05"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-05"
+    },
+    {
+      "id": "q-05b",
+      "category": "资源计划",
+      "kind": "synonym",
+      "text": "资源配置与材料需求",
+      "relevant": [
+        "s45-05"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-05"
+    },
+    {
+      "id": "q-06a",
+      "category": "阶段平面",
+      "kind": "term",
+      "text": "阶段平面与施工平面图",
+      "relevant": [
+        "s45-06"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-06"
+    },
+    {
+      "id": "q-06b",
+      "category": "阶段平面",
+      "kind": "synonym",
+      "text": "平面布置与堆场位置",
+      "relevant": [
+        "s45-06"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-06"
+    },
+    {
+      "id": "q-07a",
+      "category": "专业交接",
+      "kind": "term",
+      "text": "专业交接记录与联合验收",
+      "relevant": [
+        "s45-07"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-07"
+    },
+    {
+      "id": "q-07b",
+      "category": "专业交接",
+      "kind": "synonym",
+      "text": "工序交接与预留预埋",
+      "relevant": [
+        "s45-07"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-07"
+    },
+    {
+      "id": "q-08a",
+      "category": "移交保修",
+      "kind": "term",
+      "text": "移交保修与竣工移交",
+      "relevant": [
+        "s45-08"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-08"
+    },
+    {
+      "id": "q-08b",
+      "category": "移交保修",
+      "kind": "synonym",
+      "text": "竣工移交与保修回访",
+      "relevant": [
+        "s45-08"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-08"
+    },
+    {
+      "id": "q-09a",
+      "category": "土方",
+      "kind": "term",
+      "text": "土方开挖与回填压实",
+      "relevant": [
+        "s45-09"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-09"
+    },
+    {
+      "id": "q-09b",
+      "category": "土方",
+      "kind": "synonym",
+      "text": "土石方外运与边坡支护",
+      "relevant": [
+        "s45-09"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-09"
+    },
+    {
+      "id": "q-10a",
+      "category": "钢筋",
+      "kind": "term",
+      "text": "钢筋绑扎与保护层",
+      "relevant": [
+        "s45-10"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-10"
+    },
+    {
+      "id": "q-10b",
+      "category": "钢筋",
+      "kind": "term",
+      "text": "钢筋工程隐蔽验收",
+      "relevant": [
+        "s45-10"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-10"
+    },
+    {
+      "id": "q-11a",
+      "category": "模板",
+      "kind": "term",
+      "text": "模板支设与支撑体系",
+      "relevant": [
+        "s45-11"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-11"
+    },
+    {
+      "id": "q-11b",
+      "category": "模板",
+      "kind": "term",
+      "text": "模板工程轴线标高",
+      "relevant": [
+        "s45-11"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-11"
+    },
+    {
+      "id": "q-12a",
+      "category": "混凝土",
+      "kind": "term",
+      "text": "混凝土浇筑与坍落度",
+      "relevant": [
+        "s45-12"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-12"
+    },
+    {
+      "id": "q-12b",
+      "category": "混凝土",
+      "kind": "abbrev",
+      "text": "商混泵送与配合比",
+      "relevant": [
+        "s45-12"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-12"
+    },
+    {
+      "id": "q-13a",
+      "category": "砌体",
+      "kind": "term",
+      "text": "砌体组砌与灰缝",
+      "relevant": [
+        "s45-13"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-13"
+    },
+    {
+      "id": "q-13b",
+      "category": "砌体",
+      "kind": "synonym",
+      "text": "砖砌体与构造柱",
+      "relevant": [
+        "s45-13"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-13"
+    },
+    {
+      "id": "q-14a",
+      "category": "屋面防水",
+      "kind": "term",
+      "text": "屋面防水卷材热熔铺贴与搭接密封",
+      "relevant": [
+        "s45-14a"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-14a"
+    },
+    {
+      "id": "q-14b",
+      "category": "屋面防水",
+      "kind": "term",
+      "text": "屋面防水涂膜施工与保护层",
+      "relevant": [
+        "s45-14b"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-14b"
+    },
+    {
+      "id": "q-14-neg1",
+      "category": "屋面防水",
+      "kind": "negative",
+      "text": "屋面防水禁止采用防水卷材，改用涂膜防水",
+      "relevant": [
+        "s45-14b"
+      ],
+      "forbidden": [
+        "s45-14a"
+      ],
+      "split": "debug",
+      "project_family": "proj-14b",
+      "forbidden_terms": [
+        "防水卷材"
+      ]
+    },
+    {
+      "id": "q-14-neg2",
+      "category": "屋面防水",
+      "kind": "negative",
+      "text": "屋面防水严禁使用防水卷材，采用涂膜防水施工",
+      "relevant": [
+        "s45-14b"
+      ],
+      "forbidden": [
+        "s45-14a"
+      ],
+      "split": "holdout",
+      "project_family": "proj-14b-holdout",
+      "forbidden_terms": [
+        "防水卷材"
+      ]
+    },
+    {
+      "id": "q-15a",
+      "category": "隔墙",
+      "kind": "term",
+      "text": "隔墙安装与节点处理",
+      "relevant": [
+        "s45-15"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-15"
+    },
+    {
+      "id": "q-15b",
+      "category": "隔墙",
+      "kind": "term",
+      "text": "隔墙工程垂直度与密封",
+      "relevant": [
+        "s45-15"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-15"
+    },
+    {
+      "id": "q-16a",
+      "category": "吊顶",
+      "kind": "term",
+      "text": "吊顶龙骨与面板",
+      "relevant": [
+        "s45-16"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-16"
+    },
+    {
+      "id": "q-16b",
+      "category": "吊顶",
+      "kind": "synonym",
+      "text": "天花吊顶标高与管线排布",
+      "relevant": [
+        "s45-16"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-16"
+    },
+    {
+      "id": "q-17a",
+      "category": "地坪",
+      "kind": "term",
+      "text": "地坪浇筑与面层收光",
+      "relevant": [
+        "s45-17"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-17"
+    },
+    {
+      "id": "q-17b",
+      "category": "地坪",
+      "kind": "synonym",
+      "text": "地面工程平整度与伸缩缝",
+      "relevant": [
+        "s45-17"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-17"
+    },
+    {
+      "id": "q-18a",
+      "category": "成品保护",
+      "kind": "term",
+      "text": "成品保护覆盖隔离",
+      "relevant": [
+        "s45-18"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-18"
+    },
+    {
+      "id": "q-18b",
+      "category": "成品保护",
+      "kind": "term",
+      "text": "成品保护措施与专人巡查",
+      "relevant": [
+        "s45-18"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-18"
+    },
+    {
+      "id": "q-19a",
+      "category": "暖通",
+      "kind": "term",
+      "text": "暖通空调风管安装",
+      "relevant": [
+        "s45-19"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-19"
+    },
+    {
+      "id": "q-19b",
+      "category": "暖通",
+      "kind": "abbrev",
+      "text": "hvac系统调试与风量平衡",
+      "relevant": [
+        "s45-19"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-19"
+    },
+    {
+      "id": "q-20a",
+      "category": "给排水",
+      "kind": "term",
+      "text": "给排水管道试压",
+      "relevant": [
+        "s45-20"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-20"
+    },
+    {
+      "id": "q-20b",
+      "category": "给排水",
+      "kind": "synonym",
+      "text": "给水排水通水试验",
+      "relevant": [
+        "s45-20"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-20"
+    },
+    {
+      "id": "q-21a",
+      "category": "电气",
+      "kind": "term",
+      "text": "电气配管与绝缘测试",
+      "relevant": [
+        "s45-21"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-21"
+    },
+    {
+      "id": "q-21b",
+      "category": "电气",
+      "kind": "synonym",
+      "text": "建筑电气电缆敷设",
+      "relevant": [
+        "s45-21"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-21"
+    },
+    {
+      "id": "q-22a",
+      "category": "弱电",
+      "kind": "term",
+      "text": "弱电综合布线与桥架",
+      "relevant": [
+        "s45-22"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-22"
+    },
+    {
+      "id": "q-22b",
+      "category": "弱电",
+      "kind": "synonym",
+      "text": "智能化点位调试",
+      "relevant": [
+        "s45-22"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-22"
+    },
+    {
+      "id": "q-23a",
+      "category": "消防",
+      "kind": "term",
+      "text": "消防管道与喷淋试压",
+      "relevant": [
+        "s45-23"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-23"
+    },
+    {
+      "id": "q-23b",
+      "category": "消防",
+      "kind": "term",
+      "text": "消防工程报警联动验收",
+      "relevant": [
+        "s45-23"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-23"
+    },
+    {
+      "id": "q-24a",
+      "category": "钢结构",
+      "kind": "term",
+      "text": "钢结构高强螺栓连接",
+      "relevant": [
+        "s45-24"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-24"
+    },
+    {
+      "id": "q-24b",
+      "category": "钢结构",
+      "kind": "abbrev",
+      "text": "钢构进场与焊缝检测",
+      "relevant": [
+        "s45-24"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-24"
+    },
+    {
+      "id": "q-25a",
+      "category": "幕墙",
+      "kind": "term",
+      "text": "幕墙板块吊装与打胶",
+      "relevant": [
+        "s45-25"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-25"
+    },
+    {
+      "id": "q-25b",
+      "category": "幕墙",
+      "kind": "synonym",
+      "text": "建筑幕墙龙骨安装",
+      "relevant": [
+        "s45-25"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-25"
+    },
+    {
+      "id": "q-26a",
+      "category": "装修改造",
+      "kind": "term",
+      "text": "装修改造与面层施工",
+      "relevant": [
+        "s45-26"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-26"
+    },
+    {
+      "id": "q-26b",
+      "category": "装修改造",
+      "kind": "synonym",
+      "text": "装饰改造基层处理",
+      "relevant": [
+        "s45-26"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-26"
+    },
+    {
+      "id": "q-27a",
+      "category": "安全文明",
+      "kind": "term",
+      "text": "安全文明围挡与场容管理",
+      "relevant": [
+        "s45-27"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-27"
+    },
+    {
+      "id": "q-27b",
+      "category": "安全文明",
+      "kind": "synonym",
+      "text": "文明施工整改复查",
+      "relevant": [
+        "s45-27"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-27"
+    },
+    {
+      "id": "q-28a",
+      "category": "作业风险",
+      "kind": "term",
+      "text": "作业风险识别与危险源",
+      "relevant": [
+        "s45-28"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-28"
+    },
+    {
+      "id": "q-28b",
+      "category": "作业风险",
+      "kind": "synonym",
+      "text": "风险识别与分级管控",
+      "relevant": [
+        "s45-28"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-28"
+    },
+    {
+      "id": "q-29a",
+      "category": "质量计划",
+      "kind": "term",
+      "text": "质量计划与检验批划分",
+      "relevant": [
+        "s45-29"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-29"
+    },
+    {
+      "id": "q-29b",
+      "category": "质量计划",
+      "kind": "synonym",
+      "text": "质量管理计划验收标准",
+      "relevant": [
+        "s45-29"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-29"
+    },
+    {
+      "id": "q-30a",
+      "category": "样板管理",
+      "kind": "term",
+      "text": "样板管理与样板引路",
+      "relevant": [
+        "s45-30"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-30"
+    },
+    {
+      "id": "q-30b",
+      "category": "样板管理",
+      "kind": "synonym",
+      "text": "样板引路验收与样板段",
+      "relevant": [
+        "s45-30"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-30"
+    },
+    {
+      "id": "q-31a",
+      "category": "质量通病",
+      "kind": "term",
+      "text": "质量通病防治清单",
+      "relevant": [
+        "s45-31"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-31"
+    },
+    {
+      "id": "q-31b",
+      "category": "质量通病",
+      "kind": "synonym",
+      "text": "通病防治闭环与专项检查",
+      "relevant": [
+        "s45-31"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-31"
+    },
+    {
+      "id": "q-32a",
+      "category": "环境保护",
+      "kind": "term",
+      "text": "环境保护与噪声控制",
+      "relevant": [
+        "s45-32"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-32"
+    },
+    {
+      "id": "q-32b",
+      "category": "环境保护",
+      "kind": "synonym",
+      "text": "环保措施检查记录",
+      "relevant": [
+        "s45-32"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-32"
+    },
+    {
+      "id": "q-33a",
+      "category": "扬尘治理",
+      "kind": "term",
+      "text": "扬尘治理洒水降尘",
+      "relevant": [
+        "s45-33"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-33"
+    },
+    {
+      "id": "q-33b",
+      "category": "扬尘治理",
+      "kind": "synonym",
+      "text": "防尘降尘与密目网覆盖",
+      "relevant": [
+        "s45-33"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-33"
+    },
+    {
+      "id": "q-34a",
+      "category": "绿色施工",
+      "kind": "term",
+      "text": "绿色施工节水节电",
+      "relevant": [
+        "s45-34"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-34"
+    },
+    {
+      "id": "q-34b",
+      "category": "绿色施工",
+      "kind": "synonym",
+      "text": "绿色工地创建与垃圾减量",
+      "relevant": [
+        "s45-34"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-34"
+    },
+    {
+      "id": "q-35a",
+      "category": "防疫",
+      "kind": "term",
+      "text": "防疫测温消杀",
+      "relevant": [
+        "s45-35"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-35"
+    },
+    {
+      "id": "q-35b",
+      "category": "防疫",
+      "kind": "synonym",
+      "text": "疫情防控登记与物资",
+      "relevant": [
+        "s45-35"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-35"
+    },
+    {
+      "id": "q-36a",
+      "category": "防暑降温",
+      "kind": "term",
+      "text": "防暑降温错峰作业",
+      "relevant": [
+        "s45-36"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-36"
+    },
+    {
+      "id": "q-36b",
+      "category": "防暑降温",
+      "kind": "synonym",
+      "text": "防暑饮品与中暑处置",
+      "relevant": [
+        "s45-36"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-36"
+    },
+    {
+      "id": "q-37a",
+      "category": "防寒防冻",
+      "kind": "term",
+      "text": "防寒防冻保温覆盖",
+      "relevant": [
+        "s45-37"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-37"
+    },
+    {
+      "id": "q-37b",
+      "category": "防寒防冻",
+      "kind": "synonym",
+      "text": "防冻剂与水管防冻",
+      "relevant": [
+        "s45-37"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-37"
+    },
+    {
+      "id": "q-38a",
+      "category": "冬期施工",
+      "kind": "term",
+      "text": "冬期施工测温与保温",
+      "relevant": [
+        "s45-38"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-38"
+    },
+    {
+      "id": "q-38b",
+      "category": "冬期施工",
+      "kind": "abbrev",
+      "text": "冬施保温与暖棚覆盖",
+      "relevant": [
+        "s45-38"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-38"
+    },
+    {
+      "id": "q-39a",
+      "category": "防台风",
+      "kind": "term",
+      "text": "防台风加固与临设检查",
+      "relevant": [
+        "s45-39"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-39"
+    },
+    {
+      "id": "q-39b",
+      "category": "防台风",
+      "kind": "synonym",
+      "text": "抗台风加固与人员转移",
+      "relevant": [
+        "s45-39"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-39"
+    },
+    {
+      "id": "q-40a",
+      "category": "防汛",
+      "kind": "term",
+      "text": "防汛沙袋储备与排水",
+      "relevant": [
+        "s45-40"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-40"
+    },
+    {
+      "id": "q-40b",
+      "category": "防汛",
+      "kind": "synonym",
+      "text": "防洪排水与汛期值守",
+      "relevant": [
+        "s45-40"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-40"
+    },
+    {
+      "id": "q-41a",
+      "category": "雨季施工",
+      "kind": "term",
+      "text": "雨季施工排水与苫盖",
+      "relevant": [
+        "s45-41"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-41"
+    },
+    {
+      "id": "q-41b",
+      "category": "雨季施工",
+      "kind": "synonym",
+      "text": "雨期施工基坑防泡",
+      "relevant": [
+        "s45-41"
+      ],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "proj-41"
+    },
+    {
+      "id": "q-42a",
+      "category": "应急组织",
+      "kind": "term",
+      "text": "应急组织演练与复盘",
+      "relevant": [
+        "s45-42"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-42"
+    },
+    {
+      "id": "q-42b",
+      "category": "应急组织",
+      "kind": "synonym",
+      "text": "应急预案启动与处置",
+      "relevant": [
+        "s45-42"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-42"
+    },
+    {
+      "id": "n-01",
+      "category": "防汛",
+      "kind": "nosolution",
+      "text": "曙光熔岩观测站补给方案",
+      "relevant": [],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "nosol-01"
+    },
+    {
+      "id": "n-02",
+      "category": "施工准备",
+      "kind": "nosolution",
+      "text": "月球氦三开采基地建设",
+      "relevant": [],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "nosol-02"
+    },
+    {
+      "id": "n-03",
+      "category": "绿色施工",
+      "kind": "nosolution",
+      "text": "南极极光发电站维护",
+      "relevant": [],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "nosol-03"
+    },
+    {
+      "id": "n-04",
+      "category": "阶段平面",
+      "kind": "nosolution",
+      "text": "沙漠飞艇停泊调度",
+      "relevant": [],
+      "forbidden": [],
+      "split": "holdout",
+      "project_family": "nosol-04"
+    },
+    {
+      "id": "q-38c",
+      "category": "冬期施工",
+      "kind": "synonym",
+      "text": "冬季施工低温测温安排",
+      "relevant": [
+        "s45-38"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-38"
+    },
+    {
+      "id": "q-12c",
+      "category": "混凝土",
+      "kind": "abbrev",
+      "text": "砼浇筑与养护",
+      "relevant": [
+        "s45-12"
+      ],
+      "forbidden": [],
+      "split": "debug",
+      "project_family": "proj-12"
+    }
+  ]
+}

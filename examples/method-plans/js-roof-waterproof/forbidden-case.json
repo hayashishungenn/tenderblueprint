@@ -1,0 +1,11 @@
+{
+  "pilot_id": "s46-js-roof-waterproof",
+  "synthetic": true,
+  "forbidden_case": {
+    "case_id": "JS-FORBIDDEN-01",
+    "title": "禁止使用案例：材料体系变更后沿用原配套材料与节点图",
+    "description": "补遗将防水体系由卷材改涂膜后，仍用原卷材配套材料下单、原卷材节点图施工并沿用旧层间检查表；构造层图缺失时按经验填层厚。",
+    "why_forbidden": "材料体系变更后原配套材料、节点图与检查表须整套退出重新核定；缺图不得填层厚，否则正文、图册与进度引用全部错位。",
+    "expected_blocker": "apply_change(material_system_change) 后受影响块、节点图与检查表列入失效清单，重新核定前不得标完成。"
+  }
+}

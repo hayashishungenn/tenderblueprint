@@ -1,0 +1,89 @@
+{
+  "note": "合成项目画像（非真实项目），供 tests/test_s44_standards.py 复用。",
+  "shanghai_decoration_before": {
+    "project_id": "SYN-SH-DECOR",
+    "lot_id": "LOT-1",
+    "region": "上海",
+    "decision_date": "2026-06-30",
+    "disciplines": ["装饰装修"],
+    "building_use": "办公楼",
+    "construction_type": "改造"
+  },
+  "shanghai_decoration_after": {
+    "project_id": "SYN-SH-DECOR",
+    "lot_id": "LOT-1",
+    "region": "上海",
+    "decision_date": "2026-07-01",
+    "disciplines": ["装饰装修"],
+    "building_use": "办公楼",
+    "construction_type": "改造"
+  },
+  "shanghai_energy_before": {
+    "project_id": "SYN-SH-ENERGY",
+    "lot_id": "LOT-1",
+    "region": "上海",
+    "decision_date": "2027-03-31",
+    "disciplines": ["节能验收"],
+    "building_use": "办公楼",
+    "construction_type": "新建"
+  },
+  "shanghai_energy_after": {
+    "project_id": "SYN-SH-ENERGY",
+    "lot_id": "LOT-1",
+    "region": "上海",
+    "decision_date": "2027-04-01",
+    "disciplines": ["节能验收"],
+    "building_use": "办公楼",
+    "construction_type": "新建"
+  },
+  "jiangsu_waterproof": {
+    "project_id": "SYN-JS-WP",
+    "lot_id": "LOT-1",
+    "region": "江苏",
+    "decision_date": "2025-10-01",
+    "disciplines": ["防水"],
+    "building_use": "住宅",
+    "construction_type": "新建"
+  },
+  "zhejiang_steel_residential": {
+    "project_id": "SYN-ZJ-STEEL",
+    "lot_id": "LOT-1",
+    "region": "浙江",
+    "decision_date": "2025-08-01",
+    "disciplines": ["装配式钢结构住宅"],
+    "building_use": "住宅",
+    "structure": "钢结构",
+    "construction_type": "新建",
+    "floors": "高层"
+  },
+  "zhejiang_existing_factory": {
+    "project_id": "SYN-ZJ-FACTORY",
+    "lot_id": "LOT-1",
+    "region": "浙江",
+    "decision_date": "2025-08-01",
+    "disciplines": ["装配式钢结构"],
+    "building_use": "厂房",
+    "structure": "钢结构",
+    "construction_type": "既有改造",
+    "floors": "多层"
+  },
+  "zhejiang_bridge": {
+    "project_id": "SYN-ZJ-BRIDGE",
+    "lot_id": "LOT-1",
+    "region": "浙江",
+    "decision_date": "2024-01-01",
+    "disciplines": ["桥梁钢结构防腐蚀"],
+    "building_use": "桥梁",
+    "structure": "钢结构",
+    "construction_type": "新建"
+  },
+  "zhejiang_guaranteed_housing": {
+    "project_id": "SYN-ZJ-GH",
+    "lot_id": "LOT-1",
+    "region": "浙江",
+    "decision_date": "2023-01-01",
+    "disciplines": ["保障性住房"],
+    "building_use": "保障性住房",
+    "construction_type": "新建"
+  }
+}

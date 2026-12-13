@@ -1,0 +1,43 @@
+{
+  "title": "合成项目技术标",
+  "basis_version": "req-v1",
+  "bid_mode": "bright",
+  "paper": "16:9",
+  "parameters": {"工期": "30日"},
+  "chapters": [
+    {
+      "chapter_id": "ch1",
+      "title": "施工部署",
+      "render_blocks": [
+        {"qualified_id": "M1/B1", "block_id": "B1", "req_id": "R1", "text": "先施工后装饰，雨季不得在低于5度时作业。"},
+        {"qualified_id": "M1/B2", "block_id": "B2", "req_id": "R1", "text": "材料进场须复检，合格后方可使用。"}
+      ]
+    },
+    {
+      "chapter_id": "ch2",
+      "title": "质量措施",
+      "render_blocks": [
+        {"qualified_id": "M2/B1", "block_id": "B1", "req_id": "R2", "text": "每道工序执行三检制。"}
+      ]
+    }
+  ],
+  "figures": [
+    {"figure_id": "F1", "number": "图3-1", "kind": "drawing", "block_id": "M1/B1", "caption": "节点图", "asset": "assets/node.png", "basis_version": "req-v1"}
+  ],
+  "steps": ["放线", "安装", "调试"],
+  "step_ids": ["s1", "s2", "s3"],
+  "relations": [{"from": "s1", "to": "s2"}, {"from": "s2", "to": "s3"}],
+  "schedule": [
+    {"label": "放线", "start": 0, "duration": 3},
+    {"label": "安装", "start": 3, "duration": 5}
+  ],
+  "total_days": 30,
+  "materials": [["泵", "DN100", "2台", "清单B-01"]],
+  "defects": [
+    {"title": "空鼓", "defect": "瓷砖空鼓", "cause": "基层不洁", "correction": "铲除重贴", "prevention": "基层验收"}
+  ],
+  "comparisons": [
+    {"title": "两窗口对比", "left_title": "左", "left_body": "甲做法", "right_title": "右", "right_body": "乙做法"}
+  ],
+  "site_plan": {"title": "总平面", "asset": "", "missing": ["总平面图（授权原图）"], "legend": ["办公室"]}
+}

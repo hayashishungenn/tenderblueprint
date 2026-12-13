@@ -66,6 +66,17 @@ def _note_typst(note: str) -> list[str]:
     ]
 
 
+def _asset_image(asset: str) -> str:
+    rel = f"../{asset}" if str(asset).startswith("assets/") else str(asset)
+    return f'image({_string(rel)}, width: 100%)'
+
+
+def _require(page: dict, *fields: str) -> None:
+    missing = [f for f in fields if page.get(f) in (None, "", [])]
+    if missing:
+        raise ValueError(f"图册页 {page.get('page_id')!r} 缺少必填字段: {', '.join(missing)}")
+
+
 def render_page_typ(page: dict) -> str:
     """按页计划渲染单个页面文件文本（首行为生成说明注释）。
 
@@ -176,14 +187,139 @@ def render_page_typ(page: dict) -> str:
             ")"
         )
         lines.extend(_note_typst(str(page.get("note") or "")))
+    elif kind == "flowchart":
+        _require(page, "steps")
+        lines.append(
+            "#tb-arrow-flow(\n"
+            f"  {_content(page.get('kicker', '流程图'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {_content_tuple(list(page.get('steps') or []))},\n"
+            ")"
+        )
+    elif kind == "node_index":
+        assets = list(page.get("assets") or [])
+        missing = list(page.get("missing_assets") or [])
+        if not assets and not missing:
+            raise ValueError(f"节点与索引图页 {page.get('page_id')!r} 缺图须给出缺图清单")
+        images_typ = "(" + ", ".join(_asset_image(str(a)) for a in assets) + ("," if len(assets) == 1 else "") + ")"
+        missing_typ = _tuple([str(m) for m in missing]) if missing else "()"
+        lines.append(
+            "#tb-node-index-page(\n"
+            f"  {_content(page.get('kicker', '节点与索引图'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {images_typ},\n"
+            f"  missing: {missing_typ},\n"
+            ")"
+        )
+    elif kind == "construction_steps":
+        _require(page, "steps")
+        lines.append(
+            "#tb-steps-page(\n"
+            f"  {_content(page.get('kicker', '施工分步'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {_content_tuple(list(page.get('steps') or []))},\n"
+            ")"
+        )
+    elif kind == "multi_compare":
+        _require(page, "left_title", "left_body", "right_title", "right_body")
+        lines.append(
+            "#tb-compare-page(\n"
+            f"  {_content(page.get('kicker', '多图对照'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {_content(page.get('left_title', ''))},\n"
+            f"  {_content(page.get('left_body', ''))},\n"
+            f"  {_content(page.get('right_title', ''))},\n"
+            f"  {_content(page.get('right_body', ''))},\n"
+            ")"
+        )
+    elif kind == "quality_defect":
+        _require(page, "defect", "correction")
+        lines.append(
+            "#tb-defect-page(\n"
+            f"  {_content(page.get('kicker', '质量缺陷与纠正'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {_content(page.get('defect', ''))},\n"
+            f"  {_content(page.get('cause', ''))},\n"
+            f"  {_content(page.get('correction', ''))},\n"
+            f"  {_content(page.get('prevention', ''))},\n"
+            ")"
+        )
+    elif kind == "equipment_material":
+        _require(page, "header", "rows")
+        header = _content_tuple(list(page.get("header") or []))
+        rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in page.get("rows") or []) + ")"
+        lines.append(
+            "#tb-material-page(\n"
+            f"  {_content(page.get('kicker', '设备材料'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {header},\n"
+            f"  {rows_typ},\n"
+            ")"
+        )
+    elif kind == "site_plan":
+        asset = str(page.get("asset") or "")
+        missing = [str(m) for m in (page.get("missing_assets") or page.get("missing") or [])]
+        if not asset and not missing:
+            raise ValueError(f"现场平面页 {page.get('page_id')!r} 缺图须给出缺图清单")
+        image_arg = _asset_image(asset) if asset else "none"
+        legend = [str(x) for x in (page.get("legend") or [])]
+        missing_typ = _tuple(missing) if missing else "()"
+        legend_typ = _tuple(legend) if legend else "()"
+        lines.append(
+            "#tb-site-plan-page(\n"
+            f"  {_content(page.get('kicker', '现场平面'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  image: {image_arg},\n"
+            f"  missing: {missing_typ},\n"
+            f"  legend: {legend_typ},\n"
+            f"  note: {_content(page.get('note') or '未核尺寸不推算')},\n"
+            ")"
+        )
+    elif kind == "schedule_resource":
+        _require(page, "rows")
+        total = page.get("total_days") or page.get("total-days") or 1
+        rows: list[tuple[str, float, float]] = []
+        for row in page.get("rows") or []:
+            label, start, duration = str(row[0]), float(row[1]), float(row[2])
+            if start < 0 or duration < 0 or start + duration > float(total):
+                raise ValueError(f"进度资源页 {page.get('page_id')!r} 排程越界: {label} start={start} duration={duration} total={total}")
+            rows.append((label, start, duration))
+        rows_typ = "(" + ", ".join(f"({_string(l)}, {s:g}, {d:g})" for l, s, d in rows) + ")"
+        resources = [str(r) for r in (page.get("resources") or [])]
+        resources_typ = _tuple(resources) if resources else "()"
+        lines.append(
+            "#tb-schedule-resource-page(\n"
+            f"  {_content(page.get('kicker', '进度资源'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {rows_typ},\n"
+            f"  total-days: {float(total):g},\n"
+            f"  resources: {resources_typ},\n"
+            ")"
+        )
+    elif kind == "inspection_record":
+        _require(page, "items")
+        lines.append(
+            "#tb-inspection-page(\n"
+            f"  {_content(page.get('kicker', '检查记录'))},\n"
+            f"  {_content(page.get('title', ''))},\n"
+            f"  {_content_tuple(list(page.get('items') or []))},\n"
+            ")"
+        )
+        lines.extend(_note_typst(str(page.get("note") or "")))
     else:
         raise ValueError(f"未知图册页类型 kind={kind!r}（页 {page.get('page_id')!r}）")
     lines.append("")
     return "\n".join(lines)
 
 
-def render_main_typ(pages: list[dict]) -> str:
-    """渲染图册入口：固定 16:9 画布＋逐页包装＋目录锚点（与最小工程同构）。"""
+def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float | None = None, height_cm: float | None = None, margin_cm: float | None = None) -> str:
+    """渲染图册入口：指定纸型/比例画布（16:9 为缺省选项）＋逐页包装＋目录锚点。"""
+    from .delivery import paper_size
+
+    default_w, default_h = paper_size(paper)
+    page_w = float(width_cm) if width_cm is not None else default_w
+    page_h = float(height_cm) if height_cm is not None else default_h
+    page_m = float(margin_cm) if margin_cm is not None else PAGE_MARGIN_CM
     fonts = "(" + ", ".join(_string(f) for f in FONT_FALLBACK) + ")"
     lines = [
         "// TenderBlueprint 图册型工程入口（S24，可复制到仓库外，只需 Typst 与系统字体）",
@@ -205,8 +341,8 @@ def render_main_typ(pages: list[dict]) -> str:
         slug = slugify(str(page.get("page_id") or "page"))
         fname = str(page.get("file") or f"{slug}.typ")
         lines.append(
-            f'#tb-visual-page(width: {PAGE_WIDTH_CM}, height: {PAGE_HEIGHT_CM}, '
-            f'margin: {PAGE_MARGIN_CM}, number: "1")[ '
+            f'#tb-visual-page(width: {page_w}, height: {page_h}, '
+            f'margin: {page_m}, number: "1")[ '
         )
         lines.append(f'  #metadata("{page.get("page_id", slug)}") <pg-{slug}>')
         lines.append(f'  #include "pages/{fname}"')

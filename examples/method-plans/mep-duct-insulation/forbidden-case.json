@@ -1,0 +1,11 @@
+{
+  "pilot_id": "s46-mep-duct-insulation",
+  "synthetic": true,
+  "forbidden_case": {
+    "case_id": "MEP-FORBIDDEN-01",
+    "title": "禁止使用案例：净化改普通沿用旧口径与缺依据预填合格",
+    "description": "系统由净化改为普通后继续套用净化检验表，且在检验依据未核实时预填合格结论并进入保温工序。",
+    "why_forbidden": "系统类别变更后须重新判定全部检验与保温口径；缺检验依据时保留待核，不得预填结论。",
+    "expected_blocker": "受影响系统块在重新判定前不得标完成，预填命中时过程记录栏目判不通过。"
+  }
+}
