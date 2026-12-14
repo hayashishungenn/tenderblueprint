@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1/C6–C15）：93 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C18）：111 个计算器统一注册与分发。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_rc, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
+from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
@@ -113,6 +113,27 @@ _reg("rebar.shear_wall_takeoff", "structural", ["GB50300-02"], ["22G101-1", "GB 
 _reg("rebar.foundation_takeoff", "structural", ["GB50300-01", "GB50300-02"], ["22G101-3", "GB 50010", "GB/T 1499.2"], "独立基础/承台/筏板平法钢筋算量", ["foundation_length_mm", "foundation_width_mm", "thickness_mm", "bottom_x_diameter_mm", "bottom_x_spacing_mm", "bottom_y_diameter_mm", "bottom_y_spacing_mm"], rebar_takeoff.foundation_takeoff)
 _reg("rebar.stair_takeoff", "structural", ["GB50300-02"], ["22G101-2", "GB 50010", "GB/T 1499.2"], "板式楼梯平法钢筋算量", ["horizontal_net_span_mm", "flight_rise_mm", "flight_width_mm", "slab_thickness_mm", "bottom_diameter_mm", "bottom_spacing_mm", "top_diameter_mm", "top_spacing_mm", "dist_diameter_mm", "dist_spacing_mm"], rebar_takeoff.stair_takeoff)
 _reg("rebar.cutting_stock", "structural", ["GB50300-02"], ["GB/T 1499.2", "GB 50010"], "钢筋定尺优化下料排样", ["demands", "diameter_mm"], rebar_takeoff.cutting_stock)
+# ---- C16 高层建筑与核心筒/剪力墙 6 个 ----
+_reg("structural.core_wall_axial_edge", "structural", ["GB50300-02-01", "GB50300-02"], ["JGJ 3-2010", "GB 55008-2021"], "核心筒/剪力墙轴压比与边缘构件判定", ["concrete_grade", "seismic_grade", "wall_length_mm", "wall_thickness_mm", "axial_load_kN"], structural_highrise.core_wall_axial_edge)
+_reg("structural.shear_wall_section", "structural", ["GB50300-02-01", "GB50300-02"], ["JGJ 3-2010"], "剪力墙偏心受压正截面与斜截面受剪", ["concrete_grade", "wall_length_mm", "wall_thickness_mm", "axial_load_kN", "moment_kNm", "shear_kN", "story_height_mm", "vertical_As_mm2"], structural_highrise.shear_wall_section)
+_reg("structural.coupling_beam", "structural", ["GB50300-02-01", "GB50300-02"], ["JGJ 3-2010"], "连梁跨高比与交叉暗撑判定", ["concrete_grade", "net_span_mm", "height_mm", "width_mm", "shear_kN"], structural_highrise.coupling_beam)
+_reg("structural.highrise_stability_drift", "structural", ["GB50300-02-01", "GB50300-02"], ["JGJ 3-2010"], "高层高宽比、刚重比与层间位移角", ["building_height_m", "base_width_m", "story_count", "effective_stiffness_EJd_MN_m2", "total_gravity_kN", "system_type"], structural_highrise.highrise_stability_drift)
+_reg("structural.load_combination", "structural", ["GB50300-02-01"], ["GB 55001-2021"], "GB 55001 荷载组合合成器", ["dead_load_kN", "live_load_kN", "wind_load_kN", "earthquake_load_kN"], structural_highrise.load_combination)
+_reg("structural.highrise_wind_load", "structural", ["GB50300-02-01"], ["GB 50009-2012", "GB 55001-2021"], "高层风荷载与基底倾覆弯矩", ["basic_wind_pressure_kPa", "terrain_category", "height_m", "shape_coefficient", "building_width_m"], structural_highrise.highrise_wind_load)
+# ---- C17 钢结构全系列 6 个 ----
+_reg("structural.steel_beam_stability", "structural", ["GB50300-02-03", "GB50300-02"], ["GB 50017-2017"], "钢梁整体弯扭屈曲稳定与腹板局部稳定", ["section_spec", "steel_grade", "moment_kNm", "unsupported_length_m"], structural_steel_adv.steel_beam_stability)
+_reg("structural.steel_plate_compactness", "structural", ["GB50300-02-03", "GB50300-02"], ["GB 50017-2017"], "截面板件宽厚比等级 S1–S5 判别", ["section_spec", "steel_grade", "required_class"], structural_steel_adv.steel_plate_compactness)
+_reg("structural.steel_panel_zone", "structural", ["GB50300-02-03", "GB50300-02"], ["GB 50017-2017"], "钢框架刚性梁柱节点域抗剪承载力", ["left_beam_moment_kNm", "right_beam_moment_kNm", "beam_depth_mm", "column_shear_kN", "column_depth_mm", "web_thickness_mm"], structural_steel_adv.steel_panel_zone)
+_reg("structural.steel_column_base", "structural", ["GB50300-02-03", "GB50300-02"], ["GB 50017-2017"], "外露式/埋入式钢柱脚设计校核", ["base_type", "axial_load_kN", "moment_kNm", "shear_kN", "base_plate_length_mm", "base_plate_width_mm", "plate_thickness_mm", "column_depth_mm", "anchor_bolt_diameter_mm", "concrete_fc_MPa"], structural_steel_adv.steel_column_base)
+_reg("structural.space_truss_ball_joint", "structural", ["GB50300-02-03", "GB50300-02"], ["JGJ 7-2010"], "空间网架杆件稳定与球节点承载力", ["section_spec", "member_force_kN", "member_type", "effective_length_m", "joint_type", "ball_diameter_mm", "ball_thickness_mm"], structural_steel_adv.space_truss_ball_joint)
+_reg("structural.portal_frame_rafter", "structural", ["GB50300-02-03", "GB50300-02"], ["GB 51022-2015"], "门式刚架斜梁与摇摆柱校核", ["section_spec", "rafter_moment_kNm", "rafter_shear_kN", "out_of_plane_length_m", "column_axial_kN", "column_length_m", "span_m"], structural_steel_adv.portal_frame_rafter)
+# ---- C18 组合结构/预应力/群桩/隔震 6 个 ----
+_reg("structural.cfst_column", "structural", ["GB50300-02-04", "GB50300-02"], ["GB 50936-2014"], "钢管混凝土柱套箍系数与轴压承载力", ["concrete_grade", "outer_diameter_mm", "wall_thickness_mm", "column_length_m", "axial_load_kN"], structural_composite_iso.cfst_column)
+_reg("structural.src_column", "structural", ["GB50300-02-05", "GB50300-02"], ["JGJ 138-2016"], "型钢混凝土 SRC 柱含钢率与承载力", ["steel_section_spec", "concrete_grade", "column_width_mm", "column_depth_mm", "axial_load_kN", "moment_kNm"], structural_composite_iso.src_column)
+_reg("structural.composite_beam_stud", "structural", ["GB50300-02", "GB50300-02-03"], ["JGJ 138-2016"], "组合梁/组合楼板栓钉抗剪连接", ["concrete_grade", "stud_diameter_mm", "beam_steel_area_mm2", "concrete_slab_thickness_mm", "effective_width_mm", "shear_span_length_m", "stud_tensile_design_kN"], structural_composite_iso.composite_beam_stud)
+_reg("structural.prestressed_beam", "structural", ["GB50300-02-01", "GB50300-02"], ["GB 50010"], "预应力混凝土梁损失、抗裂与承载力", ["concrete_grade", "width_mm", "height_mm", "strand_area_mm2", "sigma_con_MPa", "moment_design_kNm"], structural_composite_iso.prestressed_beam)
+_reg("structural.pile_group_settlement", "structural", ["GB50300-01", "GB50300-02"], ["JGJ 94-2008"], "群桩复合基桩承载力与沉降估算", ["pile_diameter_mm", "pile_count", "pile_length_m", "layers", "tip_resistance_kPa", "vertical_load_kN", "cap_thickness_mm", "cap_width_m", "cap_length_m", "punching_load_kN"], structural_composite_iso.pile_group_settlement)
+_reg("structural.seismic_isolation_bearing", "structural", ["GB50300-02-01", "GB50300-02"], ["GB/T 51408-2021"], "隔震橡胶支座面压、拉应力与剪应变", ["building_class", "bearing_area_mm2", "vertical_load_kN", "horizontal_displacement_mm", "rubber_thickness_mm"], structural_composite_iso.seismic_isolation_bearing)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:

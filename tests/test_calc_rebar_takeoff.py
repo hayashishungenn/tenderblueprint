@@ -26,7 +26,7 @@ def test_registry_93_and_ids():
     from tenderblueprint.engineering.calc.registry import list_calculators
 
     rows = list_calculators()
-    assert len(rows) == 93
+    assert len(rows) == 111
     ids = {r["calc_id"] for r in rows}
     for cid in [
         "rebar.column_takeoff", "rebar.beam_takeoff", "rebar.slab_takeoff",
@@ -44,7 +44,7 @@ def test_registry_93_and_ids():
     ]:
         assert cid in both
     assert "rebar.foundation_takeoff" in set(get_node("GB50300-01").calc_ids)
-    assert len(list_calculators(discipline="structural")) == 24
+    assert len(list_calculators(discipline="structural")) == 42
 
 
 # ---- required_params 最小集契约：仅必填项能跑通（可选走默认）----
