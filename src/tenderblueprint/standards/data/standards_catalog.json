@@ -1,0 +1,5951 @@
+{
+  "entries": [
+    {
+      "calc_ids": [
+        "municipal.road_subgrade"
+      ],
+      "code": "CJJ 1",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇道路工程施工与质量验收规范",
+      "scope": "城镇道路施工验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01",
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.pipe_jacking"
+      ],
+      "code": "CJJ 2",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市桥梁工程施工与质量验收规范",
+      "scope": "城市桥梁施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "CJJ 28",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇供热管网工程施工及验收规范",
+      "scope": "供热管网施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "CJJ 33",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇燃气输配工程施工及验收标准",
+      "scope": "燃气管网施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "CJJ 34",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市热力网设计规范",
+      "scope": "城市供热管网设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "CJJ 94",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇燃气室内工程施工与质量验收规范",
+      "scope": "室内燃气施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.tray_fill",
+        "electrical.cable_sizing"
+      ],
+      "code": "D101",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "电缆桥架敷设图集",
+      "scope": "电缆桥架敷设图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "D102",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "变配电室布置图集",
+      "scope": "变配电室布置图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.lighting"
+      ],
+      "code": "D103",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "照明配电图集",
+      "scope": "照明配电图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.grounding",
+        "electrical.lightning_risk"
+      ],
+      "code": "D104",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "接地与防雷图集",
+      "scope": "接地与防雷图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ups_battery"
+      ],
+      "code": "D105",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "UPS 与蓄电池图集",
+      "scope": "UPS 与蓄电池图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ddc_io"
+      ],
+      "code": "D106",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "DDC 控制柜图集",
+      "scope": "DDC 控制柜图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.ev_charging_load"
+      ],
+      "code": "D107",
+      "discipline": "energy",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "充电桩配电图集",
+      "scope": "充电桩配电图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.rooftop_pv_bracket"
+      ],
+      "code": "D108",
+      "discipline": "energy",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "光伏并网配电图集",
+      "scope": "光伏并网配电图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06",
+        "GB50300-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5000",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "火力发电厂设计技术规程",
+      "scope": "火力发电厂设计技术规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.temp_power"
+      ],
+      "code": "DL/T 5056",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "发电厂和变电站厂用电设计技术规定",
+      "scope": "发电厂和变电站厂用电设计技术规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5132",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "火力发电工程调整试运质量检验及评定标准",
+      "scope": "火力发电工程调整试运质量检验及评定标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5136",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "火力发电厂和变电站二次接线设计技术规程",
+      "scope": "火力发电厂和变电站二次接线设计技术规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5210",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "电力建设工程质量验收规程",
+      "scope": "电力建设工程质量验收规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5456",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "变电站土建结构设计技术规程",
+      "scope": "变电站土建结构设计技术规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "DL/T 5729",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "配电网规划设计技术导则",
+      "scope": "配电网规划设计技术导则",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "civil_defense.ventilation"
+      ],
+      "code": "F101",
+      "discipline": "civil_defense",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "人防工程结构图集",
+      "scope": "人防工程结构图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "civil_defense.ventilation"
+      ],
+      "code": "F102",
+      "discipline": "civil_defense",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "人防通风图集",
+      "scope": "人防通风图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "F103",
+      "discipline": "civil_defense",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "人防门窗图集",
+      "scope": "人防门窗图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.pipe_jacking"
+      ],
+      "code": "F104",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "顶管工作井图集",
+      "scope": "顶管工作井图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.buried_pipe_load"
+      ],
+      "code": "F105",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "埋地管道土压图集",
+      "scope": "埋地管道土压图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.column_takeoff",
+        "rebar.beam_takeoff",
+        "rebar.slab_takeoff",
+        "structural.rebar_anchorage_lap"
+      ],
+      "code": "G101",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "混凝土结构施工图平面整体表示方法图集",
+      "scope": "混凝土结构施工图平面整体表示方法图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.steel_member",
+        "structural.high_strength_bolt"
+      ],
+      "code": "G102",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "钢结构连接节点图集",
+      "scope": "钢结构连接节点图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.anchor_bolt"
+      ],
+      "code": "G103",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "混凝土结构后锚固图集",
+      "scope": "混凝土结构后锚固图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.foundation_takeoff"
+      ],
+      "code": "G104",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "基础底板钢筋图集",
+      "scope": "基础底板钢筋图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01",
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.shear_wall_takeoff",
+        "structural.shear_wall_section"
+      ],
+      "code": "G105",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "剪力墙结构钢筋图集",
+      "scope": "剪力墙结构钢筋图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.stair_takeoff",
+        "structural.stair_slab"
+      ],
+      "code": "G106",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "楼梯平法图集",
+      "scope": "楼梯平法图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "prefab.pc_lifting",
+        "prefab.wall_brace_slab"
+      ],
+      "code": "G107",
+      "discipline": "prefab",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "预制构件构造图集",
+      "scope": "预制构件构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "prefab.wall_brace_slab"
+      ],
+      "code": "G108",
+      "discipline": "prefab",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "叠合楼板构造图集",
+      "scope": "叠合楼板构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.space_truss_ball_joint"
+      ],
+      "code": "G109",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "钢结构网架球节点图集",
+      "scope": "钢结构网架球节点图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.portal_frame_rafter"
+      ],
+      "code": "G110",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "门式刚架图集",
+      "scope": "门式刚架图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.cfst_column"
+      ],
+      "code": "G111",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "钢管混凝土柱图集",
+      "scope": "钢管混凝土柱图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.src_column"
+      ],
+      "code": "G112",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "型钢混凝土柱图集",
+      "scope": "型钢混凝土柱图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.composite_beam_stud"
+      ],
+      "code": "G113",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "组合梁栓钉图集",
+      "scope": "组合梁栓钉图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 3836",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "爆炸性环境用电气设备",
+      "scope": "防爆电气",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.masonry_bearing"
+      ],
+      "code": "GB 50003",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "砌体结构设计规范",
+      "scope": "砌体承载力",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.shallow_foundation"
+      ],
+      "code": "GB 50007",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑地基基础设计规范",
+      "scope": "浅基础与地基承载力",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.load_combination",
+        "energy.rooftop_pv_bracket"
+      ],
+      "code": "GB 50009",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑结构荷载规范",
+      "scope": "荷载组合与风雪压",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.rc_beam_flexure_shear",
+        "structural.rc_column_eccentric",
+        "structural.prestressed_beam"
+      ],
+      "code": "GB 50010",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构设计规范",
+      "scope": "混凝土结构设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.seismic_base_shear"
+      ],
+      "code": "GB 50011",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑抗震设计规范",
+      "scope": "抗震设防与地震作用",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50013",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "室外给水设计标准",
+      "scope": "室外给水管道与泵站",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.stormwater_runoff"
+      ],
+      "code": "GB 50014",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "室外排水设计标准",
+      "scope": "室外雨污管渠",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.water_supply",
+        "plumbing.drainage"
+      ],
+      "code": "GB 50015",
+      "discipline": "plumbing",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑给水排水设计标准",
+      "scope": "给排水设计流量与管道",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.egress_daylighting"
+      ],
+      "code": "GB 50016",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑设计防火规范",
+      "scope": "建筑防火分级与疏散",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.steel_member",
+        "structural.steel_beam_stability"
+      ],
+      "code": "GB 50017",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢结构设计标准",
+      "scope": "钢结构构件与连接",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50021",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "岩土工程勘察规范",
+      "scope": "岩土勘察",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50025",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "湿陷性黄土地区建筑规范",
+      "scope": "黄土地区建筑",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50026",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工程测量标准",
+      "scope": "工程测量",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "GB 50028",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇燃气设计规范",
+      "scope": "燃气管道水力与压降",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.compressed_air"
+      ],
+      "code": "GB 50029",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "压缩空气站设计规范",
+      "scope": "压缩空气站",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50031",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "乙炔站设计规范",
+      "scope": "乙炔站",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.lighting"
+      ],
+      "code": "GB 50034",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑照明设计标准",
+      "scope": "照度与灯具",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "civil_defense.ventilation"
+      ],
+      "code": "GB 50038",
+      "discipline": "civil_defense",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "人民防空地下室设计规范",
+      "scope": "人防地下室分区与通风",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "industrial.machine_foundation"
+      ],
+      "code": "GB 50040",
+      "discipline": "industrial",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "动力机器基础设计标准",
+      "scope": "动力机器基础与隔振",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50041",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "锅炉房设计标准",
+      "scope": "锅炉房",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50045",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "高层民用建筑设计防火规范",
+      "scope": "高层建筑防火",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50046",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业建筑防腐蚀设计规范",
+      "scope": "工业防腐蚀设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50049",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "小火力发电厂设计规范",
+      "scope": "火电厂",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50051",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "烟囱设计规范",
+      "scope": "烟囱结构",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.reactive_short_circuit",
+        "electrical.cable_sizing"
+      ],
+      "code": "GB 50054",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "低压配电设计规范",
+      "scope": "低压配电与短路",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06",
+        "GB50300-06-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.lightning_risk"
+      ],
+      "code": "GB 50057",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑物防雷设计规范",
+      "scope": "防雷分级与接地",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06",
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50059",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "35kV~110kV变电站设计规范",
+      "scope": "变电站设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.grounding"
+      ],
+      "code": "GB 50065",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "交流电气装置的接地设计规范",
+      "scope": "接地电阻",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50069",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "给水排水工程构筑物结构设计规范",
+      "scope": "水构筑物结构",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50072",
+      "discipline": "hvac",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "冷库设计标准",
+      "scope": "冷库制冷",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.cleanroom_airflow"
+      ],
+      "code": "GB 50073",
+      "discipline": "hvac",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "洁净厂房设计规范",
+      "scope": "洁净厂房分级与气流组织",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08",
+        "GB50300-08-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50074",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "石油库设计规范",
+      "scope": "石油库",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50077",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢筋混凝土筒仓设计标准",
+      "scope": "筒仓结构",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.sprinkler_hydraulics"
+      ],
+      "code": "GB 50084",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "自动喷水灭火系统设计规范",
+      "scope": "喷水系统作用面积与水力",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.valve_cv",
+        "automation.control_loop"
+      ],
+      "code": "GB 50093",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "自动化仪表工程施工及质量验收规范",
+      "scope": "仪表施工验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-AUTO"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.stair_geometry"
+      ],
+      "code": "GB 50096",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "住宅设计规范",
+      "scope": "住宅套型与功能",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50098",
+      "discipline": "civil_defense",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "人民防空工程设计防火规范",
+      "scope": "人防工程防火分区",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50099",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "中小学建筑设计规范",
+      "scope": "学校建筑",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "civil_defense.ventilation"
+      ],
+      "code": "GB 50134",
+      "discipline": "civil_defense",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "人民防空工程设计防火规范（人防工程防火）",
+      "scope": "人防工程防火分区",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.extinguisher_config"
+      ],
+      "code": "GB 50140",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑灭火器配置设计规范",
+      "scope": "灭火器配置级别与保护距离",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50147",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程高压电器施工及验收规范",
+      "scope": "高压电器安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50148",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程电力变压器、油浸电抗器、互感器施工及验收规范",
+      "scope": "变压器安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50149",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程母线装置施工及验收规范",
+      "scope": "母线装置安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50156",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "汽车加油加气加氢站技术标准",
+      "scope": "加油加气站",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50160",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "石油化工企业设计防火标准",
+      "scope": "石化防火间距",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50166",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "火灾自动报警系统施工及验收标准",
+      "scope": "火警系统施工验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50171",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程盘、柜及二次回路接线施工及验收规范",
+      "scope": "二次回路施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ups_battery"
+      ],
+      "code": "GB 50174",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电子信息系统机房设计规范",
+      "scope": "机房与 UPS",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.envelope_u_value"
+      ],
+      "code": "GB 50176",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "民用建筑热工设计规范",
+      "scope": "围护热工",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-09"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50180",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市居住区规划设计标准",
+      "scope": "居住区规划",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50187",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业企业总平面设计规范",
+      "scope": "工业总平面布置",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50191",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "构筑物抗震设计规范",
+      "scope": "构筑物抗震",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.gas_suppression"
+      ],
+      "code": "GB 50193",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "二氧化碳灭火系统设计规范",
+      "scope": "CO₂ 灭火系统",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.temp_power"
+      ],
+      "code": "GB 50194",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建设工程施工现场供用电安全规范",
+      "scope": "临时用电安全",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "WD-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50202",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑地基基础工程施工质量验收标准",
+      "scope": "地基基础验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50203",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "砌体结构工程施工质量验收规范",
+      "scope": "砌体施工质量",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50204",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构工程施工质量验收规范",
+      "scope": "混凝土施工质量",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50205",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢结构工程施工质量验收标准",
+      "scope": "钢结构验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50206",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "木结构工程施工质量验收规范",
+      "scope": "木结构施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50207",
+      "discipline": "roofing",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "屋面工程质量验收规范",
+      "scope": "屋面防水与构造验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50208",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "地下防水工程质量验收规范",
+      "scope": "地下防水验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-01-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50209",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑地面工程施工质量验收规范",
+      "scope": "地面结构层与面层验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03",
+        "GB50300-03-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50210",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑装饰装修工程质量验收标准",
+      "scope": "装饰装修分部验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50212",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑防腐蚀工程施工规范",
+      "scope": "防腐施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.cable_sizing"
+      ],
+      "code": "GB 50217",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电力工程电缆设计标准",
+      "scope": "电缆选型",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50222",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑内部装修设计防火规范",
+      "scope": "装修材料燃烧性能",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50224",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "防腐蚀工程质量检验评定标准",
+      "scope": "防腐质量评定",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50229",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业企业总平面设计规范",
+      "scope": "工业总图与管道综合",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50231",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "机械设备安装工程施工及验收通用规范",
+      "scope": "机械设备安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.steam_expansion",
+        "power.pipe_support_span"
+      ],
+      "code": "GB 50235",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业金属管道工程施工规范",
+      "scope": "工业金属管道施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50236",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "现场设备、工业管道焊接工程施工规范",
+      "scope": "焊接施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.pressure_test"
+      ],
+      "code": "GB 50242",
+      "discipline": "plumbing",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑给水排水及供暖工程施工质量验收规范",
+      "scope": "给排水供暖验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.duct_leakage"
+      ],
+      "code": "GB 50243",
+      "discipline": "hvac",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "通风与空调工程施工质量验收规范",
+      "scope": "风管严密性与系统验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50254",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程低压电器施工及验收规范",
+      "scope": "低压电器安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50255",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程电力变流设备施工及验收规范",
+      "scope": "变流设备安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50256",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程起重机电气装置施工及验收规范",
+      "scope": "起重机电气装置",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.cable_sizing"
+      ],
+      "code": "GB 50258",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电气装置安装工程电力电缆线路施工及验收规范",
+      "scope": "电缆敷设验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.insulation_anticondensation"
+      ],
+      "code": "GB 50264",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业设备及管道绝热工程设计规范",
+      "scope": "管道保温防结露",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.fire_water"
+      ],
+      "code": "GB 50265",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "泵站设计规范",
+      "scope": "泵站工艺",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.pipe_jacking"
+      ],
+      "code": "GB 50268",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "给水排水管道工程施工及验收规范",
+      "scope": "给排水管道施工验收与顶管",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01",
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50273",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "锅炉安装工程施工及验收规范",
+      "scope": "锅炉安装验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50276",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "预应力钢绞线相关规范（设备安装）",
+      "scope": "设备安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50277",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "起重设备安装工程施工及验收规范",
+      "scope": "起重设备安装",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50278",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "漏电保护相关电气施工规范",
+      "scope": "电气施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50279",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "地下工程防水技术规范",
+      "scope": "地下防水设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50292",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "民用建筑可靠性鉴定标准",
+      "scope": "建筑可靠性鉴定",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50300",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程施工质量验收统一标准",
+      "scope": "质量验收统一标准",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-01",
+        "GB50300-02",
+        "GB50300-03",
+        "GB50300-04",
+        "GB50300-05",
+        "GB50300-06",
+        "GB50300-07",
+        "GB50300-08",
+        "GB50300-09",
+        "GB50300-10"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.tray_fill"
+      ],
+      "code": "GB 50303",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑电气工程施工质量验收规范",
+      "scope": "电气施工验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ddc_io"
+      ],
+      "code": "GB 50311",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "综合布线系统工程设计规范",
+      "scope": "综合布线",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "GB 50316",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业金属管道设计规范",
+      "scope": "工业金属管道壁厚与试压",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50325",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "民用建筑工程室内环境污染控制规范",
+      "scope": "室内环境污染物浓度",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50327",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "住宅装饰装修工程施工规范",
+      "scope": "住宅装修施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50328",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建设工程文件归档规范",
+      "scope": "工程档案",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.slope_stability"
+      ],
+      "code": "GB 50330",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑边坡工程技术规范",
+      "scope": "边坡稳定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01-06",
+        "WD-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.buried_pipe_load",
+        "municipal.pipe_jacking"
+      ],
+      "code": "GB 50332",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "给水排水工程管道结构设计规范",
+      "scope": "埋地管道结构与顶管顶力",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50339",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "智能建筑工程质量验收规范",
+      "scope": "智能建筑验收",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50345",
+      "discipline": "roofing",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "屋面工程技术规范",
+      "scope": "屋面防水构造",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50346",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "既有建筑地基基础加固技术规范",
+      "scope": "地基加固",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50347",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "干式电力变压器应用导则",
+      "scope": "干式变压器应用",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50348",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "安全防范工程技术标准",
+      "scope": "安防工程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50351",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "储罐区防火堤设计规范",
+      "scope": "储罐防火堤",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.rc_strengthening_cfrp"
+      ],
+      "code": "GB 50367",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构加固设计规范",
+      "scope": "既有混凝土加固",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.gas_suppression"
+      ],
+      "code": "GB 50370",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "气体灭火系统设计规范",
+      "scope": "气体灭火全淹没设计用量",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.sponge_runoff"
+      ],
+      "code": "GB 50400",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑与小区雨水控制及利用工程技术规范",
+      "scope": "雨水调蓄与海绵城市",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.envelope_u_value"
+      ],
+      "code": "GB 50411",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑节能工程施工质量验收标准",
+      "scope": "节能围护与设备验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-09"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50440",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市消防站建设标准",
+      "scope": "消防站建设",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50445",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "村镇供水工程技术规范",
+      "scope": "村镇供水",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ups_battery"
+      ],
+      "code": "GB 50462",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "数据中心基础设施施工及验收规范",
+      "scope": "数据中心施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50489",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "化工企业总图运输设计规范",
+      "scope": "化工总图",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "GB 50494",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城镇燃气技术规范",
+      "scope": "城镇燃气",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.mass_concrete_thermal"
+      ],
+      "code": "GB 50496",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "大体积混凝土施工标准",
+      "scope": "大体积混凝土温控",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50517",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "金属冶炼施工规范",
+      "scope": "冶炼施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.cleanroom_airflow"
+      ],
+      "code": "GB 50591",
+      "discipline": "hvac",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "洁净室施工及验收规范",
+      "scope": "洁净室施工验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08",
+        "GB50300-08-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50601",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑物防雷工程施工与质量验收规范",
+      "scope": "防雷施工验收",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-06-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50611",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电子工程防静电设计规范",
+      "scope": "电子厂房防静电",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50618",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "房屋建筑与市政基础设施工程质量检测分类标准",
+      "scope": "检测分类",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50650",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "石油化工装置防雷设计规范",
+      "scope": "石化防雷",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50666",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构工程施工规范",
+      "scope": "混凝土结构施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.temp_water_supply"
+      ],
+      "code": "GB 50720",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建设工程施工现场消防安全技术规范",
+      "scope": "现场消防",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "ORG-06",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.load_airflow",
+        "hvac.duct_hydraulics",
+        "hvac.water_hydraulics"
+      ],
+      "code": "GB 50736",
+      "discipline": "hvac",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "民用建筑供暖通风与空气调节设计规范",
+      "scope": "暖通空调设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50755",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢结构工程施工规范",
+      "scope": "钢结构施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50763",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "无障碍设计规范",
+      "scope": "无障碍设施",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50764",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢管混凝土施工技术规范",
+      "scope": "钢管混凝土施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50786",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "公共建筑节能改造技术规范",
+      "scope": "公共建筑节能改造",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-09"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.rooftop_pv_bracket"
+      ],
+      "code": "GB 50797",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "光伏发电站设计规范",
+      "scope": "光伏发电站与屋面荷载",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50838",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市综合管廊工程技术标准",
+      "scope": "综合管廊设计施工",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.column_takeoff"
+      ],
+      "code": "GB 50854",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "房屋建筑与装饰工程工程量计算规范",
+      "scope": "房建工程量计算",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50855",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "仿古建筑工程工程量计算规范",
+      "scope": "仿古工程量",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50856",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "通用安装工程工程量计算规范",
+      "scope": "安装工程量",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.cfst_column"
+      ],
+      "code": "GB 50936",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢管混凝土结构技术规范",
+      "scope": "钢管混凝土柱",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.ev_charging_load"
+      ],
+      "code": "GB 50966",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电动汽车充电站设计规范",
+      "scope": "充电站负荷与配电",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.fire_water"
+      ],
+      "code": "GB 50974",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "消防给水及消火栓系统技术规范",
+      "scope": "消防给水与消火栓",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "mep.seismic_bracing"
+      ],
+      "code": "GB 50981",
+      "discipline": "mep",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑机电工程抗震设计规范",
+      "scope": "机电抗震支吊架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08",
+        "GB50300-05",
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 50982",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑与市政工程施工现场专业人员职业标准",
+      "scope": "现场专业人员",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.excavation_dewatering"
+      ],
+      "code": "GB 51004",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑地基基础工程施工规范",
+      "scope": "地基基础施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 51106",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构后锚固技术规程",
+      "scope": "后锚固构造",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.composite_beam_stud"
+      ],
+      "code": "GB 51107",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "钢与混凝土组合结构施工规程",
+      "scope": "组合结构施工",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 51147",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "核电厂运行安全规程",
+      "scope": "核电站运行边界",
+      "stage": "operation",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 51221",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑防烟排烟系统技术标准",
+      "scope": "防排烟补充规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.smoke_control"
+      ],
+      "code": "GB 51251",
+      "discipline": "fire",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑防烟排烟系统技术标准",
+      "scope": "防烟排烟风量",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08",
+        "GB50300-08-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.ev_charging_load",
+        "electrical.temp_power"
+      ],
+      "code": "GB 51348",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "民用建筑电气设计标准",
+      "scope": "民用电气与负荷计算",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.load_combination"
+      ],
+      "code": "GB 55001-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "工程结构通用规范",
+      "scope": "全文强制性工程建设规范：工程结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-01",
+        "GB50300-02-02",
+        "GB50300-02-03",
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.seismic_base_shear"
+      ],
+      "code": "GB 55002-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程抗震通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程抗震通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55003-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程地基基础通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程地基基础通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55004-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "组合结构通用规范",
+      "scope": "全文强制性工程建设规范：组合结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55005-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "木结构通用规范",
+      "scope": "全文强制性工程建设规范：木结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55006-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "钢结构通用规范",
+      "scope": "全文强制性工程建设规范：钢结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55007-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "砌体结构通用规范",
+      "scope": "全文强制性工程建设规范：砌体结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.core_wall_axial_edge"
+      ],
+      "code": "GB 55008-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "混凝土结构通用规范",
+      "scope": "全文强制性工程建设规范：混凝土结构通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "GB 55009-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "燃气工程项目规范",
+      "scope": "全文强制性工程建设规范：燃气工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "plumbing"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55010-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "供热工程项目规范",
+      "scope": "全文强制性工程建设规范：供热工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55011-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "城市道路交通工程项目规范",
+      "scope": "全文强制性工程建设规范：城市道路交通工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55012-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "生活垃圾处理处置工程项目规范",
+      "scope": "全文强制性工程建设规范：生活垃圾处理处置工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55013-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "市容环卫工程项目规范",
+      "scope": "全文强制性工程建设规范：市容环卫工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55014-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "园林绿化工程项目规范",
+      "scope": "全文强制性工程建设规范：园林绿化工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.envelope_u_value"
+      ],
+      "code": "GB 55015-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑节能与可再生能源利用通用规范",
+      "scope": "全文强制性工程建设规范：建筑节能与可再生能源利用通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-06",
+        "GB50300-07",
+        "GB50300-08",
+        "IND-POWER",
+        "IND-AUTO",
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.acoustics_reverberation"
+      ],
+      "code": "GB 55016-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑环境通用规范",
+      "scope": "全文强制性工程建设规范：建筑环境通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55017-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "工程勘察通用规范",
+      "scope": "全文强制性工程建设规范：工程勘察通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55018-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "工程测量通用规范",
+      "scope": "全文强制性工程建设规范：工程测量通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55019-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程无障碍通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程无障碍通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55020-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑给水排水与节水通用规范",
+      "scope": "全文强制性工程建设规范：建筑给水排水与节水通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.rc_strengthening_cfrp"
+      ],
+      "code": "GB 55021-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "既有建筑鉴定与加固通用规范",
+      "scope": "全文强制性工程建设规范：既有建筑鉴定与加固通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "structural"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55022-2021",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "既有建筑拆除工程技术标准",
+      "scope": "全文强制性工程建设规范：既有建筑拆除工程技术标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.scaffold_fastener",
+        "safety.scaffold_disklock"
+      ],
+      "code": "GB 55023-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "施工脚手架通用规范",
+      "scope": "全文强制性工程建设规范：施工脚手架通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-01",
+        "WD-02",
+        "WD-03",
+        "WD-04",
+        "WD-05",
+        "WD-06",
+        "WD-07",
+        "WD-08",
+        "ORG-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55024-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑电气与智能化通用规范",
+      "scope": "全文强制性工程建设规范：建筑电气与智能化通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-06",
+        "GB50300-07",
+        "GB50300-08",
+        "IND-POWER",
+        "IND-AUTO",
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55025-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "宿舍、旅馆建筑项目规范",
+      "scope": "全文强制性工程建设规范：宿舍、旅馆建筑项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55026-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "城市给水工程项目规范",
+      "scope": "全文强制性工程建设规范：城市给水工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55027-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "城乡排水工程项目规范",
+      "scope": "全文强制性工程建设规范：城乡排水工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55028-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "特殊设施工程项目规范",
+      "scope": "全文强制性工程建设规范：特殊设施工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55029-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "安全防范工程通用规范",
+      "scope": "全文强制性工程建设规范：安全防范工程通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55030-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程防水通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程防水通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55031-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "民用建筑通用规范",
+      "scope": "全文强制性工程建设规范：民用建筑通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55032-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程施工质量控制通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程施工质量控制通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55033-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "城市轨道交通工程项目规范",
+      "scope": "全文强制性工程建设规范：城市轨道交通工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.temp_wall_wind"
+      ],
+      "code": "GB 55034-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑与市政工程绿色施工通用规范",
+      "scope": "全文强制性工程建设规范：建筑与市政工程绿色施工通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08",
+        "ORG-06",
+        "WD-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55035-2023",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "城乡历史文化保护利用工程项目规范",
+      "scope": "全文强制性工程建设规范：城乡历史文化保护利用工程项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.sprinkler_hydraulics",
+        "fire.extinguisher_config",
+        "fire.gas_suppression"
+      ],
+      "code": "GB 55036-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "消防设施通用规范",
+      "scope": "全文强制性工程建设规范：消防设施通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "fire",
+        "plumbing",
+        "GB50300-05",
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55037-2022",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "建筑防火通用规范",
+      "scope": "全文强制性工程建设规范：建筑防火通用规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "fire",
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB 55038-2025",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "mandatory_general",
+      "name": "住宅项目规范",
+      "scope": "全文强制性工程建设规范：住宅项目规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG",
+        "ORG-01",
+        "ORG-02",
+        "ORG-03",
+        "ORG-04",
+        "ORG-05",
+        "ORG-07",
+        "ORG-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 12325",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电能质量 供电电压偏差",
+      "scope": "电压偏差",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 14549",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "电能质量 公用电网谐波",
+      "scope": "谐波限值",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 14689",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "技术制图 图纸幅面和格式",
+      "scope": "技术制图 图纸幅面和格式",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 14691",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "技术制图 字体",
+      "scope": "技术制图 字体",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 150",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "压力容器",
+      "scope": "压力容器设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 151",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "热交换器",
+      "scope": "换热器",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 17116",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "管道元件 公称压力的定义和选用",
+      "scope": "管道元件公称压力",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 18883",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "室内空气质量标准",
+      "scope": "室内空气质量",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.suspended_basket"
+      ],
+      "code": "GB/T 19155",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "高处作业吊篮",
+      "scope": "吊篮",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "GB/T 20801",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "压力管道规范 工业管道",
+      "scope": "工业压力管道安全",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "curtainwall.glass_silicone",
+        "curtainwall.mullion_anchor"
+      ],
+      "code": "GB/T 21086",
+      "discipline": "curtainwall",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑幕墙",
+      "scope": "幕墙性能与玻璃硅酮胶",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 4272",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "设备及管道绝热技术通则",
+      "scope": "绝热通则",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50001",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "房屋建筑制图统一标准",
+      "scope": "房屋建筑制图统一标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50103",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "总图制图标准",
+      "scope": "总图制图标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50104",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑制图标准",
+      "scope": "建筑制图标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50105",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑结构制图标准",
+      "scope": "建筑结构制图标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50106",
+      "discipline": "plumbing",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑给水排水制图标准",
+      "scope": "建筑给水排水制图标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50115",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工业电视系统工程设计规范",
+      "scope": "工业电视",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-AUTO"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50123",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "土工试验方法标准",
+      "scope": "土工试验",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50157",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "地铁设计规范",
+      "scope": "地铁设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50189",
+      "discipline": "energy",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "公共建筑节能设计标准",
+      "scope": "公共建筑节能",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-09"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50279",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "岩土工程基本术语标准",
+      "scope": "岩土术语",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50314",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "智能建筑设计标准",
+      "scope": "智能建筑设计",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50326",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建设工程项目管理规范",
+      "scope": "项目管理",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50344",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑结构检测技术标准",
+      "scope": "结构检测",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50353",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程建筑面积计算规范",
+      "scope": "建筑工程建筑面积计算规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50363",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "节水灌溉工程技术规范",
+      "scope": "节水灌溉",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50378",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "绿色建筑评价标准",
+      "scope": "绿建评价指标",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50430",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "工程建设施工企业质量管理规范",
+      "scope": "施工企业质量管理",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-06"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50452",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程检测试验技术管理规范",
+      "scope": "检测试验管理",
+      "stage": "management",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50453",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "城市湿地公园设计规范",
+      "scope": "湿地公园",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50493",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "石油化工可燃气体和有毒气体检测报警设计标准",
+      "scope": "气体检测报警",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50500",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建设工程工程量清单计价规范",
+      "scope": "清单计价",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50502",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程资料管理规程",
+      "scope": "施工组织设计与工程资料",
+      "stage": "management",
+      "taxonomy_codes": [
+        "ORG"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 50786",
+      "discipline": "electrical",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑电气制图标准",
+      "scope": "建筑电气制图标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51089",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程检测机构能力评价标准",
+      "scope": "检测机构评价",
+      "stage": "management",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51141",
+      "discipline": "architecture",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "既有建筑绿色改造评价标准",
+      "scope": "既有建筑绿改",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51212",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑信息模型应用统一标准",
+      "scope": "BIM 应用统一",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "prefab.pc_lifting"
+      ],
+      "code": "GB/T 51231",
+      "discipline": "prefab",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "装配式混凝土建筑技术标准",
+      "scope": "装配式混凝土建筑",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02",
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51235",
+      "discipline": "organization",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑工程建筑面积计算规范",
+      "scope": "建筑面积计算",
+      "stage": "design",
+      "taxonomy_codes": [
+        "ORG-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51269",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑信息模型分类和编码标准",
+      "scope": "BIM 分类编码",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GB/T 51301",
+      "discipline": "automation",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑信息模型工程应用标准",
+      "scope": "BIM 工程应用",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.sponge_runoff"
+      ],
+      "code": "GB/T 51345",
+      "discipline": "municipal",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "海绵城市建设评价标准",
+      "scope": "海绵城市评价与径流控制",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.seismic_isolation_bearing"
+      ],
+      "code": "GB/T 51408",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑隔震设计标准",
+      "scope": "隔震支座",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-01",
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.insulation_anticondensation"
+      ],
+      "code": "GB/T 8175",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "设备及管道绝热设计导则",
+      "scope": "绝热设计导则",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GL101",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "城市综合管廊结构图集",
+      "scope": "城市综合管廊结构图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "GL102",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "综合管廊支架图集",
+      "scope": "综合管廊支架图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.road_subgrade"
+      ],
+      "code": "GL103",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "市政道路基层图集",
+      "scope": "市政道路基层图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.sponge_runoff"
+      ],
+      "code": "GL104",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "海绵城市设施图集",
+      "scope": "海绵城市设施图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "industrial.machine_foundation"
+      ],
+      "code": "GL105",
+      "discipline": "industrial",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "动力机器基础图集",
+      "scope": "动力机器基础图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "rebar.cutting_stock"
+      ],
+      "code": "GL106",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "钢筋定尺下料图集",
+      "scope": "钢筋定尺下料图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "civil_defense.ventilation"
+      ],
+      "code": "HB-CIVILDEF",
+      "discipline": "civil_defense",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "人防工程设计手册",
+      "scope": "人防工程设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "curtainwall.glass_silicone",
+        "curtainwall.mullion_anchor"
+      ],
+      "code": "HB-CURTAIN",
+      "discipline": "curtainwall",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "建筑幕墙设计手册",
+      "scope": "建筑幕墙设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.cable_sizing",
+        "electrical.temp_power"
+      ],
+      "code": "HB-ELEC",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "工业与民用配电设计手册",
+      "scope": "工业与民用配电设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.rooftop_pv_bracket",
+        "energy.ev_charging_load"
+      ],
+      "code": "HB-ENERGY",
+      "discipline": "energy",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "新能源与电气设计手册",
+      "scope": "新能源与电气设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.sprinkler_hydraulics",
+        "fire.gas_suppression",
+        "fire.extinguisher_config"
+      ],
+      "code": "HB-FIRE",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "消防工程设计手册",
+      "scope": "消防工程设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.duct_hydraulics",
+        "hvac.load_airflow"
+      ],
+      "code": "HB-HVAC",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "暖通空调设计手册",
+      "scope": "暖通空调设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "municipal.buried_pipe_load",
+        "municipal.pipe_jacking",
+        "municipal.road_subgrade"
+      ],
+      "code": "HB-MUNICIPAL",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "市政工程设计手册",
+      "scope": "市政工程设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.water_supply",
+        "plumbing.drainage"
+      ],
+      "code": "HB-PLUMB",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "给水排水设计手册",
+      "scope": "给水排水设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall",
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "HB-POWER",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "动力管道设计手册",
+      "scope": "动力管道设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "prefab.pc_lifting",
+        "prefab.wall_brace_slab"
+      ],
+      "code": "HB-PREFAB",
+      "discipline": "prefab",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "装配式建筑设计手册",
+      "scope": "装配式建筑设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.steel_member",
+        "structural.steel_beam_stability"
+      ],
+      "code": "HB-STEEL",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "钢结构设计手册",
+      "scope": "钢结构设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.rc_beam_flexure_shear",
+        "structural.rc_column_eccentric"
+      ],
+      "code": "HB-STRUCT",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "handbook",
+      "name": "混凝土结构设计手册",
+      "scope": "混凝土结构设计手册",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "HG/T 20516",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工管道设计规范",
+      "scope": "化工管道设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20519",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工工艺设计施工图内容和深度统一规定",
+      "scope": "化工工艺设计施工图内容和深度统一规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20684",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化学工业炉结构安装工程施工及验收规范",
+      "scope": "化学工业炉结构安装工程施工及验收规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20701",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "钢制化工容器材料选用规定",
+      "scope": "钢制化工容器材料选用规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.insulation_anticondensation"
+      ],
+      "code": "HG/T 20702",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "设备及管道保温设计导则",
+      "scope": "设备及管道保温设计导则",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20703",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工静电接地设计规程",
+      "scope": "化工静电接地设计规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20704",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工企业安全卫生设计规定",
+      "scope": "化工企业安全卫生设计规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20705",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工企业环境保护设计规范",
+      "scope": "化工企业环境保护设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20706",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工装置设备布置设计规定",
+      "scope": "化工装置设备布置设计规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20707",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工厂总平面布置规范",
+      "scope": "化工厂总平面布置规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20708",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工管道穿越工程设计规定",
+      "scope": "化工管道穿越工程设计规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.load_airflow"
+      ],
+      "code": "HG/T 20709",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工采暖通风与空气调节设计规定",
+      "scope": "化工采暖通风与空气调节设计规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20710",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工企业供配电设计技术规定",
+      "scope": "化工企业供配电设计技术规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.valve_cv"
+      ],
+      "code": "HG/T 20711",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工自动化仪表选型规定",
+      "scope": "化工自动化仪表选型规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-AUTO"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20712",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化学工业给水排水管道设计规定",
+      "scope": "化学工业给水排水管道设计规定",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "HG/T 20713",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "化工设备安装工程质量检验评定标准",
+      "scope": "化工设备安装工程质量检验评定标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J101",
+      "discipline": "architecture",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "建筑构造通用图集",
+      "scope": "建筑构造通用图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.envelope_u_value"
+      ],
+      "code": "J102",
+      "discipline": "energy",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "外墙保温构造图集",
+      "scope": "外墙保温构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-09"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J103",
+      "discipline": "architecture",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "门窗构造图集",
+      "scope": "门窗构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "curtainwall.glass_silicone",
+        "curtainwall.mullion_anchor"
+      ],
+      "code": "J104",
+      "discipline": "curtainwall",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "幕墙构造图集",
+      "scope": "幕墙构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.stair_geometry"
+      ],
+      "code": "J105",
+      "discipline": "architecture",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "楼梯构造图集",
+      "scope": "楼梯构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.roof_rainwater"
+      ],
+      "code": "J106",
+      "discipline": "roofing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "屋面构造防水图集",
+      "scope": "屋面构造防水图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-04"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J107",
+      "discipline": "architecture",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "地下室防水图集",
+      "scope": "地下室防水图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-01-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J108",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "防火分区构造图集",
+      "scope": "防火分区构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J109",
+      "discipline": "architecture",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "无障碍构造图集",
+      "scope": "无障碍构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "J110",
+      "discipline": "prefab",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "装配式内装图集",
+      "scope": "装配式内装图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "arch.acoustics_reverberation"
+      ],
+      "code": "J111",
+      "discipline": "architectural",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "声学构造图集",
+      "scope": "声学构造图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 4711",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "压力容器涂装防腐",
+      "scope": "压力容器涂装防腐",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 4735",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "钢制焊接常压容器",
+      "scope": "钢制焊接常压容器",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 81",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "凸面钢制管法兰",
+      "scope": "凸面钢制管法兰",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 82",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "凹凸面钢制管法兰",
+      "scope": "凹凸面钢制管法兰",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 83",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "环连接面钢制管法兰",
+      "scope": "环连接面钢制管法兰",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 84",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "环槽面钢制管法兰",
+      "scope": "环槽面钢制管法兰",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 85",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "椭圆型式垫",
+      "scope": "椭圆型式垫",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JB/T 86",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "八角型金属环垫",
+      "scope": "八角型金属环垫",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "prefab.pc_lifting",
+        "prefab.wall_brace_slab"
+      ],
+      "code": "JGJ 1",
+      "discipline": "prefab",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "装配式混凝土结构技术规程",
+      "scope": "预制构件吊装与临时支撑",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-01",
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "curtainwall.glass_silicone",
+        "curtainwall.mullion_anchor"
+      ],
+      "code": "JGJ 102",
+      "discipline": "curtainwall",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "玻璃幕墙工程技术规范",
+      "scope": "玻璃幕墙板块与结构胶",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.pile_group_settlement"
+      ],
+      "code": "JGJ 106",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑基桩检测技术规范",
+      "scope": "基桩检测",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "JGJ 113",
+      "discipline": "curtainwall",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑玻璃应用技术规程",
+      "scope": "建筑玻璃选用",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03-07",
+        "GB50300-03-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.cantilever_pile",
+        "safety.soil_nail_wall",
+        "safety.gravity_retaining"
+      ],
+      "code": "JGJ 120",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑基坑支护技术规程",
+      "scope": "基坑支护",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-01",
+        "GB50300-01-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.scaffold_portal"
+      ],
+      "code": "JGJ 128",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工门式钢管脚手架安全技术规范",
+      "scope": "门式脚手架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.scaffold_fastener",
+        "safety.cantilever_scaffold"
+      ],
+      "code": "JGJ 130",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工扣件式钢管脚手架安全技术规范",
+      "scope": "扣件式脚手架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "curtainwall.mullion_anchor"
+      ],
+      "code": "JGJ 133",
+      "discipline": "curtainwall",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "金属与石材幕墙工程技术规范",
+      "scope": "金属石材幕墙立柱横梁与埋件",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-03-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.src_column",
+        "structural.composite_beam_stud"
+      ],
+      "code": "JGJ 138",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "组合结构设计规范",
+      "scope": "型钢混凝土与组合梁",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-05",
+        "GB50300-02",
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.anchor_bolt",
+        "mep.seismic_bracing"
+      ],
+      "code": "JGJ 145",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "混凝土结构后锚固技术规程",
+      "scope": "锚栓锚固",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.formwork",
+        "safety.formwork_beam"
+      ],
+      "code": "JGJ 162",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工模板安全技术规范",
+      "scope": "模板体系",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-02",
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.scaffold_bowl"
+      ],
+      "code": "JGJ 166",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工碗扣式钢管脚手架安全技术规范",
+      "scope": "碗扣脚手架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.climbing_scaffold"
+      ],
+      "code": "JGJ 202",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工工具式脚手架安全技术规范",
+      "scope": "附着升降脚手架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.hoist_foundation"
+      ],
+      "code": "JGJ 215",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工升降机安装、使用、拆卸安全技术规程",
+      "scope": "施工升降机",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.hoisting_rigging",
+        "safety.dual_crane_lift",
+        "safety.ground_anchor_winch"
+      ],
+      "code": "JGJ 276",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工起重吊装工程安全技术规范",
+      "scope": "起重吊装",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.core_wall_axial_edge",
+        "structural.shear_wall_section"
+      ],
+      "code": "JGJ 3",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "高层建筑混凝土结构技术规程",
+      "scope": "高层混凝土结构",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-01",
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "electrical.temp_power"
+      ],
+      "code": "JGJ 46",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "施工现场临时用电安全技术规范",
+      "scope": "临时用电",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-08",
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.protection_shed",
+        "safety.suspended_basket"
+      ],
+      "code": "JGJ 80",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工高处作业安全技术规范",
+      "scope": "高处作业防护",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04",
+        "ORG-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.pile_group_settlement"
+      ],
+      "code": "JGJ 94",
+      "discipline": "structural",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑桩基技术规范",
+      "scope": "桩基承载力与沉降",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-01",
+        "GB50300-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.tower_crane_foundation",
+        "safety.tower_crane_pile"
+      ],
+      "code": "JGJ/T 187",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "塔式起重机混凝土基础工程技术标准",
+      "scope": "塔吊基础",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "inspection.rebound_strength"
+      ],
+      "code": "JGJ/T 23",
+      "discipline": "inspection",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "回弹法检测混凝土抗压强度技术规程",
+      "scope": "回弹法测强",
+      "stage": "acceptance",
+      "taxonomy_codes": [
+        "GB50300-02-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.scaffold_disklock"
+      ],
+      "code": "JGJ/T 231",
+      "discipline": "safety",
+      "is_mandatory": true,
+      "kind": "gb_standard",
+      "name": "建筑施工承插型盘扣式钢管支架安全技术标准",
+      "scope": "盘扣支撑架",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-04",
+        "WD-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.duct_hydraulics"
+      ],
+      "code": "K101",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "通风空调工程图集",
+      "scope": "通风空调工程图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.water_hydraulics"
+      ],
+      "code": "K102",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "空调水系统图集",
+      "scope": "空调水系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.smoke_control"
+      ],
+      "code": "K103",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "防排烟系统图集",
+      "scope": "防排烟系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.radiator_floor_heating"
+      ],
+      "code": "K104",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "散热器供暖图集",
+      "scope": "散热器供暖图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05",
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "K105",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "地暖盘管图集",
+      "scope": "地暖盘管图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "K106",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "新风换气机图集",
+      "scope": "新风换气机图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.cleanroom_airflow"
+      ],
+      "code": "K107",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "洁净空调图集",
+      "scope": "洁净空调图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "K108",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "冷库制冷图集",
+      "scope": "冷库制冷图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "K109",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "锅炉房暖通图集",
+      "scope": "锅炉房暖通图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.duct_leakage"
+      ],
+      "code": "K110",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "通风管道严密性图集",
+      "scope": "通风管道严密性图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.load_airflow"
+      ],
+      "code": "K111",
+      "discipline": "hvac",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "空调机房布置图集",
+      "scope": "空调机房布置图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47005",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "板式热交换器",
+      "scope": "板式热交换器",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "NB/T 47008",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "承压设备用碳素钢和合金钢锻件",
+      "scope": "承压设备用碳素钢和合金钢锻件",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47009",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "低温承压设备用合金钢钢板",
+      "scope": "低温承压设备用合金钢钢板",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47010",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "承压设备用不锈钢和耐热钢钢板和钢带",
+      "scope": "承压设备用不锈钢和耐热钢钢板和钢带",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47011",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "承压设备用钢板焊接通用技术条件",
+      "scope": "承压设备用钢板焊接通用技术条件",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47012",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "制冷装置用压力容器",
+      "scope": "制冷装置用压力容器",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "NB/T 47013",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "承压设备无损检测",
+      "scope": "承压设备无损检测",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R101",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "污水处理设施设计图集",
+      "scope": "污水处理设施设计图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R102",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "城镇供热管道图集",
+      "scope": "城镇供热管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R103",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "燃气管道图集",
+      "scope": "燃气管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R104",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "蒸汽冷凝水管道图集",
+      "scope": "蒸汽冷凝水管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R105",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "锅炉房工艺安装图集",
+      "scope": "锅炉房工艺安装图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R106",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "换热站工艺安装图集",
+      "scope": "换热站工艺安装图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.compressed_air"
+      ],
+      "code": "R107",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "压缩空气站工艺图集",
+      "scope": "压缩空气站工艺图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-03"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.pipe_support_span"
+      ],
+      "code": "R108",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "工业管道支吊架图集",
+      "scope": "工业管道支吊架图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R109",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "油库工艺管道图集",
+      "scope": "油库工艺管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.steam_expansion"
+      ],
+      "code": "R110",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "热力管道补偿图集",
+      "scope": "热力管道补偿图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "hvac.insulation_anticondensation"
+      ],
+      "code": "R111",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "动力管道防腐保温图集",
+      "scope": "动力管道防腐保温图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.gas_pipe_hydraulics"
+      ],
+      "code": "R112",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "气体管道图集",
+      "scope": "气体管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R113",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "长输管道阴极保护图集",
+      "scope": "长输管道阴极保护图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R114",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "水处理加药工艺图集",
+      "scope": "水处理加药工艺图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "R115",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "循环水站工艺图集",
+      "scope": "循环水站工艺图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.fire_water"
+      ],
+      "code": "R116",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "消防水池与泵房图集",
+      "scope": "消防水池与泵房图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.water_supply"
+      ],
+      "code": "S1",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "给水排水工程常用设备图集",
+      "scope": "给水排水工程常用设备图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.gas_suppression"
+      ],
+      "code": "S10",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "气体灭火系统图集",
+      "scope": "气体灭火系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.extinguisher_config"
+      ],
+      "code": "S11",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "灭火器配置图集",
+      "scope": "灭火器配置图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "mep.seismic_bracing"
+      ],
+      "code": "S12",
+      "discipline": "mep",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "机电抗震支吊架图集",
+      "scope": "机电抗震支吊架图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-08",
+        "GB50300-05",
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.fire_water"
+      ],
+      "code": "S2",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "消防水泵接合器图集",
+      "scope": "消防水泵接合器图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "S3",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "室外给水管道图集",
+      "scope": "室外给水管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.drainage"
+      ],
+      "code": "S4",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "室内给水排水管道图集",
+      "scope": "室内给水排水管道图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.hot_water_demand"
+      ],
+      "code": "S5",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "热水供应图集",
+      "scope": "热水供应图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.septic_grease_tank"
+      ],
+      "code": "S6",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "化粪池与隔油池图集",
+      "scope": "化粪池与隔油池图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.roof_rainwater"
+      ],
+      "code": "S7",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "屋面雨水排水图集",
+      "scope": "屋面雨水排水图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-04",
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "plumbing.stormwater_runoff",
+        "municipal.sponge_runoff"
+      ],
+      "code": "S8",
+      "discipline": "municipal",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "室外雨水管网图集",
+      "scope": "室外雨水管网图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [
+        "fire.sprinkler_hydraulics"
+      ],
+      "code": "S9",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "喷淋灭火系统图集",
+      "scope": "喷淋灭火系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-05-08"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "SH/T 3011",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工工艺管道安装设计规范",
+      "scope": "石油化工工艺管道安装设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3051",
+      "discipline": "plumbing",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工企业给水排水管道设计规范",
+      "scope": "石油化工企业给水排水管道设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3063",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工企业用火管理规范",
+      "scope": "石油化工企业用火管理规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3074",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工钢制管道工程施工工艺标准",
+      "scope": "石油化工钢制管道工程施工工艺标准",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [
+        "structural.steel_member"
+      ],
+      "code": "SH/T 3096",
+      "discipline": "structural",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "高强度钢结构设计规范",
+      "scope": "高强度钢结构设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-02-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3104",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工设备和管道涂料防腐蚀设计规范",
+      "scope": "石油化工设备和管道涂料防腐蚀设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3112",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石化企业环境保护设计规范",
+      "scope": "石化企业环境保护设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3120",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工仪表接地设计规范",
+      "scope": "石油化工仪表接地设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-AUTO"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "SH/T 3130",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工变配电室设计规范",
+      "scope": "石油化工变配电室设计规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06-02"
+      ]
+    },
+    {
+      "calc_ids": [
+        "energy.ev_charging_load"
+      ],
+      "code": "SH/T 3141",
+      "discipline": "electrical",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工企业负荷计算规范",
+      "scope": "石油化工企业负荷计算规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "GB50300-06"
+      ]
+    },
+    {
+      "calc_ids": [
+        "safety.hoisting_rigging"
+      ],
+      "code": "SH/T 3551",
+      "discipline": "power",
+      "is_mandatory": false,
+      "kind": "industry_standard",
+      "name": "石油化工工程起重技术规范",
+      "scope": "石油化工工程起重技术规范",
+      "stage": "design",
+      "taxonomy_codes": [
+        "WD-03"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "TSG 11",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "tsg_regulation",
+      "name": "锅炉安全技术规程",
+      "scope": "锅炉安全技术规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-02"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "TSG 21",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "tsg_regulation",
+      "name": "固定式压力容器安全技术监察规程",
+      "scope": "固定式压力容器安全技术监察规程",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER"
+      ]
+    },
+    {
+      "calc_ids": [
+        "power.industrial_pipe_wall"
+      ],
+      "code": "TSG D0001",
+      "discipline": "power",
+      "is_mandatory": true,
+      "kind": "tsg_regulation",
+      "name": "压力管道安全技术监察规程—工业管道",
+      "scope": "压力管道安全技术监察规程—工业管道",
+      "stage": "design",
+      "taxonomy_codes": [
+        "IND-POWER-01"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "X101",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "弱电综合布线图集",
+      "scope": "弱电综合布线图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-07"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "X102",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "安防监控系统图集",
+      "scope": "安防监控系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-05"
+      ]
+    },
+    {
+      "calc_ids": [],
+      "code": "X103",
+      "discipline": "fire",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "消防报警系统图集",
+      "scope": "消防报警系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07"
+      ]
+    },
+    {
+      "calc_ids": [
+        "automation.ddc_io",
+        "automation.control_loop"
+      ],
+      "code": "X104",
+      "discipline": "automation",
+      "is_mandatory": false,
+      "kind": "atlas",
+      "name": "楼宇自控系统图集",
+      "scope": "楼宇自控系统图集",
+      "stage": "construction",
+      "taxonomy_codes": [
+        "GB50300-07-04"
+      ]
+    }
+  ],
+  "format": "tenderblueprint-standards-catalog-full",
+  "version": "1.0"
+}

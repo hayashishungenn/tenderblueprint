@@ -1020,6 +1020,31 @@ def cmd_calc(args: argparse.Namespace) -> int:
                 mark = "危大" if n["is_hazardous"] else ""
                 print(f"{n['code']} {n['name']} [{n['discipline']}] {n['standard_ref']} {mark}")
         return 0
+    if getattr(args, "standards", False):
+        from .standards.catalog_full import get_catalog_entry, recommend_standards_for_calc, search_catalog
+        rows = search_catalog(
+            query=args.standard_query,
+            kind=args.standard_kind,
+            discipline=args.discipline,
+            mandatory_only=bool(args.mandatory),
+        )
+        calc_id = getattr(args, "calc_id", None)
+        if calc_id:
+            rows = recommend_standards_for_calc(calc_id)
+        code = getattr(args, "standard_code", None)
+        if code:
+            try:
+                rows = [get_catalog_entry(code)]
+            except KeyError as exc:
+                raise CalcCliError("standard_not_found", str(exc), {"code": code}) from exc
+        payload = {"standards": rows, "count": len(rows)}
+        if args.json:
+            _print_json(payload)
+        else:
+            for s in rows:
+                mark = "强制" if s.get("is_mandatory") else ""
+                print(f"{s['code']} {s['name']} [{s.get('kind','')}/{s.get('discipline','')}] {mark}")
+        return 0
     if getattr(args, "calc_id", None):
         if not getattr(args, "input", None):
             raise CalcCliError("calc_input_required", "--id 必须同时给 --input 参数 JSON")
@@ -1054,7 +1079,7 @@ def cmd_calc(args: argparse.Namespace) -> int:
             for c in payload["checks"]:
                 print(f"  - {c['name']}：{c['actual']} {c['unit']}（限值 {c['limit']}，利用率 {c['utilization']}，{'通过' if c['passed'] else '超限'}）")
         return 0 if payload["passed"] else 1
-    raise CalcCliError("calc_selector_required", "calc 须给 --list/--sections/--taxonomy/--id+--input/--batch 之一")
+    raise CalcCliError("calc_selector_required", "calc 须给 --list/--sections/--taxonomy/--standards/--id+--input/--batch 之一")
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -1290,7 +1315,12 @@ def build_parser() -> argparse.ArgumentParser:
     calc.add_argument("--family", help="型钢族筛选（与 --sections 配合）")
     calc.add_argument("--spec", help="型钢规格筛选（与 --sections 配合）")
     calc.add_argument("--taxonomy", action="store_true", help="国标专业分类")
-    calc.add_argument("--discipline", help="专业筛选（--list/--taxonomy 配合）")
+    calc.add_argument("--standards", action="store_true", help="全集标准/图集目录检索（可配合 --standard-query/--standard-kind/--mandatory/--id 按计算器反查）")
+    calc.add_argument("--standard-query", help="标准检索关键词（规范号/名称子串，与 --standards 配合）")
+    calc.add_argument("--standard-kind", help="标准类型筛选 mandatory_general/gb_standard/industry_standard/atlas/handbook/tsg_regulation（与 --standards 配合）")
+    calc.add_argument("--standard-code", help="按规范号精确查询单条（与 --standards 配合）")
+    calc.add_argument("--mandatory", action="store_true", help="仅强制性条目（与 --standards 配合）")
+    calc.add_argument("--discipline", help="专业筛选（--list/--taxonomy/--standards 配合）")
     calc.add_argument("--hazardous", action="store_true", help="仅危大节点（与 --taxonomy 配合）")
     calc.add_argument("--id", dest="calc_id", help="计算器 ID（与 --input 配合运行单项计算）")
     calc.add_argument("--input", help="参数 JSON 文件路径（与 --id 配合）")

@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1/C6–C18）：111 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C20）：133 个计算器统一注册与分发。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
+from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, specialty_civil_ext, specialty_ext, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
@@ -134,6 +134,30 @@ _reg("structural.composite_beam_stud", "structural", ["GB50300-02", "GB50300-02-
 _reg("structural.prestressed_beam", "structural", ["GB50300-02-01", "GB50300-02"], ["GB 50010"], "预应力混凝土梁损失、抗裂与承载力", ["concrete_grade", "width_mm", "height_mm", "strand_area_mm2", "sigma_con_MPa", "moment_design_kNm"], structural_composite_iso.prestressed_beam)
 _reg("structural.pile_group_settlement", "structural", ["GB50300-01", "GB50300-02"], ["JGJ 94-2008"], "群桩复合基桩承载力与沉降估算", ["pile_diameter_mm", "pile_count", "pile_length_m", "layers", "tip_resistance_kPa", "vertical_load_kN", "cap_thickness_mm", "cap_width_m", "cap_length_m", "punching_load_kN"], structural_composite_iso.pile_group_settlement)
 _reg("structural.seismic_isolation_bearing", "structural", ["GB50300-02-01", "GB50300-02"], ["GB/T 51408-2021"], "隔震橡胶支座面压、拉应力与剪应变", ["building_class", "bearing_area_mm2", "vertical_load_kN", "horizontal_displacement_mm", "rubber_thickness_mm"], structural_composite_iso.seismic_isolation_bearing)
+# ---- C19 新增 10 个（消防/机电抗震/洁净/压力管道/燃气/加固/检测/声学）----
+_reg("fire.sprinkler_hydraulics", "fire", ["GB50300-05", "GB50300-05-08"], ["GB 50084", "GB 55036-2022"], "自动喷水灭火作用面积流量与末端试水", ["hazard_level", "design_area_m2", "spray_density_L_min_m2", "provided_flow_L_s", "most_remote_pressure_MPa"], specialty_ext.sprinkler_hydraulics)
+_reg("fire.extinguisher_config", "fire", ["GB50300-05", "GB50300-05-08"], ["GB 50140"], "建筑灭火器配置级别与保护距离", ["hazard_level", "protected_area_m2", "extinguisher_rating_A", "provided_count", "provided_max_distance_m"], specialty_ext.extinguisher_config)
+_reg("fire.gas_suppression", "fire", ["GB50300-05", "GB50300-05-08"], ["GB 50370"], "气体灭火设计用量与泄压口面积", ["agent", "net_volume_m3", "cylinder_capacity_kg", "provided_cylinders", "provided_vent_area_m2"], specialty_ext.gas_suppression)
+_reg("mep.seismic_bracing", "mep", ["GB50300-08", "GB50300-05", "GB50300-06"], ["GB 50981"], "机电抗震支吊架地震作用与锚栓校核", ["gravity_load_kN", "alpha_max", "brace_count", "brace_capacity_kN", "anchor_shear_capacity_kN", "anchor_tensile_capacity_kN"], specialty_ext.seismic_bracing)
+_reg("hvac.cleanroom_airflow", "hvac", ["GB50300-08", "GB50300-08-05"], ["GB 50073", "GB 50591"], "洁净室换气次数送风量与正压差", ["iso_class", "room_area_m2", "room_height_m", "provided_supply_airflow_m3_h", "positive_pressure_Pa", "provided_hepa_count"], specialty_ext.cleanroom_airflow)
+_reg("power.industrial_pipe_wall", "power", ["IND-POWER-01"], ["GB 50316", "GB/T 20801"], "工业金属压力管道壁厚与水压试验", ["design_pressure_MPa", "outer_diameter_mm", "allowable_stress_MPa", "nominal_wall_mm", "provided_hydrotest_pressure_MPa"], specialty_ext.industrial_pipe_wall)
+_reg("power.gas_pipe_hydraulics", "power", ["IND-POWER-01"], ["GB 50028", "GB 55009-2021"], "燃气管道沿程压降与流速校核", ["flow_m3_h", "pipe_inner_diameter_mm", "pipe_length_m", "allowable_pressure_drop_kPa"], specialty_ext.gas_pipe_hydraulics)
+_reg("structural.rc_strengthening_cfrp", "structural", ["GB50300-02-01"], ["GB 50367", "GB 55021-2021"], "混凝土梁粘贴 CFRP 受弯加固与剥离控制", ["beam_width_mm", "beam_height_mm", "existing_capacity_kNm", "cfrp_area_mm2", "cfrp_strength_MPa", "moment_demand_kNm"], specialty_ext.rc_strengthening_cfrp)
+_reg("inspection.rebound_strength", "inspection", ["GB50300-02-01"], ["JGJ/T 23"], "回弹法混凝土抗压强度推定", ["rebound_values", "required_strength_MPa"], specialty_ext.rebound_strength)
+_reg("arch.acoustics_reverberation", "architectural", ["GB50300-03"], ["GB 50118", "GB 55016-2021"], "室内混响时间与分户隔声量校核", ["room_volume_m3", "total_surface_m2", "avg_absorption_coeff", "target_T60_s", "provided_partition_Rw_dB", "required_partition_Rw_dB"], specialty_ext.acoustics_reverberation)
+# ---- C20 新增 12 个（幕墙/装配式/市政顶管/海绵/新能源/人防/动力基础）----
+_reg("curtainwall.glass_silicone", "curtainwall", ["GB50300-03-07"], ["JGJ 102", "GB/T 21086"], "玻璃幕墙强度挠度与硅酮结构胶宽", ["panel_width_m", "panel_height_m", "glass_thickness_mm", "wind_load_kPa", "glass_strength_MPa", "provided_glue_width_mm", "glue_load_kN"], specialty_civil_ext.glass_silicone)
+_reg("curtainwall.mullion_anchor", "curtainwall", ["GB50300-03-07"], ["JGJ 102", "JGJ 133"], "幕墙立柱横梁强度挠度与预埋件锚筋", ["span_m", "line_load_kN_m", "section_W_mm3", "section_I_mm4", "material_f_MPa", "anchor_tensile_demand_kN", "anchor_shear_demand_kN", "anchor_tensile_capacity_kN", "anchor_shear_capacity_kN"], specialty_civil_ext.mullion_anchor)
+_reg("prefab.pc_lifting", "prefab", ["GB50300-02-01", "GB50300-02"], ["JGJ 1", "GB/T 51231"], "装配式预制构件脱模吸附与吊索校核", ["component_weight_kN", "contact_area_m2", "sling_legs", "sling_angle_deg", "sling_capacity_kN", "lifting_limit_kN"], specialty_civil_ext.pc_lifting)
+_reg("prefab.wall_brace_slab", "prefab", ["GB50300-02-01"], ["JGJ 1"], "预制墙板斜支撑稳定与叠合板挠度", ["wall_height_m", "wall_weight_kN", "wind_pressure_kPa", "brace_count", "brace_capacity_kN", "brace_length_m", "brace_section_f_MPa", "slab_span_m", "slab_load_kN_m2"], specialty_civil_ext.wall_brace_slab)
+_reg("municipal.buried_pipe_load", "municipal", ["IND-POWER-01"], ["GB 50332"], "埋地管道覆土荷载与环刚度变形", ["outer_diameter_m", "cover_depth_m", "soil_unit_weight_kN_m3", "live_load_kPa", "ring_stiffness_kN_m2"], specialty_civil_ext.buried_pipe_load)
+_reg("municipal.pipe_jacking", "municipal", ["IND-POWER-01"], ["GB 50332", "GB 50268"], "顶管总顶力与后背墙抗滑移稳定", ["pipe_outer_diameter_m", "jacking_length_m", "friction_kPa", "provided_jacking_force_kN", "reaction_wall_depth_m", "soil_unit_weight_kN_m3", "reaction_width_m"], specialty_civil_ext.pipe_jacking)
+_reg("municipal.road_subgrade", "municipal", ["GB50300-05"], ["CJJ 1"], "市政道路轴载换算与路基基层校核", ["axle_load_kN", "repetitions", "estimated_deflection_mm", "base_tensile_strength_kPa", "base_tensile_stress_kPa"], specialty_civil_ext.road_subgrade)
+_reg("energy.rooftop_pv_bracket", "energy", ["GB50300-04"], ["GB 50797", "GB 50009"], "屋面光伏支架荷载组合与风吸力抗拔", ["wind_pressure_kPa", "snow_load_kPa", "dead_load_kPa", "live_load_kPa", "roof_reserve_kPa", "panel_area_m2", "bracket_dead_load_kN"], specialty_civil_ext.rooftop_pv_bracket)
+_reg("energy.ev_charging_load", "energy", ["GB50300-06"], ["GB 50966", "GB 51348"], "电动汽车充电桩负荷与变压器扩容", ["installed_power_kW", "demand_factor", "power_factor", "transformer_capacity_kVA"], specialty_civil_ext.ev_charging_load)
+_reg("municipal.sponge_runoff", "municipal", ["GB50300-05"], ["GB 50400", "GB/T 51345"], "海绵城市年径流调蓄池容积校核", ["annual_runoff_control_ratio", "design_rainfall_mm_H", "catchment_area_ha", "runoff_coeff_psi", "provided_tank_volume_m3"], specialty_civil_ext.sponge_runoff)
+_reg("civil_defense.ventilation", "civil_defense", ["GB50300-01"], ["GB 50038"], "人防战时通风量与过滤吸收器校核", ["mode", "protected_area_m2", "occupant_count", "provided_airflow_m3_h"], specialty_civil_ext.civil_defense_ventilation)
+_reg("industrial.machine_foundation", "industrial", ["IND-POWER"], ["GB 50040"], "动力机器基础质量比与避振频率比", ["machine_weight_kN", "foundation_weight_kN", "soil_capacity_kPa", "base_area_m2", "natural_frequency_Hz", "excitation_frequency_Hz", "allowable_vibration_velocity_mm_s", "estimated_velocity_mm_s"], specialty_civil_ext.machine_foundation)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:
