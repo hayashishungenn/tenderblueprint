@@ -136,13 +136,13 @@ _NODES: tuple[TaxonomyNode, ...] = (
     _n("IND-AUTO-03", "仪表管线", 2, "IND-AUTO", "GB 50093-2013", "automation"),
     _n("IND-AUTO-04", "DCS/PLC控制系统调试", 2, "IND-AUTO", "GB 50093-2013", "automation"),
     # ---- 危大工程 ----
-    _n("WD-01", "基坑工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.excavation_dewatering",), aliases=("基坑",)),
-    _n("WD-02", "模板工程及支撑体系", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.formwork", "safety.scaffold_disklock"), aliases=("模板", "支撑体系")),
-    _n("WD-03", "起重吊装及起重机械安装拆卸", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.hoisting_rigging", "safety.tower_crane_foundation"), aliases=("起重吊装", "塔吊")),
-    _n("WD-04", "脚手架工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.scaffold_fastener", "safety.scaffold_disklock", "safety.cantilever_scaffold"), aliases=("脚手架", "悬挑")),
-    _n("WD-05", "拆除工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, aliases=("拆除",)),
-    _n("WD-06", "暗挖工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, aliases=("暗挖",)),
-    _n("WD-07", "其他危大工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, aliases=("幕墙", "钢结构", "人工挖孔桩")),
+    _n("WD-01", "基坑工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.excavation_dewatering", "safety.slope_stability", "safety.cantilever_pile", "safety.soil_nail_wall", "safety.gravity_retaining", "safety.confined_water_heave"), aliases=("基坑",)),
+    _n("WD-02", "模板工程及支撑体系", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.formwork", "safety.scaffold_disklock", "safety.scaffold_bowl", "safety.formwork_beam", "safety.formwork_column", "safety.formwork_wall", "safety.basement_roof_reshore", "safety.bailey_beam"), aliases=("模板", "支撑体系")),
+    _n("WD-03", "起重吊装及起重机械安装拆卸", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.hoisting_rigging", "safety.tower_crane_foundation", "safety.tower_crane_pile", "safety.tower_crane_crossbeam", "safety.tower_crane_attachment", "safety.hoist_foundation", "safety.dual_crane_lift", "safety.ground_anchor_winch"), aliases=("起重吊装", "塔吊")),
+    _n("WD-04", "脚手架工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.scaffold_fastener", "safety.scaffold_disklock", "safety.cantilever_scaffold", "safety.scaffold_bowl", "safety.scaffold_portal", "safety.climbing_scaffold", "safety.suspended_basket", "safety.unloading_platform", "safety.protection_shed"), aliases=("脚手架", "悬挑")),
+    _n("WD-05", "拆除工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.hazardous_classifier",), aliases=("拆除",)),
+    _n("WD-06", "暗挖工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.hazardous_classifier",), aliases=("暗挖",)),
+    _n("WD-07", "其他危大工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.temp_wall_wind", "safety.blasting_safety", "safety.hazardous_classifier"), aliases=("幕墙", "钢结构", "人工挖孔桩")),
     _n("WD-08", "施工现场临时用电", 1, None, "JGJ/T 46-2024", "electrical", hazardous=True, calc_ids=("electrical.temp_power", "electrical.cable_sizing", "electrical.grounding"), aliases=("临时用电",)),
 )
 

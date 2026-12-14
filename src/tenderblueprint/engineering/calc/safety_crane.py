@@ -1,0 +1,518 @@
+"""塔吊、升降机与起重吊装计算（C9，JGJ/T 187-2019 / JGJ 215 / JGJ 276-2012）。
+
+公式均为可手算的规范筛查模型（假设逐项声明）；轴压稳定复用
+GB 50017 附录 D 解析函数，双轴取不利；设备参数一律显式参与校核。
+"""
+from __future__ import annotations
+
+import math
+
+from ..materials import get_concrete_grade, get_section, get_steel_grade
+from .base import (
+    CalcResult,
+    EngineeringCalcError,
+    check_ge,
+    check_le,
+    non_negative,
+    opt_finite,
+    phi_stability,
+    positive,
+    ranged,
+    reject_unknown,
+    req_finite,
+    req_str,
+)
+
+
+def _get_section(spec):
+    try:
+        return get_section(spec)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("section_not_found", f"型钢规格查无此项: {spec}", {"spec": spec}) from exc
+
+
+def _get_grade(name, thick):
+    try:
+        return get_steel_grade(name, thick)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("steel_grade_not_found", f"钢材牌号/厚度查无此项: {name}/{thick}", {"grade": name}) from exc
+
+
+def _opt_positive(params, name, default):
+    v = opt_finite(params, name, default)
+    if v <= 0:
+        raise EngineeringCalcError("param_not_positive", f"参数 {name} 必须为正", {"param": name})
+    return v
+
+
+def _fy(grade_name: str) -> float:
+    return 355.0 if grade_name.startswith("Q355") else 235.0
+
+
+def _cap_punch(cross_mm, ft_MPa, h0_mm):
+    # GB 50010 冲切：0.7*ft*um*h0（N）
+    return 0.7 * ft_MPa * cross_mm * h0_mm / 1000.0  # kN
+
+
+# ---------------------------------------------------------------- C9-1 塔吊桩基础
+def tower_crane_pile(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "pile_count", "pile_spacing_m", "cap_length_m", "cap_width_m",
+        "cap_thickness_mm", "h0_mm", "vertical_load_kN", "moment_kNm",
+        "horizontal_kN", "uplift_factor", "single_pile_comp_kN",
+        "single_pile_uplift_kN", "concrete_grade", "shear_capacity_kN",
+        "cap_self_weight_kN", "pile_diameter_mm", "mu_kNm",
+    })
+    n_raw = req_finite(params, "pile_count")
+    if int(n_raw) != n_raw or int(n_raw) not in (3, 4):
+        raise EngineeringCalcError("param_out_of_range", "pile_count 须为 3 或 4 的整数", {"param": "pile_count"})
+    n = int(n_raw)
+    s = positive(params, "pile_spacing_m")
+    Lc = positive(params, "cap_length_m")
+    Bc = positive(params, "cap_width_m")
+    hc = positive(params, "cap_thickness_mm")
+    h0 = opt_finite(params, "h0_mm", hc - 50.0)
+    if h0 <= 0:
+        raise EngineeringCalcError("param_not_positive", "h0_mm 必须为正", {"param": "h0_mm"})
+    Nv = req_finite(params, "vertical_load_kN")
+    M = req_finite(params, "moment_kNm")
+    H = opt_finite(params, "horizontal_kN", 0.0)
+    if H < 0:
+        raise EngineeringCalcError("param_negative", "horizontal_kN 不得为负", {"param": "horizontal_kN"})
+    up = opt_finite(params, "uplift_factor", 1.0)
+    if up < 0:
+        raise EngineeringCalcError("param_negative", "uplift_factor 不得为负", {"param": "uplift_factor"})
+    Rcomp = positive(params, "single_pile_comp_kN")
+    Ruplift = positive(params, "single_pile_uplift_kN")
+    conc_grade = params.get("concrete_grade", "C30")
+    if not isinstance(conc_grade, str) or not conc_grade.strip():
+        raise EngineeringCalcError("missing_param", "concrete_grade 必须为非空字符串", {"param": "concrete_grade"})
+    Vcap = _opt_positive(params, "shear_capacity_kN", 600.0)
+    Mu_user = positive(params, "mu_kNm") if "mu_kNm" in params else 0.0
+    Wcap = non_negative(params, "cap_self_weight_kN") if "cap_self_weight_kN" in params else 0.0
+    d_pile = positive(params, "pile_diameter_mm") if "pile_diameter_mm" in params else s * 1000.0 / 2.0
+
+    try:
+        conc = get_concrete_grade(conc_grade)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("concrete_not_found", f"混凝土等级查无此项: {conc_grade}", {"grade": conc_grade}) from exc
+    fc = conc.get("fc_MPa") or 14.3
+    ft = conc.get("ft_MPa") or 1.43
+    Ntot = Nv + Wcap
+    Mtot = abs(M) + abs(H) * hc / 1000.0
+    # 桩距矩形（四桩）：绕 x/y 轴方向各半跨 s/2；最大竖向力 = N/n ± M*s/(2*Σxi²)...
+    # 四桩等距：最大竖向 = N/4 + Mx/(2*s) + My/(2*s)（当 Mx=My=Mt 平分近似取不利单向）
+    # 三桩等边：最大竖向 ≈ N/3 + 2M/(√3·s)
+    if n == 4:
+        # 两方向弯矩各一半近似（塔吊主弯矩单向由厂家给出，取单向不利 + 自重均分）
+        ex = Mtot / (Ntot if Ntot != 0 else 1.0)
+        Nmax_work = Ntot / n + Mtot * (s / 2.0) / (2.0 * (s / 2.0) ** 2 + 2.0 * (s / 2.0) ** 2) * 2.0
+        # 化简：四桩单向弯矩最大增量 = Mtot/(2*s)
+        Nmax_work = Ntot / n + Mtot / (2.0 * s)
+        Nmin_work = Ntot / n - Mtot / (2.0 * s)
+    else:
+        Nmax_work = Ntot / n + 2.0 * Mtot / (math.sqrt(3.0) * s)
+        Nmin_work = Ntot / n - 2.0 * Mtot / (math.sqrt(3.0) * s)
+    # 非工作工况（风载较小）：竖向仅自重+塔身，弯矩取 0.3 倍近似（铭牌工况须另算，此处筛查固定 0.3）
+    Nmax_nonwork = (Nv * 0.6 + Wcap) / n + (0.3 * Mtot) / (2.0 * s if n == 4 else math.sqrt(3.0) * s / 2.0)
+    # 最大拔力：负竖向（Nmin<0 或非工作状态）取绝对值，并计 uplift_factor 放大（抗拔工况组合）
+    Tuplift = max(0.0, -Nmin_work) * up
+    # 承台弯矩：以最大桩反力对承台底面（悬臂边长 Lc/2 - s/2）估算
+    overhang = max(0.05, Lc / 2.0 - s / 2.0)
+    M_cap = Nmax_work * overhang
+    # 受弯承载力近似（板厚方向）：As 由 fc 反算须给配筋——此处以降 hc 与 fc 给近似上限 Mcap=0.25?
+    # 用工作量：Mu ≈ α1 fc b h0^2 / ... 取矩形截面单向板条宽 Bc(m) 近似 Mu(kNm)=0.17*fc*Bc(m)*h0^2/1e3 筛查（x<=0.2h0 近似）
+    Mu = 0.17 * fc * Bc * (h0 / 1000.0) ** 2 * 1000.0  # kN·m 量级校正（fc MPa×m×m²×1e3）
+    if Mu_user > 0:
+        Mu = Mu_user
+    # 冲切：柱对承台 um 以屈服线周长近似π(d_pile+2h0)，角桩对承台以半周长近似
+    um_col = math.pi * (d_pile + 2.0 * h0)
+    Fpk_col = _cap_punch(um_col, ft, h0)
+    um_pile = 0.5 * math.pi * (d_pile + 2.0 * h0)
+    Fpk_pile = _cap_punch(um_pile, ft, h0)
+    # 承台受剪：以单桩最大差值近似（工作工况 Nmax-Nmin 的等效剪切口径筛查）
+    Vmax = max(0.0, Nmax_work - Nmin_work)
+    checks = [
+        check_le("工作工况单桩最大压(kN)", Nmax_work, Rcomp, "kN"),
+        check_le("单桩最大拔力(kN)", Tuplift, Ruplift, "kN"),
+        check_le("承台正截面抗弯利用率", M_cap / Mu if Mu > 0 else 999.0, 1.0, "-"),
+        check_le("柱对承台冲切利用率", abs(Ntot) / Fpk_col if Fpk_col > 0 else 999.0, 1.0, "-"),
+        check_le("角桩对承台冲切利用率", Nmax_work / Fpk_pile if Fpk_pile > 0 else 999.0, 1.0, "-"),
+        check_le("承台受剪(kN)", Vmax, Vcap, "kN"),
+    ]
+    return CalcResult(
+        "safety.tower_crane_pile", "safety", "塔吊桩基承台验算",
+        ["JGJ/T 187-2019", "JGJ 94-2008", "GB 50010-2010"],
+        [f"{n}桩{'四桩矩形' if n == 4 else '三桩等边'}，桩距 {s}m；工作工况最大竖向 = N/n + M/(2s)（四桩单向）筛查；"
+         "承台抗弯以近似 Mu 与冲切 0.7ft·um·h0 筛查，正式设计须按 JGJ/T 187 与桩基规范复核。"],
+        dict(params),
+        {"Nmax_work_kN": Nmax_work, "Nmin_work_kN": Nmin_work, "Tuplift_kN": Tuplift,
+         "Nmax_nonwork_kN": Nmax_nonwork, "M_cap_kNm": M_cap, "Mu_kNm": Mu,
+         "Fpk_col_kN": Fpk_col, "Fpk_pile_kN": Fpk_pile},
+        checks,
+    )
+
+
+# ---------------------------------------------------------------- C9-2 十字交叉梁
+def tower_crane_crossbeam(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "beam_length_m", "beam_width_m", "base_depth_m", "vertical_load_kN",
+        "moment_kNm", "horizontal_kN", "soil_capacity_kPa",
+        "concrete_density_kN_m3", "overturn_required",
+    })
+    L = positive(params, "beam_length_m")
+    B = positive(params, "beam_width_m")
+    d = positive(params, "base_depth_m")
+    Nv = req_finite(params, "vertical_load_kN")
+    M = req_finite(params, "moment_kNm")
+    H = opt_finite(params, "horizontal_kN", 0.0)
+    if H < 0:
+        raise EngineeringCalcError("param_negative", "horizontal_kN 不得为负", {"param": "horizontal_kN"})
+    fak = positive(params, "soil_capacity_kPa")
+    gamma_c = _opt_positive(params, "concrete_density_kN_m3", 25.0)
+    Kreq = _opt_positive(params, "overturn_required", 1.5)
+
+    # 十字交叉梁基底面积：两梁十字叠加近似 A ≈ 2·L·B - B²（交点重叠扣除）
+    A = 2.0 * L * B - B * B
+    if A <= 0:
+        raise EngineeringCalcError("param_out_of_range", "十字梁基底面积须为正（L,B 组合不合理）", {"param": "beam_length_m"})
+    Wf = A * d * gamma_c
+    Ntot = Nv + Wf
+    if Ntot <= 0:
+        raise EngineeringCalcError("param_out_of_range", "总竖向力须为正", {"param": "vertical_load_kN"})
+    Mtot = abs(M) + abs(H) * d
+    # 抵抗矩近似（沿 L 方向弯曲）：W ≈ A·L/6（十字分布筛查）
+    Wres = A * L / 6.0
+    p_mean = Ntot / A
+    pmax = p_mean + Mtot / Wres
+    pmin = p_mean - Mtot / Wres
+    e = Mtot / Ntot
+    Kot = (Ntot * L / 2.0) / Mtot if Mtot > 0 else 99.0
+    # 悬臂端弯矩：梁端超出塔身宽 B 的悬臂长 (L-B)/2，线荷载=q_mean*B 近似
+    q_mean = pmax
+    Lc = max(0.0, (L - B) / 2.0)
+    M_cant = q_mean * B * Lc ** 2 / 2.0
+    V_cant = q_mean * B * Lc
+    checks = [
+        check_le("基底最大压力(kPa)", pmax, fak, "kPa"),
+        check_le("偏心距(m)", e, L / 6.0, "m"),
+        check_ge("抗倾覆安全系数", Kot, Kreq, "-"),
+        check_ge("基底最小压力(kPa)", pmin, 0.0, "kPa"),
+    ]
+    return CalcResult(
+        "safety.tower_crane_crossbeam", "safety", "塔吊十字交叉梁基础验算",
+        ["JGJ/T 187-2019"],
+        [f"十字梁基底 A=2LB−B²={A:.3f}m²，抵抗矩近似 A·L/6；偏心与悬臂端弯矩（{Lc:.3f}m）为筛查估算，正式设计须按梁截面配筋与地基反力复核。"],
+        dict(params),
+        {"A_m2": A, "Wfound_kN": Wf, "pmax_kPa": pmax, "pmin_kPa": pmin, "e_m": e,
+         "Kot": Kot, "M_cant_kNm": M_cant, "V_cant_kN": V_cant},
+        checks,
+    )
+
+
+# ---------------------------------------------------------------- C9-3 附着装置
+def tower_crane_attachment(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "section_spec", "grade", "thickness_mm", "tower_height_m",
+        "attachment_spacing_m", "max_unbalanced_moment_kNm",
+        "wind_load_kN", "bolt_diameter_mm", "embed_depth_mm",
+        "edge_distance_mm", "concrete_grade", "bolt_count",
+        "tensile_N_per_bolt", "shear_N_per_bolt",
+    })
+    spec = req_str(params, "section_spec")
+    grade_name = params.get("grade", "Q235B")
+    if not isinstance(grade_name, str) or not grade_name.strip():
+        raise EngineeringCalcError("missing_param", "grade 必须为非空字符串", {"param": "grade"})
+    thick = opt_finite(params, "thickness_mm", 16.0)
+    if thick <= 0:
+        raise EngineeringCalcError("param_not_positive", "thickness_mm 必须为正", {"param": "thickness_mm"})
+    h_tower = positive(params, "tower_height_m")
+    s_att = positive(params, "attachment_spacing_m")
+    M_unb = positive(params, "max_unbalanced_moment_kNm")
+    Wwind = non_negative(params, "wind_load_kN") if "wind_load_kN" in params else 0.0
+    d_bolt = positive(params, "bolt_diameter_mm")
+    hef = positive(params, "embed_depth_mm")
+    c_edge = positive(params, "edge_distance_mm")
+    conc_grade = params.get("concrete_grade", "C30")
+    if not isinstance(conc_grade, str) or not conc_grade.strip():
+        raise EngineeringCalcError("missing_param", "concrete_grade 必须为非空字符串", {"param": "concrete_grade"})
+    n_raw = req_finite(params, "bolt_count") if "bolt_count" in params else 4.0
+    if int(n_raw) != n_raw or n_raw < 1:
+        raise EngineeringCalcError("param_out_of_range", "bolt_count 须为 ≥1 的整数", {"param": "bolt_count"})
+    n_bolt = int(n_raw)
+    Nt_bolt = non_negative(params, "tensile_N_per_bolt") if "tensile_N_per_bolt" in params else 30000.0
+    V_bolt = non_negative(params, "shear_N_per_bolt") if "shear_N_per_bolt" in params else 20000.0
+
+    sec = _get_section(spec)
+    grade = _get_grade(grade_name, thick)
+    f = grade["f_MPa"]
+    fy = _fy(grade_name)
+    try:
+        conc = get_concrete_grade(conc_grade)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("concrete_not_found", f"混凝土等级查无此项: {conc_grade}", {"grade": conc_grade}) from exc
+    fc = conc.get("fc_MPa") or 14.3
+    # 平面静力：附着框上部风载/不平衡弯矩由间距 s_att 的杆轴力偶承当，最大轴力 ≈ M/s_att（两杆力偶臂 s_att 筛查）
+    Nmax = M_unb / s_att  # kN（一侧受拉、一侧受压对称取大）
+    # 若同时给平面外风载，取矢量叠加上限
+    Nmax = math.hypot(Nmax, Wwind)
+    A = sec["A_cm2"] * 100.0
+    # 压杆稳定取双轴不利（钢管/型钢截面）
+    lam_x = s_att * 1000.0 / (sec["ix_cm"] * 10.0)
+    lam_y = s_att * 1000.0 / ((sec.get("iy_cm") or sec["ix_cm"]) * 10.0)
+    lam = max(lam_x, lam_y)
+    phi = phi_stability(lam, fy)
+    Ncap = phi * A * f / 1000.0
+    # 预埋锚栓：钢材抗拉/抗剪 + 混凝土锥体（与 structural.anchor_bolt 同口径筛查）
+    As_bolt = math.pi * d_bolt ** 2 / 4.0
+    f_bolt = 210.0
+    Nt_cap = n_bolt * As_bolt * f_bolt
+    V_cap_single = As_bolt * f_bolt * 0.6
+    edge_factor = min(1.0, c_edge / (1.5 * hef)) if hef > 0 else 0.0
+    Ncone = 7.2 * math.sqrt(fc) * hef ** 1.5 * math.sqrt(n_bolt) * edge_factor / 1.5
+    util_t = Nt_bolt / (As_bolt * f_bolt) if As_bolt else 999.0
+    util_v = V_bolt / V_cap_single if V_cap_single else 999.0
+    util_comb = util_t ** 2 + util_v ** 2
+    checks = [
+        check_le("附着杆最大轴力(kN)", Nmax, Ncap, "kN"),
+        check_le("附着杆长细比", lam, 150.0, "-"),
+        check_le("锚栓抗拉利用率(单颗)", util_t, 1.0, "-"),
+        check_le("锚栓抗剪利用率(单颗)", util_v, 1.0, "-"),
+        check_le("锚栓拉剪复合利用率", util_comb, 1.0, "-"),
+        check_le("混凝土锥体抗拉利用率", (n_bolt * Nt_bolt) / Ncone if Ncone > 0 else 999.0, 1.0, "-"),
+    ]
+    return CalcResult(
+        "safety.tower_crane_attachment", "safety", "塔吊附着装置验算",
+        ["JGJ/T 187-2019", "GB 5144-2006", "GB 50017-2017", "JGJ 145-2013"],
+        [f"附着杆 {spec} {grade_name}，间距 {s_att}m；最大轴力 = √( (M/s)² + W² ) 力偶筛查；"
+         "压杆双轴取不利、锚栓按 JGJ 145 锥体筛查，正式设计须按塔身厂家附着表与结构复核。"],
+        dict(params),
+        {"Nmax_kN": Nmax, "lambda": lam, "phi": phi, "Ncap_kN": Ncap,
+         "Nt_cap_N": Nt_cap, "Ncone_N": Ncone},
+        checks,
+    )
+
+
+# ---------------------------------------------------------------- C9-4 升降机基础
+def hoist_foundation(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "machine_weight_kN", "cage_weight_kN", "load_kN", "dynamic_factor",
+        "foundation_length_m", "foundation_width_m", "foundation_thickness_mm",
+        "h0_mm", "um_mm", "concrete_grade", "foundation_load_kPa",
+        "soil_capacity_kPa", "on_basement_roof", "slab_capacity_kPa",
+        "post_spec", "step_m", "post_single_load_kN",
+    })
+    Wm = positive(params, "machine_weight_kN")
+    Wcage = non_negative(params, "cage_weight_kN") if "cage_weight_kN" in params else 0.0
+    Wload = non_negative(params, "load_kN") if "load_kN" in params else 0.0
+    kdyn = _opt_positive(params, "dynamic_factor", 2.0)
+    L = positive(params, "foundation_length_m")
+    B = positive(params, "foundation_width_m")
+    hf = positive(params, "foundation_thickness_mm")
+    h0 = opt_finite(params, "h0_mm", hf - 50.0)
+    if h0 <= 0:
+        raise EngineeringCalcError("param_not_positive", "h0_mm 必须为正", {"param": "h0_mm"})
+    um = positive(params, "um_mm")
+    conc_grade = params.get("concrete_grade", "C30")
+    if not isinstance(conc_grade, str) or not conc_grade.strip():
+        raise EngineeringCalcError("missing_param", "concrete_grade 必须为非空字符串", {"param": "concrete_grade"})
+    fak = _opt_positive(params, "soil_capacity_kPa", 150.0) if "soil_capacity_kPa" in params else 0.0
+    slab_cap = positive(params, "slab_capacity_kPa") if "slab_capacity_kPa" in params else 0.0
+    on_roof = params.get("on_basement_roof", False)
+    if not isinstance(on_roof, bool):
+        raise EngineeringCalcError("invalid_param", "on_basement_roof 必须为 bool", {"param": "on_basement_roof"})
+    post_spec = params.get("post_spec", "")
+    step = opt_finite(params, "step_m", 1.5)
+    if step <= 0:
+        raise EngineeringCalcError("param_not_positive", "step_m 必须为正", {"param": "step_m"})
+    Npost = non_negative(params, "post_single_load_kN") if "post_single_load_kN" in params else 0.0
+
+    try:
+        conc = get_concrete_grade(conc_grade)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("concrete_not_found", f"混凝土等级查无此项: {conc_grade}", {"grade": conc_grade}) from exc
+    ft = conc.get("ft_MPa") or 1.43
+    fc = conc.get("fc_MPa") or 14.3
+    Ntot = (Wm + Wcage) * kdyn + Wload * kdyn  # 动载系数 2.0 口径（cage+load 计入）
+    A = L * B
+    pbase = Ntot / A
+    Fpk = _cap_punch(um, ft, h0)
+    # 受弯近似：悬臂边 (L-B)/2 处弯矩 Mu 筛查（板条宽 B）
+    over = max(0.0, (L - B) / 2.0)
+    M_edge = pbase * over ** 2 / 2.0 * B
+    Mu = 0.17 * fc * B * (h0 / 1000.0) ** 2 * 1000.0
+    checks = [
+        check_le("基础总荷载动载后(kN)冲切利用率", Ntot / Fpk if Fpk > 0 else 999.0, 1.0, "-"),
+        check_le("基础受弯利用率", M_edge / Mu if Mu > 0 else 999.0, 1.0, "-"),
+    ]
+    if not on_roof:
+        checks.append(check_le("基底压应力(kPa)", pbase, fak, "kPa"))
+    else:
+        checks.append(check_le("顶板承载(kPa)", pbase, slab_cap, "kPa"))
+        if not (isinstance(post_spec, str) and post_spec.strip()):
+            raise EngineeringCalcError("missing_param", "on_basement_roof=True 时 post_spec 必填", {"param": "post_spec"})
+        if Npost <= 0:
+            raise EngineeringCalcError("param_not_positive", "on_basement_roof=True 时 post_single_load_kN 必须为正", {"param": "post_single_load_kN"})
+        sec = _get_section(post_spec)
+        Ap = sec["A_cm2"] * 100.0
+        iy = (sec.get("iy_cm") or sec["ix_cm"]) * 10.0
+        lam = step * 1000.0 / iy * 1.5
+        phi = phi_stability(lam, 235.0)
+        Ncap = phi * Ap * 205.0 / 1000.0
+        checks.append(check_le("回顶立杆长细比", lam, 150.0, "-"))
+        checks.append(check_le("回顶立杆轴压稳定(kN)", Npost, Ncap, "kN"))
+    return CalcResult(
+        "safety.hoist_foundation", "safety", "施工升降机基础验算",
+        ["JGJ 215-2010", "JGJ/T 187-2019", "GB 50010-2010", "GB 50017-2017"],
+        [f"总荷载计入动载系数 ×{kdyn:g}（JGJ 215 口径）；冲切 0.7·ft·um·h0、受弯以悬臂边筛查 Mu。"
+         + ("地下室顶板时同步校核顶板承载与回顶立杆稳定。" if on_roof else "天然地基时校核基底压应力。")
+         + "正式设计须按厂家基础图与顶板结构复核。"],
+        dict(params),
+        {"Ntot_kN": Ntot, "pbase_kPa": pbase, "Fpk_kN": Fpk, "M_edge_kNm": M_edge, "Mu_kNm": Mu},
+        checks,
+    )
+
+
+# ---------------------------------------------------------------- C9-5 双机抬吊
+def dual_crane_lift(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "component_weight_kN", "cg_from_main_m", "cg_from_aux_m",
+        "dynamic_factor", "uneven_factor", "main_capacity_kN",
+        "aux_capacity_kN", "allowable_util", "beam_spec", "beam_span_m",
+        "beam_load_kN_per_m",
+    })
+    W = positive(params, "component_weight_kN")
+    a = positive(params, "cg_from_main_m")
+    b = positive(params, "cg_from_aux_m")
+    kdyn = ranged(params, "dynamic_factor", 0.5, 3.0) if "dynamic_factor" in params else 1.1
+    k2 = opt_finite(params, "uneven_factor", 1.15)
+    if not (1.0 <= k2 <= 1.25):
+        raise EngineeringCalcError("param_out_of_range", "uneven_factor 须在 [1.0, 1.25]", {"param": "uneven_factor"})
+    main_cap = positive(params, "main_capacity_kN")
+    aux_cap = positive(params, "aux_capacity_kN")
+    util_lim = opt_finite(params, "allowable_util", 0.80)
+    if util_lim <= 0 or util_lim > 1.0:
+        raise EngineeringCalcError("param_out_of_range", "allowable_util 须在 (0,1.0]", {"param": "allowable_util"})
+    beam_spec = req_str(params, "beam_spec")
+    Lb = positive(params, "beam_span_m")
+    w_beam = positive(params, "beam_load_kN_per_m")
+
+    # 静载分配（杠杆）：主吊 = W·b/(a+b)，副吊 = W·a/(a+b)
+    R_main = W * b / (a + b)
+    R_aux = W * a / (a + b)
+    # 计动载与不均衡：主吊取大者×K1×K2，副吊同口径作用在各自静载上
+    Pmain = R_main * kdyn * k2
+    Paux = R_aux * kdyn * k2
+    sec = _get_section(beam_spec)
+    grade = _get_grade("Q235B", 16)
+    f = grade["f_MPa"]
+    Wsec = sec["Wx_cm3"] * 1e3
+    Isec = sec["Ix_cm4"] * 1e4
+    Aw = sec["h_mm"] * sec["tw_mm"]
+    E = 206000.0
+    M_beam = w_beam * 1000.0 * Lb ** 2 / 8.0
+    sig_beam = M_beam * 1000.0 / Wsec
+    V_beam = w_beam * 1000.0 * Lb / 2.0
+    tau_beam = V_beam / Aw
+    defl_beam = 5.0 * w_beam * (Lb * 1000.0) ** 4 / (384.0 * E * Isec)
+    checks = [
+        check_le("主吊机额定起重量利用率", Pmain / main_cap, util_lim, "-"),
+        check_le("副吊机额定起重量利用率", Paux / aux_cap, util_lim, "-"),
+        check_le("平衡梁抗弯强度", sig_beam, f, "MPa"),
+        check_le("平衡梁腹板抗剪强度", tau_beam, grade.get("fv_MPa") or 125.0, "MPa"),
+        check_le("平衡梁挠度", defl_beam, Lb * 1000.0 / 250.0, "mm"),
+    ]
+    return CalcResult(
+        "safety.dual_crane_lift", "safety", "双机抬吊与平衡梁验算",
+        ["JGJ 276-2012", "GB 50017-2017"],
+        [f"重心距主 {a}m、距副 {b}m，静载主 {R_main:.3f}kN/副 {R_aux:.3f}kN；计 K1={kdyn:g}、K2={k2:g}，利用率限值 {util_lim:g}；"
+         "平衡梁按给定线荷载简支筛查，正式吊装须做索具角度与地基复核。"],
+        dict(params),
+        {"R_main_kN": R_main, "R_aux_kN": R_aux, "Pmain_kN": Pmain, "Paux_kN": Paux,
+         "sigma_beam_MPa": sig_beam, "deflection_beam_mm": defl_beam},
+        checks,
+    )
+
+
+# ---------------------------------------------------------------- C9-6 卷扬机与地锚
+def ground_anchor_winch(params: dict) -> CalcResult:
+    reject_unknown(params, {
+        "lifted_weight_kN", "pulley_blocks", "pulley_efficiency",
+        "rope_diameter_mm", "winch_rated_kN", "anchor_type",
+        "anchor_burial_depth_m", "anchor_width_m", "soil_unit_weight_kN_m3",
+        "friction_deg", "soil_friction_deg", "anchor_pull_kN", "required_safety",
+    })
+    W = positive(params, "lifted_weight_kN")
+    nb_raw = req_finite(params, "pulley_blocks")
+    if int(nb_raw) != nb_raw or int(nb_raw) < 1:
+        raise EngineeringCalcError("param_out_of_range", "pulley_blocks 须为 ≥1 的整数", {"param": "pulley_blocks"})
+    nb = int(nb_raw)
+    eta = ranged(params, "pulley_efficiency", 0.5, 1.0) if "pulley_efficiency" in params else 0.9
+    d_rope = positive(params, "rope_diameter_mm")
+    winch_rated = positive(params, "winch_rated_kN")
+    atype = req_str(params, "anchor_type")
+    if atype not in ("horizontal", "pile"):
+        raise EngineeringCalcError("param_out_of_range", "anchor_type 须为 horizontal 或 pile", {"param": "anchor_type"})
+    bury = positive(params, "anchor_burial_depth_m")
+    width = positive(params, "anchor_width_m")
+    gamma_s = positive(params, "soil_unit_weight_kN_m3")
+    # friction_deg 与 soil_friction_deg 为同义双名，至少给一（白名单内择一，禁止静默忽略未知参数）
+    if "friction_deg" in params and "soil_friction_deg" in params:
+        raise EngineeringCalcError("param_out_of_range", "friction_deg 与 soil_friction_deg 不可同时给出", {"param": "friction_deg"})
+    if "friction_deg" in params:
+        phi_deg = ranged(params, "friction_deg", 0, 60)
+    elif "soil_friction_deg" in params:
+        phi_deg = ranged(params, "soil_friction_deg", 0, 60)
+    else:
+        raise EngineeringCalcError("missing_param", "缺少必填参数: friction_deg", {"param": "friction_deg"})
+    user_pull = positive(params, "anchor_pull_kN") if "anchor_pull_kN" in params else 0.0
+    Kreq = _opt_positive(params, "required_safety", 2.0)
+
+    # 跑绳最大拉力：F = W/(nb*eta)（nb 为滑轮组倍率）
+    F_run = W / (nb * eta)
+    # 地锚受力取跑绳拉力与用户给定拉力的较大者（同一锚点双向受力筛查口径）
+    F_anchor = max(F_run, user_pull)
+    # 卧式地锚抗拔：土体自重 + 侧摩阻；桩式：自重 + 桩侧摩阻（筛查：按埋深土柱+摩擦）
+    Ka = math.tan(math.radians(45.0 - phi_deg / 2.0)) ** 2
+    Kp = 1.0 / Ka if Ka > 0 else 999.0
+    if atype == "horizontal":
+        # 卧式：土块自重 γ·B·L·h（L 取埋深×2 近似覆盖土体）+ 侧面被动土压贡献
+        L_anchor = max(bury, 1.0)
+        W_soil = gamma_s * width * L_anchor * bury
+        # 被动土压合力对锚板的抗拔贡献（侧面近似 0.5·γ·h²·Kp·B）
+        Ep = 0.5 * gamma_s * bury ** 2 * Kp * width
+        R_anchor = W_soil * 0.7 + Ep * 0.25  # 折减筛查
+    else:
+        # 桩式：桩自重近似 + 桩周摩阻 π·d·L·τ（τ 取 γ·h·tanφ 均值筛查，以 bury 为桩长、width 为桩径口径）
+        tau = gamma_s * bury / 2.0 * math.tan(math.radians(phi_deg))
+        R_anchor = math.pi * width * bury * max(tau, 5.0) + gamma_s * width * width * bury * 0.5
+    K_anchor = R_anchor / F_anchor if F_anchor > 0 else 999.0
+    # 抗滑移：地锚水平分量近似取 F_anchor·sin(30°) 筛查（牵引角 30° 口径假设声明）
+    F_slide = F_anchor * math.sin(math.radians(30.0))
+    R_slide = R_anchor * 0.6
+    K_slide = R_slide / F_slide if F_slide > 0 else 999.0
+    checks = [
+        check_le("卷扬机额定牵引力利用率", F_run / winch_rated, 1.0, "-"),
+        check_ge("地锚抗拔安全系数", K_anchor, Kreq, "-"),
+        check_ge("地锚抗滑移安全系数", K_slide, Kreq, "-"),
+    ]
+    return CalcResult(
+        "safety.ground_anchor_winch", "safety", f"滑轮组卷扬机与{'卧式' if atype == 'horizontal' else '桩式'}地锚验算",
+        ["JGJ 276-2012", "JGJ/T 187-2019"],
+        [f"滑轮组倍率 {nb}、综合效率 η={eta:g}，跑绳拉力 F=W/(n·η)；地锚{'卧式土块自重+被动土压' if atype == 'horizontal' else '桩周摩阻+自重'}筛查，"
+         "安全系数≥2.0；牵引角取 30° 筛查，正式设计须按地锚构造与土层复核。"],
+        dict(params),
+        {"F_run_kN": F_run, "F_anchor_kN": F_anchor, "R_anchor_kN": R_anchor,
+         "K_anchor": K_anchor, "K_slide": K_slide},
+        checks,
+    )
+
+
+__all__ = [
+    "tower_crane_pile",
+    "tower_crane_crossbeam",
+    "tower_crane_attachment",
+    "hoist_foundation",
+    "dual_crane_lift",
+    "ground_anchor_winch",
+]

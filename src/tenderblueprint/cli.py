@@ -955,6 +955,7 @@ class CalcCliError(RuntimeError):
 
 
 def cmd_calc(args: argparse.Namespace) -> int:
+    from .engineering.calc.diagram import render_calc_diagram_svg
     from .engineering.calc.registry import list_calculators, run_calculation, run_calculation_batch
     from .engineering.calc.report import render_calc_markdown, render_calc_typst
     from .engineering.materials import get_section, list_sections
@@ -1040,6 +1041,8 @@ def cmd_calc(args: argparse.Namespace) -> int:
             _write(args.out_md, render_calc_markdown(result))
         if args.out_typ:
             _write(args.out_typ, render_calc_typst(result))
+        if getattr(args, "out_svg", None):
+            _write(args.out_svg, render_calc_diagram_svg(result))
         if args.json:
             _print_json(payload)
         else:
@@ -1290,6 +1293,7 @@ def build_parser() -> argparse.ArgumentParser:
     calc.add_argument("--out-json", help="结果输出 JSON 路径")
     calc.add_argument("--out-md", help="计算书 Markdown 输出路径")
     calc.add_argument("--out-typ", help="计算书 Typst 输出路径")
+    calc.add_argument("--out-svg", help="计算简图 SVG 输出路径")
     calc.add_argument("--batch", help="批量参数 JSON（[{calc_id, params}]）")
     calc.add_argument("--json", action="store_true", help="输出 JSON")
     calc.set_defaults(func=cmd_calc)

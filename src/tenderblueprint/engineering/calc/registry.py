@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1）：33 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C10）：60 个计算器统一注册与分发。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, safety, structural
+from . import automation, electrical, hvac, plumbing, power, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural
 from .base import EngineeringCalcError
 
 
@@ -50,6 +50,34 @@ _reg("automation.valve_cv", "automation", ["IND-AUTO-02"], ["IEC 60534", "GB/T 1
 _reg("automation.control_loop", "automation", ["IND-AUTO"], ["GB 50093-2013"], "4-20mA回路", [], automation.control_loop)
 _reg("automation.ups_battery", "automation", ["GB50300-07-06"], ["GB 50174"], "UPS与蓄电池", ["load_power_kW", "power_factor", "ups_capacity_kVA", "backup_hours"], automation.ups_battery)
 _reg("automation.ddc_io", "automation", ["GB50300-07-04"], ["GB 50093-2013"], "DDC I/O裕量", ["ai_count", "ai_capacity"], automation.ddc_io)
+# ---- C6–C10 新增 27 个 ----
+_reg("safety.scaffold_bowl", "safety", ["WD-04", "WD-02"], ["JGJ 166-2016", "GB 55023-2022"], "碗扣式脚手架", ["tube_spec", "step_m", "longitudinal_spacing_m", "transverse_spacing_m", "horizontal_load_kN_per_m2", "axial_load_kN"], safety_scaffold.scaffold_bowl)
+_reg("safety.scaffold_portal", "safety", ["WD-04"], ["JGJ 128-2019", "GB 55023-2022"], "门式钢管脚手架", ["tube_spec", "frame_height_m", "step_m", "longitudinal_spacing_m", "transverse_spacing_m", "height_m", "level_load_kN_per_m2"], safety_scaffold.scaffold_portal)
+_reg("safety.climbing_scaffold", "safety", ["WD-04"], ["JGJ 202-2010", "GB 55023-2022"], "附着式升降脚手架", ["section_spec", "span_m", "chord_load_kN", "single_station_load_kN", "rated_capacity_kN", "through_bolt_spec", "wall_bolt_load_kN", "impact_load_kN", "fall_arrest_rated_kN"], safety_scaffold.climbing_scaffold)
+_reg("safety.suspended_basket", "safety", ["WD-04"], ["GB/T 19155-2017"], "高处作业吊篮", ["section_spec", "front_beam_length_m", "counterweight_kg", "counterweight_centroid_m", "suspension_load_kN", "rope_diameter_mm", "hoist_rated_kN", "load_kN_per_m"], safety_scaffold.suspended_basket)
+_reg("safety.unloading_platform", "safety", ["WD-04"], ["JGJ 80-2016", "GB 50017-2017"], "型钢卸料平台", ["section_spec", "cantilever_length_m", "anchor_length_m", "platform_load_kN_per_m2", "platform_width_m", "sub_beam_spacing_m", "sub_beam_load_kN_per_m", "rope_diameter_mm", "rope_angle_deg", "ring_diameter_mm", "ring_load_kN"], safety_scaffold.unloading_platform)
+_reg("safety.formwork_beam", "safety", ["WD-02", "GB50300-02-01"], ["JGJ 162-2008"], "梁模板及支撑", ["pouring_speed_m_h", "temperature_C", "beam_width_m", "beam_height_m", "small_beam_spacing_m", "small_beam_spec", "tie_spec", "tie_spacing_m", "support_height_m", "axial_post_load_kN", "post_spec"], safety_formwork.formwork_beam)
+_reg("safety.formwork_column", "safety", ["WD-02", "GB50300-02-01"], ["JGJ 162-2008"], "方柱模板体系", ["pouring_speed_m_h", "temperature_C", "pouring_height_m", "column_width_m", "column_height_m", "rib_spacing_m", "rib_spec", "hoop_spec", "hoop_spacing_m", "tie_spec"], safety_formwork.formwork_column)
+_reg("safety.formwork_wall", "safety", ["WD-02", "GB50300-02-01"], ["JGJ 162-2008", "JGJ 386-2016"], "剪力墙模板体系", ["pouring_speed_m_h", "temperature_C", "pouring_height_m", "wall_height_m", "sub_rib_spacing_m", "sub_rib_spec", "main_rib_spec", "tie_spec", "tie_spacing_m", "prop_load_kN", "prop_spec", "prop_length_m"], safety_formwork.formwork_wall)
+_reg("safety.basement_roof_reshore", "safety", ["WD-02"], ["GB 50010-2010", "JGJ 162-2008"], "地下室顶板回顶", ["vehicle_wheel_load_kN", "spread_length_m", "spread_width_m", "slab_thickness_mm", "slab_h0_mm", "slab_um_mm", "allowable_load_kPa", "post_spec", "post_single_load_kN"], safety_formwork.basement_roof_reshore)
+_reg("safety.bailey_beam", "safety", ["WD-02", "GB50300-02-03"], ["GB 50017-2017"], "321型贝雷梁", ["arrangement", "span_m", "pin_diameter_mm", "pin_count"], safety_formwork.bailey_beam)
+_reg("safety.slope_stability", "safety", ["WD-01", "GB50300-01-06"], ["JGJ 120-2012", "GB 50330-2013"], "基坑放坡稳定", ["slope_height_m", "slope_ratio_hv", "soil_unit_weight_kN_m3", "cohesion_kPa", "friction_deg"], safety_excavation.slope_stability)
+_reg("safety.cantilever_pile", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "悬臂式排桩", ["excavation_depth_m", "embed_depth_m", "soil_unit_weight_kN_m3", "friction_deg", "pile_diameter_mm", "pile_spacing_m", "steel_area_mm2"], safety_excavation.cantilever_pile)
+_reg("safety.soil_nail_wall", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "土钉墙支护", ["excavation_depth_m", "soil_unit_weight_kN_m3", "friction_deg", "cohesion_kPa", "nail_length_m", "nail_diameter_mm", "nail_spacing_h_m", "nail_spacing_v_m", "nail_bar_diameter_mm", "nail_tensile_design_kN", "nail_axial_force_kN", "shotcrete_thickness_mm"], safety_excavation.soil_nail_wall)
+_reg("safety.gravity_retaining", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "重力式挡墙", ["wall_height_m", "wall_top_width_m", "wall_bottom_width_m", "soil_unit_weight_kN_m3", "friction_deg", "foundation_capacity_kPa"], safety_excavation.gravity_retaining)
+_reg("safety.confined_water_heave", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "承压水抗突涌", ["confined_head_m", "soil_layers"], safety_excavation.confined_water_heave)
+_reg("safety.tower_crane_pile", "safety", ["WD-03"], ["JGJ/T 187-2019", "JGJ 94-2008"], "塔吊桩基承台", ["pile_count", "pile_spacing_m", "cap_length_m", "cap_width_m", "cap_thickness_mm", "vertical_load_kN", "moment_kNm", "single_pile_comp_kN", "single_pile_uplift_kN"], safety_crane.tower_crane_pile)
+_reg("safety.tower_crane_crossbeam", "safety", ["WD-03"], ["JGJ/T 187-2019"], "塔吊十字梁基础", ["beam_length_m", "beam_width_m", "base_depth_m", "vertical_load_kN", "moment_kNm", "soil_capacity_kPa"], safety_crane.tower_crane_crossbeam)
+_reg("safety.tower_crane_attachment", "safety", ["WD-03"], ["JGJ/T 187-2019", "GB 5144-2006"], "塔吊附着装置", ["section_spec", "tower_height_m", "attachment_spacing_m", "max_unbalanced_moment_kNm", "bolt_diameter_mm", "embed_depth_mm", "edge_distance_mm"], safety_crane.tower_crane_attachment)
+_reg("safety.hoist_foundation", "safety", ["WD-03"], ["JGJ 215-2010", "JGJ/T 187-2019"], "施工升降机基础", ["machine_weight_kN", "foundation_length_m", "foundation_width_m", "foundation_thickness_mm", "um_mm"], safety_crane.hoist_foundation)
+_reg("safety.dual_crane_lift", "safety", ["WD-03"], ["JGJ 276-2012"], "双机抬吊与平衡梁", ["component_weight_kN", "cg_from_main_m", "cg_from_aux_m", "main_capacity_kN", "aux_capacity_kN", "beam_spec", "beam_span_m", "beam_load_kN_per_m"], safety_crane.dual_crane_lift)
+_reg("safety.ground_anchor_winch", "safety", ["WD-03"], ["JGJ 276-2012"], "滑轮组卷扬机与地锚", ["lifted_weight_kN", "pulley_blocks", "rope_diameter_mm", "winch_rated_kN", "anchor_type", "anchor_burial_depth_m", "anchor_width_m", "soil_unit_weight_kN_m3", "friction_deg"], safety_crane.ground_anchor_winch)
+_reg("safety.temp_water_supply", "safety", ["ORG-04", "GB50300-05-08"], ["JGJ 63-2006"], "施工现场临时用水", ["construction_water_m3_d", "site_population", "living_area_population", "site_area_m2", "pipe_length_m"], safety_site.temp_water_supply)
+_reg("safety.protection_shed", "safety", ["WD-04", "ORG-06"], ["JGJ 80-2016", "GB 50017-2017"], "安全防护棚", ["section_spec", "span_m", "dead_load_kN_per_m2", "live_load_kN_per_m2", "impact_load_kN", "spacing_m", "column_height_m", "foundation_capacity_kPa"], safety_site.protection_shed)
+_reg("safety.temp_wall_wind", "safety", ["ORG-05", "WD-07"], ["GB 50009-2012", "GB 55034-2022"], "施工围墙抗风", ["wall_height_m", "wall_length_m", "basic_wind_pressure_kPa", "wall_weight_kN_per_m", "column_spec", "column_spacing_m", "foundation_capacity_kPa"], safety_site.temp_wall_wind)
+_reg("safety.concrete_pumping", "safety", ["GB50300-02-01"], ["JGJ/T 10-2011"], "混凝土泵送阻力", ["horizontal_length_m", "flow_m3_h", "pressure_loss_per_100m_MPa", "pump_rated_pressure_MPa", "pipe_diameter_mm", "support_spacing_m"], safety_site.concrete_pumping)
+_reg("safety.blasting_safety", "safety", ["WD-07"], ["GB 6722-2014"], "控制爆破安全距离", ["charge_per_delay_kg", "K_factor", "v_allow_mm_s", "actual_distance_m", "protected_distance_m"], safety_site.blasting_safety)
+_reg("safety.hazardous_classifier", "safety", ["WD-01", "WD-02", "WD-03", "WD-04", "WD-05", "WD-06", "WD-07"], ["建办质〔2018〕31号", "住建部令第37号"], "危大/超危大判定", ["category"], safety_site.hazardous_classifier)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:
