@@ -4,12 +4,11 @@ from __future__ import annotations
 import math
 
 from ..materials import get_section, get_steel_grade
-from .base import CalcResult, EngineeringCalcError, check_le, opt_finite, positive, ranged, reject_unknown, req_str
+from .base import CalcResult, EngineeringCalcError, check_ge, check_le, non_negative, opt_finite, phi_stability, positive, ranged, reject_unknown, req_finite, req_str
 
 
-def _phi(lam: float) -> float:
-    lam = min(max(lam, 0.0), 250.0)
-    return 1.0 / (1.0 + (lam / 93.0) ** 2) if lam > 0 else 1.0
+def _phi(lam: float, fy_MPa: float = 235.0) -> float:
+    return phi_stability(lam, fy_MPa)
 
 
 def steel_member(params: dict) -> CalcResult:
@@ -39,8 +38,12 @@ def steel_member(params: dict) -> CalcResult:
     Mcap = f * W / 1000  # N·m（与 M 同单位便于利用率比较）
     # 挠度（均布+中点集中，简支）
     defl = 5 * (w * 1000 / 1000) * (L * 1000) ** 4 / (384 * E * I) + (P * 1000) * (L * 1000) ** 3 / (48 * E * I)
-    lam = (Lef * 1000) / (sec["ix_cm"] * 10)
-    phi = _phi(lam)
+    fy = 235.0 if grade_name.startswith("Q235") else 355.0
+    lam_x = (Lef * 1000) / (sec["ix_cm"] * 10)
+    lam_y = (Lef * 1000) / ((sec.get("iy_cm") or sec["ix_cm"]) * 10)
+    phi_x = _phi(lam_x, fy); phi_y = _phi(lam_y, fy)
+    phi = min(phi_x, phi_y)
+    lam = max(lam_x, lam_y)
     Ncap = phi * A * f
     # 压弯相关：N/Ncap + M/Mcap ≤ 1 为校核式；以利用率 ≤1 判定
     util_bend = (M / Mcap) if Mcap else 0
@@ -51,26 +54,23 @@ def steel_member(params: dict) -> CalcResult:
         check_le("挠度(mm)", defl, L * 1000 / 250, "mm"),
         check_le("轴心稳定利用率(N/Ncap)", util_axial, 1.0, "-"),
         check_le("压弯组合利用率", util_comb, 1.0, "-"),
-        check_le("长细比", lam, 210 if N > 0 else 250, "-"),
+        check_le("长细比(受压限值150)", lam, 150 if N > 0 else 250, "-"),
     ]
     return CalcResult("structural.steel_member", "structural", "型钢构件验算",
         ["GB 50017-2017"],
-        [f"简支梁模型（均布+中点集中）；{spec} {grade_name} f={f}MPa，gamma_x={gamma_x}；压弯以线性相关筛查，正式须按 GB 50017 6.2 条复核。"],
-        dict(params), {"M_Nm": M, "sigma_MPa": sig_b, "deflection_mm": defl, "lambda": lam, "Ncap_kN": Ncap / 1000, "util_comb": util_comb}, checks)
+        [f"简支梁模型（均布+中点集中）；{spec} {grade_name} f={f}MPa fy={fy:g}MPa；双轴长细比取大者、稳定系数取小者（GB 50017 附录 D 含 fy 解析式）；压弯以线性相关筛查，正式须按 6.2 条复核。"],
+        dict(params), {"M_Nm": M, "sigma_MPa": sig_b, "deflection_mm": defl, "lambda_x": lam_x, "lambda_y": lam_y, "lambda": lam, "phi_x": phi_x, "phi_y": phi_y, "Ncap_kN": Ncap / 1000, "util_comb": util_comb}, checks)
 
 
 def anchor_bolt(params: dict) -> CalcResult:
     reject_unknown(params, {"tensile_N", "shear_N_per_bolt", "bolt_count", "bolt_diameter_mm", "bolt_grade_f_MPa", "concrete_grade_fc_MPa", "edge_distance_mm", "embed_depth_mm"})
-    Nt = positive(params, "tensile_N") if "tensile_N" in params else 0.0
-    # tensile 可为 0（纯剪）--允许 0，用 req 语义单独处理
-    from .base import req_finite
-    Nt = req_finite(params, "tensile_N") if "tensile_N" in params else 50000.0
-    V = req_finite(params, "shear_N_per_bolt") if "shear_N_per_bolt" in params else 20000.0
-    if Nt < 0 or V < 0:
-        raise EngineeringCalcError("param_negative", "锚栓拉/剪力不得为负")
-    n = int(positive(params, "bolt_count")) if "bolt_count" in params else 4
-    if n < 1:
-        raise EngineeringCalcError("param_out_of_range", "bolt_count 须 ≥1")
+    # tensile_N 允许 0（纯剪工况）：用 non_negative 语义，缺省按 0 处理并由 shear 校核把关
+    Nt = non_negative(params, "tensile_N") if "tensile_N" in params else 50000.0
+    V = non_negative(params, "shear_N_per_bolt") if "shear_N_per_bolt" in params else 20000.0
+    n_raw = req_finite(params, "bolt_count") if "bolt_count" in params else 4.0
+    if int(n_raw) != n_raw or n_raw < 1:
+        raise EngineeringCalcError("param_out_of_range", "bolt_count 须为 ≥1 的整数")
+    n = int(n_raw)
     d = positive(params, "bolt_diameter_mm") if "bolt_diameter_mm" in params else 16.0
     fbolt = opt_finite(params, "bolt_grade_f_MPa", 210.0)
     fc = opt_finite(params, "concrete_grade_fc_MPa", 14.3)
@@ -79,17 +79,20 @@ def anchor_bolt(params: dict) -> CalcResult:
     if fbolt <= 0 or fc <= 0 or c <= 0 or hef <= 0:
         raise EngineeringCalcError("param_not_positive", "强度/边距/埋深必须为正")
     As = math.pi * d * d / 4
+    # tensile_N 为群锚总拉力（与 n 颗总承载力对比）；shear_N_per_bolt 为单颗剪力（与单颗承载力对比）
     Nt_cap = n * As * fbolt
-    V_cap = n * As * fbolt * 0.6
-    # 混凝土锥体抗拉近似：Ncone = 0.35*sqrt(fc)*hef^1.5 * (边距折减)
+    V_cap_single = As * fbolt * 0.6
     from math import sqrt
     edge_factor = min(1.0, c / (1.5 * hef)) if hef else 0
-    # 混凝土锥体破坏承载力（JGJ 145 筛查式，单锚裂缝混凝土）：Ncone = 7.2·sqrt(fc)·hef^1.5（N），群锚按根数线性放大（偏保守）
+    # 群锚锥体（JGJ 145 筛查式）：单锚 Ncone1=7.2·√fc·hef^1.5，群锚按 √n 近似折减并除分项系数 γ=1.5
+    gamma_cone = 1.5
     Ncone_single = 7.2 * sqrt(fc) * hef ** 1.5
-    Ncone = Ncone_single * n * edge_factor
+    Ncone = Ncone_single * math.sqrt(n) * edge_factor / gamma_cone
     util_t = Nt / Nt_cap if Nt_cap else 0
-    util_v = V / V_cap if V_cap else 0
-    util_comb = (util_t ** 2 + util_v ** 2)
+    util_v = V / V_cap_single if V_cap_single else 0
+    # 拉剪复合（单颗口径）：单颗拉力 = Nt/n
+    util_t_single = (Nt / n) / (As * fbolt) if As else 0
+    util_comb = (util_t_single ** 2 + util_v ** 2)
     checks = [
         check_le("锚栓抗拉利用率", util_t, 1.0, "-"),
         check_le("锚栓抗剪利用率", util_v, 1.0, "-"),
@@ -98,12 +101,12 @@ def anchor_bolt(params: dict) -> CalcResult:
     ]
     return CalcResult("structural.anchor_bolt", "structural", "预埋件锚筋/锚栓拉剪验算",
         ["GB 50010", "JGJ 145"],
-        [f"{n}×Φ{d} 锚栓，钢材 f={fbolt}MPa，混凝土 fc={fc}MPa；边距 {c}mm、埋深 {hef}mm。锥体公式 Ncone=7.2·√fc·hef^1.5·n·边距折减（单锚式群放大筛查），正式须按 JGJ 145 复核（含群锚重叠、劈裂与边缘效应）。"],
-        dict(params), {"Nt_cap_N": Nt_cap, "V_cap_N": V_cap, "util_t": util_t, "util_v": util_v, "Ncone_kN": Ncone / 1000}, checks)
+        [f"{n}×Φ{d} 锚栓，钢材 f={fbolt}MPa，混凝土 fc={fc}MPa；tensile_N 为群锚总拉力、shear_N_per_bolt 为单颗剪力；锥体 Ncone=单锚式×√n×边距折减/1.5（群锚折减筛查），正式须按 JGJ 145 复核。"],
+        dict(params), {"Nt_cap_N": Nt_cap, "V_cap_single_N": V_cap_single, "util_t": util_t, "util_v_single": util_v, "Ncone_kN": Ncone / 1000}, checks)
 
 
 def steel_bracket(params: dict) -> CalcResult:
-    reject_unknown(params, {"vertical_load_kN", "horizontal_load_kN", "eccentricity_m", "leg_length_mm", "weld_thickness_mm", "weld_length_mm", "steel_grade", "thickness_mm"})
+    reject_unknown(params, {"vertical_load_kN", "horizontal_load_kN", "eccentricity_m", "weld_thickness_mm", "weld_length_mm", "steel_grade", "thickness_mm"})
     Pv = positive(params, "vertical_load_kN")
     Ph = opt_finite(params, "horizontal_load_kN", 0.0)
     if Ph < 0:
@@ -117,25 +120,26 @@ def steel_bracket(params: dict) -> CalcResult:
     thick = opt_finite(params, "thickness_mm", 16.0)
     grade = get_steel_grade(grade_name, thick)
     f = grade["f_MPa"]
-    # 焊缝强度以抗拉设计值近似：ffw ≈ 0.85f（角焊缝筛查）
-    ffw = 0.85 * f
-    M_Nm = Pv * 1000 * e  # N·m
+    # GB 50017-2017 表 4.4.5 角焊缝强度设计值（按牌号，E43/E50 焊条口径）：Q235=160 MPa，Q355=200 MPa
+    ffw = 200.0 if grade_name.startswith("Q355") else 160.0
+    beta_f = 1.22  # 正面角焊缝强度增大系数（承受静力荷载）
+    M_Nm = Pv * 1000 * e  # N·m（偏心弯矩由竖向力 Pv 产生）
     M_Nmm = M_Nm * 1000  # N·mm
-    # 角焊缝群抗弯（双侧竖焊缝，焊缝群形心轴弯曲）：Iw = 2×(he·lw^3/12)，Ww=Iw/(lw/2)=he·lw^2/3，he=0.7hf
     he = 0.7 * hf
     Iw = 2 * he * lw ** 3 / 12
     Ww = Iw / (lw / 2) if lw else 0
-    sigM = M_Nmm / Ww if Ww else 0
+    sigM = M_Nmm / Ww if Ww else 0  # Pv 偏心弯曲正应力（拉）
     Aw = 0.7 * hf * lw * 2
-    sigN = Pv * 1000 / Aw if Aw else 0
-    sigV = Ph * 1000 / Aw if Aw else 0
-    sig_eq = math.sqrt(sigM ** 2 + sigN ** 2 + 3 * sigV ** 2)
+    # 受力方向：Pv 平行焊缝 -> 剪应力 tau_f；Ph 垂直焊缝 -> 拉应力 sigma_f（与弯矩正应力同向叠加）
+    tau_Pv = Pv * 1000 / Aw if Aw else 0
+    sig_Ph = Ph * 1000 / Aw if Aw else 0
+    sig_eq = math.sqrt(((sigM + sig_Ph) / beta_f) ** 2 + tau_Pv ** 2)
     checks = [
         check_le("角焊缝等效应力(MPa)", sig_eq, ffw, "MPa"),
-        check_le("焊缝弯曲应力(MPa)", sigM, ffw, "MPa"),
-        check_le("最小焊缝长度(mm)", 40.0, lw, "mm"),
+        check_le("弯曲+水平拉应力(MPa)", sigM + sig_Ph, ffw * beta_f, "MPa"),
+        check_ge("焊缝长度(mm)", lw, 40.0, "mm"),
     ]
     return CalcResult("structural.steel_bracket", "structural", "型钢牛腿/三角支架角焊缝验算",
         ["GB 50017-2017"],
-        [f"角焊缝有效厚度 0.7hf，ffw≈0.85f={ffw:.1f}MPa（{grade_name}）；弯矩 Pv·e。正式须按 GB 50017 焊缝群内力分布复核。"],
-        dict(params), {"M_Nmm": M_Nmm, "sigma_M_MPa": sigM, "sigma_eq_MPa": sig_eq, "ffw_MPa": ffw}, checks)
+        [f"ffw={ffw:g}MPa（GB 50017 表 4.4.5，{grade_name}），βf={beta_f}；Pv 平行剪应力、Ph 垂直拉应力与弯矩正应力叠加；leg_length_mm 已移除（死参数清理）。"],
+        dict(params), {"M_Nmm": M_Nmm, "sigma_M_MPa": sigM, "tau_Pv_MPa": tau_Pv, "sigma_Ph_MPa": sig_Ph, "sigma_eq_MPa": sig_eq, "ffw_MPa": ffw}, checks)

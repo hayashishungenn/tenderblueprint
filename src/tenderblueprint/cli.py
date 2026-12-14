@@ -962,17 +962,22 @@ def cmd_calc(args: argparse.Namespace) -> int:
 
     def _write(path_text: str, text: str) -> None:
         p = Path(path_text)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            raise CalcCliError("calc_output_write_failed", f"计算结果写入失败: {exc}", {"path": str(p)}) from exc
 
     if getattr(args, "batch", None):
         try:
-            items = json.loads(Path(args.batch).read_text(encoding="utf-8"))
+            items = json.loads(Path(args.batch).read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as exc:
             raise CalcCliError("calc_batch_invalid", f"批量参数读取失败: {exc}") from exc
         if not isinstance(items, list):
             raise CalcCliError("calc_batch_invalid", "批量参数须为数组")
         out = run_calculation_batch(items)
+        if args.out_json:
+            _write(args.out_json, json.dumps({"results": out}, ensure_ascii=False, indent=2))
         if args.json:
             _print_json({"results": out})
         else:
@@ -1018,7 +1023,7 @@ def cmd_calc(args: argparse.Namespace) -> int:
         if not getattr(args, "input", None):
             raise CalcCliError("calc_input_required", "--id 必须同时给 --input 参数 JSON")
         try:
-            params = json.loads(Path(args.input).read_text(encoding="utf-8"))
+            params = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as exc:
             raise CalcCliError("calc_input_invalid", f"参数文件读取失败: {exc}") from exc
         if not isinstance(params, dict):

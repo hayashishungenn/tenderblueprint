@@ -8,12 +8,11 @@ from __future__ import annotations
 import math
 
 from ..materials import get_section, get_wire_rope, get_steel_grade, get_tie_bolt
-from .base import CalcResult, EngineeringCalcError, check_le, opt_finite, positive, ranged, reject_unknown, req_finite, req_str
+from .base import CalcResult, EngineeringCalcError, check_ge, check_le, opt_finite, phi_stability, positive, ranged, reject_unknown, req_finite, req_str
 
 
-def _phi(lam: float) -> float:
-    lam = min(max(lam, 0.0), 250.0)
-    return 1.0 / (1.0 + (lam / 93.0) ** 2) if lam > 0 else 1.0
+def _phi(lam: float, fy_MPa: float = 235.0) -> float:
+    return phi_stability(lam, fy_MPa)
 
 
 def scaffold_fastener(params: dict) -> CalcResult:
@@ -35,25 +34,29 @@ def scaffold_fastener(params: dict) -> CalcResult:
     sec = get_section(spec)
     A = sec["A_cm2"] * 100; I = sec["Ix_cm4"] * 1e4; W = sec["Wx_cm3"] * 1e3
     E = 206000.0; f = 205.0
-    w1_Nm = (q + gk) * la * 1000  # N/m 小横杆均布
+    # 量纲分离：小横杆线荷载 w1 = q(面荷载)*la(纵距) + gk(线荷载,单位荷载已含间距口径)；
+    # 作业层活载只取同时作业层数（双排按 2 层，JGJ 130 构造口径），结构自重按全高累计。
+    operate_layers = 2
+    w1_Nm = (q * la * operate_layers + gk) * 1000  # N/m 小横杆均布
     M1 = w1_Nm * lb ** 2 / 8  # N·m
     sig1 = M1 * 1000 / W  # N·mm / mm3 = MPa
     w_Nmm = w1_Nm / 1000.0; Lmm = lb * 1000
     defl1 = 5 * w_Nmm * Lmm ** 4 / (384 * E * I)
     levels = math.ceil(h / step)
-    # 立杆轴力：施工荷载每步全面 q 经纵横距汇到立杆（q 已按层计入即乘层数；0.4kN/层为杆件自重近似）
-    N = (q * la * lb * levels + 0.4 * levels) * 1000
+    # 立杆轴力：上部作业层活载按同时作业层经双排分摊 + 全高自重累计（0.4kN/层近似）
+    N = (q * la * lb * operate_layers / 2 + 0.4 * levels + gk * levels * la) * 1000
     lam = (step * 1000) / (sec["ix_cm"] * 10) * 1.7
-    phi = _phi(lam)
+    phi = _phi(lam, 235.0)
     Ncap = phi * A * f
-    Rw = w0 * 1000 * tie_h * la * 1.5
+    Nlw = w0 * 1000 * tie_h * la * 1.5 / 1000  # kN 风荷载连墙件轴力
+    Rw = Nlw + 3.0  # JGJ 130: Nlw+3.0 <= 8.0 kN（扣件抗滑移口径）
     pbase = N / 1000 / 0.15
     checks = [
         check_le("小横杆抗弯强度", sig1, f, "MPa"),
         check_le("小横杆挠度", defl1, lb_m_limit(lb), "mm"),
         check_le("立杆长细比", lam, 210, "-"),
         check_le("立杆稳定承载力(N)", N, Ncap, "N"),
-        check_le("连墙件轴力(kN)", Rw / 1000, 3.0, "kN"),
+        check_le("连墙件轴力Nlw+3(kN)", Rw, 8.0, "kN"),
         check_le("地基承载力(kPa)", pbase, fak, "kPa"),
     ]
     return CalcResult("safety.scaffold_fastener", "safety", "扣件式落地脚手架验算",
@@ -81,15 +84,17 @@ def scaffold_disklock(params: dict) -> CalcResult:
     width_m = positive(params, "width_m") if "width_m" in params else 3.0
     sec = get_section(spec)
     A = sec["A_cm2"] * 100; ix = sec["ix_cm"] * 10
-    lam = (step * 1000) / ix
-    phi = _phi(lam)
+    # 支撑架计算长度系数 mu：按 JGJ/T 231 盘扣支撑架取 mu=1.5（顶部自由端/扫地杆构造筛查口径）
+    mu = 1.5
+    lam = mu * (step * 1000) / ix
+    phi = _phi(lam, 355.0)
     f = 300.0
     Ncap = phi * A * f
     ratio = h / width_m
     M_over = w0 * width_m * h * h / 2  # kN·m: w0(kPa)*受风面积(width*h)*形心高(h/2)
     M_res = (N / 1000) * (width_m / 2)
     checks = [
-        check_le("立杆长细比", lam, 210, "-"),
+        check_le("立杆长细比", lam, 150, "-"),
         check_le("立杆稳定承载力(kN)", N / 1000, Ncap / 1000, "kN"),
         check_le("可调托撑轴力(kN)", N / 1000, cap_jack, "kN"),
         check_le("高宽比", ratio, 3.0, "-"),
@@ -97,7 +102,7 @@ def scaffold_disklock(params: dict) -> CalcResult:
     ]
     return CalcResult("safety.scaffold_disklock", "safety", "盘扣式支撑架验算",
         ["JGJ/T 231-2021", "GB 55023-2022"],
-        [f"管材 {spec}；稳定系数近似筛查；高宽比与抗倾覆按布置宽度 {width_m}m 复核，正式设计须考虑水平杆步距与扫地杆构造。"],
+        [f"管材 {spec}；计算长度系数 mu=1.5（盘扣支撑架筛查口径），长细比限值 150；高宽比与抗倾覆按布置宽度 {width_m}m 复核。"],
         dict(params), {"lambda": lam, "phi": phi, "Ncap_kN": Ncap / 1000, "height_width_ratio": ratio}, checks)
 
 
@@ -121,30 +126,36 @@ def cantilever_scaffold(params: dict) -> CalcResult:
     rope = get_wire_rope(rope_d)
     Fb = rope["breaking_force_kN"]
     K = Fb / T if T > 0 else 0
-    N_anchor = T * math.cos(theta)
-    Ncap_anchor = 2 * (math.pi * 20 ** 2 / 4) * f / 1000  # kN, 双肢Φ20
-    # 锚固段抗拔近似：以 La 与悬挑长之比放大支座负弯矩区锚拉（筛查）
+    # 杠杆平衡：尾部锚筋上拔力 = M/La（M 为支座负弯矩 N·m -> kN）
+    N_anchor = M / La / 1000
+    # 拉环钢筋抗拉设计值按规范取 50 MPa（拉环构造口径，偏安全；原 215 MPa 虚高）
+    f_anchor = 50.0
+    Ncap_anchor = 2 * (math.pi * 20 ** 2 / 4) * f_anchor / 1000  # kN, 双肢Φ20
+    # 工字钢抗剪用腹板面积 h*tw（便于审查复核），非全截面 A
+    Aw_mm2 = sec["h_mm"] * sec["tw_mm"]
     checks = [
         check_le("悬挑梁抗弯强度", sig, f, "MPa"),
         check_le("悬挑梁挠度", defl, L * 1000 / 250, "mm"),
-        check_le("剪力利用率(gamma)", V / (A * 0.577 * f), 1.0, "-"),
-        check_le("钢丝绳最小安全系数", 3.0, K, "-"),
+        check_le("腹板抗剪利用率", V / (Aw_mm2 * 0.577 * f), 1.0, "-"),
+        check_ge("钢丝绳安全系数", K, 6.0, "-"),
         check_le("锚筋抗拉(kN)", N_anchor, Ncap_anchor, "kN"),
+        check_ge("锚固长度构造比 La/L", La / L, 1.25, "-"),
     ]
     return CalcResult("safety.cantilever_scaffold", "safety", "型钢悬挑脚手架/卸料平台验算",
         ["JGJ 130-2011", "GB 50017-2017", "GB/T 20118"],
-        [f"型钢 {spec}，锚固段 {La}m；锚筋按双肢 Φ20 估算；钢丝绳 T 按悬臂端竖向平衡筛查，正式须含吊耳与楼板局部承压复核。",
+        [f"型钢 {spec}，锚固段 {La}m（JGJ 130 构造要求 La≥1.25L 由校核项把关）；锚筋上拔力按杠杆平衡 M/La，双肢 Φ20 拉环设计值 50 MPa；钢丝绳安全系数≥6（卸料平台≥8 时另行收紧）。",
          f"绳径 {rope_d}mm 破断力 {Fb}kN。"],
         dict(params), {"M_Nm": M, "sigma_MPa": sig, "deflection_mm": defl, "rope_T_kN": T, "rope_K": K, "anchor_N_kN": N_anchor, "anchor_cap_kN": Ncap_anchor},
         checks)
 
 
 def formwork(params: dict) -> CalcResult:
-    reject_unknown(params, {"concrete_density_kN_m3", "pouring_speed_m_h", "temperature_C", "panel_thickness_mm", "panel_fm_MPa", "panel_E_MPa", "tie_spec", "tie_spacing_m", "member_spacing_m"})
+    reject_unknown(params, {"concrete_density_kN_m3", "pouring_speed_m_h", "temperature_C", "panel_thickness_mm", "panel_fm_MPa", "panel_E_MPa", "tie_spec", "tie_spacing_m", "member_spacing_m", "pouring_height_m"})
     gamma = opt_finite(params, "concrete_density_kN_m3", 24.0)
     if gamma <= 0:
         raise EngineeringCalcError("param_not_positive", "concrete_density_kN_m3 必须为正")
     v = positive(params, "pouring_speed_m_h"); T = ranged(params, "temperature_C", -10, 50)
+    h_pour = positive(params, "pouring_height_m") if "pouring_height_m" in params else 3.0
     t = opt_finite(params, "panel_thickness_mm", 18.0)
     if t <= 0:
         raise EngineeringCalcError("param_not_positive", "panel_thickness_mm 必须为正")
@@ -157,16 +168,18 @@ def formwork(params: dict) -> CalcResult:
     s = positive(params, "tie_spacing_m") if "tie_spacing_m" in params else 0.6
     sm = positive(params, "member_spacing_m") if "member_spacing_m" in params else 0.3
     bolt = get_tie_bolt(tie_spec)
-    t0 = 200.0 / (T + 10.0)
+    # JGJ 162-2008 初凝时间 t0=200/(T+15)，T>-15（T=-10 时 t0=40h 有限）
+    t0 = 200.0 / (T + 15.0)
     F1 = 0.22 * gamma * t0 * 1.15 * math.sqrt(v)
-    F2 = gamma * 2.0
+    F2 = gamma * h_pour
     F_kPa = min(F1, F2)
     F = F_kPa * 1000  # N/m2
     W = 1000 * t * t / 6  # mm3 per m width
     Mpanel_Nm = F * sm ** 2 / 8
     sig = Mpanel_Nm * 1000 / W
     Ipanel = 1000 * t ** 3 / 12
-    q_Nmm = F / 1e6  # N/mm per mm width: F(N/m2)=N/(1000mm)^2 -> per mm width strip q=F*1mm... = F/1e6 N/mm
+    # 1000mm 宽板条线荷载：q = F(N/m2)*1m = F N/m -> N/mm 除以 1000
+    q_Nmm = F / 1e3
     defl = 5 * q_Nmm * (sm * 1000) ** 4 / (384 * E * Ipanel)
     Nt = F * s * s / 1000
     cap = bolt["tensile_design_N"] / 1000
@@ -178,7 +191,7 @@ def formwork(params: dict) -> CalcResult:
     ]
     return CalcResult("safety.formwork", "safety", "模板体系验算",
         ["JGJ 162-2008"],
-        [f"侧压力按 JGJ 162（β1=1.0, β2=1.15, t0=200/(T+10)，有效压头上限 2m）；面板 {t}mm，{tie_spec} 设计值 {cap}kN。"],
+        [f"侧压力按 JGJ 162-2008（β1=1.0, β2=1.15, t0=200/(T+15)，有效压头上限 {h_pour}m）；面板 {t}mm，{tie_spec} 设计值 {cap}kN。"],
         dict(params), {"F_kPa": F_kPa, "t0_h": t0, "sigma_panel_MPa": sig, "deflection_mm": defl, "tie_N_kN": Nt}, checks)
 
 
@@ -195,20 +208,30 @@ def tower_crane_foundation(params: dict) -> CalcResult:
     Ntot = Nv + Wfound
     if Ntot <= 0:
         raise EngineeringCalcError("param_out_of_range", "总竖向力须为正（基础自重已计入）")
-    e = abs(M) / Ntot
+    # 基底弯矩计入水平力对基底的力矩（按短边方向校核偏心）
+    Mtot = abs(M) + abs(H) * d
+    Bshort = min(B, bw)
+    e = Mtot / Ntot
     A = B * bw
-    pmax = Ntot / A * (1 + 6 * e / B)
-    pmin = Ntot / A * (1 - 6 * e / B)
-    Mot = abs(M) + abs(H) * d
-    Kot = (Ntot * B / 2) / Mot if Mot else 99.0
-    checks = [check_le("基底最大压力(kPa)", pmax, fak, "kPa"), check_le("偏心距(m)", e, B / 6, "m"), check_le("抗倾覆安全系数", 1.5, Kot, "-")]
+    if e <= Bshort / 6:
+        pmax = Ntot / A * (1 + 6 * e / Bshort)
+        pmin = Ntot / A * (1 - 6 * e / Bshort)
+    else:
+        # 三角形压力分布（e>B/6 脱开段）：a=3*(Bshort/2-e)，pmax=2*Ntot/(a*b_long)，pmin=0
+        a_tri = 3 * (Bshort / 2 - e)
+        b_long = max(B, bw)
+        pmax = 2 * Ntot / (a_tri * b_long) if a_tri > 0 else float("inf")
+        pmin = 0.0
+    Mot = Mtot
+    Kot = (Ntot * Bshort / 2) / Mot if Mot else 99.0
+    checks = [check_le("基底最大压力(kPa)", pmax, fak, "kPa"), check_le("偏心距(m)", e, Bshort / 6, "m"), check_ge("抗倾覆安全系数", Kot, 1.5, "-")]
     if pmin < 0:
         checks.append(check_le("基底脱开压力(kPa)", abs(pmin), 0.15 * (Ntot / A), "kPa"))
     else:
-        checks.append(check_le("基底最小压力>0裕量", 0.0, pmin, "kPa"))
+        checks.append(check_ge("基底最小压力(kPa)", pmin, 0.0, "kPa"))
     return CalcResult("safety.tower_crane_foundation", "safety", "塔吊天然地基基础验算",
         ["JGJ/T 187-2019"],
-        ["矩形基础基底压力按偏心受压线弹性公式；抗倾覆以 N·B/2 与倾覆力矩之比筛查，冲切与配筋须按结构计算复核。"],
+        ["矩形基础基底压力：e≤B/6 用线弹性公式，e>B/6 用三角形压力分布（a=3(B/2-e)）；弯矩计入水平力 H·d；按短边校核。冲切与配筋须按结构计算复核。"],
         dict(params), {"W_found_kN": Wfound, "pmax_kPa": pmax, "pmin_kPa": pmin, "e_m": e, "K_ot": Kot}, checks)
 
 
@@ -228,7 +251,8 @@ def excavation_dewatering(params: dict) -> CalcResult:
     pp = gam * H * Kp
     # 饱和厚度：水位至含水层底，简化取 m 中在水位以下部分；目标降至坑底下 0.5
     H0 = m
-    s_target = min(H - gw + 0.5, H0 * 0.9)
+    s_required = H - gw + 0.5  # 未截断所需降深（校核项用此值，避免截断恒真）
+    s_target = min(s_required, H0 * 0.9)
     if s_target <= 0:
         raise EngineeringCalcError("param_out_of_range", "降水深度组合不合理")
     R = 2 * s_target * math.sqrt(k * H0)
@@ -241,8 +265,8 @@ def excavation_dewatering(params: dict) -> CalcResult:
         check_le("主动土压力(kPa)", pa, gam * H, "kPa"),
         check_le("总涌水量(m3/d, ceil井数能力)", Q, n_wells * qw, "m3/d"),
         check_le("主动土压系数", Ka, 1.0, "-"),
-        # 降水深度占比：s/H0 超 0.9 时完整井近似失效（上限取 0.9，与 s_target 的 min 一致）
-        check_le("降水深度/含水厚度", min(s_target / H0, 1.5), 0.9, "-"),
+        # 降水深度占比校核未截断降深：s_required/H0 超 0.9 时完整井近似失效 -> 超限
+        check_le("所需降深/含水厚度(未截断)", s_required / H0, 0.9, "-"),
         check_le("所需井数上限(口)", float(n_wells), 60.0, "口"),
     ]
     return CalcResult("safety.excavation_dewatering", "safety", "基坑土压力与井点降水估算",
@@ -286,14 +310,14 @@ def winter_concrete_thermal(params: dict) -> CalcResult:
     ti = positive(params, "insulation_thickness_m") if "insulation_thickness_m" in params else 0.05
     lim = opt_finite(params, "placement_temp_limit_C", 5.0)
     msa = 1800.0
-    # 加权近似：骨料/水泥（比热0.92近似含水率修正）与水（1.0）
-    T0 = (0.92 * (C * 15 + msa * Tagg) + W_ * Tw) / (0.92 * (C + msa) + W_)
+    # JGJ/T 104-2011 附录 B：水比热 4.2 kJ/(kg·K) 须计入（与骨料比热 0.92 同口径分子分母同步）
+    T0 = (0.92 * (C * 15 + msa * Tagg) + 4.2 * W_ * Tw) / (0.92 * (C + msa) + 4.2 * W_)
     Tplace = Tamb + (T0 - Tamb) * 0.85
     Rins = ti / lam_i
     Rreq = 1.5
     checks = [
-        check_le("入模温度下限(℃)", lim, Tplace, "℃"),
-        check_le("保温热阻下限(m2K/W)", Rreq, Rins, "m2K/W"),
+        check_ge("入模温度(℃)", Tplace, lim, "℃"),
+        check_ge("保温热阻(m2K/W)", Rins, Rreq, "m2K/W"),
         check_le("出机温度上限(℃)", T0, 35.0, "℃"),
     ]
     return CalcResult("safety.winter_concrete_thermal", "safety", "冬期施工混凝土热工验算",
@@ -303,7 +327,7 @@ def winter_concrete_thermal(params: dict) -> CalcResult:
 
 
 def hoisting_rigging(params: dict) -> CalcResult:
-    reject_unknown(params, {"lifted_weight_kN", "sling_legs", "sling_angle_deg", "rope_diameter_mm", "crane_capacity_kN", "outrigger_area_m2", "ground_capacity_kPa"})
+    reject_unknown(params, {"lifted_weight_kN", "sling_legs", "sling_angle_deg", "rope_diameter_mm", "crane_capacity_kN", "outrigger_area_m2", "ground_capacity_kPa", "rope_safety_factor", "dynamic_factor"})
     W = positive(params, "lifted_weight_kN")
     n_raw = req_finite(params, "sling_legs")
     if int(n_raw) != n_raw or not (1 <= int(n_raw) <= 8):
@@ -315,18 +339,27 @@ def hoisting_rigging(params: dict) -> CalcResult:
     Aout = positive(params, "outrigger_area_m2") if "outrigger_area_m2" in params else 1.0
     fak = positive(params, "ground_capacity_kPa") if "ground_capacity_kPa" in params else 150.0
     theta = math.radians(ang)
-    Tleg = W / (n * math.sin(theta))
+    Kreq = opt_finite(params, "rope_safety_factor", 6.0)
+    if Kreq <= 0:
+        raise EngineeringCalcError("param_not_positive", "rope_safety_factor 必须为正")
+    kdyn = opt_finite(params, "dynamic_factor", 1.1)
+    if kdyn <= 0:
+        raise EngineeringCalcError("param_not_positive", "dynamic_factor 必须为正")
+    # 多肢不均衡系数（≥3 肢取 1.1，2 肢取 1.0 筛查口径）
+    kimb = 1.1 if n >= 3 else 1.0
+    Tleg = W * kdyn * kimb / (n * math.sin(theta))
     rope = get_wire_rope(rope_d)
     Fb = rope["breaking_force_kN"]
     K = Fb / Tleg if Tleg else 0
     p = (W * 1.3 / 4) / Aout
     checks = [
-        check_le("单肢索具拉力(kN)", Tleg, Fb / 3.0, "kN"),
+        check_le("单肢索具拉力(kN)", Tleg, Fb / Kreq, "kN"),
+        check_ge("钢丝绳安全系数", K, Kreq, "-"),
         check_le("吊装荷载(kN)", W, cap_crane, "kN"),
         check_le("支腿接地比压(kPa)", p, fak, "kPa"),
         check_le("索具角度放大系数", 1 / math.sin(theta), 1 / math.sin(math.radians(30)), "-"),
     ]
     return CalcResult("safety.hoisting_rigging", "safety", "起重吊装索具与地基验算",
-        ["JGJ 276", "GB/T 20118"],
-        [f"绳径 {rope_d}mm 破断力 {Fb}kN，安全系数 ≥3 以 Fb/3 为限值筛查；角度 <30° 时放大系数超限。"],
-        dict(params), {"Tleg_kN": Tleg, "rope_K": K, "p_kPa": p}, checks)
+        ["JGJ 276-2012", "GB/T 20118"],
+        [f"绳径 {rope_d}mm 破断力 {Fb}kN，安全系数默认≥{Kreq:g}（JGJ 276 可配置）；动载 ×{kdyn:g}、多肢不均衡 ×{kimb:g} 已计入单肢拉力。"],
+        dict(params), {"Tleg_kN": Tleg, "rope_K": K, "p_kPa": p, "k_dyn": kdyn, "k_imb": kimb}, checks)

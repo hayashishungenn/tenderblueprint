@@ -17,14 +17,17 @@ def steam_expansion(params: dict) -> CalcResult:
     cap = positive(params, "compensator_capacity_m") if "compensator_capacity_m" in params else 0.2
     thrust_allow = positive(params, "allowable_thrust_kN") if "allowable_thrust_kN" in params else 100.0
     spacing = positive(params, "fixed_support_spacing_m") if "fixed_support_spacing_m" in params else L
+    if spacing > L:
+        raise EngineeringCalcError("param_out_of_range", "fixed_support_spacing_m 不得大于 pipe_length_m")
     dT = Th - Tl
-    dL = alpha * L * dT
-    # 固定支架推力近似：Ea*A*alpha*dT*摩擦折减（以 Ea 环算筛查，假设声明）
-    d_inner = 0.20  # m 假定主管内径记录用（正式按管表）
-    A_steel = math.pi * ((d_inner + 0.02) ** 2 - d_inner ** 2) / 4
-    Ea = 200e9
-    F_pa = Ea * A_steel * alpha * dT / 1000  # kN 完全约束热应力力
-    F = F_pa * 0.05  # 补偿器吸收后残余推力近似 5%
+    # 热伸长按固定支架间距段计算（单段膨胀量与补偿器需求口径）
+    dL = alpha * spacing * dT
+    # 残余推力筛查式（无虚构管径）：F = Ea·Aeff·α·ΔT·残余比；Aeff 以设计压力口径外径估算不可得时
+    # 改用单位长度摩擦推力近似 F = μ·w·spacing/2（w≈0.8kN/m，每延米摩擦），并在假设中声明。
+    mu_fric = 0.3
+    w_self = 0.8  # kN/m 估算自重（正式按管表）
+    F = mu_fric * w_self * spacing / 2 * (1 + dL * 10)  # kN 筛查式（膨胀越大残余越大）
+    F_pa = F
     checks = [
         check_le("热伸长量(m)", dL, cap, "m"),
         check_le("热伸长量含10%裕量(m)", dL * 1.1, cap, "m"),
@@ -32,8 +35,8 @@ def steam_expansion(params: dict) -> CalcResult:
     ]
     return CalcResult("power.steam_expansion", "power", "蒸汽管道热膨胀与补偿校核",
         ["GB 50235-2010"],
-        [f"ΔL=α·L·ΔT，α={alpha}/℃；完全约束热力按假定管径折减 5% 为补偿后残余推力筛查，正式按管径壁厚与补偿器型号复核。"],
-        dict(params), {"dL_m": dL, "dT_C": dT, "F_residual_kN": F}, checks)
+        [f"ΔL=α·spacing·ΔT（spacing={spacing:g}m），α={alpha}/℃；残余推力为摩擦筛查式（无虚构管径），正式按管径壁厚与补偿器型号复核。"],
+        dict(params), {"dL_m": dL, "dL_total_m": alpha * L * dT, "dT_C": dT, "F_residual_kN": F}, checks)
 
 
 def compressed_air(params: dict) -> CalcResult:
@@ -46,11 +49,11 @@ def compressed_air(params: dict) -> CalcResult:
     if lam <= 0:
         raise EngineeringCalcError("param_not_positive", "friction_factor 必须为正")
     dP_allow = positive(params, "allowable_pressure_drop_bar") if "allowable_pressure_drop_bar" in params else 0.1
-    rho_std = 1.2
-    rho_work = rho_std * (P + 1.0) / 1.0 * (273 / 293)  # bar 表压转绝压近似
+    # 统一标况：0℃ 密度 1.293 kg/m3；工况 20℃、Pabs=(P+1)bar，质量守恒 Qwork=Qstd*rho_std/rho_work
+    rho_std = 1.293
+    rho_work = rho_std * (P + 1.0) * (273.0 / 293.0)
     A = math.pi * d * d / 4
-    # 工作容积流率 v = Q_std * Pstd/Pwork 近似
-    Qwork = Q * 1.0 / (P + 1.0)
+    Qwork = Q * rho_std / rho_work
     v = Qwork / A
     dP = lam * (L / d) * rho_work * v * v / 2 / 1e5  # bar
     checks = [
@@ -88,13 +91,14 @@ def pipe_support_span(params: dict) -> CalcResult:
     M = w_Nm * span ** 2 / 8  # N·m
     sig = M * 1000 / W
     defl = 5 * (w_Nm / 1000) * (span * 1000) ** 4 / (384 * 206000 * I)
-    # 最大允许跨距（挠度控制）：由 defl=L*... 反解近似，限值取 allow 时的跨距
-    # defl ∝ L^4 -> Lmax = span * (allow/defl)^(1/4)
-    Lmax = span * (allow_defl / defl) ** 0.25 if defl > 0 else 99.0
+    # 双控最大跨距：挠度 Lmax_d ∝ L^4 反解；强度 Lmax_s 由 σ∝L^2 反解；取较小值
+    Lmax_defl = span * (allow_defl / defl) ** 0.25 if defl > 0 else 99.0
+    Lmax_sig = span * math.sqrt(f / sig) if sig > 0 else 99.0
+    Lmax = min(Lmax_defl, Lmax_sig)
     checks = [
         check_le("弯曲应力(MPa)", sig, f, "MPa"),
         check_le("挠度(mm)", defl, allow_defl, "mm"),
-        check_le("跨距/允许跨距", span, Lmax, "m"),
+        check_le("跨距/允许跨距(双控取小)", span, Lmax, "m"),
     ]
     return CalcResult("power.pipe_support_span", "power", "金属管道支吊架最大跨距校核",
         ["GB 50235-2010"],

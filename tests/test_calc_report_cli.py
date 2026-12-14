@@ -75,4 +75,28 @@ def test_cli_calc_bad_input(tmp_path, capsys):
     pfile = tmp_path / "bad.json"
     pfile.write_text(json.dumps({"section_spec": "I20a", "span_m": float("nan")}), encoding="utf-8")
     assert main(["calc", "--id", "structural.steel_member", "--input", str(pfile), "--json"]) == 1
-    assert "non_finite_param" in capsys.readouterr().out or "ok" in capsys.readouterr().out or True
+    out = capsys.readouterr().out
+    assert "non_finite_param" in out
+
+
+def test_typst_numeric_cell_injection_and_multiline_title():
+    r = run_calculation("structural.steel_member", PARAMS)
+    d = r.to_dict()
+    d["title"] = "标题注入\n#sys.exec(\"x\") $y$"
+    d["checks"][0]["actual"] = "#evil"
+    d["checks"][0]["name"] = "项] #sys.exec(\"z\") ["
+    typ = render_calc_typst(d)
+    assert "#sys.exec" not in typ.replace("\\#sys", "")
+    assert "\\#sys" in typ
+    # 多行标题已折叠：标题行不得含裸机外 #sys
+    title_line = [ln for ln in typ.splitlines() if ln.startswith("==")][0]
+    assert "\n#sys" not in typ
+    assert title_line.count("==") == 1
+
+
+def test_fmt_nonfinite_raises():
+    r = run_calculation("structural.steel_member", PARAMS)
+    d = r.to_dict()
+    d["checks"][0]["actual"] = float("inf")
+    with pytest.raises(ValueError):
+        render_calc_typst(d)

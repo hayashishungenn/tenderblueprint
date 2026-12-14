@@ -75,20 +75,28 @@ def run_calculation(calc_id: str, params: dict):
         raise EngineeringCalcError("unknown_calc", f"未知计算器: {calc_id}", {"calc_id": calc_id})
     if not isinstance(params, dict):
         raise EngineeringCalcError("invalid_params", "params 必须为对象")
-    return _REGISTRY[calc_id]["_func"](dict(params))
+    try:
+        return _REGISTRY[calc_id]["_func"](dict(params))
+    except EngineeringCalcError:
+        raise
+    except (KeyError, ValueError, ZeroDivisionError) as exc:
+        raise EngineeringCalcError("material_or_value_error", f"材料库/数值错误: {exc}") from exc
 
 
 def run_calculation_batch(items) -> list:
     """批量计算：items=[{calc_id, params}]，单项失败以 error dict 回收行（不整体中断）。"""
     out = []
     for it in items or []:
-        cid = (it or {}).get("calc_id")
+        if not isinstance(it, dict):
+            out.append({"calc_id": None, "ok": False, "code": "invalid_item", "message": "批量项必须为对象"})
+            continue
+        cid = it.get("calc_id")
         try:
-            r = run_calculation(cid, (it or {}).get("params") or {})
+            r = run_calculation(cid, it.get("params") or {})
             out.append(r.to_dict() if hasattr(r, "to_dict") else r)
         except EngineeringCalcError as exc:
             out.append({"calc_id": cid, "ok": False, "code": exc.code, "message": str(exc)})
-        except Exception as exc:  # 材料库 KeyError 等
+        except Exception as exc:
             out.append({"calc_id": cid, "ok": False, "code": "calc_failed", "message": str(exc)})
     return out
 

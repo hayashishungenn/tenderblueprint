@@ -5,7 +5,7 @@
   "description": "工程计算结果（C3/C4）。含 calc_id/discipline/standard_refs/assumptions/params/checks/passed。checks 逐项 actual/limit/unit/utilization/passed。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["calc_id", "discipline", "title", "standard_refs", "assumptions", "params", "checks", "passed"],
+  "required": ["calc_id", "discipline", "title", "standard_refs", "assumptions", "params", "results", "checks", "passed"],
   "properties": {
     "calc_id": { "type": "string", "minLength": 1 },
     "discipline": { "type": "string", "minLength": 1 },

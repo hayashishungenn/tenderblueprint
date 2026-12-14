@@ -1,9 +1,9 @@
 """国标型钢/管材/常用材料库（C2）：JSON 数据 + 查询选型 API。
 
-数据文件位于 engineering/data/*.json（UTF-8）。单位统一：
-截面尺寸 mm，面积 cm2，单重 kg/m，惯性矩 cm4，截面模量 cm3，
-回转半径 cm。型钢几何一致性：weight=0.785*A、Wx=Ix/(h/2)、ix=sqrt(Ix/A)，
-JSON 中 Wx/ix 由生成时按式派生并经测试复验。
+数据文件位于 engineering/data/*.json（UTF-8）。工字/H 型钢按
+GB/T 706-2016 / GB/T 11263-2017 原表（Ix/Wx/Iy/Wy/ix/iy 标称值互校）；
+角钢 Wx 按最大形心距 (h-z0)；圆管/矩形管为标准外形尺寸、截面特性按
+空心公式由外形壁厚派生（weight=0.785*A、Wx=Ix/(h/2)、ix=sqrt(Ix/A)）。
 """
 from __future__ import annotations
 
@@ -71,6 +71,9 @@ def get_steel_grade(grade: str, thickness_mm: float = 16.0) -> dict:
     """查钢材牌号设计值（GB 50017-2017 厚度分组 f/fv/E）。"""
     if isinstance(thickness_mm, bool) or not isinstance(thickness_mm, (int, float)):
         raise ValueError("thickness_mm 必须为数")
+    import math as _math
+    if not _math.isfinite(float(thickness_mm)) or float(thickness_mm) <= 0:
+        raise ValueError("thickness_mm 必须为正有限数")
     doc = _materials_doc()
     entry = (doc.get("steel_grades") or {}).get(grade)
     if entry is None:
@@ -111,6 +114,9 @@ def get_wire_rope(diameter_mm: float, construction: str = "6x19W") -> dict:
     """钢丝绳最小破断拉力（GB/T 20118，1770 MPa）。"""
     if isinstance(diameter_mm, bool) or not isinstance(diameter_mm, (int, float)):
         raise ValueError("diameter_mm 必须为数")
+    import math as _math
+    if not _math.isfinite(float(diameter_mm)) or float(diameter_mm) <= 0:
+        raise ValueError("diameter_mm 必须为正有限数")
     doc = _materials_doc()
     table = (doc.get("wire_ropes") or {}).get(construction) or {}
     # 键为直径字符串；精确匹配优先，否则抛错（不插值冒充标准值）。
@@ -125,6 +131,9 @@ def get_cable_spec(section_mm2: float, conductor: str = "Cu") -> dict:
     """铜/铝芯电力电缆载流量与 R0/X0（YJV/VV 常用段，近似工程值见 JSON note）。"""
     if isinstance(section_mm2, bool) or not isinstance(section_mm2, (int, float)):
         raise ValueError("section_mm2 必须为数")
+    import math as _math
+    if not _math.isfinite(float(section_mm2)) or float(section_mm2) <= 0:
+        raise ValueError("section_mm2 必须为正有限数")
     doc = _materials_doc()
     table = (doc.get("cables") or {}).get(conductor) or {}
     key = str(int(section_mm2)) if float(section_mm2).is_integer() else str(section_mm2)

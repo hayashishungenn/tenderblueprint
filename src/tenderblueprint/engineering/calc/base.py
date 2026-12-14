@@ -114,6 +114,41 @@ def check_le(name: str, actual: float, limit: float, unit: str) -> CheckItem:
     return CheckItem(name, float(actual), float(limit), unit, util, float(actual) <= float(limit) + eps)
 
 
+def check_ge(name: str, actual: float, limit: float, unit: str) -> CheckItem:
+    """actual >= limit 判定（下限校核）。actual/limit 字段语义与 check_le 一致：
+    actual 为实测值、limit 为限值；utilization = limit/actual（limit=0 时以 999 标记不通过路径由调用方避免）。"""
+    if not (math.isfinite(float(actual)) and math.isfinite(float(limit))):
+        raise EngineeringCalcError("non_finite_check", f"校核 {name} 含非有限数")
+    a, lim = float(actual), float(limit)
+    if a == 0:
+        util = 999.0 if lim > 0 else 0.0
+        return CheckItem(name, a, lim, unit, util, lim <= 0)
+    util = lim / a
+    eps = 1e-9 * max(1.0, abs(lim))
+    return CheckItem(name, a, lim, unit, util, a + eps >= lim)
+
+
+def phi_stability(lam: float, fy_MPa: float = 235.0) -> float:
+    """GB 50017-2017 附录 D 轴心受压稳定系数（b 类曲线，含 fy 解析式）。
+
+    规范化长细比 lambda_n = lam / (pi*sqrt(E/fy)) = lam*sqrt(fy/E)/pi；
+    Perry 型解析式（与附录 D b 类曲线吻合）：phi = 1/(Phi+sqrt(Phi^2-lambda_n^2))，
+    Phi = 0.5*(1+alpha*(lambda_n-0.215)+lambda_n^2)，alpha=0.34（b 类缺陷系数），
+    lambda_n<=0.215 时 phi=1。E=206000 MPa。正式设计须查附录 D 表格。"""
+    E = 206000.0
+    lam = max(float(lam), 0.0)
+    if lam <= 0 or fy_MPa <= 0:
+        return 1.0
+    lam_n = lam * math.sqrt(fy_MPa / E) / math.pi
+    if lam_n <= 0.215:
+        return 1.0 - 0.41 * lam_n * lam_n
+    alpha = 0.34
+    Phi = 0.5 * (1.0 + alpha * (lam_n - 0.215) + lam_n ** 2)
+    disc = max(Phi * Phi - lam_n ** 2, 0.0)
+    phi = 1.0 / (Phi + math.sqrt(disc))
+    return max(min(phi, 1.0), 0.001)
+
+
 @dataclass
 class CalcResult:
     calc_id: str
@@ -156,4 +191,6 @@ __all__ = [
     "opt_str",
     "reject_unknown",
     "check_le",
+    "check_ge",
+    "phi_stability",
 ]

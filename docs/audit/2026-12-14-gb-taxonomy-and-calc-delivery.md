@@ -54,3 +54,18 @@
 - 零新增强制依赖：仅标准库（`math/json/dataclasses/pathlib/functools`）；`dependencies` 未改。
 - 数值严格校验：`base.req_finite/positive/ranged` 拒 NaN/Inf/bool；型钢 JSON 经几何一致性测试全量复验。
 - Typst 转义复用既有 `escape_typst_literal`；UTF-8 without BOM；未运行 `real_ocr`；无本机私有路径与真实标书内容；既有 19 命令与 42 类覆盖测试保持。
+
+## 独立审核整改（7fc7082 复审后）
+
+复审发现型钢标称值失真、公式量纲错误、除零崩溃与 Typst 注入缺口，已逐项修复并补金标准回归：
+
+- 型钢按 GB/T 706-2016 / GB/T 11263-2017 原表重录（工字/槽钢 Ix/Wx/Iy、角钢 A/Ix/Wx（按 h-z0）/Iy、HW/HM/HN 全量）；[16a 按审查真值（Wx 136.25、Iy 78.7）、[32a Ix=7110；P48.3x3.6 内径 41.1。对拉螺栓按 Q235 ft^b=170MPa、Q355B 按 GB 50017 表 4.4.1（40~63:290、63~80:280、80~100:270）、铝芯 R0 对齐 GB/T 3956。
+- 新增 `check_ge` 消反向 `check_le` 与临界除零；稳定系数改 GB 50017 附录 D 含 fy 解析式，双轴取小、受压长细比限 150。
+- 模板 t0=200/(T+15) 且 T>-15、面板挠度线荷载 /1e3、`pouring_height_m` 参数化；冬期出机温度补水比热 4.2；悬挑 La≥1.25L、锚筋按 M/La 且拉环 50MPa、绳安全系数≥6、腹板抗剪 h·tw；吊装安全系数默认 6 且计动载 1.1 与不均衡系数。
+- 锚栓纯剪允许 0、剪力改单颗口径、锥体除 1.5 并标群锚折减；角焊缝 ffw 按牌号（160/200）、受力方向与 βf 叠加式校核。
+- 防结露 Rreq 分子分母更正且 Tamb≤Tdew 直接判不通过；漏风按 GB 50243 §4.2.5 coef·P^0.65；风管沿程用当量流速 ve；阀门 Kv/Cv=1.156 且气体 ΔP<P1+温度修正；4-20mA 双线往返并扣负载电阻；消防泵扬程/静压分离且水池 0 直接不通过；DDC 支持 0 点、无容量以 999 利用率不通过。
+- 脚手架量纲分离与连墙 Nlw+3≤8、盘扣 μ=1.5 且长细比限 150；塔吊计 H·d、e>B/6 三角形分布按短边；基坑改校未截断降深比；给水单式 hf+Pmin≤Pav、排水二分上界 0.938、试压由流量反算流速；电气 phases 拒 bool 且单相默认 220V、计数整数校验、接地利用系数按 a/l 与 n 插值；蒸汽按固定支架间距且去虚构管径、压空统一标况、支吊架双控取小。
+- Typst 全部单元格（含数值）经转义、标题折行、`_fmt` 拒非有限；材料库拒非正/非有限厚度，registry 统一转 `EngineeringCalcError`，CLI 写出捕获 OSError、读 JSON 用 utf-8-sig、batch 支持 --out-json，Schema `results` 加入 required。
+- 测试整改：33 计算器补独立手算数值 `pytest.approx` 金标准断言，新增 `test_calc_remediation.py` 覆盖纯剪/弱轴/高湿防结露/GB 50243/回路双线/气体 Cv/DDC 0 点/T=-10 等分支，材料库补标称值金标准（I16/I20a/[16a/[32a/L40x4/L125x10/HW200x200/HN400x200/M16/Q355B），Typst 补数值单元格与多行标题注入反例并删除假断言。
+
+整改后验证：新增与受影响测试全绿；全量 `-m "not real_ocr"` junitxml 核验 `tests=2024, passed=1992, failures=13, errors=0, skipped=19`，13 项失败与基线清单完全一致（typography 10、benchmark_hvac 1、document_components 1 及同类），无新增失败。

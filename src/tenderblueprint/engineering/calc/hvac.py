@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from .base import CalcResult, EngineeringCalcError, check_le, opt_finite, positive, ranged, reject_unknown
+from .base import CalcResult, EngineeringCalcError, check_ge, check_le, non_negative, opt_finite, positive, ranged, reject_unknown
 
 
 def _rect_equiv_d(a_mm: float, b_mm: float) -> float:
@@ -26,16 +26,18 @@ def duct_hydraulics(params: dict) -> CalcResult:
     if rho <= 0:
         raise EngineeringCalcError("param_not_positive", "air_density 必须为正")
     fanP = positive(params, "fan_total_pressure_Pa") if "fan_total_pressure_Pa" in params else 500.0
-    De = _rect_equiv_d(a, b)  # mm
+    De = _rect_equiv_d(a, b)  # mm 等摩擦当量直径
     A = a * b / 1e6  # m2
     qs = Q / 3600
-    v = qs / A
-    # 摩擦因子 Blasius 近似（湍流光滑管，粗糙修正上限）
-    Re = v * (De / 1000) / 1.5e-5
+    v = qs / A  # 矩形实际流速（流速校核与局部阻力用）
+    # 等摩擦法：沿程须配当量圆管流速 ve=Q/(pi/4*De^2)，禁止混用矩形 v（低估 14%-42%）
+    Ae = math.pi * (De / 1000) ** 2 / 4
+    ve = qs / Ae
+    Re = ve * (De / 1000) / 1.5e-5
     lam = 0.3164 * Re ** -0.25 if Re > 0 else 0.02
-    lam_rough = 0.11 * (rough / De) ** 0.25 if DE_POS(rough, De) else lam
+    lam_rough = 0.11 * (rough / De) ** 0.25 if (rough > 0 and De > 0) else lam
     lam_use = max(lam, lam_rough)
-    dp_fric = lam_use * (L / (De / 1000)) * rho * v * v / 2
+    dp_fric = lam_use * (L / (De / 1000)) * rho * ve * ve / 2
     dp_loc = zeta * rho * v * v / 2
     dp_tot = dp_fric + dp_loc
     checks = [
@@ -45,12 +47,8 @@ def duct_hydraulics(params: dict) -> CalcResult:
     ]
     return CalcResult("hvac.duct_hydraulics", "hvac", "风管水力计算",
         ["GB 50736-2012"],
-        [f"矩形当量圆径 {De:.1f}mm 等摩擦法；摩擦因子取 Blasius 与粗糙式较大值筛查；局部阻力系数合计 ζ={zeta}。"],
-        dict(params), {"De_mm": De, "v_m_s": v, "Re": Re, "lambda": lam_use, "dp_friction_Pa": dp_fric, "dp_local_Pa": dp_loc, "dp_total_Pa": dp_tot}, checks)
-
-
-def DE_POS(r, d):
-    return r > 0 and d > 0
+        [f"矩形当量圆径 {De:.1f}mm 等摩擦法：沿程用当量流速 ve={ve:.2f}m/s，局部用矩形实际流速 v={v:.2f}m/s；ζ={zeta}。"],
+        dict(params), {"De_mm": De, "v_m_s": v, "ve_m_s": ve, "Re": Re, "lambda": lam_use, "dp_friction_Pa": dp_fric, "dp_local_Pa": dp_loc, "dp_total_Pa": dp_tot}, checks)
 
 
 def water_hydraulics(params: dict) -> CalcResult:
@@ -85,7 +83,7 @@ def water_hydraulics(params: dict) -> CalcResult:
     checks = [
         check_le("水泵扬程需求(m)", Hreq, Hpump, "m"),
         check_le("流速(m/s)", v, 3.0, "m/s"),
-        check_le("NPSHa下限(m)", npshr + 0.5, npsha, "m"),
+        check_ge("NPSHa下限(m)", npsha, npshr + 0.5, "m"),
     ]
     return CalcResult("hvac.water_hydraulics", "hvac", "空调水力与水泵扬程",
         ["GB 50736-2012"],
@@ -117,7 +115,8 @@ def load_airflow(params: dict) -> CalcResult:
     checks = [
         check_le("换气次数(次/h)", ACH, 15.0, "h-1"),
         check_le("风口风速(m/s)", vout, vmax, "m/s"),
-        check_le("送风温差下限(K)", 5.0, dT, "K") if dT < 5 else check_le("送风温差(K)", dT, 15.0, "K"),
+        check_ge("送风温差下限(K)", dT, 5.0, "K"),
+        check_le("送风温差上限(K)", dT, 15.0, "K"),
     ]
     return CalcResult("hvac.load_airflow", "hvac", "冷负荷与送风量校核",
         ["GB 50736-2012"],
@@ -126,7 +125,7 @@ def load_airflow(params: dict) -> CalcResult:
 
 
 def insulation_anticondensation(params: dict) -> CalcResult:
-    reject_unknown(params, {"ambient_temp_C", "ambient_rh_percent", "surface_temp_or_dewpoint_C", "pipe_inner_temp_C", "insulation_lambda", "insulation_thickness_mm", "pipe_outer_diameter_mm"})
+    reject_unknown(params, {"ambient_temp_C", "ambient_rh_percent", "pipe_inner_temp_C", "insulation_lambda", "insulation_thickness_mm", "pipe_outer_diameter_mm"})
     Tamb = ranged(params, "ambient_temp_C", -10, 45)
     RH = ranged(params, "ambient_rh_percent", 1, 100)
     Tfluid = ranged(params, "pipe_inner_temp_C", -30, 80)
@@ -137,26 +136,32 @@ def insulation_anticondensation(params: dict) -> CalcResult:
     a, b = 17.27, 237.7
     alpha = math.log(RH / 100) + a * Tamb / (b + Tamb)
     Tdew = b * alpha / (a - alpha)
-    # 平壁近似防结露最小厚度：t_min = lam*(Tamb-Tdew?) 用热平衡：外表面温度≥露点
-    # 取外表面换热系数 h=8 W/m2K，t_min 由 (Tamb-Tdew)/h = t/lam * (Tsurf-Tfluid)/t ... 平壁串联：
-    # Tsurf = (Tamb/h??) 解 t: q=(Tamb-Tfluid)/(t/lam+1/h_axis?) 简化：要求 Rins >= (Tamb-Tdew)/(Tdew-Tfluid)/h_out 反推
-    h_out = opt_finite(params, "pipe_inner_temp_C", 0)  # placeholder no-op guard replaced below
     h_out = 8.0
-    # 串联热路（平壁近似）：Tamb --1/h--> Tsurf --Rins=t/λ--> Tfluid
-    # Tsurf = Tamb + (Tfluid-Tamb)·R_out/(R_out+Rins)，R_out=1/h；防结露要求 Tsurf≥Tdew
+    # 串联热路（平壁近似）：Tamb --Rout=1/h--> Tsurf --Rins=t/λ--> Tfluid
+    # Tsurf=Tdew 时反解：Rreq = Rout*(Tdew-Tfluid)/(Tamb-Tdew)（分子分母不可颠倒）
     Rout = 1.0 / h_out
     Rins_actual = (t / 1000.0) / lam
     Tsurf_actual = Tamb + (Tfluid - Tamb) * Rout / (Rout + Rins_actual)
-    # 最小厚度：令 Tsurf=Tdew 反解 Rreq = Rout·(Tamb-Tdew)/(Tdew-Tfluid)
+    if Tamb <= Tdew:
+        # 环境温度已低于露点：任意厚度外表面必结露 -> 直接不通过（不再算 0mm 或除零）
+        t_min_cyl, Rreq = float(t) + 1.0, 0.0
+        checks = [
+            check_le("最小保温厚度(mm)", t_min_cyl, t, "mm"),
+            check_ge("外表面温度(℃)", Tsurf_actual, Tdew, "℃"),
+        ]
+        return CalcResult("hvac.insulation_anticondensation", "hvac", "防结露保温厚度校核",
+            ["GB 50264", "GB 50736-2012"],
+            [f"露点 Magnus 公式（Tamb={Tamb}℃ RH={RH}% Tdew={Tdew:.1f}℃）；Tamb≤Tdew 时系统必然结露，判不通过。"],
+            dict(params), {"dewpoint_C": Tdew, "t_min_mm": t_min_cyl, "Tsurf_C": Tsurf_actual}, checks)
     if Tfluid >= Tdew:
         t_min = 0.0
     else:
-        Rreq = Rout * (Tamb - Tdew) / (Tdew - Tfluid) if (Tdew - Tfluid) > 0 else 0
+        Rreq = Rout * (Tdew - Tfluid) / (Tamb - Tdew)
         t_min = lam * Rreq * 1000
     t_min_cyl = t_min * 1.1  # 圆柱修正（正式按 GB 50264 圆柱公式）
     checks = [
         check_le("最小保温厚度(mm)", t_min_cyl, t, "mm"),
-        check_le("外表面温度下限(℃)", Tdew, Tsurf_actual, "℃"),
+        check_ge("外表面温度(℃)", Tsurf_actual, Tdew, "℃"),
     ]
     return CalcResult("hvac.insulation_anticondensation", "hvac", "防结露保温厚度校核",
         ["GB 50264", "GB 50736-2012"],
@@ -170,18 +175,18 @@ def duct_leakage(params: dict) -> CalcResult:
     if cls not in ("low", "medium", "high"):
         raise EngineeringCalcError("param_out_of_range", "pressure_class 须为 low/medium/high")
     S = positive(params, "duct_surface_area_m2")
-    Qm = positive(params, "measured_leakage_m3_h")
-    Ptest = ranged(params, "test_pressure_Pa", 100, 3000) if "test_pressure_Pa" in params else (500 if cls == "low" else 1000 if cls == "medium" else 2000)
-    # GB 50243 允许漏风量：低压 0.027*P^0.65? 采用规范近似式 Q_allow = k * S（k 按等级）
-    # 低压(≤500Pa): 0.1056*? -- 取工程常用限值(m3/h·m2)：低 0.45, 中 0.30, 高 0.20（随压力等级收紧）
-    klim = {"low": 0.45, "medium": 0.30, "high": 0.20}[cls]
+    Qm = non_negative(params, "measured_leakage_m3_h") if "measured_leakage_m3_h" in params else 0.0
+    Ptest = ranged(params, "test_pressure_Pa", 100, 10000) if "test_pressure_Pa" in params else (500 if cls == "low" else 1000 if cls == "medium" else 2000)
+    # GB 50243-2016 §4.2.5 允许漏风量 Qallow = coef * Ptest^0.65 * S（m3/h）
+    coef = {"low": 0.1056, "medium": 0.0352, "high": 0.0117}[cls]
+    klim = coef * (Ptest ** 0.65)  # m3/h·m2
     Qallow = klim * S
     qmeas_per_m2 = Qm / S
     checks = [
         check_le("单位面积漏风量(m3/h·m2)", qmeas_per_m2, klim, "m3/h·m2"),
-        check_le("总漏风量限值比", Qm / Qallow if Qallow else 0, 1.0, "-"),
+        check_le("总漏风量(m3/h)", Qm, Qallow, "m3/h"),
     ]
     return CalcResult("hvac.duct_leakage", "hvac", "风管严密性允许漏风量校核",
         ["GB 50243-2016"],
-        [f"压力等级 {cls}（试验压力 {Ptest}Pa）；允许单位面积漏风量限值 {klim} m3/h·m2（GB 50243 工程近似），正式按系统压力与规范表复核。"],
-        dict(params), {"Q_allow_m3_h": Qallow, "q_per_m2": qmeas_per_m2}, checks)
+        [f"§4.2.5: Qallow={coef}·P^0.65·S（{cls}，Ptest={Ptest}Pa，S={S}m2）；实测可为 0 直接达标。"],
+        dict(params), {"Q_allow_m3_h": Qallow, "q_allow_per_m2": klim, "q_per_m2": qmeas_per_m2}, checks)

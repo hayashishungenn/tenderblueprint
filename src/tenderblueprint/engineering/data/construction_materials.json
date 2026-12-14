@@ -1,119 +1,561 @@
 {
-  "format": "tenderblueprint-construction-materials",
-  "format_version": "1.0",
-  "note": "钢材按 GB 50017-2017 厚度分组，混凝土按 GB 50010，钢丝绳按 GB/T 20118，直径 10-32mm、1770MPa；电缆载流量为常用工程近似（YJV/VV 铜/铝 1.5-240mm2），正式选型须按 GB 50054 与敷设条件复核。",
-  "steel_grades": {
-    "Q235B": {
-      "grade": "Q235B",
-      "E_MPa": 206000,
-      "density_kg_m3": 7850,
-      "thickness_groups": [
-        { "t_min_mm": 0, "t_max_mm": 16, "f_MPa": 215, "fv_MPa": 125, "fc_MPa": 215 },
-        { "t_min_mm": 16, "t_max_mm": 40, "f_MPa": 205, "fv_MPa": 120, "fc_MPa": 205 },
-        { "t_min_mm": 40, "t_max_mm": 63, "f_MPa": 200, "fv_MPa": 115, "fc_MPa": 200 },
-        { "t_min_mm": 63, "t_max_mm": 100, "f_MPa": 190, "fv_MPa": 110, "fc_MPa": 190 },
-        { "t_min_mm": 100, "t_max_mm": 150, "f_MPa": 185, "fv_MPa": 105, "fc_MPa": 185 }
-      ]
+ "format": "tenderblueprint-construction-materials",
+ "format_version": "1.0",
+ "note": "Steel per GB 50017-2017 thickness groups; concrete per GB 50010; wire rope per GB/T 20118 (1770 MPa); cables Al R0 per GB/T 3956; tie bolts Q235 ft^b=170 MPa per JGJ 162-2008/GB 50017. Cable ampacities are common engineering approximations.",
+ "steel_grades": {
+  "Q235B": {
+   "grade": "Q235B",
+   "E_MPa": 206000,
+   "density_kg_m3": 7850,
+   "thickness_groups": [
+    {
+     "t_min_mm": 0,
+     "t_max_mm": 16,
+     "f_MPa": 215,
+     "fv_MPa": 125,
+     "fc_MPa": 215
     },
-    "Q355B": {
-      "grade": "Q355B",
-      "E_MPa": 206000,
-      "density_kg_m3": 7850,
-      "thickness_groups": [
-        { "t_min_mm": 0, "t_max_mm": 16, "f_MPa": 305, "fv_MPa": 175, "fc_MPa": 305 },
-        { "t_min_mm": 16, "t_max_mm": 40, "f_MPa": 295, "fv_MPa": 170, "fc_MPa": 295 },
-        { "t_min_mm": 40, "t_max_mm": 63, "f_MPa": 285, "fv_MPa": 165, "fc_MPa": 285 },
-        { "t_min_mm": 63, "t_max_mm": 100, "f_MPa": 275, "fv_MPa": 155, "fc_MPa": 275 },
-        { "t_min_mm": 100, "t_max_mm": 150, "f_MPa": 265, "fv_MPa": 150, "fc_MPa": 265 }
-      ]
-    }
-  },
-  "concrete_grades": {
-    "C15": { "grade": "C15", "fc_MPa": 7.2, "ft_MPa": 0.91, "Ec_MPa": 22000, "density_kg_m3": 2500 },
-    "C20": { "grade": "C20", "fc_MPa": 9.6, "ft_MPa": 1.1, "Ec_MPa": 25500, "density_kg_m3": 2500 },
-    "C25": { "grade": "C25", "fc_MPa": 11.9, "ft_MPa": 1.27, "Ec_MPa": 28000, "density_kg_m3": 2500 },
-    "C30": { "grade": "C30", "fc_MPa": 14.3, "ft_MPa": 1.43, "Ec_MPa": 30000, "density_kg_m3": 2500 },
-    "C35": { "grade": "C35", "fc_MPa": 16.7, "ft_MPa": 1.57, "Ec_MPa": 31500, "density_kg_m3": 2500 },
-    "C40": { "grade": "C40", "fc_MPa": 19.1, "ft_MPa": 1.71, "Ec_MPa": 32500, "density_kg_m3": 2500 },
-    "C45": { "grade": "C45", "fc_MPa": 21.1, "ft_MPa": 1.8, "Ec_MPa": 33500, "density_kg_m3": 2500 },
-    "C50": { "grade": "C50", "fc_MPa": 23.1, "ft_MPa": 1.89, "Ec_MPa": 34500, "density_kg_m3": 2500 },
-    "C55": { "grade": "C55", "fc_MPa": 25.3, "ft_MPa": 1.96, "Ec_MPa": 35500, "density_kg_m3": 2500 },
-    "C60": { "grade": "C60", "fc_MPa": 27.5, "ft_MPa": 2.04, "Ec_MPa": 36000, "density_kg_m3": 2500 }
-  },
-  "timber_plywood": {
-    "40x90": { "spec": "40x90", "description": "木方 40x90mm", "fm_MPa": 13, "fv_MPa": 1.4, "E_MPa": 9000 },
-    "50x100": { "spec": "50x100", "description": "木方 50x100mm", "fm_MPa": 13, "fv_MPa": 1.4, "E_MPa": 9000 },
-    "plywood12": { "spec": "plywood12", "description": "胶合板 12mm", "fm_MPa": 15, "fv_MPa": 1.2, "E_MPa": 6000 },
-    "plywood15": { "spec": "plywood15", "description": "胶合板 15mm", "fm_MPa": 15, "fv_MPa": 1.2, "E_MPa": 6000 },
-    "plywood18": { "spec": "plywood18", "description": "胶合板 18mm", "fm_MPa": 15, "fv_MPa": 1.2, "E_MPa": 6000 }
-  },
-  "tie_bolts": {
-    "M12": { "spec": "M12", "effective_area_mm2": 84.3, "tensile_design_N": 21200 },
-    "M14": { "spec": "M14", "effective_area_mm2": 115, "tensile_design_N": 29000 },
-    "M16": { "spec": "M16", "effective_area_mm2": 157, "tensile_design_N": 39600 },
-    "M18": { "spec": "M18", "effective_area_mm2": 192, "tensile_design_N": 48400 },
-    "M20": { "spec": "M20", "effective_area_mm2": 245, "tensile_design_N": 61700 }
-  },
-  "wire_ropes": {
-    "6x19W": {
-      "10": { "diameter_mm": 10, "construction": "6x19W", "breaking_force_kN": 51.5, "tensile_strength_MPa": 1770 },
-      "12": { "diameter_mm": 12, "construction": "6x19W", "breaking_force_kN": 74.1, "tensile_strength_MPa": 1770 },
-      "14": { "diameter_mm": 14, "construction": "6x19W", "breaking_force_kN": 100, "tensile_strength_MPa": 1770 },
-      "16": { "diameter_mm": 16, "construction": "6x19W", "breaking_force_kN": 131, "tensile_strength_MPa": 1770 },
-      "18": { "diameter_mm": 18, "construction": "6x19W", "breaking_force_kN": 166, "tensile_strength_MPa": 1770 },
-      "20": { "diameter_mm": 20, "construction": "6x19W", "breaking_force_kN": 205, "tensile_strength_MPa": 1770 },
-      "24": { "diameter_mm": 24, "construction": "6x19W", "breaking_force_kN": 296, "tensile_strength_MPa": 1770 },
-      "26": { "diameter_mm": 26, "construction": "6x19W", "breaking_force_kN": 348, "tensile_strength_MPa": 1770 },
-      "28": { "diameter_mm": 28, "construction": "6x19W", "breaking_force_kN": 403, "tensile_strength_MPa": 1770 },
-      "32": { "diameter_mm": 32, "construction": "6x19W", "breaking_force_kN": 526, "tensile_strength_MPa": 1770 }
+    {
+     "t_min_mm": 16,
+     "t_max_mm": 40,
+     "f_MPa": 205,
+     "fv_MPa": 120,
+     "fc_MPa": 205
     },
-    "6x37": {
-      "10": { "diameter_mm": 10, "construction": "6x37", "breaking_force_kN": 49.2, "tensile_strength_MPa": 1770 },
-      "12": { "diameter_mm": 12, "construction": "6x37", "breaking_force_kN": 70.8, "tensile_strength_MPa": 1770 },
-      "14": { "diameter_mm": 14, "construction": "6x37", "breaking_force_kN": 95.5, "tensile_strength_MPa": 1770 },
-      "16": { "diameter_mm": 16, "construction": "6x37", "breaking_force_kN": 125, "tensile_strength_MPa": 1770 },
-      "18": { "diameter_mm": 18, "construction": "6x37", "breaking_force_kN": 158, "tensile_strength_MPa": 1770 },
-      "20": { "diameter_mm": 20, "construction": "6x37", "breaking_force_kN": 196, "tensile_strength_MPa": 1770 },
-      "24": { "diameter_mm": 24, "construction": "6x37", "breaking_force_kN": 283, "tensile_strength_MPa": 1770 },
-      "26": { "diameter_mm": 26, "construction": "6x37", "breaking_force_kN": 332, "tensile_strength_MPa": 1770 },
-      "28": { "diameter_mm": 28, "construction": "6x37", "breaking_force_kN": 385, "tensile_strength_MPa": 1770 },
-      "32": { "diameter_mm": 32, "construction": "6x37", "breaking_force_kN": 502, "tensile_strength_MPa": 1770 }
-    }
-  },
-  "cables": {
-    "Cu": {
-      "1.5": { "section_mm2": 1.5, "ampacity_A": 19, "R0_ohm_km": 12.1, "X0_ohm_km": 0.08 },
-      "2.5": { "section_mm2": 2.5, "ampacity_A": 26, "R0_ohm_km": 7.41, "X0_ohm_km": 0.08 },
-      "4": { "section_mm2": 4, "ampacity_A": 34, "R0_ohm_km": 4.61, "X0_ohm_km": 0.08 },
-      "6": { "section_mm2": 6, "ampacity_A": 44, "R0_ohm_km": 3.08, "X0_ohm_km": 0.08 },
-      "10": { "section_mm2": 10, "ampacity_A": 64, "R0_ohm_km": 1.83, "X0_ohm_km": 0.08 },
-      "16": { "section_mm2": 16, "ampacity_A": 85, "R0_ohm_km": 1.15, "X0_ohm_km": 0.08 },
-      "25": { "section_mm2": 25, "ampacity_A": 113, "R0_ohm_km": 0.727, "X0_ohm_km": 0.08 },
-      "35": { "section_mm2": 35, "ampacity_A": 138, "R0_ohm_km": 0.524, "X0_ohm_km": 0.08 },
-      "50": { "section_mm2": 50, "ampacity_A": 168, "R0_ohm_km": 0.387, "X0_ohm_km": 0.08 },
-      "70": { "section_mm2": 70, "ampacity_A": 207, "R0_ohm_km": 0.268, "X0_ohm_km": 0.08 },
-      "95": { "section_mm2": 95, "ampacity_A": 250, "R0_ohm_km": 0.193, "X0_ohm_km": 0.08 },
-      "120": { "section_mm2": 120, "ampacity_A": 288, "R0_ohm_km": 0.153, "X0_ohm_km": 0.08 },
-      "150": { "section_mm2": 150, "ampacity_A": 328, "R0_ohm_km": 0.124, "X0_ohm_km": 0.08 },
-      "185": { "section_mm2": 185, "ampacity_A": 375, "R0_ohm_km": 0.0991, "X0_ohm_km": 0.08 },
-      "240": { "section_mm2": 240, "ampacity_A": 445, "R0_ohm_km": 0.0754, "X0_ohm_km": 0.08 }
+    {
+     "t_min_mm": 40,
+     "t_max_mm": 63,
+     "f_MPa": 200,
+     "fv_MPa": 115,
+     "fc_MPa": 200
     },
-    "Al": {
-      "1.5": { "section_mm2": 1.5, "ampacity_A": 14, "R0_ohm_km": 18.1, "X0_ohm_km": 0.08 },
-      "2.5": { "section_mm2": 2.5, "ampacity_A": 20, "R0_ohm_km": 11.09, "X0_ohm_km": 0.08 },
-      "4": { "section_mm2": 4, "ampacity_A": 26, "R0_ohm_km": 6.92, "X0_ohm_km": 0.08 },
-      "6": { "section_mm2": 6, "ampacity_A": 33, "R0_ohm_km": 4.61, "X0_ohm_km": 0.08 },
-      "10": { "section_mm2": 10, "ampacity_A": 49, "R0_ohm_km": 2.74, "X0_ohm_km": 0.08 },
-      "16": { "section_mm2": 16, "ampacity_A": 65, "R0_ohm_km": 1.73, "X0_ohm_km": 0.08 },
-      "25": { "section_mm2": 25, "ampacity_A": 86, "R0_ohm_km": 1.09, "X0_ohm_km": 0.08 },
-      "35": { "section_mm2": 35, "ampacity_A": 106, "R0_ohm_km": 0.787, "X0_ohm_km": 0.08 },
-      "50": { "section_mm2": 50, "ampacity_A": 128, "R0_ohm_km": 0.615, "X0_ohm_km": 0.08 },
-      "70": { "section_mm2": 70, "ampacity_A": 158, "R0_ohm_km": 0.402, "X0_ohm_km": 0.08 },
-      "95": { "section_mm2": 95, "ampacity_A": 192, "R0_ohm_km": 0.29, "X0_ohm_km": 0.08 },
-      "120": { "section_mm2": 120, "ampacity_A": 221, "R0_ohm_km": 0.23, "X0_ohm_km": 0.08 },
-      "150": { "section_mm2": 150, "ampacity_A": 252, "R0_ohm_km": 0.186, "X0_ohm_km": 0.08 },
-      "185": { "section_mm2": 185, "ampacity_A": 288, "R0_ohm_km": 0.149, "X0_ohm_km": 0.08 },
-      "240": { "section_mm2": 240, "ampacity_A": 340, "R0_ohm_km": 0.113, "X0_ohm_km": 0.08 }
+    {
+     "t_min_mm": 63,
+     "t_max_mm": 100,
+     "f_MPa": 190,
+     "fv_MPa": 110,
+     "fc_MPa": 190
+    },
+    {
+     "t_min_mm": 100,
+     "t_max_mm": 150,
+     "f_MPa": 185,
+     "fv_MPa": 105,
+     "fc_MPa": 185
     }
+   ]
+  },
+  "Q355B": {
+   "grade": "Q355B",
+   "E_MPa": 206000,
+   "density_kg_m3": 7850,
+   "thickness_groups": [
+    {
+     "t_min_mm": 0,
+     "t_max_mm": 16,
+     "f_MPa": 305,
+     "fv_MPa": 175,
+     "fc_MPa": 305
+    },
+    {
+     "t_min_mm": 16,
+     "t_max_mm": 40,
+     "f_MPa": 295,
+     "fv_MPa": 170,
+     "fc_MPa": 295
+    },
+    {
+     "t_min_mm": 40,
+     "t_max_mm": 63,
+     "f_MPa": 290,
+     "fv_MPa": 165,
+     "fc_MPa": 290
+    },
+    {
+     "t_min_mm": 63,
+     "t_max_mm": 80,
+     "f_MPa": 280,
+     "fv_MPa": 160,
+     "fc_MPa": 280
+    },
+    {
+     "t_min_mm": 80,
+     "t_max_mm": 100,
+     "f_MPa": 270,
+     "fv_MPa": 155,
+     "fc_MPa": 270
+    },
+    {
+     "t_min_mm": 100,
+     "t_max_mm": 150,
+     "f_MPa": 265,
+     "fv_MPa": 150,
+     "fc_MPa": 265
+    }
+   ]
   }
+ },
+ "concrete_grades": {
+  "C15": {
+   "grade": "C15",
+   "fc_MPa": 7.2,
+   "ft_MPa": 0.91,
+   "Ec_MPa": 22000,
+   "density_kg_m3": 2500
+  },
+  "C20": {
+   "grade": "C20",
+   "fc_MPa": 9.6,
+   "ft_MPa": 1.1,
+   "Ec_MPa": 25500,
+   "density_kg_m3": 2500
+  },
+  "C25": {
+   "grade": "C25",
+   "fc_MPa": 11.9,
+   "ft_MPa": 1.27,
+   "Ec_MPa": 28000,
+   "density_kg_m3": 2500
+  },
+  "C30": {
+   "grade": "C30",
+   "fc_MPa": 14.3,
+   "ft_MPa": 1.43,
+   "Ec_MPa": 30000,
+   "density_kg_m3": 2500
+  },
+  "C35": {
+   "grade": "C35",
+   "fc_MPa": 16.7,
+   "ft_MPa": 1.57,
+   "Ec_MPa": 31500,
+   "density_kg_m3": 2500
+  },
+  "C40": {
+   "grade": "C40",
+   "fc_MPa": 19.1,
+   "ft_MPa": 1.71,
+   "Ec_MPa": 32500,
+   "density_kg_m3": 2500
+  },
+  "C45": {
+   "grade": "C45",
+   "fc_MPa": 21.1,
+   "ft_MPa": 1.8,
+   "Ec_MPa": 33500,
+   "density_kg_m3": 2500
+  },
+  "C50": {
+   "grade": "C50",
+   "fc_MPa": 23.1,
+   "ft_MPa": 1.89,
+   "Ec_MPa": 34500,
+   "density_kg_m3": 2500
+  },
+  "C55": {
+   "grade": "C55",
+   "fc_MPa": 25.3,
+   "ft_MPa": 1.96,
+   "Ec_MPa": 35500,
+   "density_kg_m3": 2500
+  },
+  "C60": {
+   "grade": "C60",
+   "fc_MPa": 27.5,
+   "ft_MPa": 2.04,
+   "Ec_MPa": 36000,
+   "density_kg_m3": 2500
+  }
+ },
+ "timber_plywood": {
+  "40x90": {
+   "spec": "40x90",
+   "description": "木方 40x90mm",
+   "fm_MPa": 13,
+   "fv_MPa": 1.4,
+   "E_MPa": 9000
+  },
+  "50x100": {
+   "spec": "50x100",
+   "description": "木方 50x100mm",
+   "fm_MPa": 13,
+   "fv_MPa": 1.4,
+   "E_MPa": 9000
+  },
+  "plywood12": {
+   "spec": "plywood12",
+   "description": "胶合板 12mm",
+   "fm_MPa": 15,
+   "fv_MPa": 1.2,
+   "E_MPa": 6000
+  },
+  "plywood15": {
+   "spec": "plywood15",
+   "description": "胶合板 15mm",
+   "fm_MPa": 15,
+   "fv_MPa": 1.2,
+   "E_MPa": 6000
+  },
+  "plywood18": {
+   "spec": "plywood18",
+   "description": "胶合板 18mm",
+   "fm_MPa": 15,
+   "fv_MPa": 1.2,
+   "E_MPa": 6000
+  }
+ },
+ "tie_bolts": {
+  "M12": {
+   "spec": "M12",
+   "effective_area_mm2": 84.3,
+   "tensile_design_N": 14331,
+   "grade": "Q235",
+   "ftb_MPa": 170,
+   "note": "JGJ 162-2008 / GB 50017 Q235 ordinary bolt ft^b=170 MPa"
+  },
+  "M14": {
+   "spec": "M14",
+   "effective_area_mm2": 115,
+   "tensile_design_N": 19550,
+   "grade": "Q235",
+   "ftb_MPa": 170,
+   "note": "JGJ 162-2008 / GB 50017 Q235 ordinary bolt ft^b=170 MPa"
+  },
+  "M16": {
+   "spec": "M16",
+   "effective_area_mm2": 157,
+   "tensile_design_N": 26690,
+   "grade": "Q235",
+   "ftb_MPa": 170,
+   "note": "JGJ 162-2008 / GB 50017 Q235 ordinary bolt ft^b=170 MPa"
+  },
+  "M18": {
+   "spec": "M18",
+   "effective_area_mm2": 192,
+   "tensile_design_N": 32640,
+   "grade": "Q235",
+   "ftb_MPa": 170,
+   "note": "JGJ 162-2008 / GB 50017 Q235 ordinary bolt ft^b=170 MPa"
+  },
+  "M20": {
+   "spec": "M20",
+   "effective_area_mm2": 245,
+   "tensile_design_N": 41650,
+   "grade": "Q235",
+   "ftb_MPa": 170,
+   "note": "JGJ 162-2008 / GB 50017 Q235 ordinary bolt ft^b=170 MPa"
+  }
+ },
+ "wire_ropes": {
+  "6x19W": {
+   "10": {
+    "diameter_mm": 10,
+    "construction": "6x19W",
+    "breaking_force_kN": 51.5,
+    "tensile_strength_MPa": 1770
+   },
+   "12": {
+    "diameter_mm": 12,
+    "construction": "6x19W",
+    "breaking_force_kN": 74.1,
+    "tensile_strength_MPa": 1770
+   },
+   "14": {
+    "diameter_mm": 14,
+    "construction": "6x19W",
+    "breaking_force_kN": 100,
+    "tensile_strength_MPa": 1770
+   },
+   "16": {
+    "diameter_mm": 16,
+    "construction": "6x19W",
+    "breaking_force_kN": 131,
+    "tensile_strength_MPa": 1770
+   },
+   "18": {
+    "diameter_mm": 18,
+    "construction": "6x19W",
+    "breaking_force_kN": 166,
+    "tensile_strength_MPa": 1770
+   },
+   "20": {
+    "diameter_mm": 20,
+    "construction": "6x19W",
+    "breaking_force_kN": 205,
+    "tensile_strength_MPa": 1770
+   },
+   "24": {
+    "diameter_mm": 24,
+    "construction": "6x19W",
+    "breaking_force_kN": 296,
+    "tensile_strength_MPa": 1770
+   },
+   "26": {
+    "diameter_mm": 26,
+    "construction": "6x19W",
+    "breaking_force_kN": 348,
+    "tensile_strength_MPa": 1770
+   },
+   "28": {
+    "diameter_mm": 28,
+    "construction": "6x19W",
+    "breaking_force_kN": 403,
+    "tensile_strength_MPa": 1770
+   },
+   "32": {
+    "diameter_mm": 32,
+    "construction": "6x19W",
+    "breaking_force_kN": 526,
+    "tensile_strength_MPa": 1770
+   }
+  },
+  "6x37": {
+   "10": {
+    "diameter_mm": 10,
+    "construction": "6x37",
+    "breaking_force_kN": 49.2,
+    "tensile_strength_MPa": 1770
+   },
+   "12": {
+    "diameter_mm": 12,
+    "construction": "6x37",
+    "breaking_force_kN": 70.8,
+    "tensile_strength_MPa": 1770
+   },
+   "14": {
+    "diameter_mm": 14,
+    "construction": "6x37",
+    "breaking_force_kN": 95.5,
+    "tensile_strength_MPa": 1770
+   },
+   "16": {
+    "diameter_mm": 16,
+    "construction": "6x37",
+    "breaking_force_kN": 125,
+    "tensile_strength_MPa": 1770
+   },
+   "18": {
+    "diameter_mm": 18,
+    "construction": "6x37",
+    "breaking_force_kN": 158,
+    "tensile_strength_MPa": 1770
+   },
+   "20": {
+    "diameter_mm": 20,
+    "construction": "6x37",
+    "breaking_force_kN": 196,
+    "tensile_strength_MPa": 1770
+   },
+   "24": {
+    "diameter_mm": 24,
+    "construction": "6x37",
+    "breaking_force_kN": 283,
+    "tensile_strength_MPa": 1770
+   },
+   "26": {
+    "diameter_mm": 26,
+    "construction": "6x37",
+    "breaking_force_kN": 332,
+    "tensile_strength_MPa": 1770
+   },
+   "28": {
+    "diameter_mm": 28,
+    "construction": "6x37",
+    "breaking_force_kN": 385,
+    "tensile_strength_MPa": 1770
+   },
+   "32": {
+    "diameter_mm": 32,
+    "construction": "6x37",
+    "breaking_force_kN": 502,
+    "tensile_strength_MPa": 1770
+   }
+  }
+ },
+ "cables": {
+  "Cu": {
+   "1.5": {
+    "section_mm2": 1.5,
+    "ampacity_A": 19,
+    "R0_ohm_km": 12.1,
+    "X0_ohm_km": 0.08
+   },
+   "2.5": {
+    "section_mm2": 2.5,
+    "ampacity_A": 26,
+    "R0_ohm_km": 7.41,
+    "X0_ohm_km": 0.08
+   },
+   "4": {
+    "section_mm2": 4,
+    "ampacity_A": 34,
+    "R0_ohm_km": 4.61,
+    "X0_ohm_km": 0.08
+   },
+   "6": {
+    "section_mm2": 6,
+    "ampacity_A": 44,
+    "R0_ohm_km": 3.08,
+    "X0_ohm_km": 0.08
+   },
+   "10": {
+    "section_mm2": 10,
+    "ampacity_A": 64,
+    "R0_ohm_km": 1.83,
+    "X0_ohm_km": 0.08
+   },
+   "16": {
+    "section_mm2": 16,
+    "ampacity_A": 85,
+    "R0_ohm_km": 1.15,
+    "X0_ohm_km": 0.08
+   },
+   "25": {
+    "section_mm2": 25,
+    "ampacity_A": 113,
+    "R0_ohm_km": 0.727,
+    "X0_ohm_km": 0.08
+   },
+   "35": {
+    "section_mm2": 35,
+    "ampacity_A": 138,
+    "R0_ohm_km": 0.524,
+    "X0_ohm_km": 0.08
+   },
+   "50": {
+    "section_mm2": 50,
+    "ampacity_A": 168,
+    "R0_ohm_km": 0.387,
+    "X0_ohm_km": 0.08
+   },
+   "70": {
+    "section_mm2": 70,
+    "ampacity_A": 207,
+    "R0_ohm_km": 0.268,
+    "X0_ohm_km": 0.08
+   },
+   "95": {
+    "section_mm2": 95,
+    "ampacity_A": 250,
+    "R0_ohm_km": 0.193,
+    "X0_ohm_km": 0.08
+   },
+   "120": {
+    "section_mm2": 120,
+    "ampacity_A": 288,
+    "R0_ohm_km": 0.153,
+    "X0_ohm_km": 0.08
+   },
+   "150": {
+    "section_mm2": 150,
+    "ampacity_A": 328,
+    "R0_ohm_km": 0.124,
+    "X0_ohm_km": 0.08
+   },
+   "185": {
+    "section_mm2": 185,
+    "ampacity_A": 375,
+    "R0_ohm_km": 0.0991,
+    "X0_ohm_km": 0.08
+   },
+   "240": {
+    "section_mm2": 240,
+    "ampacity_A": 445,
+    "R0_ohm_km": 0.0754,
+    "X0_ohm_km": 0.08
+   }
+  },
+  "Al": {
+   "1.5": {
+    "section_mm2": 1.5,
+    "ampacity_A": 14,
+    "R0_ohm_km": 13.3,
+    "X0_ohm_km": 0.08
+   },
+   "2.5": {
+    "section_mm2": 2.5,
+    "ampacity_A": 20,
+    "R0_ohm_km": 8.21,
+    "X0_ohm_km": 0.08
+   },
+   "4": {
+    "section_mm2": 4,
+    "ampacity_A": 26,
+    "R0_ohm_km": 5.09,
+    "X0_ohm_km": 0.08
+   },
+   "6": {
+    "section_mm2": 6,
+    "ampacity_A": 33,
+    "R0_ohm_km": 3.39,
+    "X0_ohm_km": 0.08
+   },
+   "10": {
+    "section_mm2": 10,
+    "ampacity_A": 49,
+    "R0_ohm_km": 2.0,
+    "X0_ohm_km": 0.08
+   },
+   "16": {
+    "section_mm2": 16,
+    "ampacity_A": 65,
+    "R0_ohm_km": 1.91,
+    "X0_ohm_km": 0.08
+   },
+   "25": {
+    "section_mm2": 25,
+    "ampacity_A": 86,
+    "R0_ohm_km": 1.2,
+    "X0_ohm_km": 0.08
+   },
+   "35": {
+    "section_mm2": 35,
+    "ampacity_A": 106,
+    "R0_ohm_km": 0.868,
+    "X0_ohm_km": 0.08
+   },
+   "50": {
+    "section_mm2": 50,
+    "ampacity_A": 128,
+    "R0_ohm_km": 0.641,
+    "X0_ohm_km": 0.08
+   },
+   "70": {
+    "section_mm2": 70,
+    "ampacity_A": 158,
+    "R0_ohm_km": 0.443,
+    "X0_ohm_km": 0.08
+   },
+   "95": {
+    "section_mm2": 95,
+    "ampacity_A": 192,
+    "R0_ohm_km": 0.32,
+    "X0_ohm_km": 0.08
+   },
+   "120": {
+    "section_mm2": 120,
+    "ampacity_A": 221,
+    "R0_ohm_km": 0.253,
+    "X0_ohm_km": 0.08
+   },
+   "150": {
+    "section_mm2": 150,
+    "ampacity_A": 252,
+    "R0_ohm_km": 0.206,
+    "X0_ohm_km": 0.08
+   },
+   "185": {
+    "section_mm2": 185,
+    "ampacity_A": 288,
+    "R0_ohm_km": 0.164,
+    "X0_ohm_km": 0.08
+   },
+   "240": {
+    "section_mm2": 240,
+    "ampacity_A": 340,
+    "R0_ohm_km": 0.125,
+    "X0_ohm_km": 0.08
+   }
+  }
+ }
 }

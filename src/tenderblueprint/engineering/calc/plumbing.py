@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from .base import CalcResult, EngineeringCalcError, check_le, opt_finite, positive, ranged, reject_unknown
+from .base import CalcResult, EngineeringCalcError, CheckItem, check_ge, check_le, non_negative, opt_finite, positive, ranged, reject_unknown
 
 
 def water_supply(params: dict) -> CalcResult:
@@ -27,12 +27,11 @@ def water_supply(params: dict) -> CalcResult:
     Qm = q / 1000
     hf = 10.67 * L * Qm ** 1.852 / (C ** 1.852 * d ** 4.87)
     # 经济流速校核 0.6-1.5 m/s（给水）
+    # 单式校核 hf+Pmin<=Pav，消除分母可为负/零的旧双式写法
     checks = [
         check_le("流速(m/s)", v, 1.5, "m/s"),
-        check_le("沿程损失(m)", hf, P_av - P_min, "m"),
-        check_le("最不利点压力(m)", P_min, P_av - hf, "m") if (P_av - hf) >= 0 else check_le("可用压力不足", P_av, hf + P_min, "m"),
+        check_le("沿程损失+最不利点压力(m)", hf + P_min, P_av, "m"),
     ]
-    # 第三项语义：当剩余压力≥最不利点要求时通过；上面 check_le(min, avail-hf) 在 avail-hf<min 时 fail，正确。
     return CalcResult("plumbing.water_supply", "plumbing", "建筑给水秒流量与水头损失",
         ["GB 50015-2019"],
         [f"设计秒流量近似 q=Q·同时率({sim}%)；海曾-威廉 C={C}；正式须按 GB 50015 概率法（不同建筑类别当量）复核。"],
@@ -65,7 +64,8 @@ def drainage(params: dict) -> CalcResult:
         Rh = A_seg / P_seg if P_seg else 0
         V = (1 / n) * Rh ** (2 / 3) * math.sqrt(S)
         return V * A_seg, V
-    lo, hi = 0.01, 1.0
+    # 二分上界 0.938 避开 h/d>0.938 后 Q(h) 非单调下降区；下界 1e-5
+    lo, hi = 1e-5, 0.938
     for _ in range(60):
         mid = (lo + hi) / 2
         qm, _ = q_ratio(mid)
@@ -81,8 +81,7 @@ def drainage(params: dict) -> CalcResult:
         check_le("充满度 h/d", hd, 0.70, "-"),
         check_le("满流流量比(Q/Qfull)", frac, 1.0, "-"),
     ]
-    if Vact < vmin:
-        checks.append(check_le("最小流速下限", vmin, Vact, "m/s"))
+    checks.append(check_ge("实际流速下限(m/s)", Vact, vmin, "m/s"))
     return CalcResult("plumbing.drainage", "plumbing", "重力排水曼宁校核",
         ["GB 50015-2019"],
         [f"曼宁公式（n={n}，坡度 {S*100}%）；充满度限值 0.70 筛查；污水最小流速 0.6 m/s 自清洁校核。"],
@@ -90,8 +89,9 @@ def drainage(params: dict) -> CalcResult:
 
 
 def fire_water(params: dict) -> CalcResult:
-    reject_unknown(params, {"static_pressure_m", "design_flow_L_s", "pipe_length_m", "pipe_inner_diameter_mm", "hazzen_williams_C", "elevation_m", "pool_volume_m3", "required_volume_m3", "min_residual_pressure_m"})
+    reject_unknown(params, {"static_pressure_m", "pump_head_m", "design_flow_L_s", "pipe_length_m", "pipe_inner_diameter_mm", "hazzen_williams_C", "elevation_m", "pool_volume_m3", "required_volume_m3", "min_residual_pressure_m"})
     Ps = positive(params, "static_pressure_m")
+    Hpump = positive(params, "pump_head_m") if "pump_head_m" in params else Ps
     Q = positive(params, "design_flow_L_s") / 1000
     L = positive(params, "pipe_length_m")
     d = positive(params, "pipe_inner_diameter_mm") / 1000
@@ -99,21 +99,21 @@ def fire_water(params: dict) -> CalcResult:
     elev = opt_finite(params, "elevation_m", 0.0)
     if elev < 0:
         raise EngineeringCalcError("param_negative", "elevation_m 不得为负")
-    Vpool = positive(params, "pool_volume_m3") if "pool_volume_m3" in params else 0.0
-    Vreq = positive(params, "required_volume_m3") if "required_volume_m3" in params else 0.0
+    Vpool = non_negative(params, "pool_volume_m3") if "pool_volume_m3" in params else 0.0
+    Vreq = non_negative(params, "required_volume_m3") if "required_volume_m3" in params else 0.0
     pmin_res = opt_finite(params, "min_residual_pressure_m", 25.0)
     hf = 10.67 * L * Q ** 1.852 / (C ** 1.852 * d ** 4.87) if d > 0 else 0
-    # 泵扬程需求 = 高程 + 最不利点工作压力(0.35MPa≈35.7m近似取 pmin_res) + 沿程；简化以 pmin_res 为最不利点动压要求
+    # 泵扬程需求与市政静压分离：Hreq<=Hpump（pump_head_m 独立参数，缺省回退 static 口径）
     Hreq = elev + pmin_res + hf
-    checks = [
-        check_le("泵扬程需求(m)", Hreq, Ps + elev + hf, "m") if False else check_le("消防泵扬程需求(m)", Hreq, Ps, "m") if Hreq <= Ps else check_le("消防泵扬程需求(m)", Hreq, Ps, "m"),
-        check_le("水池有效容积(m3)", Vreq, Vpool, "m3") if Vreq > 0 else check_le("水池容积已声明", 0.0, 1.0, "m3"),
-        check_le("静压上限(m)", Ps, 100.0, "m"),
-    ]
+    checks = [check_le("消防泵扬程需求(m)", Hreq, Hpump, "m"), check_le("静压上限(m)", Ps, 100.0, "m")]
+    if Vpool <= 0:
+        checks.append(CheckItem("水池有效容积(m3)", 0.0, Vreq if Vreq > 0 else 1.0, "m3", 999.0, False))
+    else:
+        checks.append(check_ge("水池有效容积(m3)", Vpool, Vreq, "m3"))
     return CalcResult("plumbing.fire_water", "plumbing", "消防给水扬程与水池容积校核",
         ["GB 50974-2014"],
-        [f"最不利点动压要求 {pmin_res}m；高程 {elev}m；海曾-威廉 C={C}。正式须区分消火栓/喷淋系统流量与火灾延续时间计算容积。"],
-        dict(params), {"hf_m": hf, "H_required_m": Hreq}, checks)
+        [f"泵扬程 Hpump={Hpump:g}m 与静压 {Ps:g}m 分离校核；最不利点动压 {pmin_res}m；高程 {elev}m；C={C}。水池为 0 直接判不通过。"],
+        dict(params), {"hf_m": hf, "H_required_m": Hreq, "pump_head_m": Hpump}, checks)
 
 
 def pressure_test(params: dict) -> CalcResult:
@@ -126,18 +126,22 @@ def pressure_test(params: dict) -> CalcResult:
     vmin = opt_finite(params, "min_flushing_velocity_m_s", 1.5)
     if vmin <= 0:
         raise EngineeringCalcError("param_not_positive", "min_flushing_velocity_m_s 必须为正")
-    vflush = positive(params, "flushing_velocity_m_s") if "flushing_velocity_m_s" in params else vmin
-    Qflush = positive(params, "flushing_flow_m3_h") if "flushing_flow_m3_h" in params else 0.0
     A = math.pi * d * d / 4
+    Qflush = positive(params, "flushing_flow_m3_h") if "flushing_flow_m3_h" in params else 0.0
+    if "flushing_velocity_m_s" in params:
+        vflush = positive(params, "flushing_velocity_m_s")
+    elif Qflush > 0:
+        vflush = (Qflush / 3600) / A  # 由流量反算流速
+    else:
+        vflush = vmin
     Qreq = vmin * A * 3600
-    # 试压倍数：给水金属管道 1.5Pd 且不小于0.6MPa（GB 50242 近似）
     Pt_req = max(1.5 * Pd, 0.6)
     checks = [
-        check_le("试验压力下限(MPa)", Pt_req, Pt, "MPa"),
-        check_le("冲洗流速(m/s)", vmin, vflush, "m/s"),
-        check_le("冲洗流量下限(m3/h)", Qreq, Qflush, "m3/h") if Qflush > 0 else check_le("冲洗流量下限(m3/h)", Qreq, Qreq, "m3/h"),
+        check_ge("试验压力(MPa)", Pt, Pt_req, "MPa"),
+        check_ge("冲洗流速(m/s)", vflush, vmin, "m/s"),
     ]
-    # 第三项：未给流量时以理论下限自比恒通过（仅校核流速项）；给了流量则严格比较。
+    if Qflush > 0:
+        checks.append(check_ge("冲洗流量(m3/h)", Qflush, Qreq, "m3/h"))
     return CalcResult("plumbing.pressure_test", "plumbing", "管道水压试验与冲洗校核",
         ["GB 50242"],
         [f"试验压力需求 max(1.5Pd, 0.6MPa)={Pt_req:.2f}MPa；冲洗最小流速 {vmin}m/s。正式按管材与系统类型查 GB 50242 对应条款。"],
