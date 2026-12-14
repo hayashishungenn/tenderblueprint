@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1/C6–C10）：60 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C14）：86 个计算器统一注册与分发。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural
+from . import automation, electrical, hvac, plumbing, power, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_rc, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
@@ -78,6 +78,33 @@ _reg("safety.temp_wall_wind", "safety", ["ORG-05", "WD-07"], ["GB 50009-2012", "
 _reg("safety.concrete_pumping", "safety", ["GB50300-02-01"], ["JGJ/T 10-2011"], "混凝土泵送阻力", ["horizontal_length_m", "flow_m3_h", "pressure_loss_per_100m_MPa", "pump_rated_pressure_MPa", "pipe_diameter_mm", "support_spacing_m"], safety_site.concrete_pumping)
 _reg("safety.blasting_safety", "safety", ["WD-07"], ["GB 6722-2014"], "控制爆破安全距离", ["charge_per_delay_kg", "K_factor", "v_allow_mm_s", "actual_distance_m", "protected_distance_m"], safety_site.blasting_safety)
 _reg("safety.hazardous_classifier", "safety", ["WD-01", "WD-02", "WD-03", "WD-04", "WD-05", "WD-06", "WD-07"], ["建办质〔2018〕31号", "住建部令第37号"], "危大/超危大判定", ["category"], safety_site.hazardous_classifier)
+# ---- C11–C14 新增 26 个 ----
+_reg("structural.rc_beam_flexure_shear", "structural", ["GB50300-02-01", "GB50300-02"], ["GB 50010"], "混凝土矩形梁受弯与受剪", ["width_mm", "height_mm", "moment_kNm", "shear_kN"], structural_rc.rc_beam_flexure_shear)
+_reg("structural.rc_column_eccentric", "structural", ["GB50300-02-01"], ["GB 50010", "GB 50011"], "混凝土矩形偏心受压柱", ["width_mm", "depth_mm", "axial_load_kN", "moment_kNm", "provided_As_mm2"], structural_rc.rc_column_eccentric)
+_reg("structural.rc_crack_deflection", "structural", ["GB50300-02-01"], ["GB 50010"], "混凝土裂缝与挠度", ["width_mm", "height_mm", "provided_As_mm2", "moment_quasi_kNm", "span_m"], structural_rc.rc_crack_deflection)
+_reg("structural.rc_punching_shear", "structural", ["GB50300-02-01"], ["GB 50010"], "板柱节点冲切", ["slab_thickness_mm", "column_width_mm", "column_depth_mm", "punching_load_kN"], structural_rc.rc_punching_shear)
+_reg("structural.masonry_bearing", "structural", ["GB50300-02-02"], ["GB 50003-2011"], "砌体受压局压高厚比", ["effective_height_m", "wall_thickness_mm", "-wall_length_mm", "masonry_strength_MPa", "axial_load_kN", "bearing_length_mm", "bearing_width_mm", "local_load_kN"], structural_rc.masonry_bearing)
+_reg("structural.shallow_foundation", "structural", ["GB50300-01-01", "GB50300-01"], ["GB 50007-2011"], "浅基础与软弱下卧层", ["fak_kPa", "foundation_width_m", "foundation_length_m", "vertical_load_kN", "weak_fakz_kPa", "weak_layer_depth_m"], structural_rc.shallow_foundation)
+_reg("structural.seismic_base_shear", "structural", ["GB50300-02"], ["GB 50011-2010"], "底部剪力法与剪重比", ["intensity_deg", "design_group", "site_class", "period_s", "total_weight_kN"], structural_rc.seismic_base_shear)
+_reg("structural.rebar_anchorage_lap", "structural", ["GB50300-02"], ["22G101-1", "GB 50010"], "钢筋锚固与搭接", ["bar_diameter_mm", "rebar_grade", "concrete_grade"], structural_tssd.rebar_anchorage_lap)
+_reg("structural.rebar_substitution", "structural", ["GB50300-02"], ["GB 50010"], "钢筋代换校核", ["diameter1_mm", "count1", "diameter2_mm", "count2"], structural_tssd.rebar_substitution)
+_reg("structural.two_way_slab", "structural", ["GB50300-02-01"], ["GB 50010"], "双向板弯矩与配筋", ["short_span_m", "long_span_m", "slab_thickness_mm", "uniform_load_kN_m2"], structural_tssd.two_way_slab)
+_reg("structural.lintel_canopy", "structural", ["GB50300-02-02", "GB50300-02-01"], ["GB 50003", "GB 50010"], "过梁与悬挑雨篷", ["mode"], structural_tssd.lintel_canopy)
+_reg("structural.stair_slab", "structural", ["GB50300-02-01"], ["GB 50010"], "板式楼梯斜板", ["flight_horizontal_m", "slab_thickness_mm"], structural_tssd.stair_slab)
+_reg("structural.high_strength_bolt", "structural", ["GB50300-02-03"], ["GB 50017-2017"], "高强螺栓群连接", ["bolt_diameter_mm", "shear_per_bolt_kN"], structural_tssd.high_strength_bolt)
+_reg("structural.steel_purlin", "structural", ["GB50300-02-03"], ["GB 50018", "GB 50017"], "冷弯薄壁檩条", ["section_spec", "span_m", "spacing_m", "roof_angle_deg"], structural_tssd.steel_purlin)
+_reg("arch.stair_geometry", "architectural", ["GB50300-03"], ["GB 50352-2019"], "楼梯几何与净空", ["rise_mm", "tread_mm", "flight_width_m"], tangent_arch_hvac.stair_geometry)
+_reg("arch.egress_daylighting", "architectural", ["GB50300-03", "GB50300-01"], ["GB 50016", "GB 50352"], "疏散与窗地比", ["occupant_count"], tangent_arch_hvac.egress_daylighting)
+_reg("arch.envelope_u_value", "architectural", ["GB50300-09", "GB50300-04-02"], ["GB 55015-2021"], "围护传热与热惰性", ["layers"], tangent_arch_hvac.envelope_u_value)
+_reg("hvac.psychrometrics", "hvac", ["GB50300-08"], ["GB 50736-2012"], "湿空气状态参数", ["dry_bulb_C", "rh_percent"], tangent_arch_hvac.psychrometrics)
+_reg("hvac.smoke_control", "hvac", ["GB50300-08-02"], ["GB 51251-2017"], "防排烟风量", ["door_area_m2"], tangent_arch_hvac.smoke_control)
+_reg("hvac.radiator_floor_heating", "hvac", ["GB50300-05-05", "GB50300-08"], ["GB 50736-2012", "JGJ 142"], "散热器与地暖", ["room_load_kW"], tangent_arch_hvac.radiator_floor_heating)
+_reg("plumbing.stormwater_runoff", "plumbing", ["GB50300-05-06"], ["GB 50014-2021"], "室外雨水与管渠水力", ["A1", "return_period_years", "rain_duration_min", "runoff_coeff", "catchment_ha", "pipe_diameter_mm", "slope_percent"], tangent_plumb_elec.stormwater_runoff)
+_reg("plumbing.roof_rainwater", "plumbing", ["GB50300-05-02", "GB50300-04-03"], ["GB 50015-2019"], "屋面雨水斗与立管", ["roof_area_m2", "rainfall_intensity_mm_min", "hopper_count", "riser_count"], tangent_plumb_elec.roof_rainwater)
+_reg("plumbing.septic_grease_tank", "plumbing", ["GB50300-05-02"], ["GB 50015-2019"], "化粪池与隔油池", ["mode"], tangent_plumb_elec.septic_grease_tank)
+_reg("plumbing.hot_water_demand", "plumbing", ["GB50300-05-03"], ["GB 50015-2019"], "生活热水耗热量", ["user_count", "cold_temp_C", "hot_temp_C"], tangent_plumb_elec.hot_water_demand)
+_reg("electrical.lightning_risk", "electrical", ["GB50300-06-06"], ["GB 50057-2010"], "年预计雷击与防雷类别", ["length_m", "width_m", "height_m", "thunder_days_per_year"], tangent_plumb_elec.lightning_risk)
+_reg("electrical.reactive_short_circuit", "electrical", ["GB50300-06-03"], ["GB 50054-2011"], "无功补偿与短路校验", ["active_power_kW", "pf_before", "pf_after"], tangent_plumb_elec.reactive_short_circuit)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:

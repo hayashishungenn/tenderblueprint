@@ -10,11 +10,11 @@ from tenderblueprint.schema import validate_document
 PARAMS = {"section_spec": "I20a", "span_m": 4, "uniform_load_kN_m": 10, "point_load_kN": 0, "axial_load_kN": 0}
 
 
-def test_registry_60_and_disciplines():
+def test_registry_86_and_disciplines():
     rows = list_calculators()
-    assert len(rows) == 60
+    assert len(rows) == 86
     discs = {r["discipline"] for r in rows}
-    assert {"safety", "structural", "hvac", "electrical", "plumbing", "power", "automation"} <= discs
+    assert {"safety", "structural", "hvac", "electrical", "plumbing", "power", "automation", "architectural"} <= discs
     assert len(list_calculators(discipline="safety")) == 36
 
 
@@ -53,7 +53,7 @@ def test_cli_calc_list_and_run(tmp_path, capsys):
     from tenderblueprint.cli import main
     assert main(["calc", "--list", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == 60
+    assert payload["count"] == 86
     assert main(["calc", "--sections", "--family", "I-beam", "--json"]) == 0
     secs = json.loads(capsys.readouterr().out)
     assert secs["count"] >= 10
