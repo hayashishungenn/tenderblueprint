@@ -38,7 +38,7 @@ python <已安装Skill目录>/scripts/s48_entry.py probe
 python <已安装Skill目录>/scripts/s48_entry.py probe --private-library <本机私有库根>
 ```
 
-- `parse_intent` / `route_intent`：解析字段与六路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列 S48，禁止虚构 `tenderblueprint skill ...` 子命令。
+- `parse_intent` / `route_intent`：解析字段与六路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列 S48，禁止虚构以 `skill` 为名的子命令。
 - `probe_capabilities`：经 `tenderblueprint.resources` 定位 templates/schemas/skills（包内优先、源码回退），只读探测本机私有库，恒报低负载默认（无 OCR/GPU/本地模型/外部上传/静默下载）；缺库时纯模板仍可用。演示入口须 `explicit_demo=True`，真实入口拒绝候选模块反向构造要求。
 - 分步状态（输入登记→有效要求→标准核查→素材选择→目录与篇幅→正文与图表→编译复核→交付记录）与局部失效、三方冲突见 `references/s48-routing-and-state.md`。
 - 仓库验收脚本 `scripts/s48_handover_drill.py`（源码根目录）只转发参数，六类交接演练逻辑在 `tenderblueprint.skill.drills`。
@@ -106,6 +106,7 @@ uv tool install --force dist/tenderblueprint-*.whl
 | `review --project` | 评审任务、视觉审核回填、整改状态 | `review/review-plan.json`；回填经 `--mark-page` / `--issue-id` 子模式 |
 | `anonymity --project` | 排查 PDF 身份信息 | 报告，路径见 JSON 输出 |
 | `export --project` | 交付闸门与发布清单 | `deliverables/public/manifest.json`；`--draft` 时为草稿隔离目录清单 |
+| `calc --list/--sections/--taxonomy/--id --input` | 七大专业工程计算（33 计算器）、国标型钢库与国标分类 | stdout JSON/文本；`--out-json/--out-md/--out-typ` 写计算书文件（UTF-8） |
 
 `ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：`document` 为文字型 A4，`visual` 为图文 16:9。
 

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tenderblueprint.local/schemas/gb-taxonomy.schema.json",
+  "title": "GB Taxonomy Node",
+  "description": "国标专业分类节点（C1）。code/name/level/parent_code/standard_ref/discipline 必填，is_hazardous 标识危大，calc_ids 关联工程计算器，legacy_units 兼容既有 42 类单元。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "name", "level", "parent_code", "standard_ref", "discipline", "is_hazardous", "calc_ids", "legacy_units", "aliases"],
+  "properties": {
+    "code": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "level": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "parent_code": { "type": ["string", "null"] },
+    "standard_ref": { "type": "string", "minLength": 1 },
+    "discipline": { "type": "string", "minLength": 1 },
+    "is_hazardous": { "type": "boolean" },
+    "calc_ids": { "type": "array", "items": { "type": "string" } },
+    "legacy_units": { "type": "array", "items": { "type": "string" } },
+    "aliases": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -61,6 +61,8 @@ SCHEMAS = {
     "standard_change": "standard-change.schema.json",
     "standard_clause": "standard-clause.schema.json",
     "project_standard_decision": "project-standard-decision.schema.json",
+    "gb_taxonomy": "gb-taxonomy.schema.json",
+    "engineering_calc_result": "engineering-calc-result.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名

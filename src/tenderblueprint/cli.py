@@ -947,6 +947,104 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+class CalcCliError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def cmd_calc(args: argparse.Namespace) -> int:
+    from .engineering.calc.registry import list_calculators, run_calculation, run_calculation_batch
+    from .engineering.calc.report import render_calc_markdown, render_calc_typst
+    from .engineering.materials import get_section, list_sections
+    from .standards.taxonomy import build_gb_coverage_report, list_nodes
+
+    def _write(path_text: str, text: str) -> None:
+        p = Path(path_text)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    if getattr(args, "batch", None):
+        try:
+            items = json.loads(Path(args.batch).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CalcCliError("calc_batch_invalid", f"批量参数读取失败: {exc}") from exc
+        if not isinstance(items, list):
+            raise CalcCliError("calc_batch_invalid", "批量参数须为数组")
+        out = run_calculation_batch(items)
+        if args.json:
+            _print_json({"results": out})
+        else:
+            for r in out:
+                if r.get("ok") is False:
+                    print(f"{r.get('calc_id')}: 错误 [{r.get('code')}] {r.get('message')}")
+                else:
+                    print(f"{r.get('calc_id')}: {'通过' if r.get('passed') else '超限'}")
+        return 0
+    if getattr(args, "list", False):
+        rows = list_calculators(discipline=args.discipline)
+        if args.json:
+            _print_json({"calculators": rows, "count": len(rows)})
+        else:
+            for r in rows:
+                print(f"{r['calc_id']} [{r['discipline']}] {r['title']}：{','.join(r['required_params'])}")
+        return 0
+    if getattr(args, "sections", False):
+        if args.spec:
+            try:
+                rows = [get_section(args.spec)]
+            except KeyError as exc:
+                raise CalcCliError("section_not_found", str(exc)) from exc
+        else:
+            rows = list_sections(args.family)
+        if args.json:
+            _print_json({"sections": rows, "count": len(rows)})
+        else:
+            for s in rows:
+                print(f"{s['spec']} [{s['family']}] A={s['A_cm2']}cm2 Wx={s['Wx_cm3']}cm3 Ix={s['Ix_cm4']}cm4 {s['weight_kg_m']}kg/m")
+        return 0
+    if getattr(args, "taxonomy", False):
+        nodes = list_nodes(discipline=args.discipline, hazardous_only=bool(args.hazardous))
+        payload = {"nodes": [n.to_dict() for n in nodes], "count": len(nodes), "coverage": build_gb_coverage_report([])}
+        if args.json:
+            _print_json(payload)
+        else:
+            for n in payload["nodes"]:
+                mark = "危大" if n["is_hazardous"] else ""
+                print(f"{n['code']} {n['name']} [{n['discipline']}] {n['standard_ref']} {mark}")
+        return 0
+    if getattr(args, "calc_id", None):
+        if not getattr(args, "input", None):
+            raise CalcCliError("calc_input_required", "--id 必须同时给 --input 参数 JSON")
+        try:
+            params = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CalcCliError("calc_input_invalid", f"参数文件读取失败: {exc}") from exc
+        if not isinstance(params, dict):
+            raise CalcCliError("calc_input_invalid", "参数 JSON 须为对象")
+        try:
+            result = run_calculation(args.calc_id, params)
+        except Exception as exc:
+            code = getattr(exc, "code", "calc_failed")
+            raise CalcCliError(code, str(exc), getattr(exc, "details", {}) or {}) from exc
+        payload = result.to_dict()
+        if args.out_json:
+            _write(args.out_json, json.dumps(payload, ensure_ascii=False, indent=2))
+        if args.out_md:
+            _write(args.out_md, render_calc_markdown(result))
+        if args.out_typ:
+            _write(args.out_typ, render_calc_typst(result))
+        if args.json:
+            _print_json(payload)
+        else:
+            print(f"{payload['calc_id']}：{'通过' if payload['passed'] else '超限（须整改复算）'}")
+            for c in payload["checks"]:
+                print(f"  - {c['name']}：{c['actual']} {c['unit']}（限值 {c['limit']}，利用率 {c['utilization']}，{'通过' if c['passed'] else '超限'}）")
+        return 0 if payload["passed"] else 1
+    raise CalcCliError("calc_selector_required", "calc 须给 --list/--sections/--taxonomy/--id+--input/--batch 之一")
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -1174,6 +1272,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ingest.set_defaults(func=cmd_ingest)
 
+    calc = sub.add_parser("calc", help="工程计算：计算器清单、型钢库、国标分类与单项计算")
+    calc.add_argument("--list", action="store_true", help="列出计算器")
+    calc.add_argument("--sections", action="store_true", help="列出型钢截面")
+    calc.add_argument("--family", help="型钢族筛选（与 --sections 配合）")
+    calc.add_argument("--spec", help="型钢规格筛选（与 --sections 配合）")
+    calc.add_argument("--taxonomy", action="store_true", help="国标专业分类")
+    calc.add_argument("--discipline", help="专业筛选（--list/--taxonomy 配合）")
+    calc.add_argument("--hazardous", action="store_true", help="仅危大节点（与 --taxonomy 配合）")
+    calc.add_argument("--id", dest="calc_id", help="计算器 ID（与 --input 配合运行单项计算）")
+    calc.add_argument("--input", help="参数 JSON 文件路径（与 --id 配合）")
+    calc.add_argument("--out-json", help="结果输出 JSON 路径")
+    calc.add_argument("--out-md", help="计算书 Markdown 输出路径")
+    calc.add_argument("--out-typ", help="计算书 Typst 输出路径")
+    calc.add_argument("--batch", help="批量参数 JSON（[{calc_id, params}]）")
+    calc.add_argument("--json", action="store_true", help="输出 JSON")
+    calc.set_defaults(func=cmd_calc)
+
     return parser
 
 
@@ -1187,7 +1302,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, DeriveError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
+    except (ProjectError, DeriveError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError, CalcCliError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

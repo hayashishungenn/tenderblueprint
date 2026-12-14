@@ -4,9 +4,9 @@
 
 当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 1194 passed, 13 skipped（S27 合并后实测，336.07s；13 项为 Windows 符号链接权限与真实 OCR 标记；历史快照 1181/13、957/9、939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
-## CLI 命令（共 19 个）
+## CLI 命令（共 20 个）
 
-`doctor`、`init`、`ingest`、`req-import`、`style-import`、`analyze`、`plan`、`draw`、`personnel`、`resume`、`procedures`、`build`、`score`、`review`、`anonymity`、`export`、`status`、`validate`、`derive`。
+`doctor`、`init`、`ingest`、`req-import`、`style-import`、`analyze`、`plan`、`draw`、`personnel`、`resume`、`procedures`、`build`、`score`、`review`、`anonymity`、`export`、`status`、`validate`、`derive`、`calc`。
 
 数量与清单由 `scripts/docs/check_capabilities.py` 校验（parser 对照 README、AGENTS、主 SKILL）。完整用法以 `uv run tenderblueprint --help` 为准。
 
@@ -32,6 +32,7 @@
 | 暗标排查 | `anonymity` | 文本、元数据、注释、附件、书签与文件名身份信息排查 |
 | 正式导出 | `export` | 默认 fail-closed（强制逐页视觉审核通过），`--draft` 隔离，事务发布，public/internal manifest 分离，哈希记录 |
 | 统一派生入口 | `derive` | 已登记输入的统一派生模块入口（boq/sheets/rcpsp/crashing），`--list` 列能力目录，统一结果信封与输入哈希绑定（ADR-0041，R3-07） |
+| 工程计算与国标分类（C1–C5） | `calc`（`--list/--sections/--taxonomy/--id --input/--batch`）+ `standards/taxonomy.py`、`engineering/materials.py`、`engineering/calc/` | 33 计算器（安全9/结构3/暖通5/电气5/给排水4/动力3/自动化4）统一 `EngineeringCalcError` 有限数校验与 `standard_refs/assumptions/checks/passed`；74 型钢规格几何一致性（`weight=0.785A` 等）+ 钢材/混凝土/木方胶合板/对拉螺栓/钢丝绳/电缆库；GB 50300 十大分部+GB/T 50502+危大+工业补充分类树，42 旧单元 100% 映射；Markdown/Typst 计算书（Typst 经 `escape_typst_literal` 转义）；`gb-taxonomy` 与 `engineering-calc-result` 两 Schema。公式为规范筛查模型（假设逐项声明），正式设计须按规范条文复核；无真实工程签认 |
 | 安装完整性 | `scripts/install.py` | manifest sha256 校验、修改文件保留、路径与符号链接防护、`--force` 备份；wheel 打包 schemas/templates/skills，仓外 venv 双模式构建已验证 |
 | 版式与长文本回归（T07） | `tests/test_visual_regressions.py` | 文字型 20 组件、图片型 30 版式、5 套主题结构性渲染检查（页数/尺寸/文本/bbox/空白页/边缘墨迹）；长 token 溢出已修复；未人工视觉签认 |
 | 合成机电暖通基准（T08） | `examples/benchmark-hvac/`、`scripts/e2e/run_benchmark_hvac.py` | 同一套合成事实生成 A4 14 页与 16:9 12 页，校验关键文本与页码索引一致；合成数据，未获真实项目授权，真实案例未完成 |
