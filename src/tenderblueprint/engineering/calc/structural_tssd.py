@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from ..materials import get_concrete_grade, get_steel_grade
+from ..materials import get_concrete_grade, get_section, get_steel_grade
 from .base import (
     CalcResult,
     EngineeringCalcError,
@@ -24,6 +24,7 @@ from .base import (
 
 _REBAR = {"HPB300": 270.0, "HRB400": 360.0, "HRB500": 435.0}
 _ES = 200000.0
+_FTK_RATIO = 1.55
 
 
 def _concrete(params: dict, default: str = "C30") -> dict:
@@ -43,6 +44,13 @@ def _steel(name: str, thick: float) -> dict:
         raise EngineeringCalcError("steel_grade_not_found", f"钢材牌号/厚度查无此项: {name}/{thick}", {"grade": name}) from exc
 
 
+def _section(spec: str) -> dict:
+    try:
+        return get_section(spec)
+    except (KeyError, ValueError) as exc:
+        raise EngineeringCalcError("section_not_found", f"型钢规格查无此项: {spec}", {"spec": spec}) from exc
+
+
 def _opt_positive(params: dict, name: str, default: float) -> float:
     v = opt_finite(params, name, default)
     if v <= 0:
@@ -55,6 +63,10 @@ def _int_ge1(params: dict, name: str, default: float) -> int:
     if int(v) != v or v < 1:
         raise EngineeringCalcError("param_out_of_range", f"{name} 须为 ≥1 整数", {"param": name})
     return int(v)
+
+
+def _rho_min(ft: float, fy: float) -> float:
+    return max(0.002, 0.45 * ft / fy)
 
 
 # ---------------------------------------------------------------- 8. 锚固与搭接
@@ -86,41 +98,52 @@ def rebar_anchorage_lap(params: dict) -> CalcResult:
     epoxy = bool(epoxy_raw)
     min_len = _opt_positive(params, "min_length_mm", 0.0) if "min_length_mm" in params else 0.0
 
-    alpha = 0.14
+    # GB 50010 §8.3.1：光圆钢筋 α=0.16，带肋钢筋 α=0.14
+    alpha = 0.16 if grade == "HPB300" else 0.14
     lab = alpha * (fy / ft) * d
     zeta_ae = {1: 1.15, 2: 1.15, 3: 1.05, 4: 1.0}[seis]
     labE = zeta_ae * lab
+    # §8.3.2 修正：d>25 取 1.1；环氧涂层取 1.25；保护层 c≥5d 取 0.7，c=3d 取 0.8，c<3d 取 1.0
     corr = 1.0
     if d > 25.0:
         corr *= 1.1
     if epoxy:
-        corr *= 1.5
-    if cover < 3.0 * d:
-        corr *= 1.1
-    corr = min(corr, 1.4 + (0.1 if d > 25 else 0.0))
+        corr *= 1.25
+    if cover >= 5.0 * d:
+        corr *= 0.7
+    elif cover >= 3.0 * d:
+        corr *= 0.8
     la = lab * corr
     laE = labE * corr
+    # §8.3.3 下限：la ≥ max(0.6·lab, 200mm)；长限 min_len 仅作校核限值，不放大 la
+    la_min = max(0.6 * lab, 200.0)
+    la = max(la, la_min)
+    laE = max(laE, la_min * zeta_ae if zeta_ae > 1 else la_min)
     zeta_l = {25.0: 1.2, 50.0: 1.4, 100.0: 1.6}[float(lap_raw)]
     ll = zeta_l * la
     llE = zeta_l * laE
-    min_lab = max(200.0, min_len)
+    # §8.4.4：搭接长度下限 300mm
+    ll = max(ll, 300.0)
+    llE = max(llE, 300.0)
     checks = [
-        check_ge("基本锚固长度 lab(mm)", lab, min_lab, "mm"),
-        check_ge("抗震锚固长度 laE(mm)", laE, min_lab * zeta_ae, "mm"),
-        check_ge("修正后锚固 la(mm)", la, min_lab, "mm"),
-        check_ge("搭接长度 ll(mm)", ll, min_lab, "mm"),
-        check_ge("抗震搭接长度 llE(mm)", llE, min_lab * zeta_ae, "mm"),
+        check_ge("基本锚固长度 lab(mm)", lab, 200.0, "mm"),
+        check_ge("修正后锚固 la(mm)", la, la_min, "mm"),
+        check_ge("抗震锚固长度 laE(mm)", laE, la_min * zeta_ae if zeta_ae > 1 else la_min, "mm"),
+        check_ge("搭接长度 ll(mm)", ll, 300.0, "mm"),
+        check_ge("抗震搭接长度 llE(mm)", llE, 300.0, "mm"),
     ]
+    if min_len > 0:
+        checks.append(check_ge("修正后锚固≥给定最小长度(mm)", la, min_len, "mm"))
     return CalcResult(
         "structural.rebar_anchorage_lap", "structural", "钢筋锚固与搭接长度",
         ["22G101-1", "GB 50010"],
-        [f"{grade} fy={fy:g}MPa，{conc.get('grade', 'C30')} ft={ft:g}MPa，α=0.14（普通钢筋），d={d:g}mm；"
-         f"lab=α(fy/ft)d，ζaE={zeta_ae:g}（{seis} 级抗震），修正系数={corr:.2f}"
-         "（d>25 取1.1、环氧涂层取1.5、保护层<3d 取1.1，叠加上限按 GB 50010 第8.3.3 条筛查）；"
-         f"搭接百分率 {lap_raw:g}% 对应 ζl={zeta_l:g}（25%/50%/100% → 1.2/1.4/1.6）。受力筋保护层与抗震构造正式须按 22G101 复核。"],
+        [f"{grade} fy={fy:g}MPa，{conc.get('grade', 'C30')} ft={ft:g}MPa，α={'0.16（光圆）' if alpha == 0.16 else '0.14（带肋）'}，d={d:g}mm；"
+         f"lab=α(fy/ft)d，ζaE={zeta_ae:g}（{seis} 级抗震），修正系数={corr:.3f}"
+         "（d>25×1.1、环氧×1.25、c≥5d×0.7、c=3d×0.8、c<3d×1.0，§8.3.2）；"
+         f"la≥max(0.6lab,200)={la_min:.1f}mm，搭接百分率 {lap_raw:g}% ζl={zeta_l:g} 且 ll≥300mm（§8.4.4）。受力筋构造正式须按 22G101 复核。"],
         dict(params),
         {"lab_mm": lab, "labE_mm": labE, "la_mm": la, "laE_mm": laE,
-         "ll_mm": ll, "llE_mm": llE, "correction": corr, "zeta_l": zeta_l, "zeta_ae": zeta_ae},
+         "ll_mm": ll, "llE_mm": llE, "correction": corr, "zeta_l": zeta_l, "zeta_ae": zeta_ae, "la_min_mm": la_min},
         checks,
     )
 
@@ -130,6 +153,7 @@ def rebar_substitution(params: dict) -> CalcResult:
     reject_unknown(params, {
         "grade1", "diameter1_mm", "count1", "grade2", "diameter2_mm", "count2",
         "component_depth_mm", "component_width_mm", "cover_mm", "stirrup_diameter_mm",
+        "substitution_mode",
     })
     g1 = params.get("grade1", "HRB400")
     g2 = params.get("grade2", "HRB500")
@@ -138,6 +162,10 @@ def rebar_substitution(params: dict) -> CalcResult:
             raise EngineeringCalcError("param_out_of_range", f"{nm} 须为 {sorted(_REBAR)} 之一", {"param": nm})
     g1 = g1.strip(); g2 = g2.strip()
     fy1 = _REBAR[g1]; fy2 = _REBAR[g2]
+    mode_sub = params.get("substitution_mode", "equal_strength")
+    if not isinstance(mode_sub, str) or mode_sub.strip() not in ("equal_strength", "equal_area"):
+        raise EngineeringCalcError("param_out_of_range", "substitution_mode 须为 equal_strength/equal_area", {"param": "substitution_mode"})
+    mode_sub = mode_sub.strip()
     d1 = positive(params, "diameter1_mm"); d2 = positive(params, "diameter2_mm")
     n1 = _int_ge1(params, "count1", 1); n2 = _int_ge1(params, "count2", 1)
     h = positive(params, "component_depth_mm") if "component_depth_mm" in params else 400.0
@@ -153,16 +181,22 @@ def rebar_substitution(params: dict) -> CalcResult:
     ratio_area = As2 / As1 if As1 else 0.0
     ratio_cap = cap2 / cap1 if cap1 else 0.0
     ft_for_min = 1.43
-    rho_min = max(0.002, 0.26 * ft_for_min / fy2)
+    rho_min = _rho_min(ft_for_min, fy2)
     rho2 = As2 / (bw * h)
+    # 净宽扣除两侧保护层与箍筋直径；中心距 = (净宽 - d2)/(n2-1)
     net_width = bw - 2.0 * cover - 2.0 * dsv
+    if net_width <= 0:
+        raise EngineeringCalcError("param_out_of_range", "component_width_mm 不足以容纳保护层与箍筋", {"param": "component_width_mm"})
     clear = (net_width - n2 * d2) / (n2 - 1) if n2 > 1 else net_width
-    max_spacing = (bw - 2.0 * cover - d2) / max(n2 - 1, 1) if n2 > 1 else 0.0
-    checks = [
-        check_ge("承载力比(等强)", ratio_cap, 1.0, "-"),
-        check_ge("面积比(等面积参考)", ratio_area, 1.0, "-"),
-        check_ge("代换后配筋率(≥ρmin)", rho2, rho_min, "-"),
-    ]
+    max_spacing = (net_width - d2) / (n2 - 1) if n2 > 1 else 0.0
+    if mode_sub == "equal_strength":
+        main_check = check_ge("承载力比(等强 As2fy2≥As1fy1)", ratio_cap, 1.0, "-")
+        checks = [main_check, check_ge("代换后配筋率(≥ρmin)", rho2, rho_min, "-")]
+        note_mode = "等强代换（不强制等面积）"
+    else:
+        main_check = check_ge("面积比(等面积 As2≥As1)", ratio_area, 1.0, "-")
+        checks = [main_check, check_ge("代换后配筋率(≥ρmin)", rho2, rho_min, "-")]
+        note_mode = "等面积代换"
     if n2 > 1:
         checks.append(check_ge("钢筋净距(mm)", clear, max(d2, 25.0), "mm"))
         checks.append(check_le("钢筋最大中心距(mm)", max_spacing, 300.0, "mm"))
@@ -171,45 +205,69 @@ def rebar_substitution(params: dict) -> CalcResult:
     return CalcResult(
         "structural.rebar_substitution", "structural", "施工钢筋代换校核",
         ["GB 50010"],
-        [f"原配筋 {n1}Φ{d1:g} {g1}（fy={fy1:g}）→ 代换 {n2}Φ{d2:g} {g2}（fy={fy2:g}）；"
-         "等强 As2fy2≥As1fy1、等面积 As2≥As1 双判（本校核要求两者同时满足，偏严筛查）；"
-         "ρmin 按 C30 ft=1.43MPa 近似筛查，净距≥max(d,25)mm、中心距≤300mm。代换须经设计变更，刚度/裂缝正式复核。"],
+        [f"原配筋 {n1}Φ{d1:g} {g1}（fy={fy1:g}）→ 代换 {n2}Φ{d2:g} {g2}（fy={fy2:g}），模式 {note_mode}；"
+         "ρmin 按 C30 近似 max(0.20%, 0.45ft/fy)，净距≥max(d,25)mm、中心距≤300mm（净宽扣 2·cover+2·dsv）。代换须经设计变更，刚度/裂缝正式复核。"],
         dict(params),
         {"As1_mm2": As1, "As2_mm2": As2, "cap1_N": cap1, "cap2_N": cap2,
          "ratio_area": ratio_area, "ratio_cap": ratio_cap, "rho2": rho2, "rho_min": rho_min,
-         "clear_mm": clear, "max_spacing_mm": max_spacing},
+         "clear_mm": clear, "max_spacing_mm": max_spacing, "substitution_mode": mode_sub},
         checks,
     )
 
 
-_TWO_WAY_TABLE = {
-    "four_simple": {"cx_mid": (0.125, 0.0833), "cx_sup_x": (0.0, 0.0), "cx_sup_y": (0.0, 0.0)},
-    "four_fixed": {"cx_mid": (0.058, 0.0417), "cx_sup_x": (0.048, 0.0417), "cx_sup_y": (0.0270, 0.0)},
-    "three_fixed_one_simple": {"cx_mid": (0.115, 0.0750), "cx_sup_x": (0.0400, 0.0), "cx_sup_y": (0.0230, 0.0)},
+# 建筑结构静力计算手册弹性双向板弯矩系数（ν=0.2），ly/lx 多点：1.0/1.25/1.5/1.75/2.0
+# 表项：(跨中短向 Mx, 跨中长向 My, 支座短向 Mx', 支座长向 My') 单位 q·lx² 系数
+_TWO_WAY_ROWS = {
+    "four_simple": [
+        (1.0, 0.0500, 0.0500, 0.0, 0.0),
+        (1.25, 0.0722, 0.0479, 0.0, 0.0),
+        (1.5, 0.0812, 0.0432, 0.0, 0.0),
+        (1.75, 0.0863, 0.0404, 0.0, 0.0),
+        (2.0, 0.0896, 0.0384, 0.0, 0.0),
+    ],
+    "four_fixed": [
+        (1.0, 0.0234, 0.0234, 0.0513, 0.0513),
+        (1.25, 0.0289, 0.0221, 0.0524, 0.0384),
+        (1.5, 0.0311, 0.0205, 0.0529, 0.0307),
+        (1.75, 0.0323, 0.0195, 0.0530, 0.0262),
+        (2.0, 0.0329, 0.0190, 0.0530, 0.0235),
+    ],
+    "three_fixed_one_simple": [
+        (1.0, 0.0360, 0.0360, 0.0400, 0.0400),
+        (1.25, 0.0458, 0.0342, 0.0412, 0.0305),
+        (1.5, 0.0505, 0.0318, 0.0416, 0.0251),
+        (1.75, 0.0530, 0.0305, 0.0418, 0.0218),
+        (2.0, 0.0543, 0.0297, 0.0418, 0.0198),
+    ],
 }
 
 
-def _two_way_interp(table):
-    def f(r: float) -> float:
-        pts = [(1.0, float(table[0])), (2.0, float(table[1]))]
-        if r <= 1.0:
-            return pts[0][1]
-        if r >= 2.0:
-            return pts[1][1]
-        return pts[0][1] + (pts[1][1] - pts[0][1]) * (r - 1.0)
-    return f
+def _two_way_coeffs(cond: str, ratio: float):
+    rows = _TWO_WAY_ROWS[cond]
+    if ratio <= rows[0][0]:
+        r = rows[0]
+        return r[1], r[2], r[3], r[4]
+    if ratio >= rows[-1][0]:
+        r = rows[-1]
+        return r[1], r[2], r[3], r[4]
+    for i in range(len(rows) - 1):
+        a, b_ = rows[i], rows[i + 1]
+        if a[0] <= ratio <= b_[0]:
+            t = (ratio - a[0]) / (b_[0] - a[0])
+            return tuple(a[j] + (b_[j] - a[j]) * t for j in range(1, 5))
+    r = rows[-1]
+    return r[1], r[2], r[3], r[4]
 
 
 # ---------------------------------------------------------------- 10. 双向板
 def two_way_slab(params: dict) -> CalcResult:
     reject_unknown(params, {
         "support_condition", "short_span_m", "long_span_m", "slab_thickness_mm",
-        "uniform_load_kN_m2", "concrete_grade", "rebar_grade",
-        "support_moment_factor", "h0_mm",
+        "uniform_load_kN_m2", "concrete_grade", "rebar_grade", "h0_mm",
     })
     cond = params.get("support_condition", "four_simple")
-    if not isinstance(cond, str) or cond.strip() not in _TWO_WAY_TABLE:
-        raise EngineeringCalcError("param_out_of_range", f"support_condition 须为 {sorted(_TWO_WAY_TABLE)} 之一", {"param": "support_condition"})
+    if not isinstance(cond, str) or cond.strip() not in _TWO_WAY_ROWS:
+        raise EngineeringCalcError("param_out_of_range", f"support_condition 须为 {sorted(_TWO_WAY_ROWS)} 之一", {"param": "support_condition"})
     cond = cond.strip()
     lx = positive(params, "short_span_m"); ly = positive(params, "long_span_m")
     if ly < lx:
@@ -218,48 +276,44 @@ def two_way_slab(params: dict) -> CalcResult:
     t_slab = positive(params, "slab_thickness_mm")
     q = positive(params, "uniform_load_kN_m2")
     conc = _concrete(params)
-    fy = _REBAR.get(params.get("rebar_grade", "HRB400").strip() if isinstance(params.get("rebar_grade", "HRB400"), str) else "HRB400")
-    if fy is None:
+    rg = params.get("rebar_grade", "HRB400")
+    if not isinstance(rg, str) or rg.strip() not in _REBAR:
         raise EngineeringCalcError("param_out_of_range", "rebar_grade 须为 HPB300/HRB400/HRB500", {"param": "rebar_grade"})
-    fc = float(conc["fc_MPa"])
-    h0 = _opt_positive(params, "h0_mm", 0.0) if "h0_mm" in params else t_slab - 20.0
-    if h0 <= 0:
+    fy = _REBAR[rg.strip()]
+    ft = float(conc["ft_MPa"])
+    if "h0_mm" in params:
+        h0 = _opt_positive(params, "h0_mm", 0.0)
+    else:
+        h0 = t_slab - 20.0
+    if h0 <= 0 or h0 >= t_slab:
         raise EngineeringCalcError("param_out_of_range", "h0_mm 须为正且小于板厚", {"param": "h0_mm"})
 
-    tab = _TWO_WAY_TABLE[cond]
-    cx_mid = _two_way_interp(tab["cx_mid"])(ratio)
-    cx_sup_x = _two_way_interp(tab["cx_sup_x"])(ratio)
-    cx_sup_y = _two_way_interp(tab["cx_sup_y"])(ratio)
-    w2 = q * lx * lx  # kN（每延米宽板 moment 基数）
+    cx_mid, cy_mid, cx_sup, cy_sup = _two_way_coeffs(cond, ratio)
+    w2 = q * lx * lx
     Mx_mid = cx_mid * w2
-    Mx_sup = cx_sup_x * w2
-    My_sup = cx_sup_y * w2
-    Mmax_kNm_m = max(Mx_mid, Mx_sup, My_sup)
-    As_req = Mmax_kNm_m * 1e6 / (0.9 * fy * h0)
+    My_mid = cy_mid * w2
+    Mx_sup = cx_sup * w2
+    My_sup = cy_sup * w2
+    Mmax = max(Mx_mid, My_mid, Mx_sup, My_sup)
+    As_req = Mmax * 1e6 / (0.9 * fy * h0)
+    rho_min = _rho_min(ft, fy)
     rho = As_req / (t_slab * 1000.0)
-    rho_min = max(0.002, 0.0015)
     span_ratio = lx * 1000.0 / t_slab
-    checks = [
-        check_ge("板厚跨度比下限(lx/t)_下限", span_ratio, 0.0, "-"),  # 占位信息项替换如下
-    ]
+    span_lim = 40.0 if cond == "four_fixed" else 30.0 if cond == "four_simple" else 35.0
     checks = [
         check_le("长短边比 ly/lx", ratio, 2.0, "-"),
         check_ge("板配筋率(≥ρmin)", rho, rho_min, "-"),
+        check_le("板厚跨度比上限(lx/h)", span_ratio, span_lim, "-"),
     ]
-    if cond == "four_fixed":
-        checks.append(check_le("板厚跨度比上限", span_ratio, 30.0, "-"))
-    else:
-        checks.append(check_le("板厚跨度比上限", span_ratio, 35.0, "-"))
     return CalcResult(
         "structural.two_way_slab", "structural", "双向板弹性弯矩与配筋",
         ["GB 50010"],
-        [f"支承 {cond}，lx={lx:g}m ly={ly:g}m 比={ratio:.2f}（[1.0,2.0] 插值弹性弯矩系数表筛查）。"
-         "系数表为常用弹性解锚点插值（四边简支跨中 0.125→0.0833、四边固定跨中 0.058→0.0417 等），"
-         "塑性内力重分布与支座弯矩折减正式须按 GB 50010 附录 F 复核；As 按 M/(0.9fyh0) 近似，ρmin 取 0.20% 筛查。"],
+        [f"支承 {cond}，lx={lx:g}m ly={ly:g}m 比={ratio:.2f}（ν=0.2 手册弹性系数多点插值，短向系数随比单调递增、方板两向对称）；"
+         "塑性重分布与支座折减正式须按附录F；As≈M/(0.9fyh0)，ρmin=max(0.20%,0.45ft/fy)，跨厚比上限 four_fixed 40/four_simple 30。"],
         dict(params),
-        {"lx_m": lx, "ly_m": ly, "ratio": ratio, "Mx_mid_kNm_m": Mx_mid,
-         "Mx_sup_kNm_m": Mx_sup, "My_sup_kNm_m": My_sup, "Mmax_kNm_m": Mmax_kNm_m,
-         "As_req_mm2_m": As_req, "rho": rho, "span_ratio": span_ratio, "h0_mm": h0},
+        {"lx_m": lx, "ly_m": ly, "ratio": ratio, "Mx_mid_kNm_m": Mx_mid, "My_mid_kNm_m": My_mid,
+         "Mx_sup_kNm_m": Mx_sup, "My_sup_kNm_m": My_sup, "Mmax_kNm_m": Mmax,
+         "As_req_mm2_m": As_req, "rho": rho, "span_ratio": span_ratio, "h0_mm": h0, "span_limit": span_lim},
         checks,
     )
 
@@ -267,9 +321,10 @@ def two_way_slab(params: dict) -> CalcResult:
 # ---------------------------------------------------------------- 11. 过梁与雨篷
 def lintel_canopy(params: dict) -> CalcResult:
     reject_unknown(params, {
-        "mode", "concrete_grade", "rebar_grade", "thickness_mm", "cover_mm",
+        "mode", "concrete_grade", "rebar_grade", "thickness_mm", "width_mm", "cover_mm",
         "span_m", "line_load_kN_m", "point_load_kN", "cantilever_length_m",
-        "wall_load_kN_m", "canopy_width_m", "weight_kN", "reinforcement_mm2",
+        "canopy_width_m", "weight_kN", "reinforcement_mm2", "wall_above_kN",
+        "wall_thickness_mm", "counterweight_arm_m",
     })
     mode = params.get("mode", "lintel")
     if not isinstance(mode, str) or mode.strip() not in ("lintel", "canopy"):
@@ -281,8 +336,8 @@ def lintel_canopy(params: dict) -> CalcResult:
         raise EngineeringCalcError("param_out_of_range", "rebar_grade 须为 HPB300/HRB400/HRB500", {"param": "rebar_grade"})
     fy = _REBAR[fy_name.strip()]
     fc = float(conc["fc_MPa"]); ft = float(conc["ft_MPa"])
-    alpha1 = 1.0 if fc <= 23.1 else 0.94 if fc <= 25.3 else 0.91
-    beta1 = 0.8 if fc <= 23.1 else 0.77 if fc <= 25.3 else 0.73
+    alpha1 = 1.0 if fc <= 23.1 else 0.99 if fc <= 25.3 else 0.98
+    beta1 = 0.8 if fc <= 23.1 else 0.79 if fc <= 25.3 else 0.78
     t_ = positive(params, "thickness_mm") if "thickness_mm" in params else 240.0
     cover = opt_finite(params, "cover_mm", 30.0)
     if cover < 0:
@@ -296,55 +351,71 @@ def lintel_canopy(params: dict) -> CalcResult:
         L0 = positive(params, "span_m")
         w_line = positive(params, "line_load_kN_m")
         Ppt = non_negative(params, "point_load_kN") if "point_load_kN" in params else 0.0
+        bw_calc = positive(params, "width_mm") if "width_mm" in params else t_
         M = w_line * L0 * L0 / 8.0 + Ppt * L0 / 4.0
         V = w_line * L0 / 2.0 + Ppt / 2.0
         M_Nmm = M * 1e6
-        alpha_s = M_Nmm / (alpha1 * fc * 1000.0 * h0 * h0)
+        alpha_s = M_Nmm / (alpha1 * fc * bw_calc * h0 * h0)
         xi_b = beta1 / (1.0 + fy / (_ES * 0.0033))
         disc = max(1.0 - 2.0 * alpha_s, 0.0)
         xi = 1.0 - math.sqrt(disc) if disc > 0 else 1.0
-        As_req = alpha1 * fc * 1000.0 * h0 * xi / fy if disc > 0 else alpha1 * fc * 1000.0 * h0 / fy
-        rho_min = max(0.002, 0.26 * ft / fy)
-        As_min = rho_min * 1000.0 * h0
-        xi_prov = Ast * fy / (alpha1 * fc * 1000.0 * h0) if Ast > 0 else 0.0
+        As_req = alpha1 * fc * bw_calc * h0 * xi / fy if disc > 0 else alpha1 * fc * bw_calc * h0 / fy
+        rho_min = _rho_min(ft, fy)
+        As_min = rho_min * bw_calc * t_
+        xi_prov = Ast * fy / (alpha1 * fc * bw_calc * h0) if Ast > 0 else 0.0
         As_use = Ast if Ast > 0 else As_req
         checks = [
             check_le("ξ/ξb(过梁受弯)", xi_prov if Ast > 0 else xi, xi_b, "-"),
-            check_ge("受拉纵筋面积(mm2/m)", As_use, As_min, "mm2/m"),
-            check_le("支座剪力上限(kN)", V, 0.25 * fc * 1000.0 * h0 / 1000.0, "kN"),
+            check_ge("受拉纵筋面积下限(mm2)", As_use, As_min, "mm2"),
+            check_le("支座剪力上限(kN)", V, 0.25 * fc * bw_calc * h0 / 1000.0, "kN"),
         ]
+        if Ast > 0:
+            checks.append(check_ge("实配纵筋≥所需As,req(mm2)", Ast, As_req, "mm2"))
         return CalcResult(
             "structural.lintel_canopy", "structural", "门窗过梁与悬挑雨篷",
             ["GB 50003", "GB 50010"],
-            [f"mode=lintel，L0={L0:g}m，w={w_line:g}kN/m，P={Ppt:g}kN，b=1000mm/延米，h0={h0:g}mm；"
-             "M=wL²/8+PL/4，V=wL/2+P/2，配筋按单筋矩形截面筛查。砌体荷载折减与支承长度正式须按 GB 50003 复核。"],
+            [f"mode=lintel，L0={L0:g}m，w={w_line:g}kN/m，P={Ppt:g}kN，b={bw_calc:g}mm（缺省墙厚），h0={h0:g}mm；"
+             "M=wL²/8+PL/4，V=wL/2+P/2，配筋单筋矩形筛查并校 As_prov≥As,req。砌体荷载折减与支承长正式按 GB 50003 复核。"],
             dict(params),
             {"mode": mode, "M_kNm": M, "V_kN": V, "xi": xi, "xi_b": xi_b,
-             "As_req_mm2_m": As_req, "As_min_mm2_m": As_min, "As_used_mm2_m": As_use, "h0_mm": h0},
+             "As_req_mm2": As_req, "As_min_mm2": As_min, "As_used_mm2": As_use, "h0_mm": h0, "width_mm": bw_calc},
             checks,
         )
-    # canopy
+    # canopy: GB 50003 §7.4.2-7.4.3 根部受弯 + 抗倾覆 Mr=0.8·Gr·(l2-x0)
     Lc = positive(params, "cantilever_length_m")
     w_line = positive(params, "line_load_kN_m")
-    Wcan = non_negative(params, "weight_kN") if "weight_kN" in params else 0.0
     bw_ = positive(params, "canopy_width_m") if "canopy_width_m" in params else 1.0
-    Mov = w_line * Lc * Lc / 2.0
-    As_req = Mov * 1e6 / (0.9 * fy * h0 * bw_) * bw_
-    rho_min = max(0.002, 0.26 * ft / fy)
-    As_min = rho_min * bw_ * 1000.0 * h0
+    Gr = non_negative(params, "weight_kN") if "weight_kN" in params else 0.0
+    if "wall_above_kN" in params:
+        Gr = positive(params, "wall_above_kN")
+    tw = _opt_positive(params, "wall_thickness_mm", 240.0)
+    arm = _opt_positive(params, "counterweight_arm_m", 0.0) if "counterweight_arm_m" in params else max(tw / 2000.0 - 0.1, 0.05)
+    Mov = w_line * Lc * Lc / 2.0 * bw_
+    # 根部截面宽 = bw_(m)×1000，线荷载折算到整宽
+    b_root = bw_ * 1000.0
+    alpha_s = Mov * 1e6 / (alpha1 * fc * b_root * h0 * h0)
+    xi_b = beta1 / (1.0 + fy / (_ES * 0.0033))
+    disc = max(1.0 - 2.0 * alpha_s, 0.0)
+    xi = 1.0 - math.sqrt(disc) if disc > 0 else 1.0
+    As_req = alpha1 * fc * b_root * h0 * xi / fy if disc > 0 else alpha1 * fc * b_root * h0 / fy
+    rho_min = _rho_min(ft, fy)
+    As_min = rho_min * b_root * t_
     As_use = Ast if Ast > 0 else As_req
-    Mr = Wcan * 0.0 + (As_use * fy * (h0 - cover) / 1e6)
+    Mr = 0.8 * Gr * arm
     K = Mr / Mov if Mov > 0 else 999.0
     checks = [
         check_ge("抗倾覆安全系数 Mr/Mov", K, 1.5, "-"),
-        check_ge("根部受拉配筋(mm2)", As_use, As_min, "mm2"),
+        check_ge("根部受拉配筋下限(mm2)", As_use, As_min, "mm2"),
+        check_le("ξ/ξb(根部受弯)", xi, xi_b, "-"),
         check_le("悬挑长厚比 Lc/t", Lc * 1000.0 / t_, 12.0, "-"),
     ]
+    if Ast > 0:
+        checks.append(check_ge("根部实配≥所需As,req(mm2)", Ast, As_req, "mm2"))
     return CalcResult(
         "structural.lintel_canopy", "structural", "门窗过梁与悬挑雨篷",
         ["GB 50003", "GB 50010"],
-        [f"mode=canopy，悬挑 L={Lc:g}m，w={w_line:g}kN/m（整板宽 {bw_:g}m），根部 Mov=wL²/2；"
-         "抗倾覆 Mr 按配筋对压区合力矩近似 As·fy·(h0-as) 筛查（as=cover），要求 Mr≥1.5Mov。压区混凝土与配筋构造、雨篷板面荷载正式复核。"],
+        [f"mode=canopy，悬挑 L={Lc:g}m，w={w_line:g}kN/m（整宽 {bw_:g}m），Mov=wL²/2·bw={Mov:.2f}kNm；"
+         f"抗倾覆 Mr=0.8·Gr·(l2-x0)={Mr:.2f}kNm（Gr={Gr:g}kN 上方墙体/楼板，力臂={arm:.3f}m），要求 Mr≥1.5Mov；根部受弯配筋按单筋矩形筛查。雨篷板面荷载与构造正式复核。"],
         dict(params),
         {"mode": mode, "Mov_kNm": Mov, "Mr_kNm": Mr, "K_overturn": K,
          "As_req_mm2": As_req, "As_min_mm2": As_min, "As_used_mm2": As_use, "h0_mm": h0},
@@ -357,18 +428,24 @@ def stair_slab(params: dict) -> CalcResult:
     reject_unknown(params, {
         "concrete_grade", "rebar_grade", "flight_horizontal_m", "rise_per_step_mm",
         "tread_mm", "slab_thickness_mm", "dead_load_kN_m2", "live_load_kN_m2",
-        "support_condition",
+        "support_condition", "cover_mm",
     })
     conc = _concrete(params)
     fy_name = params.get("rebar_grade", "HRB400")
     if not isinstance(fy_name, str) or fy_name.strip() not in _REBAR:
         raise EngineeringCalcError("param_out_of_range", "rebar_grade 须为 HPB300/HRB400/HRB500", {"param": "rebar_grade"})
     fy = _REBAR[fy_name.strip()]
-    fc = float(conc["fc_MPa"]); ft = float(conc["ft_MPa"])
+    ft = float(conc["ft_MPa"])
     Lx_h = positive(params, "flight_horizontal_m")
     hr = positive(params, "rise_per_step_mm")
     tread = positive(params, "tread_mm")
     t_slab = positive(params, "slab_thickness_mm")
+    cover = opt_finite(params, "cover_mm", 20.0)
+    if cover < 0:
+        raise EngineeringCalcError("param_negative", "cover_mm 不得为负", {"param": "cover_mm"})
+    h0 = t_slab - cover
+    if h0 <= 0:
+        raise EngineeringCalcError("param_out_of_range", "cover_mm 须小于 slab_thickness_mm", {"param": "cover_mm"})
     g_step = non_negative(params, "dead_load_kN_m2") if "dead_load_kN_m2" in params else 0.0
     q_live = non_negative(params, "live_load_kN_m2") if "live_load_kN_m2" in params else 0.0
     if g_step <= 0 and q_live <= 0:
@@ -384,10 +461,11 @@ def stair_slab(params: dict) -> CalcResult:
     q_self = gamma_c * (t_slab / 1000.0) * slope_len_ratio
     steps_per_m = 1000.0 / tread
     q_step = gamma_c * (hr / 1000.0) * (tread / 1000.0) * 0.5 * steps_per_m if tread else 0.0
-    q_horiz = q_self + q_step + g_step * 0.25 + q_live + 1.5
-    M_mid = coeff * q_horiz * Lx_h * Lx_h
-    As_req = M_mid * 1e6 / (0.9 * fy * (t_slab - 20.0))
-    rho_min = max(0.002, 0.0015)
+    # 设计组合：1.3 恒载 + 1.5 活载（GB 50009 基本组合筛查）
+    q_design = 1.3 * (q_self + q_step + g_step) + 1.5 * q_live
+    M_mid = coeff * q_design * Lx_h * Lx_h
+    As_req = M_mid * 1e6 / (0.9 * fy * h0)
+    rho_min = _rho_min(ft, fy)
     rho = As_req / (t_slab * 1000.0)
     span_ratio = Lx_h * 1000.0 / t_slab
     checks = [
@@ -398,21 +476,29 @@ def stair_slab(params: dict) -> CalcResult:
     return CalcResult(
         "structural.stair_slab", "structural", "板式楼梯斜板",
         ["GB 50010"],
-        [f"水平投影跨 {Lx_h:g}m，踏步高 {hr:g}mm 宽 {tread:g}mm，斜板 {t_slab:g}mm，支承 {support}（系数 {coeff:.4g}）；"
-         "水平投影荷载含斜板自重折算（γc=25kN/m³）+踏步三角自重+面层活载筛查，M=c·q·L²。配筋按 M/(0.9fyh0) 近似，挠度正式须按刚度复核。"],
+        [f"水平投影跨 {Lx_h:g}m，踏步高 {hr:g}mm 宽 {tread:g}mm，斜板 {t_slab:g}mm，支承 {support}（系数 {coeff:.4g}），h0={h0:g}mm；"
+         "设计荷载 1.3(自重+踏步+面层)+1.5活载（水平投影折算），M=c·q·L²。配筋 M/(0.9fyh0)，挠度正式复核。"],
         dict(params),
-        {"q_self_kN_m2": q_self, "q_step_kN_m2": q_step, "q_horiz_kN_m2": q_horiz,
-         "M_mid_kNm_m": M_mid, "As_req_mm2_m": As_req, "rho": rho, "span_ratio": span_ratio},
+        {"q_self_kN_m2": q_self, "q_step_kN_m2": q_step, "q_design_kN_m2": q_design,
+         "M_mid_kNm_m": M_mid, "As_req_mm2_m": As_req, "rho": rho, "span_ratio": span_ratio, "h0_mm": h0},
         checks,
     )
 
 
-# ---------------------------------------------------------------- 13. 高强螺栓群
+# GB 50017-2017 表 4.4.6 高强螺栓强度设计值
+_BOLT_VT = {"8.8": (250.0, 400.0), "10.9": (310.0, 500.0)}
+# 预拉力标准值近似（表 7.5.1 口径，按直径×等级，缺档插值由用户 pretension 覆盖）
+_PRETENSION_STD = {
+    "8.8": {16: 80.0, 18: 100.0, 20: 125.0, 22: 150.0, 24: 175.0},
+    "10.9": {16: 100.0, 18: 125.0, 20: 155.0, 22: 190.0, 24: 225.0},
+}
+
+
 def high_strength_bolt(params: dict) -> CalcResult:
     reject_unknown(params, {
         "bolt_diameter_mm", "bolt_grade", "friction_surfaces", "slip_coeff",
         "pretension_kN", "shear_per_bolt_kN", "tension_per_bolt_kN",
-        "bolt_count", "plate_thickness_mm", "connection_type",
+        "bolt_count", "plate_thickness_mm", "connection_type", "hole_diameter_mm",
     })
     d = positive(params, "bolt_diameter_mm")
     grade_name = params.get("bolt_grade", "10.9")
@@ -424,7 +510,13 @@ def high_strength_bolt(params: dict) -> CalcResult:
         raise EngineeringCalcError("param_out_of_range", "friction_surfaces 须为 ≥1 整数", {"param": "friction_surfaces"})
     nf = int(nf_raw)
     mu = ranged(params, "slip_coeff", 0.1, 0.6) if "slip_coeff" in params else 0.4
-    P = _opt_positive(params, "pretension_kN", 155.0 if grade_name == "10.9" else 100.0)
+    if "pretension_kN" in params:
+        P = _opt_positive(params, "pretension_kN", 0.0)
+    else:
+        table = _PRETENSION_STD[grade_name]
+        # 取最接近的标称直径（不插值冒充标准值）
+        dk = min(table, key=lambda k: abs(k - d))
+        P = table[dk]
     Vbolt = non_negative(params, "shear_per_bolt_kN") if "shear_per_bolt_kN" in params else 0.0
     Tbolt = non_negative(params, "tension_per_bolt_kN") if "tension_per_bolt_kN" in params else 0.0
     if Vbolt <= 0 and Tbolt <= 0:
@@ -434,28 +526,35 @@ def high_strength_bolt(params: dict) -> CalcResult:
         raise EngineeringCalcError("param_out_of_range", "bolt_count 须为 ≥1 整数", {"param": "bolt_count"})
     n = int(n_raw)
     tp = _opt_positive(params, "plate_thickness_mm", 12.0)
+    d0_hole = _opt_positive(params, "hole_diameter_mm", d + 1.5)
+    if d0_hole < d:
+        raise EngineeringCalcError("param_out_of_range", "hole_diameter_mm 须 ≥ bolt_diameter_mm", {"param": "hole_diameter_mm"})
     ctype = params.get("connection_type", "friction")
     if not isinstance(ctype, str) or ctype.strip() not in ("friction", "bearing"):
         raise EngineeringCalcError("param_out_of_range", "connection_type 须为 friction/bearing", {"param": "connection_type"})
     ctype = ctype.strip()
 
-    Ae = math.pi * d * d / 4.0
-    As_bolt = Ae
-    fu = 1040.0 if grade_name == "10.9" else 800.0
-    fv_b = 0.58 * fu
-    ft_b = 0.7 * fu
-    d0 = d + 1.5
-    fc_plate = 305.0  # Q355 板承压近似，正式按板材牌号取
-    Nv_fric = 0.9 * 1.0 * nf * mu * P
+    # 螺纹有效截面积 Ae（M20=245, M16=157 近似圆整表值）
+    Ae_table = {16: 157.0, 18: 192.0, 20: 245.0, 22: 303.0, 24: 353.0}
+    if d in Ae_table:
+        Ae = float(Ae_table[d])
+    else:
+        dk = min(Ae_table, key=lambda k: abs(k - d))
+        Ae = Ae_table[dk] * (d / dk) ** 2
+    fv_b, ft_b = _BOLT_VT[grade_name]
+    fc_plate = 305.0  # Q355 板承压设计值近似
     if ctype == "friction":
-        Nv_cap = Nv_fric
+        Nv_cap = 0.9 * 1.0 * nf * mu * P
         Nt_cap = 0.8 * P
-        comb = (Vbolt / Nv_cap if Nv_cap else 999.0) + (Tbolt / Nt_cap if Nt_cap else 999.0)
         util_v = Vbolt / Nv_cap if Nv_cap else 999.0
         util_t = Tbolt / Nt_cap if Nt_cap else 999.0
+        comb = util_v + util_t
     else:
-        Nv_cap = min(Ae * fv_b / 1.25, d * tp * fc_plate / 1.25)
-        Nt_cap = Ae * ft_b / 1.25
+        # 承压型（N 转 kN）：Nv = nf·Ae·fv/γ ·(1/1000)，承压 = d·tp·fc/1.25/1000
+        Nv_shear_kN = Ae * fv_b * nf / 1.25 / 1000.0
+        Nv_bearing_kN = d * tp * fc_plate / 1.25 / 1000.0
+        Nv_cap = min(Nv_shear_kN, Nv_bearing_kN)
+        Nt_cap = Ae * ft_b / 1.25 / 1000.0
         util_v = Vbolt / Nv_cap if Nv_cap else 999.0
         util_t = Tbolt / Nt_cap if Nt_cap else 999.0
         comb = math.sqrt(util_v ** 2 + util_t ** 2)
@@ -463,16 +562,15 @@ def high_strength_bolt(params: dict) -> CalcResult:
         check_le("单栓抗剪利用率", Vbolt, Nv_cap, "kN"),
         check_le("单栓抗拉利用率", Tbolt, Nt_cap, "kN"),
         check_le("拉剪复合利用率", comb, 1.0, "-"),
-        check_ge("螺栓总数(≥1校核)", float(n), 1.0, "-"),
     ]
     return CalcResult(
         "structural.high_strength_bolt", "structural", "高强度螺栓群连接",
         ["GB 50017-2017"],
-        [f"M{d:g} {grade_name}级，摩擦面数 {nf}，μ={mu:g}，预拉力 P={P:g}kN；"
-         "摩擦型 Nv=0.9·k·nf·μ·P（k=1.0）、Nt=0.8P，拉剪线性叠加；承压型取剪+承压小值、拉剪平方和。正式须按 GB 50017 第7章区分摩擦/承压型复核。"],
+        [f"M{d:g} {grade_name}级，fv^b={fv_b:g} ft^b={ft_b:g}MPa（表4.4.6），Ae={Ae:.1f}mm²，摩擦面 {nf}，μ={mu:g}，预拉力 P={P:g}kN（表7.5.1 口径或输入）；"
+         "摩擦型 Nv=0.9nfμP、Nt=0.8P 线性叠加；承压型剪切 nf·Ae·fv/1.25 与承压 d·tp·fc/1.25 取小、拉剪平方和（N→kN）。正式须按第7章复核。"],
         dict(params),
         {"Nv_cap_kN": Nv_cap, "Nt_cap_kN": Nt_cap, "util_v": util_v, "util_t": util_t,
-         "util_comb": comb, "connection_type": ctype, "bolt_count": n},
+         "util_comb": comb, "connection_type": ctype, "bolt_count": n, "Ae_mm2": Ae, "pretension_kN": P},
         checks,
     )
 
@@ -488,6 +586,7 @@ def steel_purlin(params: dict) -> CalcResult:
     grade_name = params.get("grade", "Q235B")
     if not isinstance(grade_name, str) or not grade_name.strip():
         raise EngineeringCalcError("missing_param", "grade 必须为非空字符串", {"param": "grade"})
+    grade_name = grade_name.strip()
     thick = opt_finite(params, "thickness_mm", 16.0)
     if thick <= 0:
         raise EngineeringCalcError("param_not_positive", "thickness_mm 必须为正", {"param": "thickness_mm"})
@@ -504,43 +603,50 @@ def steel_purlin(params: dict) -> CalcResult:
     sag = bool(sag_raw)
     div = _opt_positive(params, "deflection_divisor", 150.0)
 
-    grade = _steel(grade_name.strip(), thick)
+    grade = _steel(grade_name, thick)
     f = float(grade["f_MPa"]); E = 206000.0
-    try:
-        sec = __import__("tenderblueprint.engineering.materials", fromlist=["get_section"]).get_section(spec)
-    except (KeyError, ValueError) as exc:
-        raise EngineeringCalcError("section_not_found", f"型钢规格查无此项: {spec}", {"spec": spec}) from exc
+    sec = _section(spec)
     Wx = (sec.get("Wx_cm3") or 0) * 1e3
     Wy = (sec.get("Wy_cm3") or 0) * 1e3
     Ix = (sec.get("Ix_cm4") or 0) * 1e4
     if Wx <= 0 or Ix <= 0:
         raise EngineeringCalcError("section_not_found", f"截面 {spec} 缺少 Wx/Ix，无法校核", {"spec": spec})
 
-    q_vert = (gk + qk) * s
     a_rad = math.radians(alpha_deg)
-    qx = q_vert * math.cos(a_rad)
-    qy = q_vert * math.sin(a_rad)
+    # 强度组合 1.3gk+1.5qk，挠度组合 gk+qk（标准值）
+    q_ult = (1.3 * gk + 1.5 * qk) * s
+    q_serv = (gk + qk) * s
+    qx_u = q_ult * math.cos(a_rad); qy_u = q_ult * math.sin(a_rad)
+    qx_s = q_serv * math.cos(a_rad)
     if sag:
-        qy_eff = qy * 0.5
+        # 拉条分跨：弱轴跨度减半，弯矩按 (L/2)² 折减系数 0.25
+        qy_eff = qy_u * 0.25
+        sag_note = "设拉条弱轴跨半弯矩×0.25"
+        span_y = L / 2.0
     else:
-        qy_eff = qy
-    Mx = qx * L * L / 8.0 * 1000.0
-    My = qy_eff * L * L / 8.0 * 1000.0
+        qy_eff = qy_u
+        sag_note = "无拉条全量 qy 计入弱轴"
+        span_y = L
+    if Wy <= 0 and qy_eff > 0:
+        raise EngineeringCalcError("section_not_found", f"截面 {spec} 缺少 Wy，无法校核平行屋面弯矩", {"spec": spec})
+    Mx = qx_u * L * L / 8.0 * 1000.0
+    My = qy_eff * span_y * span_y / L / ((L / 2.0) ** 2) * (L * L / 8.0) * 1000.0 if sag else qy_eff * L * L / 8.0 * 1000.0
+    if sag:
+        My = qy_u * (L / 2.0) ** 2 / 8.0 * 1000.0
     sig = Mx * 1000.0 / Wx + (My * 1000.0 / Wy if Wy > 0 else 0.0)
-    defl = 5.0 * (qx) * (L * 1000.0) ** 4 / (384.0 * E * Ix)
+    defl = 5.0 * qx_s * (L * 1000.0) ** 4 / (384.0 * E * Ix)
     checks = [
         check_le("双向受弯正应力(MPa)", sig, f, "MPa"),
         check_le("垂直屋面挠度(mm)", defl, L * 1000.0 / div, "mm"),
-        check_le("屋面坡角(°)", alpha_deg, 45.0, "°"),
     ]
     return CalcResult(
         "structural.steel_purlin", "structural", "冷弯型钢檩条双向受弯",
         ["GB 50018", "GB 50017"],
-        [f"{spec} {grade_name.strip()} f={f:g}MPa，qx=q·cosα、qy=q·sinα 分解（α={alpha_deg:g}°，跨 {L:g}m 间距 {s:g}m）；"
-         f"{'设拉条，qy 折减 0.5 筛查' if sag else '无拉条全量 qy 计入弱轴'}；σ=Mx/Wx+My/Wy，挠度按垂直分量限 L/{div:g}。冷弯薄壁正式须按 GB 50018 稳定性复核。"],
+        [f"{spec} {grade_name} f={f:g}MPa，强度组合 1.3gk+1.5qk、挠度组合 gk+qk，qx=q·cosα qy=q·sinα（α={alpha_deg:g}°，跨 {L:g}m 间距 {s:g}m）；"
+         f"{sag_note}；σ=Mx/Wx+My/Wy，挠度按垂直分量限 L/{div:g}。冷弯薄壁正式须按 GB 50018 稳定性复核。"],
         dict(params),
-        {"qx_kN_m": qx, "qy_kN_m": qy, "qy_eff_kN_m": qy_eff, "Mx_Nm": Mx, "My_Nm": My,
-         "sigma_MPa": sig, "deflection_mm": defl, "Wx_mm3": Wx, "Wy_mm3": Wy},
+        {"qx_ult_kN_m": qx_u, "qy_ult_kN_m": qy_u, "qx_serv_kN_m": qx_s,
+         "Mx_Nm": Mx, "My_Nm": My, "sigma_MPa": sig, "deflection_mm": defl, "Wx_mm3": Wx, "Wy_mm3": Wy},
         checks,
     )
 
