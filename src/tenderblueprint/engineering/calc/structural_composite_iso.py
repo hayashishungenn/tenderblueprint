@@ -26,6 +26,7 @@ from .base import (
 
 _REBAR_FY = {"HPB300": 270.0, "HRB400": 360.0, "HRB500": 435.0}
 _ES = 200000.0
+_EP_STRAND = 195000.0  # 预应力钢绞线弹性模量（GB 50010 表 4.2.2）
 
 
 def _concrete(params: dict, default: str = "C30") -> dict:
@@ -113,11 +114,16 @@ def cfst_column(params: dict) -> CalcResult:
         raise EngineeringCalcError("param_out_of_range", "钢管/混凝土面积计算无效")
     alpha_sc = As / Ac
     theta = alpha_sc * f / fc if fc > 0 else 0.0
-    # GB 50936-2014 §6.1.2：圆管 B=0.177ρ^0.902θ^0.12 + (9.99ρ+7.51)θ^0.12（φ=1 筛查近似）；
-    # 工程筛查采用规范组合强度近似式 fsc=(1.212+ Bθ + Cθ²)·fc，系数按本模块声明口径取 B=0.20、C=0.02（圆管估算）
-    # 为避免伪造规范系数，此处用 GB 50936 式(6.1.2-2) 的常用工程化表达并在假设中完整声明。
-    Bcoef = 0.20
-    Ccoef = 0.02
+    # GB 50936-2014 表 6.1.2：fsc=(1.212+B·θ+C·θ²)·fc 系数按钢材屈服强度 fy 与混凝土强度 fc 表定：
+    # 圆管 B=0.176·fy/213+0.974、C=−0.104·fc/14.4+0.031；方管 B=0.131·fy/213+0.723、C=−0.070·fc/14.4+0.026
+    # 此处 fy 取钢材牌号屈服强度（Q355B=355、Q235B=235），f 为设计强度（材料库厚度分组）
+    fy_y = 235.0 if f <= 215 else 355.0
+    if shape == "circular":
+        Bcoef = 0.176 * fy_y / 213.0 + 0.974
+        Ccoef = -0.104 * fc / 14.4 + 0.031
+    else:
+        Bcoef = 0.131 * fy_y / 213.0 + 0.723
+        Ccoef = -0.070 * fc / 14.4 + 0.026
     f_sc = (1.212 + Bcoef * theta + Ccoef * theta * theta) * fc
     Asc_eff = As + Ac
     N0 = Asc_eff * f_sc / 1000.0
@@ -134,8 +140,8 @@ def cfst_column(params: dict) -> CalcResult:
     return CalcResult(
         "structural.cfst_column", "structural", "钢管混凝土柱套箍系数与轴压承载力",
         ["GB 50936-2014"],
-        [f"{shape}，{conc.get('grade', 'C30')} fc={fc:g}MPa 钢材 f={f:g}MPa；As={As:.0f}mm² Ac={Ac:.0f}mm² Asc={Asc_eff:.0f}mm²；"
-         f"αsc={alpha_sc:.4f}、θ=αsc·f/fc={theta:.3f}；fsc=(1.212+{Bcoef:g}θ+{Ccoef:g}θ²)fc={f_sc:.2f}MPa（GB 50936 §6.1 套箍效应筛查，系数为本模块工程声明口径）；"
+        [f"{shape}，{conc.get('grade', 'C30')} fc={fc:g}MPa 钢材 f={f:g}MPa fy={fy_y:g}MPa；As={As:.0f}mm² Ac={Ac:.0f}mm² Asc={Asc_eff:.0f}mm²；"
+         f"αsc={alpha_sc:.4f}、θ=αsc·f/fc={theta:.3f}；fsc=(1.212+{Bcoef:.4f}θ+{Ccoef:.4f}θ²)fc={f_sc:.2f}MPa（GB 50936-2014 表6.1.2 系数）；"
          f"N0={N0:.1f}kN，λ={lam:.1f} φl={phi_l:.4f} 折减后 {N_phi:.1f}kN。正式须按 §6.1 压弯相关与长细比限值复核。"],
         dict(params),
         {"alpha_sc": alpha_sc, "theta": theta, "f_sc_MPa": f_sc, "N0_kN": N0,
@@ -174,21 +180,29 @@ def src_column(params: dict) -> CalcResult:
 
     alpha = Aa / (Aa + Ac)
     mu_N = N * 1000.0 / (fc * Ac + f * Aa)
-    # 叠加估算轴压承载力 Nsc = fc·Ac + f·Aa（JGJ 138 §6.3.1 稳定性系数入正式复核，此处取 1.0 筛查上限）
-    Nsc = (fc * Ac + f * Aa) / 1000.0
+    # 叠加估算轴压承载力 Nu = fc·Ac + f·Aa（JGJ 138 §6.3.1 稳定性系数入正式复核，此处取 1.0 筛查上限）
+    Nu = (fc * Ac + f * Aa) / 1000.0
+    # 压弯相关筛查：Mu 按型钢塑性弯矩 + 混凝土矩形应力块估算（简化叠加，分量取整截面）
+    # Mu,steel ≈ f·Aa·(hd/4)（型钢抗弯贡献近似）；Mu,conc ≈ 0.25·fc·Ac·hd（矩形块至轴线弯矩近似）
+    Mu_est = (f * Aa * (hd / 4.0) + 0.25 * fc * Ac * hd) / 1e6 if hd > 0 else 0.0
+    Mu_est = max(Mu_est, 1e-9)
+    interaction = (N / Nu if Nu > 0 else 0.0) + (M / Mu_est if Mu_est > 0 else 0.0)
+    Nsc = Nu
     checks = [
         check_ge("型钢含钢率(合理区间下限)", alpha, 0.04, "-"),
         check_le("型钢含钢率(合理区间上限)", alpha, 0.15, "-"),
         check_le("组合轴压比 μN", mu_N, lim, "-"),
+        check_le("压弯相关 N/Nu+M/Mu", interaction, 1.0, "-"),
     ]
     return CalcResult(
         "structural.src_column", "structural", "型钢混凝土 SRC 柱含钢率与承载力",
         ["JGJ 138-2016"],
         [f"型钢 {sec.get('spec')} Aa={Aa:.0f}mm²，{conc.get('grade', 'C30')} fc={fc:g}MPa、型钢 f={f:g}MPa，Ac={Ac:.0f}mm²；"
-         f"含钢率 α={alpha:.4f}（JGJ 138 §6.3 合理区间 4%–15% 筛查）；μN=N/(fcAc+fAa)={mu_N:.4f}≤{lim:g}；叠加承载力估算 {Nsc:.1f}kN。"
-         "压弯须按 §6.3.5 全截面复核，含钢率超限改截面或混凝土强度。"],
+         f"含钢率 α={alpha:.4f}（JGJ 138 §6.3 合理区间 4%–15% 筛查）；μN=N/(fcAc+fAa)={mu_N:.4f}≤{lim:g}；叠加轴压承载力 Nu={Nu:.1f}kN，压弯交互 N/Nu+M/Mu={interaction:.4f}≤1.0（Mu 估算 {Mu_est:.1f}kN·m）。"
+         "压弯正式须按 §6.3.5 全截面复核，含钢率超限改截面或混凝土强度。"],
         dict(params),
-        {"alpha": alpha, "mu_N": mu_N, "axial_ratio_limit": lim, "Nsc_kN": Nsc,
+        {"alpha": alpha, "mu_N": mu_N, "axial_ratio_limit": lim, "Nsc_kN": Nsc, "Nu_kN": Nu,
+         "Mu_kNm": Mu_est, "interaction_N_M": interaction,
          "Aa_mm2": Aa, "Ac_mm2": Ac, "fc_MPa": fc, "f_MPa": f},
         checks,
     )
@@ -197,7 +211,7 @@ def src_column(params: dict) -> CalcResult:
 # ---------------------------------------------------------------- 15. 组合梁栓钉抗剪连接
 def composite_beam_stud(params: dict) -> CalcResult:
     reject_unknown(params, {
-        "concrete_grade", "steel_grade", "stud_diameter_mm", "stud_tensile_design_kN",
+        "concrete_grade", "steel_grade", "stud_diameter_mm", "stud_tensile_strength_MPa",
         "beam_steel_area_mm2", "concrete_slab_thickness_mm", "effective_width_mm",
         "shear_span_length_m", "provided_stud_count", "stud_height_mm",
     })
@@ -217,10 +231,10 @@ def composite_beam_stud(params: dict) -> CalcResult:
     if int(nf_raw) != nf_raw or nf_raw < 0:
         raise EngineeringCalcError("param_out_of_range", "provided_stud_count 须为 ≥0 整数", {"param": "provided_stud_count"})
     nf_prov = int(nf_raw)
-    fat = positive(params, "stud_tensile_design_kN")
+    fat = positive(params, "stud_tensile_strength_MPa")
 
     Nv1 = 0.43 * Ast * math.sqrt(Ec * fc) / 1000.0
-    Nv2 = 0.7 * Ast * fat
+    Nv2 = 0.7 * Ast * fat / 1000.0
     Nvc = min(Nv1, Nv2)
     Vs = min(As_beam * f, be * hc * fc) / 1000.0
     nf_req = math.ceil(Vs / Nvc) if Nvc > 0 and Vs > 0 else 0
@@ -229,7 +243,7 @@ def composite_beam_stud(params: dict) -> CalcResult:
         "structural.composite_beam_stud", "structural", "组合梁/组合楼板栓钉抗剪连接",
         ["JGJ 138-2016"],
         [f"栓钉 d={d:g}mm As={Ast:.1f}mm²，{conc.get('grade', 'C30')} Ec={Ec:g}MPa fc={fc:g}MPa；"
-         f"Nv^c=min(0.43As√(Ec·fc), 0.7As·fat)={Nvc:.2f}kN（fat={fat:g}MPa，JGJ 138 §6.5.1）；纵向剪力 Vs=min(As·f, be·hc·fc)={Vs:.1f}kN；"
+         f"Nv^c=min(0.43As√(Ec·fc), 0.7As·fat)/1000={Nvc:.2f}kN（fat={fat:g}MPa 栓钉抗拉强度设计值，JGJ 138 §6.5.1）；纵向剪力 Vs=min(As·f, be·hc·fc)={Vs:.1f}kN；"
          f"所需栓钉 nf=⌈Vs/Nv^c⌉={nf_req}，实配 {nf_prov}。栓钉高度 {h_stud:g}mm≥4d。正式须按剪跨区段布置与抗拔复核。"],
         dict(params),
         {"Nv_c_kN": Nvc, "Vs_kN": Vs, "nf_required": float(nf_req), "nf_provided": float(nf_prov),
@@ -271,17 +285,18 @@ def prestressed_beam(params: dict) -> CalcResult:
     if not isinstance(relax, str) or relax.strip().lower() not in ("low", "normal"):
         raise EngineeringCalcError("param_out_of_range", "relaxation_grade 须为 low/normal", {"param": "relaxation_grade"})
     relax = relax.strip().lower()
-    d_shrink = positive(params, "shrinkage_loss_MPa") if "shrinkage_loss_MPa" in params else 0.0
-    d_temp = positive(params, "temperature_drop_loss_MPa") if "temperature_drop_loss_MPa" in params else 0.0
-    sigma_t = positive(params, "tension_load_MPa") if "tension_load_MPa" in params else 0.0
+    # 可选/可零损失项改 non_negative（允许 0 表示不计该项），张拉长度 Lt 显式声明为张拉端至锚固端长度
+    d_shrink = non_negative(params, "shrinkage_loss_MPa") if "shrinkage_loss_MPa" in params else 0.0
+    d_temp = non_negative(params, "temperature_drop_loss_MPa") if "temperature_drop_loss_MPa" in params else 0.0
+    sigma_t = non_negative(params, "tension_load_MPa") if "tension_load_MPa" in params else 0.0
     M = positive(params, "moment_design_kNm")
     A_eff = positive(params, "effective_area_mm2") if "effective_area_mm2" in params else b * h
 
     # GB 50010 §10.5 预应力损失近似（先张/后张筛查口径）：
-    # σl1 锚具变形 = slip·Es/Lt；σl2 摩擦 = σcon·(1-exp(-(μθ+kx))) 以简化长度近似；
-    # σl3 温差、σl4 松弛、σl5 收缩徐变（混凝土收缩徐变按输入或估算）与 σl6 螺旋钢筋（不计）
-    sigma_l1 = slip * _ES / (Lt * 1000.0) if Lt > 0 else 0.0
-    sigma_l2 = sigma_con * (1.0 - math.exp(-(mu_f * theta + 0.0015 * Lt * 1000.0 / 1000.0))) if Lt > 0 else 0.0
+    # σl1 锚具变形 = slip·Ep/Lt（钢绞线 Ep=195000 MPa）；σl2 摩擦 = σcon·(1-exp(-(μθ+kx)))；
+    # σl3 温差、σl4 松弛、σl5 收缩徐变（按输入，0 表示不计）与 σl6 螺旋钢筋（不计）
+    sigma_l1 = slip * _EP_STRAND / (Lt * 1000.0) if Lt > 0 else 0.0
+    sigma_l2 = sigma_con * (1.0 - math.exp(-(mu_f * theta + 0.0015 * Lt))) if Lt > 0 else 0.0
     sigma_l3 = d_temp
     sigma_l4 = (0.03 if relax == "low" else 0.05) * sigma_con
     sigma_l5 = d_shrink
@@ -303,8 +318,8 @@ def prestressed_beam(params: dict) -> CalcResult:
     return CalcResult(
         "structural.prestressed_beam", "structural", "预应力混凝土梁损失、抗裂与承载力",
         ["GB 50010"],
-        [f"{conc.get('grade', 'C30')} fc={fc:g}MPa，σcon={sigma_con:g}MPa；σl1(锚具)={sigma_l1:.1f}、σl2(摩擦)={sigma_l2:.1f}、σl3(温差)={sigma_l3:.1f}、σl4(松弛{relax})={sigma_l4:.1f}、σl5(收缩徐变)={sigma_l5:.1f}，Σσl={sigma_l:.1f}MPa（GB 50010 §10.5 筛查）；"
-         f"σpc={sigma_pc:.1f}MPa，平均预压 {sigma_pc_avg:.2f}MPa，抗裂残余 {crack_res:.2f}MPa≤0（二级抗裂筛查）；Mu 估算 {Mu:.1f}kN·m。正式须按 §10.5 分阶段与裂缝宽度复核。"],
+        [f"{conc.get('grade', 'C30')} fc={fc:g}MPa，σcon={sigma_con:g}MPa，张拉长度 Lt={Lt:g}m（张拉端至锚固端，σl1 按 Ep=195000MPa）；σl1(锚具)={sigma_l1:.1f}、σl2(摩擦)={sigma_l2:.1f}、σl3(温差)={sigma_l3:.1f}、σl4(松弛{relax})={sigma_l4:.1f}、σl5(收缩徐变)={sigma_l5:.1f}，Σσl={sigma_l:.1f}MPa（GB 50010 §10.5 筛查）；"
+         f"σpc={sigma_pc:.1f}MPa，平均预压 {sigma_pc_avg:.2f}MPa（抗裂口径 σpc,avg≥σt 二级抗裂），抗裂残余 {crack_res:.2f}MPa；Mu 估算 {Mu:.1f}kN·m。正式须按 §10.5 分阶段与裂缝宽度复核。"],
         dict(params),
         {"sigma_l_MPa": sigma_l, "sigma_l1_MPa": sigma_l1, "sigma_l2_MPa": sigma_l2,
          "sigma_l4_MPa": sigma_l4, "sigma_pc_MPa": sigma_pc, "sigma_pc_avg_MPa": sigma_pc_avg,
@@ -320,6 +335,7 @@ def pile_group_settlement(params: dict) -> CalcResult:
         "layers", "tip_resistance_kPa", "group_efficiency", "vertical_load_kN",
         "cap_thickness_mm", "cap_width_m", "cap_length_m", "punching_load_kN",
         "soil_modulus_MPa", "allowable_settlement_mm", "equivalent_depth_m",
+        "col_b_mm", "col_h_mm", "concrete_grade", "safety_factor",
     })
     d = positive(params, "pile_diameter_mm")
     n_raw = req_finite(params, "pile_count")
@@ -355,22 +371,25 @@ def pile_group_settlement(params: dict) -> CalcResult:
     # 等效作用深度：桩端下浅层近似（JGJ 94 §5.5 等效作用分层总和法筛查口径）
     ze = positive(params, "equivalent_depth_m") if "equivalent_depth_m" in params else max(L, total_t)
 
+    # JGJ 94-2008 §5.3.5：单桩竖向极限承载力标准值 Quk = u·Σqsik·li + qpa·Ap；特征值 Ra = Quk/K（K 默认 2.0，可由 safety_factor 覆盖）
     Ap = math.pi * d * d / 4.0 / 1e6  # m²
-    Ra = u * qs_sum + qpa * Ap
+    Quk = u * qs_sum + qpa * Ap
+    K_safe = positive(params, "safety_factor") if "safety_factor" in params else 2.0
+    Ra = Quk / K_safe
     R_group = eta_g * n * Ra
-    # 承台冲切（近似）：Fl ≤ 0.7·ft·um·h0，um 取 (b+d)·2 控制，ft 按 C30 1.43 筛查须输入时覆盖
-    ft_cap = 1.43
+    # 承台冲切（JGJ 94 §5.9）：周长按柱截面外扩 h0 计算 um=2·(col_b+col_h+2h0)；ft 取承台混凝土等级（缺省 C30）
+    conc_cap = _concrete(params, "C30")
+    ft_cap = float(conc_cap["ft_MPa"])
     h0_cap = h_cap - 40.0
     if h0_cap <= 0:
         raise EngineeringCalcError("param_out_of_range", "cap_thickness_mm 须大于 40mm 保护层", {"param": "cap_thickness_mm"})
-    um_cap = 2.0 * ((b_cap * 1000.0 + d) + (l_cap * 1000.0 + d)) / 2.0  # 近似周长筛查：两向平均
+    col_b = positive(params, "col_b_mm") if "col_b_mm" in params else 600.0
+    col_h = positive(params, "col_h_mm") if "col_h_mm" in params else col_b
+    um_cap = 2.0 * (col_b + col_h + 2.0 * h0_cap)
     cap_punch = 0.7 * ft_cap * um_cap * h0_cap / 1000.0
-    # 沉降近似：等效作用 P=Qk，s≈P/(Es·√A_eq) 量级式（筛查）；A_eq=b_cap·l_cap
+    # 沉降近似（§5.5 等效作用分层总和法筛查口径）：s(mm) ≈ Qk/(Es·√Aeq)
     A_eq = b_cap * l_cap
-    s_est = (Qk / (Es * 1000.0 * math.sqrt(A_eq))) * 1000.0 if A_eq > 0 and Es > 0 else 0.0
-    # 已按 s(mm)=Qk/(Es·√A) 计算（上式即 mm 量级），此处保留
-    s_est_mm = Qk / (Es * math.sqrt(A_eq)) if A_eq > 0 else 0.0
-    s_est = s_est_mm
+    s_est = Qk / (Es * math.sqrt(A_eq)) if A_eq > 0 and Es > 0 else 0.0
     checks = [
         check_le("群桩总承载力 n·Ra·ηg(kN)", Qk, R_group, "kN"),
         check_le("承台冲切承载力(kN)", Fl, cap_punch, "kN"),
@@ -379,11 +398,12 @@ def pile_group_settlement(params: dict) -> CalcResult:
     return CalcResult(
         "structural.pile_group_settlement", "structural", "群桩复合基桩承载力与沉降估算",
         ["JGJ 94-2008"],
-        [f"Ra=u·Σqsik·li+qpa·Ap={Ra:.1f}kN（u={u:.3f}m，Ap={Ap:.4f}m²，JGJ 94 §5.3）；群桩折减 ηg={eta_g:g} 得总承载 {R_group:.1f}kN≥Qk={Qk:g}kN；"
-         f"承台冲切 Fl≤0.7ft·um·h0={cap_punch:.1f}kN（近似周长筛查）；等效作用沉降近似 s≈Q/(Es√A)={s_est:.2f}mm≤{s_allow:g}mm（§5.5 分层总和法筛查口径）。"
+        [f"Quk=u·Σqsik·li+qpa·Ap={Quk:.1f}kN，Ra=Quk/K={Ra:.1f}kN（K={K_safe:g}，u={u:.3f}m，Ap={Ap:.4f}m²，JGJ 94 §5.3.5）；群桩折减 ηg={eta_g:g} 得总承载 {R_group:.1f}kN≥Qk={Qk:g}kN；"
+         f"承台冲切 Fl≤0.7·ft·um·h0={cap_punch:.1f}kN（ft={ft_cap:g}MPa，um={um_cap:.0f}mm 按柱截面 {col_b:g}×{col_h:g}mm+h0）；等效作用沉降近似 s≈Q/(Es√A)={s_est:.2f}mm≤{s_allow:g}mm（§5.5 分层总和法筛查口径）。"
          "正式须按规范分层总和法与桩身强度复核。"],
         dict(params),
-        {"Ra_kN": Ra, "R_group_kN": R_group, "eta_g": eta_g, "cap_punch_kN": cap_punch,
+        {"Quk_kN": Quk, "Ra_kN": Ra, "K_safe": K_safe, "R_group_kN": R_group, "eta_g": eta_g,
+         "cap_punch_kN": cap_punch, "um_mm": um_cap, "ft_cap_MPa": ft_cap,
          "settlement_mm": s_est, "Ap_m2": Ap, "u_m": u},
         checks,
     )
@@ -403,10 +423,16 @@ def seismic_isolation_bearing(params: dict) -> CalcResult:
     if not isinstance(bclass, str) or bclass.strip().upper() not in _PRESS_LIMIT:
         raise EngineeringCalcError("param_out_of_range", "building_class 须为 A/B/C（甲/乙/丙类）", {"param": "building_class"})
     bclass = bclass.strip().upper()
-    D = positive(params, "bearing_diameter_mm") if "bearing_diameter_mm" in params else 0.0
+    D_in = positive(params, "bearing_diameter_mm") if "bearing_diameter_mm" in params else 0.0
     A_in = positive(params, "bearing_area_mm2") if "bearing_area_mm2" in params else 0.0
-    A = A_in if A_in > 0 else (math.pi * D * D / 4.0 if D > 0 else 0.0)
-    if A <= 0:
+    if A_in > 0:
+        A = A_in
+        # 仅传面积时按等效圆径 D=√(4A/π) 执行 0.55D 限值（GB/T 51408-2021 §6）
+        D = math.sqrt(4.0 * A / math.pi)
+    elif D_in > 0:
+        D = D_in
+        A = math.pi * D * D / 4.0
+    else:
         raise EngineeringCalcError("missing_param", "须提供 bearing_area_mm2 或 bearing_diameter_mm", {"param": "bearing_area_mm2"})
     Ng = positive(params, "vertical_load_kN")
     Nmax = positive(params, "max_compression_kN") if "max_compression_kN" in params else Ng
@@ -420,8 +446,9 @@ def seismic_isolation_bearing(params: dict) -> CalcResult:
     sigma_max = Nmax * 1000.0 / A
     sigma_t = Nt * 1000.0 / A
     gamma_shear = dx / Tr
-    lim_g = min(0.55 * D, sf * Tr) if D > 0 else sf * Tr
-    # GB/T 51408-2021：长期面压按建筑类别、罕遇最大压应力 ≤30MPa、拉应力 ≤1.0MPa、剪应变 ≤min(0.55D, 3.0Tr)/Tr 换算
+    lim_g = min(0.55 * D, sf * Tr)
+    # GB/T 51408-2021：长期面压按建筑类别、罕遇最大压应力 ≤30MPa、拉应力 ≤1.0MPa、剪应变 ≤min(0.55D, 3.0Tr)/Tr 换算；
+    # 第二形状系数 S2≥5.0（支座抗压屈曲约束，有输入时校核）
     shear_lim = lim_g / Tr if Tr > 0 else 0.0
     checks = [
         check_le("长期面压 σ(N/mm²=MPa)", sigma_long, _PRESS_LIMIT[bclass], "MPa"),
@@ -429,12 +456,14 @@ def seismic_isolation_bearing(params: dict) -> CalcResult:
         check_le("罕遇最小拉应力(MPa)", sigma_t, 1.0, "MPa"),
         check_le("罕遇水平剪应变 γ", gamma_shear, shear_lim, "-"),
     ]
+    if "second_shape_factor" in params:
+        checks.append(check_ge("第二形状系数 S2", S2, 5.0, "-"))
     return CalcResult(
         "structural.seismic_isolation_bearing", "structural", "隔震橡胶支座面压、拉应力与剪应变",
         ["GB/T 51408-2021"],
         [f"{bclass} 类建筑长期面压限值 {_PRESS_LIMIT[bclass]:g}MPa：σ={sigma_long:.2f}MPa；罕遇 σmax={sigma_max:.2f}MPa≤30MPa、拉应力 {sigma_t:.2f}MPa≤1.0MPa；"
-         f"水平位移 {dx:g}mm、橡胶总厚 {Tr:g}mm γ={gamma_shear:.3f}≤min(0.55D, {sf:g}Tr)/Tr={shear_lim:.3f}（GB/T 51408-2021 §6 筛查）。"
-         "正式须按罕遇地震时程与支座力学性能试验复核。"],
+         f"水平位移 {dx:g}mm、橡胶总厚 {Tr:g}mm γ={gamma_shear:.3f}≤min(0.55D, {sf:g}Tr)/Tr={shear_lim:.3f}（D={D:.1f}mm 等效圆径，GB/T 51408-2021 §6 筛查）。"
+         + (f"S2={S2:g}≥5.0。" if "second_shape_factor" in params else "") + "正式须按罕遇地震时程与支座力学性能试验复核。"],
         dict(params),
         {"sigma_long_MPa": sigma_long, "sigma_max_MPa": sigma_max, "sigma_t_MPa": sigma_t,
          "shear_strain": gamma_shear, "shear_limit": shear_lim, "A_mm2": A, "D_mm": D},

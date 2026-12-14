@@ -1,50 +1,58 @@
-# C16–C18 结构计算交付记录（2026-12-14）
+# C16–C18 结构计算交付记录（2026-12-14，含独立审核整改）
 
-任务书：`docs/requirements/2026-12-14-gb-structural-core-steel-composite-taskbook.md`。本轮新增 18 个工程计算器，全仓累计 111 个。零新增强制依赖，纯 Python 标准库；不运行 `real_ocr`。
+任务书：`docs/requirements/2026-12-14-gb-structural-core-steel-composite-taskbook.md`。新增 18 个工程计算器，全仓累计 111 个。零新增强制依赖；不运行 `real_ocr`。
 
-## 模块与计算器
+独立审核（`67a187a`）3 项 P0 + 14 项 P1 已逐项修复并回填本记录，测试按国标独立手算更新（不固化旧错值）。
 
-| calc_id | 模块 | GB 依据（要点） | 筛查口径 |
-| --- | --- | --- | --- |
-| `structural.core_wall_axial_edge` | `structural_highrise.py` | JGJ 3-2010 表 6.4.2、§6.4.5；GB 55008 | μN=N/(fc·Aw)；特一 0.3/一 0.4/二 0.5/三 0.6，C75–C80 降 0.10、C85–C90 降 0.20（材料库外 C70–C90 由本模块按 GB 50010 表 4.1.4 扩展）；>0.8·lim 或核心筒角部判约束边缘，角部加强区 max(lw/4, hw/4) |
-| `structural.shear_wall_section` | 同上 | JGJ 3 §6.3 | 剪压比 V≤(1/γRE)·ηvw·βc·fc·bw·hw0（λ=H/2hw0≤2.5 取 0.15）；水平分布筋 Vu=(0.42ft·bw·hw0+fyv·Ah·hw0/s)/γRE；偏压对受拉筋取矩，ea=max(20,lw/30)，γRE=0.85 |
-| `structural.coupling_beam` | 同上 | JGJ 3 §6.3.2 | ln/h≤2.5 取 ηvb=0.15、>2.5 取 0.20；抗剪含箍筋与对角斜筋；ln/h≤1.0 交叉暗撑/≤2.0 对角斜筋判定，缺配不通过 |
-| `structural.highrise_stability_drift` | 同上 | JGJ 3 表 4.2.3、§5.4.4 | H/B 按体系 5/6/7/8；EJd/(G·H²) <1.4 失稳、1.4–2.7 计 P-Δ、≥2.7 可不计（EJd 以 MN·m² 输入×1000 与 kN·m² 对应）；弹性 1/550、1/800、1/900、1/1000，弹塑性 1/50、1/100、1/110、1/120 |
-| `structural.load_combination` | 同上 | GB 55001-2021 §3.2 | 基本组合 1.3G+1.5Q/1.5ψcW（双主导+永久有利 1.0G 工况），地震组合 1.2G+1.3E+1.5ψc(Q+W)，标准/准永久组合，控制包络与 `design_capacity_kN` 比对 |
-| `structural.highrise_wind_load` | 同上 | GB 50009-2012 §7.2.1；GB 55001 | μz=μz10·(z/10)^(2α)（A 1.28/0.12、B 1.0/0.15、C 0.65/0.22、D 0.32/0.30 筛查）；沿高度积分得总风剪力与基底倾覆弯矩，顶端 wk=βz·μs·μz·w0 |
-| `structural.steel_beam_stability` | `structural_steel_adv.py` | GB 50017-2017 §6.2–6.3 | λy=L1/iy；φb 由附录 D b 类曲线（`base.phi_stability`）等效，>0.6 按 φ′b=1.07−0.282/φb≤1.0 修正；Mx/(φb·Wx)≤f；h0/tw≤80εk 判加劲肋 |
-| `structural.steel_plate_compactness` | 同上 | GB 50017 表 3.5.2 | εk=√(235/f)；翼缘 b1/tf 9/11/13/15/25εk、腹板 h0/tw 65/72/80/125/250εk → S1–S5/超限，与目标等级比对 |
-| `structural.steel_panel_zone` | 同上 | GB 50017 §17 | Vpz=(Mb1+Mb2)/hb−Vc；(4/3)fv·hb·hc·tw 经 ψ 折减；tw≥(hb+hc)/90 |
-| `structural.steel_column_base` | 同上 | GB 50017 §12.7 | 偏心梯形/三角形承压 σmax≤β·fc；悬臂 c=(Lp−hc)/2 反算 tp,req；锚栓拉力与摩擦抗剪 μ=0.4 筛查；埋入式埋深≥2.5hc（格构柱≥3.0hc，假设中声明） |
-| `structural.space_truss_ball_joint` | 同上 | JGJ 7-2010 §6.2 | 管截面 λ≤180（压）/300（拉）；焊接球 Nc=(0.29+0.54d/D)π·t·d·f·ηc；螺栓球以高强螺栓抗拉设计值 |
-| `structural.portal_frame_rafter` | 同上 | GB 51022-2015 §5.2–5.3 | 斜梁 σ=M/(1.05Wx)、τ≈1.5V/(h0·tw)；平面外 λout 与摇摆柱 λc≤220、φc 轴压稳定；挠度 L/divisor（默认 L/240） |
-| `structural.cfst_column` | `structural_composite_iso.py` | GB 50936-2014 §6.1 | αsc=As/Ac、θ=αsc·f/fc、fsc=(1.212+Bθ+Cθ²)fc（B=0.20、C=0.02 为本模块工程声明筛查口径，非规范条文系数）；N0=Asc·fsc，λ 与 φl 折减；αsc 区间 0.02–0.15 |
-| `structural.src_column` | 同上 | JGJ 138-2016 §6.3 | 型钢截面取 `get_section` 面积或显式输入；α 区间 4%–15%；μN=N/(fcAc+fAa)；Nsc 叠加估算（稳定性系数 1.0 筛查上限） |
-| `structural.composite_beam_stud` | 同上 | JGJ 138 §6.5.1 | Nv^c=min(0.43As√(Ec·fc), 0.7As·fat)；Vs=min(As·f, be·hc·fc)；nf=⌈Vs/Nv^c⌉ 与实配比对；栓钉高≥4d |
-| `structural.prestressed_beam` | 同上 | GB 50010 §10.5 | σl1=滑移·Es/Lt、σl2 摩擦 σcon(1−e^{−(μθ+kx)})、σl3 温差输入、σl4 松弛 0.03/0.05·σcon、σl5 收缩徐变输入；σpc 与平均预压 σpc·Ap/Aeff；抗裂 σpc,avg≥σt（有 σt 输入时）；Mu≈σpc·Ap·0.85h0 估算 |
-| `structural.pile_group_settlement` | 同上 | JGJ 94-2008 §5.3、§5.5 | Ra=u·Σqsik·li+qpa·Ap；群桩 ηg 折减后总承载；承台冲切 0.7·ft·um·h0（ft=1.43 筛查、周长近似）；等效作用沉降 s≈Q/(Es√A)（分层总和法筛查口径） |
-| `structural.seismic_isolation_bearing` | 同上 | GB/T 51408-2021 §6 | 长期面压 甲 10/乙 12/丙 15 MPa；罕遇 σmax≤30 MPa、拉应力≤1.0 MPa；剪应变 γ=dx/Tr≤min(0.55D, k·Tr)/Tr（k 默认 3.0） |
+## P0 整改（量纲/安全系数）
 
-## 注册与绑定
+| 位置 | 旧错 | 修复后（手算真值） |
+| --- | --- | --- |
+| `structural_steel_adv.py` 节点域 | `(4/3)fv·hb·hc·tw` 虚高 600 倍 | `cap=(4/3)·fv·hc·t_panel/1000`（GB 50017 §12.3.3，hb 消去）；构造限值校核 `t_panel`（含补强板）。用例 1306.67 kN |
+| `structural_composite_iso.py` 栓钉 | `Nv2=0.7·Ast·fat` 漏除 1000（单位混用） | 参数改名 `stud_tensile_strength_MPa`（MPa），`Nv2=0.7·Ast·fat/1000.0`。用例 Nv^c=79.388 kN |
+| `structural_composite_iso.py` 群桩 | `Ra=Quk` 漏 K=2.0；冲切周长误用承台外轮廓 | `Quk=u·Σqsik·li+qpa·Ap`，`Ra=Quk/K`（K 默认 2.0，可 `safety_factor` 覆盖）；冲切 `um=2(col_b+col_h+2h0)`（`col_b_mm`/`col_h_mm` 默认 600mm），`ft_cap` 由 `concrete_grade`（默认 C30）取。用例 Ra=1154.54 kN |
 
-- `registry.py`：导入三模块，注册 18 条 `_reg`（`discipline="structural"`、`gb_codes` 以 GB50300-02-01/02-03/02-04/02-05/01 为主节点并含 GB50300-02 兜底），累计 111。
-- `standards/taxonomy.py`：GB50300-02 追加 17 个（组合梁栓钉归钢结构口径）、GB50300-02-01 追加 8 个、GB50300-02-03 追加 7 个（含组合梁）、GB50300-02-04 追加 `cfst_column`、GB50300-02-05 追加 `src_column`。
+## P1 整改（规范口径）
 
-## 口径声明与已知近似（正式设计须复核）
+### C16 `structural_highrise.py`
 
-- 钢梁 φb 以附录 D 轴压曲线等效代替 §6.2.2 双参数 φb（λy 与 βb），结果声明为筛查；超 0.6 修正式为规范式。
-- GB 50936 fsc 系数 B/C 为工程声明口径（本机无规范原文逐项核对），已在 assumptions 明示；正式须按 §6.1.2 原式与压弯相关。
-- 柱脚摩擦抗剪、承台冲切 ft/周长、群桩沉降、预应力摩擦简化项均为筛查口径，已在各 assumptions 标注。
-- 高强混凝土 C70–C90 的 fc/ft/Ec 为 GB 50010 表 4.1.4 数值扩展，材料库本身仅到 C60。
+- 边缘构件界限改 JGJ 3 表 7.2.14（特一 0.1、一级 0.2、二/三级 0.3，不再用 `0.8·lim`）；高强折减补 C60–C70 降 0.05；修正 C70/C75/C80 的 ft/Ec 为 2.14/2.18/2.22、37000/37500/38000，并补 C65 登记。
+- `shear_wall_section`：α1/β1 按 GB 50010 §6.2.6 分档（C50 以下 β1=0.80，不再与 βc 混淆；βc 按 §6.3.1 分档 1.0/0.97/0.94/0.92）；斜截面按 JGJ 3 §7.2.7 计入双排水平筋（2Ah）与轴力项。
+- `coupling_beam`：斜筋项改 `sinα=h0/√(ln²+h0²)`（双交叉 ×2），弃发散的 `h0/(ln/2)`。
+- `highrise_stability_drift`：`tube_in_tube` 改 1/1000、1/120；接入 `stiffness_weight_limit`（默认 1.4）。
+- `load_combination`：地震组合改 GB 55002-2021 §4.3.2 `1.3(Gk+0.5Qk)+1.4Ek+0.2·1.5Wk`；准永久风载 ψq=0 不计（`S_quasi=G+ψq·Q`）；删除死参数 `wind_seismic_direction_note`。
+- `highrise_wind_load`：D 类 μz10 改 0.51；按表 8.2.1 下限高度（A 5/B 10/C 15/D 30m）常数段 + 指数律上段分段积分。
 
-## 测试
+### C17 `structural_steel_adv.py`
 
-- 新增 `tests/test_calc_highrise.py`（20 例）、`tests/test_calc_steel_adv.py`（19 例）、`tests/test_calc_composite_iso.py`（18 例）：每项 pass/fail/非法输入（NaN/Inf/bool/负值/未知等级/未知型钢），手算金标准用 `pytest.approx`。
-- 同步计数断言：`tests/test_calc_report_cli.py`（111/structural 42）、`tests/test_calc_rebar_takeoff.py`（111/structural 42）。
-- 五文件合计 105 通过（新增 57 + 修改文件 48）。
+- `steel_beam_stability`：按 GB 50017 附录 C 实现工字/H 型钢 φb（λy 与 βb 双参数，βb=(l1/πiy)·√(EJ/(AG·iy²))，Perry 型+§6.2.6 修正），不再在柱曲线上二次折减；εk=√(235/fy) 改用屈服强度 fy（Q235B 235/Q355B 355）；`web_stiffener_provided=True` 时限值放宽至 170εk。
+- `steel_plate_compactness`：εk 改 fy 口径；S5 翼缘限值 25→20εk；删除死参数 `stress_ratio`/`seismic_plastic_design`。
+- `steel_column_base`：受拉锚栓按受拉侧数量 `tension_bolt_count` 或 `max(nb//2,1)`；`e≥Lp/2` 返回有限大应力（1e6 MPa）形成不通过校核项，不抛 `non_finite_check`；`moment_kNm`/`shear_kN` 改 `non_negative`（允许 0）；删除死参数 `section_spec`。
+- `portal_frame_rafter`：摇摆柱回转半径改弱轴 `min(Ix,Iy)`；斜梁平面外稳定（附录 C φb 的 σout）纳入 `checks`。
+- `space_truss_ball_joint`：压杆取弱轴 `min(Ix,Iy)`；删除死参数 `member_count`；螺栓参数改名 `bolt_tensile_kN`。
+- `_section_geom`：补 `Ix>0, Iy>0` 校验，列管/角钢等缺失惯性矩显式报错。
+
+### C18 `structural_composite_iso.py`
+
+- `cfst_column`：按 GB 50936-2014 表 6.1.2 系数——圆管 `B=0.176·fy/213+0.974, C=−0.104·fc/14.4+0.031`，方管 `B=0.131·fy/213+0.723, C=−0.070·fc/14.4+0.026`（fy 为屈服强度）。
+- `src_column`：`moment_kNm` 纳入压弯相关 `N/Nu+M/Mu≤1.0` 并加入 `checks`（Mu 为叠加估算，Nu=fcAc+fAa）。
+- `prestressed_beam`：可选/可零损失项（收缩徐变、温差、拉应力）改 `non_negative`；σl1 改用钢绞线 `Ep=195000 MPa`；假设中明确张拉长度 Lt 与抗裂口径（σpc,avg≥σt）。
+- `seismic_isolation_bearing`：仅传面积时按等效圆径 `D=√(4A/π)` 执行 `min(0.55D, sf·Tr)`；接入 `second_shape_factor≥5.0` 校核（有输入时）。
+
+### 绑定与清理
+
+- `taxonomy.py`：GB50300-01、GB50300-02 补登 `structural.pile_group_settlement`；`registry.py` 中 `load_combination`/`highrise_wind_load` 的 `gb_codes` 补 GB50300-02 与双向登记对齐；`composite_beam_stud` 必填参数改名同步。
+- 清理死参数：`correction_factor`（剪力墙）、`hoop_ratio_mm2`（连梁）、`wind_seismic_direction_note`（组合）、`stress_ratio`/`seismic_plastic_design`（S 级）、`section_spec`（柱脚，几何由底板/柱尺寸决定）、`member_count`（网架）；删除死代码 `has_diag`、`_allowable_grade`、群桩沉降重复赋值段。
+- 修正条文号引用：节点域 §17→§12.3.3、柱脚 §12.7 保留、剪力墙 §6.3→§7.2.7、连梁 §6.3.2→§7.2.12、组合 §6.5.1 保留、群桩 §5.3/§5.5→§5.3.5/§5.5、边缘构件表 6.4.2→表 7.2.14、地震组合增 GB 55002-2021 §4.3.2。
+
+## 测试（独立手算更新，不固化旧错值）
+
+- 新增/修改：`tests/test_calc_highrise.py`（双向绑定、剪力墙 Vu/ξb、连梁 Vu、组合 Se/S_quasi、风荷载分段积分真值）、`tests/test_calc_steel_adv.py`（φb/βb/εk、S 级控制等级 S2、节点域 1306.67、柱脚大偏心有限不通过、门架弱轴工况）、`tests/test_calc_composite_iso.py`（CFST fsc/N0、SRC 交互、栓钉 79.388、预应力 σl1=78.0、群桩 Ra=1154.54、隔震等效圆径与 S2）。
+- 同步计数断言维持 111/structural 42（`tests/test_calc_report_cli.py`、`tests/test_calc_rebar_takeoff.py`）。
 
 ## 全量回归
 
-- `uv run pytest -m "not real_ocr"`（含不运行 real_ocr）：基线（收起本次 registry/taxonomy 改动）失败 12 项，含本次改动失败 16 项，差值 4 项为计数断言，已同步修复（见上）。既存 12 项失败与本次无关：`test_typography.py` 10 项、`test_document_components.py` 1 项、`test_benchmark_hvac.py` 1 项，基线复跑同样失败（疑似本机字体校准环境问题，未在本轮处理）。
-- `scripts/docs/check_capabilities.py`：PASS（README/AGENTS/SKILL/capability-registry 与 parser 20 命令一致）。
-- 未运行 `real_ocr`；未验证真实项目、目标软件兼容与专家签认。
+- 工程计算测试（15 个 `test_calc_*` 文件）：全部通过。
+- `scripts/docs/check_capabilities.py`：PASS（parser 20 命令一致）。
+- 未运行 `real_ocr`；typography/document_components/benchmark 的 12 项基线失败与本次无关（上一轮基线复跑确认），本轮未触碰。
+- 筛查口径限制（正式须复核）：剪力墙轴力项封顶、连梁斜筋双交叉近似、SRC 的 Mu 叠加估算、群桩沉降等效式、预应力摩擦简化式、柱脚摩擦 μ=0.4、附录 C φb 的 αb(βb) 工程等价式，均已在各 `assumptions` 声明。

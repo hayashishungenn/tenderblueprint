@@ -10,9 +10,12 @@ INVALID = [float("nan"), float("inf"), True]
 def test_steel_beam_pass():
     ok = run_calculation("structural.steel_beam_stability", {"section_spec": "HN400x200", "steel_grade": "Q355B", "moment_kNm": 80, "unsupported_length_m": 3, "span_m": 6})
     assert ok.passed is True
-    assert ok.results["phi_b"] == pytest.approx(0.412682, rel=1e-3, abs=1e-3)
-    assert ok.results["stress_MPa"] == pytest.approx(205.136, rel=1e-3, abs=1e-3)
+    # 附录 C 双参数 φb（λy=100.86、βb=11.26），独立手算 φb=0.4006
+    assert ok.results["phi_b"] == pytest.approx(0.400603, rel=1e-3, abs=1e-3)
+    assert ok.results["beta_b"] == pytest.approx(11.260228, rel=1e-3, abs=1e-3)
+    assert ok.results["stress_MPa"] == pytest.approx(211.322, rel=1e-3, abs=1e-3)
     assert ok.results["h0_tw"] == pytest.approx(46.75)
+    assert ok.results["epsilon_k"] == pytest.approx(0.813617, rel=1e-3, abs=1e-3)
 
 
 def test_steel_beam_fail():
@@ -34,9 +37,10 @@ def test_steel_beam_invalid():
 def test_plate_compactness_pass():
     ok = run_calculation("structural.steel_plate_compactness", {"section_spec": "HN400x200", "steel_grade": "Q355B", "required_class": "S3"})
     assert ok.passed is True
-    assert ok.results["epsilon_k"] == pytest.approx(0.877777, rel=1e-3, abs=1e-3)
+    # εk=√(235/fy)，fy=355 → 0.8136；翼缘 7.38≤9εk=7.32? 7.38>7.32 故 S2（独立手算）
+    assert ok.results["epsilon_k"] == pytest.approx(0.813617, rel=1e-3, abs=1e-3)
     assert ok.results["flange_ratio"] == pytest.approx(7.384615, rel=1e-3, abs=1e-3)
-    assert ok.results["section_class"] == "S1"
+    assert ok.results["section_class"] == "S2"
 
 
 def test_plate_compactness_fail():
@@ -59,7 +63,8 @@ def test_panel_zone_pass():
     ok = run_calculation("structural.steel_panel_zone", {"left_beam_moment_kNm": 300, "right_beam_moment_kNm": 300, "beam_depth_mm": 600, "column_shear_kN": 200, "column_depth_mm": 400, "web_thickness_mm": 14, "steel_grade": "Q355B"})
     assert ok.passed is True
     assert ok.results["Vpz_kN"] == pytest.approx(800.0)
-    assert ok.results["capacity_kN"] == pytest.approx(784000.0, rel=1e-6)
+    # P0：(4/3)·175·400·14/1000 = 1306.67 kN（hb 已消去，GB 50017 §12.3.3）
+    assert ok.results["capacity_kN"] == pytest.approx(1306.667, rel=1e-3, abs=1e-3)
     assert ok.results["tw_limit_mm"] == pytest.approx(11.111, rel=1e-3, abs=1e-3)
 
 
@@ -94,6 +99,15 @@ def test_column_base_fail():
     assert bad.passed is False
 
 
+def test_column_base_large_eccentricity_finite_fail():
+    # e = M/N = 400/1000 = 0.4m = 400mm ≥ Lp/2 = 300mm：须返回有限不通过校核，不得抛 non_finite_check
+    bad = run_calculation("structural.steel_column_base", {"base_type": "exposed", "axial_load_kN": 1000, "moment_kNm": 400, "shear_kN": 50, "base_plate_length_mm": 600, "base_plate_width_mm": 500, "plate_thickness_mm": 40, "column_depth_mm": 400, "anchor_bolt_diameter_mm": 30, "anchor_bolt_tensile_design_kN": 200, "concrete_fc_MPa": 14.3})
+    assert bad.passed is False
+    assert bad.results["e_mm"] == pytest.approx(400.0)
+    assert bad.results["sigma_max_MPa"] == pytest.approx(1.0e6)
+    assert bad.checks and all(c.unit for c in bad.checks)
+
+
 def test_column_base_invalid():
     base = {"base_type": "exposed", "axial_load_kN": 1500, "moment_kNm": 200, "shear_kN": 100, "base_plate_length_mm": 600, "base_plate_width_mm": 500, "plate_thickness_mm": 40, "column_depth_mm": 400, "anchor_bolt_diameter_mm": 30, "concrete_fc_MPa": 14.3}
     for v in INVALID + [-1.0]:
@@ -126,10 +140,13 @@ def test_space_truss_invalid():
 
 
 def test_portal_frame_pass():
-    ok = run_calculation("structural.portal_frame_rafter", {"section_spec": "HN400x200", "steel_grade": "Q355B", "rafter_moment_kNm": 120, "rafter_shear_kN": 80, "out_of_plane_length_m": 3, "column_axial_kN": 400, "column_length_m": 5, "span_m": 12})
+    # 弱轴摇摆柱 + 平面外稳定纳入校核后的通过工况（原 120kN·m 工况弱轴 λc=168 不通过，已改小工况）
+    ok = run_calculation("structural.portal_frame_rafter", {"section_spec": "HN400x200", "steel_grade": "Q355B", "rafter_moment_kNm": 60, "rafter_shear_kN": 40, "out_of_plane_length_m": 2, "column_axial_kN": 300, "column_length_m": 4, "span_m": 12})
     assert ok.passed is True
-    assert ok.results["sigma_MPa"] == pytest.approx(120.937, rel=1e-3, abs=1e-3)
-    assert ok.results["tau_MPa"] == pytest.approx(40.107, rel=1e-3, abs=1e-3)
+    assert ok.results["sigma_MPa"] == pytest.approx(60.469, rel=1e-3, abs=1e-3)
+    assert ok.results["tau_MPa"] == pytest.approx(20.053, rel=1e-3, abs=1e-3)
+    assert ok.results["sigma_out_MPa"] == pytest.approx(101.233, rel=1e-3, abs=1e-3)
+    assert ok.results["lambda_col"] == pytest.approx(134.476, rel=1e-3, abs=1e-3)
 
 
 def test_portal_frame_fail():
