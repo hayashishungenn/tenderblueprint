@@ -57,7 +57,7 @@ _NODES: tuple[TaxonomyNode, ...] = (
     _n("ORG-07", "季节性施工与应急管理", 2, "ORG", "GB/T 50502-2009", "organization", legacy=("防疫", "防暑降温", "防寒防冻", "冬期施工", "防台风", "防汛", "雨季施工", "应急组织"), aliases=("冬期施工", "雨季施工", "应急", "防汛", "防台风")),
     _n("ORG-08", "竣工验收与移交保修", 2, "ORG", "GB/T 50502-2009", "organization", legacy=("移交保修",), aliases=("竣工验收", "移交保修")),
     # ---- GB 50300 十大分部 ----
-    _n("GB50300-01", "地基与基础", 1, None, "GB 50300-2013", "civil", calc_ids=("safety.excavation_dewatering", "structural.shallow_foundation"), legacy=("土方",), aliases=("地基与基础", "基坑", "土方")),
+    _n("GB50300-01", "地基与基础", 1, None, "GB 50300-2013", "civil", calc_ids=("safety.excavation_dewatering", "structural.shallow_foundation", "rebar.foundation_takeoff"), legacy=("土方",), aliases=("地基与基础", "基坑", "土方")),
     _n("GB50300-01-01", "地基", 3, "GB50300-01", "GB 50300-2013", "civil"),
     _n("GB50300-01-02", "基础", 3, "GB50300-01", "GB 50300-2013", "civil"),
     _n("GB50300-01-03", "基坑支护", 3, "GB50300-01", "GB 50300-2013", "civil", hazardous=True),
@@ -65,7 +65,7 @@ _NODES: tuple[TaxonomyNode, ...] = (
     _n("GB50300-01-05", "土方", 3, "GB50300-01", "GB 50300-2013", "civil", aliases=("土方",)),
     _n("GB50300-01-06", "边坡", 3, "GB50300-01", "GB 50300-2013", "civil"),
     _n("GB50300-01-07", "地下防水", 3, "GB50300-01", "GB 50300-2013", "civil"),
-    _n("GB50300-02", "主体结构", 1, None, "GB 50300-2013", "structural", calc_ids=("structural.rc_beam_flexure_shear", "structural.seismic_base_shear", "structural.rebar_anchorage_lap", "structural.rebar_substitution", "structural.anchor_bolt"), legacy=("钢筋", "模板", "混凝土", "砌体"), aliases=("主体结构", "混凝土结构")),
+    _n("GB50300-02", "主体结构", 1, None, "GB 50300-2013", "structural", calc_ids=("structural.rc_beam_flexure_shear", "structural.seismic_base_shear", "structural.rebar_anchorage_lap", "structural.rebar_substitution", "structural.anchor_bolt", "rebar.column_takeoff", "rebar.beam_takeoff", "rebar.slab_takeoff", "rebar.shear_wall_takeoff", "rebar.foundation_takeoff", "rebar.stair_takeoff", "rebar.cutting_stock"), legacy=("钢筋", "模板", "混凝土", "砌体"), aliases=("主体结构", "混凝土结构")),
     _n("GB50300-02-01", "混凝土结构", 3, "GB50300-02", "GB 50300-2013", "structural", calc_ids=("safety.formwork", "safety.mass_concrete_thermal", "safety.winter_concrete_thermal", "structural.rc_column_eccentric", "structural.rc_crack_deflection", "structural.rc_punching_shear", "structural.two_way_slab", "structural.stair_slab"), aliases=("混凝土",)),
     _n("GB50300-02-02", "砌体结构", 3, "GB50300-02", "GB 50300-2013", "structural", calc_ids=("structural.masonry_bearing", "structural.lintel_canopy"), aliases=("砌体",)),
     _n("GB50300-02-03", "钢结构", 3, "GB50300-02", "GB 50300-2013", "structural", calc_ids=("structural.steel_member", "structural.high_strength_bolt", "structural.steel_purlin"), legacy=("钢结构",), aliases=("钢结构",)),

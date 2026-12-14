@@ -1,4 +1,4 @@
-"""C4/C5：计算书渲染（含 Typst 注入反例）、Schema、CLI calc 子命令与批量。"""
+"""C4/C5/C15：计算书渲染（含 Typst 注入反例）、Schema、CLI calc 子命令与批量。"""
 import json
 
 import pytest
@@ -10,9 +10,11 @@ from tenderblueprint.schema import validate_document
 PARAMS = {"section_spec": "I20a", "span_m": 4, "uniform_load_kN_m": 10, "point_load_kN": 0, "axial_load_kN": 0}
 
 
-def test_registry_86_and_disciplines():
+def test_registry_93_and_disciplines():
     rows = list_calculators()
-    assert len(rows) == 86
+    assert len(rows) == 93
+    # C15：rebar.* 7 个与 structural.* 共用 structural 学科
+    assert len(list_calculators(discipline="structural")) == 24
     discs = {r["discipline"] for r in rows}
     assert {"safety", "structural", "hvac", "electrical", "plumbing", "power", "automation", "architectural"} <= discs
     assert len(list_calculators(discipline="safety")) == 36
@@ -53,7 +55,7 @@ def test_cli_calc_list_and_run(tmp_path, capsys):
     from tenderblueprint.cli import main
     assert main(["calc", "--list", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == 86
+    assert payload["count"] == 93
     assert main(["calc", "--sections", "--family", "I-beam", "--json"]) == 0
     secs = json.loads(capsys.readouterr().out)
     assert secs["count"] >= 10

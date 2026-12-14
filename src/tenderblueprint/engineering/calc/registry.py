@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1/C6–C14）：86 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C15）：93 个计算器统一注册与分发。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_rc, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
+from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, structural, structural_rc, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
@@ -105,6 +105,14 @@ _reg("plumbing.septic_grease_tank", "plumbing", ["GB50300-05"], ["GB 50015-2019"
 _reg("plumbing.hot_water_demand", "plumbing", ["GB50300-05"], ["GB 50015-2019"], "生活热水耗热量", ["user_count", "cold_temp_C", "hot_temp_C"], tangent_plumb_elec.hot_water_demand)
 _reg("electrical.lightning_risk", "electrical", ["GB50300-06"], ["GB 50057-2010"], "年预计雷击与防雷类别", ["length_m", "width_m", "height_m", "thunder_days_per_year"], tangent_plumb_elec.lightning_risk)
 _reg("electrical.reactive_short_circuit", "electrical", ["GB50300-06"], ["GB 50054-2011"], "无功补偿与短路校验", ["active_power_kW", "pf_before", "pf_after"], tangent_plumb_elec.reactive_short_circuit)
+# ---- C15 新增 7 个（22G101 平法钢筋算量与定尺下料）----
+_reg("rebar.column_takeoff", "structural", ["GB50300-02"], ["22G101-1", "GB 50010", "GB/T 1499.2"], "框架柱平法钢筋算量", ["column_width_mm", "column_depth_mm", "clear_height_mm", "longitudinal_diameter_mm", "stirrup_diameter_mm"], rebar_takeoff.column_takeoff)
+_reg("rebar.beam_takeoff", "structural", ["GB50300-02"], ["22G101-1", "GB 50010", "GB/T 1499.2"], "框架梁平法钢筋算量", ["beam_width_mm", "beam_height_mm", "net_span_mm", "support_width_mm", "top_diameter_mm", "bottom_diameter_mm", "stirrup_diameter_mm"], rebar_takeoff.beam_takeoff)
+_reg("rebar.slab_takeoff", "structural", ["GB50300-02"], ["22G101-1", "GB 50010", "GB/T 1499.2"], "现浇楼板平法钢筋算量", ["slab_length_mm", "slab_width_mm", "slab_thickness_mm", "spacing_x_mm", "spacing_y_mm", "bottom_diameter_mm"], rebar_takeoff.slab_takeoff)
+_reg("rebar.shear_wall_takeoff", "structural", ["GB50300-02"], ["22G101-1", "GB 50010", "GB/T 1499.2"], "剪力墙平法钢筋算量", ["wall_length_mm", "wall_height_mm", "wall_thickness_mm", "vertical_diameter_mm", "horizontal_diameter_mm", "tie_diameter_mm"], rebar_takeoff.shear_wall_takeoff)
+_reg("rebar.foundation_takeoff", "structural", ["GB50300-01", "GB50300-02"], ["22G101-3", "GB 50010", "GB/T 1499.2"], "独立基础/承台/筏板平法钢筋算量", ["foundation_length_mm", "foundation_width_mm", "thickness_mm", "bottom_x_diameter_mm", "bottom_y_diameter_mm"], rebar_takeoff.foundation_takeoff)
+_reg("rebar.stair_takeoff", "structural", ["GB50300-02"], ["22G101-2", "GB 50010", "GB/T 1499.2"], "板式楼梯平法钢筋算量", ["horizontal_net_span_mm", "flight_rise_mm", "flight_width_mm", "slab_thickness_mm", "bottom_diameter_mm", "top_diameter_mm", "dist_diameter_mm"], rebar_takeoff.stair_takeoff)
+_reg("rebar.cutting_stock", "structural", ["GB50300-02"], ["GB/T 1499.2", "GB 50010"], "钢筋定尺优化下料排样", ["demands", "diameter_mm"], rebar_takeoff.cutting_stock)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:
