@@ -61,12 +61,18 @@ def _opt_positive(params, name, default):
 # ---------------------------------------------------------------- C6-1 碗扣
 def scaffold_bowl(params: dict) -> CalcResult:
     reject_unknown(params, {
-        "tube_spec", "is_support_frame", "step_m", "longitudinal_spacing_m",
+        "tube_spec", "grade", "thickness_mm", "is_support_frame", "step_m", "longitudinal_spacing_m",
         "transverse_spacing_m", "horizontal_load_kN_per_m2", "axial_load_kN",
         "horizontal_tube_span_m", "node_shear_capacity_kN", "node_shear_kN",
         "foundation_capacity_kPa", "footpad_area_m2",
     })
     spec = req_str(params, "tube_spec")
+    grade_name = params.get("grade", "Q235B")
+    if not isinstance(grade_name, str) or not grade_name.strip():
+        raise EngineeringCalcError("missing_param", "grade 必须为非空字符串", {"param": "grade"})
+    thick = opt_finite(params, "thickness_mm", 16.0)
+    if thick <= 0:
+        raise EngineeringCalcError("param_not_positive", "thickness_mm 必须为正", {"param": "thickness_mm"})
     is_support = params.get("is_support_frame", True)
     if not isinstance(is_support, bool):
         raise EngineeringCalcError("invalid_param", "is_support_frame 必须为 bool", {"param": "is_support_frame"})
@@ -88,22 +94,25 @@ def scaffold_bowl(params: dict) -> CalcResult:
     ix = sec["ix_cm"] * 10.0
     iy = sec.get("iy_cm") or sec["ix_cm"]
     iy_mm = iy * 10.0
-    grade = _get_grade("Q355B", 16)
-    f = 300.0
+    # JGJ 166-2016 钢管默认 Q235；牌号可选并真实读取设计值（f/fy 联动）
+    grade = _get_grade(grade_name, thick)
+    f = grade["f_MPa"]
+    fy = _fy(grade_name)
     E = 206000.0
-    w_Nm = q * 1000.0 * span  # N/m（横杆按纵距承荷）
-    M = w_Nm * lb ** 2 / 8.0
+    # 横杆挠度/弯矩按横杆跨度 span（纵距口径承荷宽度取 la，计算跨度取 span 横杆口径分离）
+    w_Nm = q * 1000.0 * la  # N/m（横杆按纵距承荷）
+    M = w_Nm * span ** 2 / 8.0
     sig = M * 1000.0 / W
-    defl = 5.0 * (w_Nm / 1000.0) * (lb * 1000.0) ** 4 / (384.0 * E * I)
+    defl = 5.0 * (w_Nm / 1000.0) * (span * 1000.0) ** 4 / (384.0 * E * I)
     mu = 1.2 if is_support else 1.5
     lam = mu * step * 1000.0 / min(ix, iy_mm)
     lam_lim = 150.0 if is_support else 210.0
-    phi = phi_stability(lam, 355.0)
+    phi = phi_stability(lam, fy)
     Ncap = phi * A * f / 1000.0
     pbase = N / apad
     checks = [
         check_le("水平杆抗弯强度", sig, f, "MPa"),
-        check_le("水平杆挠度", defl, lb * 1000.0 / 150.0, "mm"),
+        check_le("水平杆挠度", defl, span * 1000.0 / 150.0, "mm"),
         check_le("立杆长细比", lam, lam_lim, "-"),
         check_le("立杆轴压稳定(kN)", N, Ncap, "kN"),
         check_le("碗扣节点抗剪(kN)", node_load, node_cap, "kN"),
@@ -112,8 +121,8 @@ def scaffold_bowl(params: dict) -> CalcResult:
     return CalcResult(
         "safety.scaffold_bowl", "safety", "碗扣式钢管脚手架验算",
         ["JGJ 166-2016", "GB 55023-2022", "GB 50017-2017"],
-        [f"管材 {spec} A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 ix={sec['ix_cm']}cm；"
-         f"{'支撑架' if is_support else '外架'}，长细比限值 {lam_lim:g}，计算长度系数 mu={mu:g}；"
+        [f"管材 {spec} {grade_name} A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 ix={sec['ix_cm']}cm，f={f:g}MPa fy={fy:g}MPa（JGJ 166 默认 Q235，可选牌号）；"
+         f"{'支撑架' if is_support else '外架'}，长细比限值 {lam_lim:g}，计算长度系数 mu={mu:g}；横杆计算跨度 {span}m（横杆口径），承荷宽度取纵距；"
          "横杆按简支均布模型筛查，节点抗剪按给定节点承载力比对，正式设计须按 JGJ 166 复核。"],
         dict(params),
         {"M_Nm": M, "sigma_MPa": sig, "deflection_mm": defl, "lambda": lam, "phi": phi,
@@ -156,16 +165,16 @@ def scaffold_portal(params: dict) -> CalcResult:
     Mh = w_Nm * lb ** 2 / 8.0
     sigh = Mh * 1000.0 / W
     defl = 5.0 * (w_Nm / 1000.0) * (lb * 1000.0) ** 4 / (384.0 * E * I)
-    # 单榀门架立杆轴力：层荷载按每榀两根立杆分担，叠加全高自重近似（0.35 kN/层）
-    N = (q * la * lb / 2.0 + 0.35 * math.ceil(h / step)) * k  # kN（门架承载力折减口径）
+    # 单榀门架立杆轴力：层荷载按每榀两根立杆分担，叠加全高自重近似（0.35 kN/层）；k 仅折减承载力不折减荷载
+    N = q * la * lb / 2.0 + 0.35 * math.ceil(h / step)  # kN
     lam_frame = h_frame * 1000.0 / (sec["ix_cm"] * 10.0)
     # 搭设高度调整系数 k 按 JGJ 128 阶梯口径筛查：高度越高 k 越小（仅用于稳定承载力折减）
     k_h = 1.0 if h <= 15 else (0.9 if h <= 30 else 0.8)
-    lam = (step * 1000.0) / (sec["ix_cm"] * 10.0) * 1.5
+    lam = (step * 1000.0) / min(sec["ix_cm"] * 10.0, (sec.get("iy_cm") or sec["ix_cm"]) * 10.0) * 1.5
     phi = phi_stability(lam, 235.0)
     Ncap = phi * A * f / 1000.0 * k * k_h
     Nlw = w0 * tie_h * la * 1.5  # kN 连墙件抗风轴力（高度系数筛查 1.5）
-    pbase = (N + 0.35 * math.ceil(h / step)) / apad
+    pbase = N / apad  # N 已含全高自重，不再重复叠加
     checks = [
         check_le("水平架抗弯强度", sigh, f, "MPa"),
         check_le("水平架挠度", defl, lb * 1000.0 / 150.0, "mm"),
@@ -298,10 +307,12 @@ def suspended_basket(params: dict) -> CalcResult:
     W = sec["Wx_cm3"] * 1e3
     I = sec["Ix_cm4"] * 1e4
     E = 206000.0
-    # 前梁：悬挂点集中力 Fk 位于自由端 + 线荷载 w 均布；弯矩按悬臂 Fk*L + w*L^2/2
+    # 前梁：悬挂点集中力 Fk 位于自由端 + 线荷载 w 均布；弯矩 Fk*L + w*L^2/2，挠度集中项+均布项
     M = Fk * 1000.0 * L + w * 1000.0 * L ** 2 / 2.0
     sig = M * 1000.0 / W
-    defl = Fk * 1000.0 * (L * 1000.0) ** 3 / (3.0 * E * I)
+    defl_tip = Fk * 1000.0 * (L * 1000.0) ** 3 / (3.0 * E * I)
+    defl_uniform = w * (L * 1000.0) ** 4 / (8.0 * E * I)
+    defl = defl_tip + defl_uniform
     K_ot = Gp * b / (Fk * a) if Fk * a > 0 else 0.0
     rope = _get_rope(d_rope)
     Fb = rope["breaking_force_kN"]
@@ -362,14 +373,15 @@ def unloading_platform(params: dict) -> CalcResult:
     W = sec["Wx_cm3"] * 1e3
     I = sec["Ix_cm4"] * 1e4
     E = 206000.0
-    # 主梁线荷载：面荷载 q × 次梁间距 s_sub（主梁承荷宽度取次梁间距口径）
-    w_main = q * s_sub  # kN/m
+    # 主梁线荷载：面荷载 q × 平台半宽（单根主梁承荷宽度取半宽口径）
+    w_main = q * width / 2.0  # kN/m
     M_main = w_main * 1000.0 * L ** 2 / 2.0
     sig_main = M_main * 1000.0 / W
     V_main = w_main * 1000.0 * L
     Aw = sec["h_mm"] * sec["tw_mm"]
     tau_main = V_main / Aw
-    defl_main = (w_main) * (L * 1000.0) ** 4 / (1000.0 * 8.0 * E * I) if L > 0 else 0.0
+    # 悬臂挠度：线荷载 kN/m 数值等于 N/mm，分母不得再除 1000（wL^4/8EI）
+    defl_main = w_main * (L * 1000.0) ** 4 / (8.0 * E * I) if L > 0 else 0.0
     # 次梁校核：给定线荷载 w_sub、跨度取主梁间距近似用平台宽
     M_sub = w_sub * 1000.0 * width ** 2 / 8.0
     # 次梁用同规格型钢筛查（次梁规格与主梁相同输入口径，假设声明）
@@ -401,7 +413,7 @@ def unloading_platform(params: dict) -> CalcResult:
     return CalcResult(
         "safety.unloading_platform", "safety", "悬挑式型钢卸料平台验算",
         ["JGJ 80-2016", "GB 50017-2017", "GB/T 20118"],
-        [f"主/次梁型钢 {spec} {grade_name}；主梁线荷载 = 面荷载 {q}kPa × 次梁间距 {s_sub}m；"
+        [f"主/次梁型钢 {spec} {grade_name}；主梁线荷载 = 面荷载 {q}kPa × 平台半宽 {width/2:.3f}m（次梁间距 {s_sub}m 仅作次梁间距构造口径，不再低估主梁荷载）；"
          "钢丝绳安全系数≥8.0，吊环按 50–65 MPa 控制，锚固上拔力 = M/La 杠杆口径。正式设计须按 JGJ 80 复核斜拉角度与预埋。"],
         dict(params),
         {"w_main_kN_m": w_main, "M_main_Nm": M_main, "sigma_main_MPa": sig_main,

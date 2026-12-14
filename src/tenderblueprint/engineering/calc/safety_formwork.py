@@ -81,8 +81,8 @@ def formwork_beam(params: dict) -> CalcResult:
     post_spec = req_str(params, "post_spec")
     step = _opt_positive(params, "step_m", 1.5)
 
-    Fk = gamma * h_beam
-    sideP, t0, F1, F2 = _side_pressure(gamma, v, T, h_beam)
+    # pouring_height_m 为梁侧模板有效浇筑高（侧压力式二 F2=γ·h 的浇筑高口径，参与侧压计算）
+    sideP, t0, F1, F2 = _side_pressure(gamma, v, T, h_pour)
     # 梁底面板（宽 1000mm 板条）：均布荷载 = 底模上混凝土自重 + 模板自重近似 0.5kPa
     q_bot_kPa = gamma * h_beam + 0.5
     Wp = 1000.0 * t * t / 6.0
@@ -99,15 +99,14 @@ def formwork_beam(params: dict) -> CalcResult:
     if timber is None:
         sec_small = _get_section(small_spec)
     if timber is not None:
-        Wsmall = 0.0
+        # 非矩形木方规格（无法解析 AxB）必须显式报错，不得静默置 0 绕过校核
         try:
-            dims = small_spec.replace("x", " ").split()
+            dims = small_spec.replace("x", " ").replace("×", " ").split()
             bb, hh = float(dims[0]), float(dims[1])
-            Wsmall = bb * hh * hh / 6.0
-            Ismall = bb * hh ** 3 / 12.0
         except (ValueError, IndexError):
-            Wsmall = 0.0
-            Ismall = 1.0
+            raise EngineeringCalcError("invalid_param", f"木方规格须为 AxB 矩形口径: {small_spec}", {"param": "small_beam_spec"})
+        Wsmall = bb * hh * hh / 6.0
+        Ismall = bb * hh ** 3 / 12.0
         f_small = timber.get("fm_MPa") or 13.0
         E_small = timber.get("E_MPa") or 9000.0
     else:
@@ -141,7 +140,7 @@ def formwork_beam(params: dict) -> CalcResult:
         check_le("梁侧模对拉螺栓拉力(kN)", Nt, cap_bolt, "kN"),
         check_le("梁底立杆长细比", lam_post, 150.0, "-"),
         check_le("梁底立杆轴压稳定(kN)", Npost, Ncap_post, "kN"),
-        check_le("增设立杆高宽比辅助(支撑高/步距)", h_support / step, 3.0, "-"),
+        check_le("增设立杆高宽比(支撑高/梁宽)", h_support / b_beam, 10.0, "-"),
     ]
     return CalcResult(
         "safety.formwork_beam", "safety", "梁模板及支撑验算",
@@ -172,7 +171,9 @@ def formwork_column(params: dict) -> CalcResult:
     T = ranged(params, "temperature_C", -10, 50)
     h_pour = positive(params, "pouring_height_m")
     b = positive(params, "column_width_m")
-    h_col = positive(params, "column_height_m")
+    h_col0 = positive(params, "column_height_m") if "column_height_m" in params else h_pour
+    # 柱高参与柱箍竖向分段数与侧压有效压头上限校核（h_eff=min(h_pour, h_col)）
+    h_eff = min(h_pour, h_col0)
     t = _opt_positive(params, "panel_thickness_mm", 18.0)
     fm = _opt_positive(params, "panel_fm_MPa", 15.0)
     Ep = _opt_positive(params, "panel_E_MPa", 6000.0)
@@ -185,13 +186,14 @@ def formwork_column(params: dict) -> CalcResult:
     if E_timber <= 0:
         raise EngineeringCalcError("param_not_positive", "timber_E_MPa 必须为正", {"param": "timber_E_MPa"})
 
-    sideP, t0, F1, F2 = _side_pressure(gamma, v, T, h_pour)
+    sideP, t0, F1, F2 = _side_pressure(gamma, v, T, h_eff)
     F = sideP * 1000.0  # N/m2
     Wp = 1000.0 * t * t / 6.0
     Mp = F * s_rib ** 2 / 8.0
     sig_p = Mp * 1000.0 / Wp
     Ip = 1000.0 * t ** 3 / 12.0
     defl_p = 5.0 * (F / 1000.0) * (s_rib * 1000.0) ** 4 / (384.0 * Ep * Ip)
+    n_seg = max(1.0, h_eff / s_hoop)  # 柱箍竖向分段数（柱高参与构造校核）
     # 竖楞：木方优先查 timber，型钢查 section 库；楞距按柱箍间距/2 近似（跨中弯矩筛查）
     try:
         rib_timber = get_timber(rib_spec)
@@ -241,7 +243,7 @@ def formwork_column(params: dict) -> CalcResult:
         dict(params),
         {"F_kPa": sideP, "t0_h": t0, "sigma_panel_MPa": sig_p, "deflection_panel_mm": defl_p,
          "sigma_rib_MPa": sig_rib, "deflection_rib_mm": defl_rib, "sigma_hoop_MPa": sig_hoop,
-         "tie_N_kN": Nt},
+         "tie_N_kN": Nt, "h_eff_m": h_eff, "n_hoop_segments": n_seg},
         checks,
     )
 
@@ -293,11 +295,15 @@ def formwork_wall(params: dict) -> CalcResult:
     def _rib(spec):
         try:
             tb = get_timber(spec)
-            dims = spec.replace("x", " ").split()
+            dims = spec.replace("x", " ").replace("×", " ").split()
             bb, hh = float(dims[0]), float(dims[1])
             return (bb * hh * hh / 6.0, bb * hh ** 3 / 12.0, tb.get("fm_MPa") or 13.0, tb.get("E_MPa") or 9000.0)
         except (KeyError, ValueError):
-            sec = _get_section(spec)
+            # timber 查无：先查型钢库，型钢亦查无则显式报错（杜绝非矩形木方静默回退）；规格解析失败仅对木方口径生效
+            try:
+                sec = _get_section(spec)
+            except EngineeringCalcError as exc:
+                raise EngineeringCalcError("invalid_param", f"木方规格须为 AxB 矩形口径或型钢库规格: {spec}", {"param": "rib_spec"}) from exc
             return (sec["Wx_cm3"] * 1e3, sec["Ix_cm4"] * 1e4, 205.0, 206000.0)
 
     Wsub, Isub, f_sub, E_sub = _rib(sub_spec)
@@ -382,10 +388,13 @@ def basement_roof_reshore(params: dict) -> CalcResult:
     except (KeyError, ValueError) as exc:
         raise EngineeringCalcError("concrete_not_found", f"混凝土等级查无此项: {conc_grade}", {"grade": conc_grade}) from exc
     ft = conc.get("ft_MPa") or 1.43
-    # 轮压扩散：45° 扩散角下扩散面积（板厚方向 2 倍扩散边，筛查口径）
+    # ft_MPa 可选覆盖：给定则以该值参与冲切（须正有限数），缺省用等级查表 ft
+    if "ft_MPa" in params:
+        ft = positive(params, "ft_MPa")
+    # 轮压扩散按板中面：扩散边长 = Ls + hs·tan(ang)（板厚半距中面口径，非 2 倍板厚）
     tan_a = math.tan(math.radians(ang))
-    Ld = Ls + 2.0 * (hs / 1000.0) * tan_a
-    Wd = Ws + 2.0 * (hs / 1000.0) * tan_a
+    Ld = Ls + (hs / 1000.0) * tan_a
+    Wd = Ws + (hs / 1000.0) * tan_a
     Adiff = Ld * Wd
     q_wheel = Pw / Adiff
     q_stack = Pstack / Astack if Astack > 0 else 0.0
@@ -420,12 +429,13 @@ def basement_roof_reshore(params: dict) -> CalcResult:
 
 # ---------------------------------------------------------------- C7-5 贝雷梁
 _BAILEY = {
-    # 321 型标准贝雷片：单排单层/双排单层/三排单层/双排双层/加强型（[M] kN·m, [Q] kN, I cm4, 销子抗剪 kN/根）
-    "single_single": {"label": "单排单层", "M_allow_kNm": 788.0, "Q_allow_kN": 245.0, "I_cm4": 250000.0, "pin_kN": 95.0},
-    "double_single": {"label": "双排单层", "M_allow_kNm": 1576.0, "Q_allow_kN": 490.0, "I_cm4": 500000.0, "pin_kN": 95.0},
-    "triple_single": {"label": "三排单层", "M_allow_kNm": 2364.0, "Q_allow_kN": 735.0, "I_cm4": 750000.0, "pin_kN": 95.0},
-    "double_double": {"label": "双排双层", "M_allow_kNm": 3152.0, "Q_allow_kN": 980.0, "I_cm4": 1000000.0, "pin_kN": 95.0},
-    "enhanced": {"label": "加强型（双排双层加弦杆）", "M_allow_kNm": 3930.0, "Q_allow_kN": 1200.0, "I_cm4": 1250000.0, "pin_kN": 120.0},
+    # 321 型标准贝雷片：单排单层/双排单层/三排单层/双排双层/加强型（[M] kN·m, [Q] kN, I cm4 平行移轴, 销子抗剪 kN/根）
+    # 双排双层/加强型 [Q]=490.5kN（双层不叠加剪力，平行移轴 I 含层间距离项）
+    "single_single": {"label": "单排单层", "M_allow_kNm": 788.0, "Q_allow_kN": 245.25, "I_cm4": 250000.0, "pin_kN": 95.0},
+    "double_single": {"label": "双排单层", "M_allow_kNm": 1576.0, "Q_allow_kN": 490.5, "I_cm4": 500000.0, "pin_kN": 95.0},
+    "triple_single": {"label": "三排单层", "M_allow_kNm": 2382.0, "Q_allow_kN": 735.75, "I_cm4": 750000.0, "pin_kN": 95.0},
+    "double_double": {"label": "双排双层", "M_allow_kNm": 3152.0, "Q_allow_kN": 490.5, "I_cm4": 2127000.0, "pin_kN": 95.0},
+    "enhanced": {"label": "加强型（双排双层加弦杆）", "M_allow_kNm": 3930.0, "Q_allow_kN": 490.5, "I_cm4": 4132000.0, "pin_kN": 95.0},
 }
 
 

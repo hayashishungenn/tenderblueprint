@@ -73,8 +73,8 @@ def _beam_svg(title, results, checks, w, h):
 
 
 def _foundation_svg(title, results, checks, w, h):
-    pmax = results.get("pmax_kPa") or results.get("Nmax_work_kN") or 0
-    pmin = results.get("pmin_kPa") or results.get("Nmin_work_kN") or 0
+    pmax = results.get("pmax_kPa") if results.get("pmax_kPa") is not None else results.get("Nmax_work_kN", 0)
+    pmin = results.get("pmin_kPa") if results.get("pmin_kPa") is not None else results.get("Nmin_work_kN", 0)
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
         f'<text x="10" y="44">平面承台/桩位与基底压力分布（示意）</text>',
@@ -88,7 +88,7 @@ def _foundation_svg(title, results, checks, w, h):
 
 
 def _excavation_svg(title, results, checks, w, h):
-    Ks = results.get("Ks") or results.get("Kov") or results.get("Kb") or 0
+    Ks = results.get("Ks") if results.get("Ks") is not None else results.get("Kov", results.get("Kb", 0))
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
         f'<text x="10" y="44">开挖剖面：水位线、土压力与滑动面示意</text>',
@@ -100,29 +100,38 @@ def _excavation_svg(title, results, checks, w, h):
     return lines
 
 
+def _clean_util(v) -> float:
+    """利用率清洗：非有限/非数值一律归 0 并钳制非负上限，防止 NaN/Inf 进入坐标。"""
+    try:
+        fv = float(v)
+    except Exception:
+        return 0.0
+    if isinstance(v, bool) or not math.isfinite(fv):
+        return 0.0
+    return max(0.0, min(fv, 1e6))
+
+
 def _bars_svg(title, checks, w, h):
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
         f'<text x="10" y="44">校核项利用率条形图（红=超限 &gt;1，绿=通过 ≤1）</text>',
     ]
     y = 60
-    max_util = 1.0
-    for c in checks or []:
-        try:
-            max_util = max(max_util, float(c.get("utilization") or 0))
-        except Exception:
-            pass
+    utils = [_clean_util(c.get("utilization")) for c in (checks or [])]
+    max_util = max([1.0] + utils)
     scale = (w - 220) / max_util if max_util > 0 else (w - 220)
     for c in checks or []:
         name = str(c.get("name", "校核"))[:_MAX_TEXT]
-        util = float(c.get("utilization") or 0)
+        util = _clean_util(c.get("utilization"))
         passed = bool(c.get("passed"))
         bw = max(2.0, util * scale)
+        if not math.isfinite(bw):
+            bw = 2.0
         color = "#2e7d32" if passed else "#c62828"
         lines.append(
             f'<text x="10" y="{y + 12}">{_text_node(name)}</text>'
-            f'<rect x="200" y="{y}" width="{_attr(_fmt(bw))}" height="14" fill="{_attr(color)}"/>'
-            f'<text x="{_attr(_fmt(205 + bw))}" y="{y + 12}">{_text_node(_fmt(util))}</text>'
+            f'<rect x="200" y="{y}" width={_attr(_fmt(bw))} height="14" fill={_attr(color)}/>'
+            f'<text x={_attr(_fmt(205 + bw))} y="{y + 12}">{_text_node(_fmt(util))}</text>'
         )
         y += 22
     return lines

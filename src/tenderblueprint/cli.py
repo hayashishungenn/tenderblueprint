@@ -1042,7 +1042,11 @@ def cmd_calc(args: argparse.Namespace) -> int:
         if args.out_typ:
             _write(args.out_typ, render_calc_typst(result))
         if getattr(args, "out_svg", None):
-            _write(args.out_svg, render_calc_diagram_svg(result))
+            try:
+                svg_text = render_calc_diagram_svg(result)
+            except Exception as exc:
+                raise CalcCliError("calc_svg_failed", f"SVG 简图生成失败: {exc}") from exc
+            _write(args.out_svg, svg_text)
         if args.json:
             _print_json(payload)
         else:

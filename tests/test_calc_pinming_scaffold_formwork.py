@@ -21,6 +21,9 @@ def test_safety_scaffold_portal_pass_and_fail():
     assert ok.checks and ok.standard_refs
     assert ok.results['Mh_Nm'] == pytest.approx(648.0, rel=1e-3, abs=1e-3)
     assert ok.results['sigma_h_MPa'] == pytest.approx(123.193916, rel=1e-3, abs=1e-3)
+    # N 不乘 k（仅 Ncap 乘 k）：手算 N=2*1.8*1.2/2+0.35*ceil(10/1.9)=2.16+2.1=4.26，pbase=N/0.15=28.4（不重复叠加自重）
+    assert ok.results['N_kN'] == pytest.approx(4.26, rel=1e-3, abs=1e-3)
+    assert ok.results['pbase_kPa'] == pytest.approx(28.4, rel=1e-3, abs=1e-3)
     bad = run_calculation('safety.scaffold_portal', {'tube_spec': 'P42x2.5', 'frame_height_m': 1.7, 'step_m': 1.9, 'longitudinal_spacing_m': 1.8, 'transverse_spacing_m': 1.2, 'height_m': 30, 'level_load_kN_per_m2': 8.0, 'wind_pressure_kPa': 0.6, 'foundation_capacity_kPa': 60})
     assert bad.passed is False
 
@@ -42,6 +45,8 @@ def test_safety_suspended_basket_pass_and_fail():
     assert ok.results['M_Nm'] == pytest.approx(5805.0, rel=1e-3, abs=1e-3)
     assert ok.results['sigma_MPa'] == pytest.approx(24.493671, rel=1e-3, abs=1e-3)
     assert ok.results['K_ot'] == pytest.approx(2.725, rel=1e-3, abs=1e-3)
+    # 前梁挠度须含均布项：集中 F·L³/(3EI)+均布 w·L⁴/(8EI)（独立手算 0.315434mm）
+    assert ok.results['deflection_mm'] == pytest.approx(0.315434, rel=1e-3, abs=1e-3)
     # 轻配重必超倾覆/钢丝绳
     bad = run_calculation('safety.suspended_basket', {'section_spec': 'I20a', 'front_beam_length_m': 2.0, 'counterweight_kg': 200, 'counterweight_centroid_m': 1.0, 'suspension_load_kN': 10, 'rope_diameter_mm': 10, 'hoist_rated_kN': 8, 'load_kN_per_m': 2.0, 'rear_beam_length_m': 1.0})
     assert bad.passed is False
@@ -51,9 +56,12 @@ def test_safety_unloading_platform_pass_and_fail():
     ok = run_calculation('safety.unloading_platform', {'section_spec': 'I20a', 'cantilever_length_m': 1.5, 'anchor_length_m': 2.0, 'platform_load_kN_per_m2': 5.0, 'platform_width_m': 2.0, 'sub_beam_spacing_m': 0.8, 'sub_beam_load_kN_per_m': 4.0, 'rope_diameter_mm': 18, 'rope_angle_deg': 60, 'ring_diameter_mm': 20, 'ring_load_kN': 20})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
-    assert ok.results['M_main_Nm'] == pytest.approx(4500.0, rel=1e-3, abs=1e-3)
-    assert ok.results['sigma_main_MPa'] == pytest.approx(18.987342, rel=1e-3, abs=1e-3)
-    assert ok.results['rope_Ks'] == pytest.approx(47.920072, rel=1e-3, abs=1e-3)
+    # 主梁线荷载改半宽口径 w=5*2/2=5kN/m（原次梁间距口径低估），M=wL²/2=5625，σ=23.734177，挠度 wL⁴/(8EI)=0.648081
+    assert ok.results['w_main_kN_m'] == pytest.approx(5.0, rel=1e-3, abs=1e-3)
+    assert ok.results['M_main_Nm'] == pytest.approx(5625.0, rel=1e-3, abs=1e-3)
+    assert ok.results['sigma_main_MPa'] == pytest.approx(23.734177, rel=1e-3, abs=1e-3)
+    assert ok.results['deflection_mm'] == pytest.approx(0.648081, rel=1e-3, abs=1e-3)
+    assert ok.results['rope_Ks'] == pytest.approx(38.336058, rel=1e-3, abs=1e-3)
     bad = run_calculation('safety.unloading_platform', {'section_spec': 'I10', 'cantilever_length_m': 3.0, 'anchor_length_m': 1.0, 'platform_load_kN_per_m2': 20, 'platform_width_m': 3.0, 'sub_beam_spacing_m': 1.5, 'sub_beam_load_kN_per_m': 15, 'rope_diameter_mm': 10, 'rope_angle_deg': 25, 'ring_diameter_mm': 12, 'ring_load_kN': 80})
     assert bad.passed is False
 
@@ -92,7 +100,8 @@ def test_safety_basement_roof_reshore_pass_and_fail():
     ok = run_calculation('safety.basement_roof_reshore', {'vehicle_wheel_load_kN': 40, 'spread_length_m': 0.3, 'spread_width_m': 0.3, 'slab_thickness_mm': 200, 'slab_h0_mm': 160, 'slab_um_mm': 2000, 'allowable_load_kPa': 180, 'post_spec': 'P48.3x3.6', 'post_single_load_kN': 25})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
-    assert ok.results['q_wheel_kPa'] == pytest.approx(81.632653, rel=1e-3, abs=1e-3)
+    # 板中面扩散：Ld=0.3+0.2·tan45=0.5，Adiff=0.25，q=40/0.25=160kPa
+    assert ok.results['q_wheel_kPa'] == pytest.approx(160.0, rel=1e-3, abs=1e-3)
     assert ok.results['F_punch_kN'] == pytest.approx(320.32, rel=1e-3, abs=1e-3)
     bad = run_calculation('safety.basement_roof_reshore', {'vehicle_wheel_load_kN': 200, 'spread_length_m': 0.25, 'spread_width_m': 0.25, 'slab_thickness_mm': 120, 'slab_h0_mm': 100, 'slab_um_mm': 800, 'allowable_load_kPa': 15, 'post_spec': 'P48.3x3.6', 'post_single_load_kN': 80})
     assert bad.passed is False
@@ -105,6 +114,8 @@ def test_safety_bailey_beam_pass_and_fail():
     assert ok.results['M_Nm'] == pytest.approx(180000.0, rel=1e-3, abs=1e-3)
     assert ok.results['V_kN'] == pytest.approx(60.0, rel=1e-3, abs=1e-3)
     assert ok.results['deflection_mm'] == pytest.approx(2.621359, rel=1e-3, abs=1e-3)
+    # [Q] 修正为 490.5kN（util_Q=60/490.5）
+    assert ok.results['util_Q'] == pytest.approx(0.122324, rel=1e-3, abs=1e-3)
     bad = run_calculation('safety.bailey_beam', {'arrangement': 'single_single', 'span_m': 24, 'uniform_load_kN_per_m': 60, 'pin_diameter_mm': 32, 'pin_count': 2})
     assert bad.passed is False
 

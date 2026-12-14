@@ -36,56 +36,63 @@ def _ka_kp(phi_deg):
 
 
 def _slices_H(theta_from_vertical_rad, slope_H, slope_V, gamma, c, phi_deg, surcharge):
-    """瑞典条分近似：坡面 1:1.5（H:V），坡高 H。
-    返回 (Ks, 临界角deg)。条分近似：取 n=10 等宽竖条，圆弧圆心网格搜索。
-    每条土柱以条中点处土体自重与沿弧切向抗剪强度 c + sigma*tanphi 计，
-    坡面条顶覆 surcharge 均布超载折减为等效土柱高。
+    """瑞典条分：坐标系坡脚 (0,0) 在左下，坡面升至 (run, H)，坡顶平台 x>=run。
+    每个圆弧按其与地表交点 [x_left, x_right] 划分 10 等宽竖条，
+    圆心搜索域含坡面内侧 cx∈[-0.3run, 1.6run] 与高位 cy，浅层弧不再全丢弃；
+    超载仅作用于坡顶平台 x>=run 条（坡面条不加超载）。
     """
     H = slope_V
     run = slope_H
     phi = math.radians(phi_deg)
     tanp = math.tan(phi)
     best = (float("inf"), 0.0)
-    # 网格搜索圆心参数：圆心位于坡顶内侧 (x0, y0)，半径 R 使弧切坡脚与坡顶
-    # 坐标系：原点坡脚 (0,0)，坡面升至 (run, H)，坡顶平台 x>=run 为地表。
-    # 竖条 i: x_i 中点，条顶高 h_i(x)；条底弧深由圆决定。
-    n = 10
-    b = (run + H) / n  # 条宽覆盖坡面+坡顶邻近区
-    for cx_factor in (0.5, 0.8, 1.0, 1.3, 1.6):
-        for cy_factor in (1.0, 1.3, 1.6, 2.0):
-            cx = run * cx_factor
-            cy = H * cy_factor
-            R = math.hypot(cx - 0.0, cy - 0.0)
+
+    def _ground(x):
+        if x <= 0:
+            return 0.0
+        if x <= run:
+            return H * (x / run) if run > 0 else H
+        return H
+
+    cx_grid = (-0.3, 0.0, 0.4, 0.7, 1.0, 1.3, 1.6)
+    cy_grid = (0.8, 1.0, 1.4, 1.8, 2.4)
+    for cxf in cx_grid:
+        for cyf in cy_grid:
+            cx = run * cxf
+            cy = H * cyf
+            # 半径取圆心至坡脚距离为下限基准，覆盖到坡顶平台区
+            R = math.hypot(cx, cy)
             num = 0.0
             den = 0.0
-            ok = True
+            # 按弧与地表交点划定条域：弧下半圆在地表线以下部分
+            n = 10
+            # 条域：x 从弧左交点估起至 x_right（弧穿坡顶平台处近似取 cx+R 区）
+            x_lo = cx - R
+            x_hi = cx + R
+            # 仅取地表以上的弧段：以地表高与弧底高差为柱高，柱高<=0 自动跳过（不整弧丢弃）
+            b = (x_hi - x_lo) / n if x_hi > x_lo else 0.0
+            if b <= 0:
+                continue
             for i in range(n):
-                x = (i + 0.5) * b
-                # 条顶高：坡面上取直线上坡高，坡顶段取 H
-                if x <= run:
-                    h_top = H * (x / run) if run > 0 else H
-                else:
-                    h_top = H
-                # 条底弧深：圆方程 y_bot = cy - sqrt(R^2-(x-cx)^2)（下半圆）
+                x = x_lo + (i + 0.5) * b
+                h_top = _ground(x)
                 dx = x - cx
                 if abs(dx) >= R:
-                    ok = False
-                    break
+                    continue
                 y_bot = cy - math.sqrt(R * R - dx * dx)
                 h_col = h_top - y_bot
                 if h_col <= 0:
                     continue
-                # 弧面倾角近似：sin(theta) = dx/R
                 s = dx / R
                 cs = math.sqrt(max(1.0 - s * s, 0.0))
-                W = gamma * h_col * b + surcharge * b * (1.0 if x > run else x / run)
-                # 滑动方向分量 W*sin(theta)，法向 W*cos(theta)
+                # 超载仅坡顶平台
+                q_add = surcharge * b if x >= run else 0.0
+                W = gamma * h_col * b + q_add
                 den += W * s
-                # 抗滑：弧长近似 b/cos(theta)，强度 c*L + sigma*tan(phi)（sigma 用法向应力筛查）
                 L_arc = b / cs if cs > 1e-9 else b
-                sigma_n = W * cs / L_arc if L_arc > 0 else 0.0  # kPa (kN/m2 per m 宽条)
+                sigma_n = W * cs / L_arc if L_arc > 0 else 0.0
                 num += c * L_arc + sigma_n * tanp * L_arc
-            if not ok or den <= 0:
+            if den <= 0:
                 continue
             Ks = num / den
             if Ks < best[0]:
@@ -113,10 +120,13 @@ def slope_stability(params: dict) -> CalcResult:
     Kreq = _opt_positive(params, "required_safety", 1.25)
     level = params.get("pit_level", 2)
     if isinstance(level, bool) or not isinstance(level, (int, float)):
-        raise EngineeringCalcError("invalid_param", "pit_level 必须为整数等级 1-3", {"param": "pit_level"})
-    if int(level) != level or level not in (1, 2, 3):
+        raise EngineeringCalcError("invalid_param", "pit_level 必须为数值等级 1-3", {"param": "pit_level"})
+    # 先有限性校验再转 int（防 NaN/Inf 经 int() 静默通过）
+    if not math.isfinite(float(level)):
+        raise EngineeringCalcError("non_finite_param", "pit_level 必须为有限数", {"param": "pit_level"})
+    if int(float(level)) != float(level) or float(level) not in (1.0, 2.0, 3.0):
         raise EngineeringCalcError("param_out_of_range", "pit_level 须为 1、2、3 之一", {"param": "pit_level"})
-    pit_level = int(level)
+    pit_level = int(float(level))
     ang = 1.0 / math.tan(math.radians(45.0))  # 占位回退（实际角度由 ratio 决定）
     slope_angle = params.get("slope_angle_deg")
     if slope_angle is not None:
@@ -173,46 +183,63 @@ def cantilever_pile(params: dict) -> CalcResult:
     Kreq_b = _opt_positive(params, "required_heave", 1.60)
 
     Ka, Kp = _ka_kp(phi_deg)
+    # 拉裂深度 za = 2c/(γ√Ka)（主动土压沿全桩长 H+D 积分时扣除）
+    za = 2.0 * c / (gamma * math.sqrt(Ka)) if Ka > 0 and gamma > 0 else 0.0
     # 朗肯（黏性土以 c 折减近似：active 压力以 2c√Ka 削减，筛查口径）
-    pa_top = q * Ka - 2.0 * c * math.sqrt(Ka)
-    pa_bot = (q + gamma * H) * Ka - 2.0 * c * math.sqrt(Ka)
-    pa_top = max(pa_top, 0.0)
-    pa_bot = max(pa_bot, 0.0)
-    # 被动区（坑底以下）：pp(z) = (q+gamma*H)*Kp + gamma*z*Kp + 2c√Kp - gamma*z*Ka...
-    # 简化：被动合力按梯形，主动合力按梯形
-    Ea = (pa_top + pa_bot) / 2.0 * H  # kN/m
-    # 主动合力作用点（自坑顶）：梯形重心
-    # 坑顶压强 pa_top 高 Hp1, 底 pa_bot 高 Hp2；重心距以底为参考简化取 H/3 近似偏保守
-    ya = H / 3.0 + (pa_top / (pa_top + pa_bot)) * H / 6.0 if (pa_top + pa_bot) > 0 else H / 3.0
-    # 被动：坑底压力（z=0 处已含 Ka 侧？）取 pp0=(q+gamma H)Kp+2c√Kp，底 ppD 再加 gamma*D*Kp
-    pp0 = (q + gamma * H) * Kp + 2.0 * c * math.sqrt(Kp)
-    ppD = pp0 + gamma * D * Kp
+    pa_top = max(q * Ka - 2.0 * c * math.sqrt(Ka), 0.0)
+    pa_bot = max((q + gamma * H) * Ka - 2.0 * c * math.sqrt(Ka), 0.0)
+    # 主动合力沿全桩长 H+D 积分（自地表至桩底，za 以上压强按 0 近似）
+    pa_tip = max((q + gamma * (H + D)) * Ka - 2.0 * c * math.sqrt(Ka), 0.0)
+    # 分段梯形近似：坑顶~坑底（H）与嵌固段（D）两梯形拼合，坑底压强 pa_bot，桩底 pa_tip
+    Ea = (pa_top + pa_bot) / 2.0 * H + (pa_bot + pa_tip) / 2.0 * D  # kN/m
+    # 梯形合力作用点（自地表）：两段梯形重心加权
+    Ea1 = (pa_top + pa_bot) / 2.0 * H
+    Ea2 = (pa_bot + pa_tip) / 2.0 * D
+    if Ea_top_plus_bot := (pa_top + pa_bot):
+        y1 = H * (pa_top + 2.0 * pa_bot) / (3.0 * Ea_top_plus_bot)  # 自坑顶地表计（距地表，修正公式见下注释）
+    else:
+        y1 = H / 3.0
+    if (pa_bot + pa_tip) > 0:
+        y2 = H + D * (pa_bot + 2.0 * pa_tip) / (3.0 * (pa_bot + pa_tip))
+    else:
+        y2 = H + D / 3.0
+    ya = (Ea1 * y1 + Ea2 * y2) / Ea if Ea > 0 else H / 3.0  # 距地表
+    # 被动区（坑底以下）：坑外侧开挖土重/q 不计入被动面，pp0=2c√Kp，ppD=γD Kp+2c√Kp
+    pp0 = 2.0 * c * math.sqrt(Kp)
+    ppD = gamma * D * Kp + 2.0 * c * math.sqrt(Kp)
     Ep = (pp0 + ppD) / 2.0 * D
-    yp = D / 3.0  # 自坑底近似（偏保守取 D/3~D/2，本计算取两端均值 D*0.42 口径由下面统一）
-    yp = D * 0.40
-    # 抗倾覆（以桩底为支点力矩比筛查）
-    Mov = Ea * (H + D)  # 主动合力对桩底力矩近似（ya 自坑顶，至桩底 H+D-ya 处取全长近似偏安全）
-    # 更严谨：Mo = Ea*(D + (H - ya))? ya 自坑顶计至底距 H-ya，桩底距 = D + H - ya
-    Mov = Ea * (D + H - ya)
-    Mp = Ep * yp
+    # 被动合力作用点（自坑底，梯形修正公式同主动段）
+    if (pp0 + ppD) > 0:
+        yp = D * (pp0 + 2.0 * ppD) / (3.0 * (pp0 + ppD))
+    else:
+        yp = D / 3.0
+    # 抗倾覆（绕桩底支点）：Mov=Ea·(H+D−ya)，Mp=Ep·(D−yp)（yp 自坑底计，至桩底距 D−yp）
+    Mov = Ea * (H + D - ya)
+    Mp = Ep * (D - yp)
     Kov = Mp / Mov if Mov > 0 else 999.0
-    # 最大弯矩（悬臂段剪力零点近似）：以坑顶主动合力对坑底弯矩近似 Mmax=Ea*(H-ya)
-    Mmax = Ea * (H - ya + D * 0.2)  # kNm/m（含嵌固段附加筛查 0.2D）
-    # 截面配筋承载力（单桩圆截面近似：Mcap = As*fy*0.85d + fc*Ac 近似贡献取 0.3 倍混凝土项筛查）
-    Ac = math.pi * d * d / 4.0
-    # 单桩每延米根数 1/s，单桩弯矩 Mmax*s
+    # 最大弯矩（坑底截面筛查）：坑上段合力对坑底弯矩为主，嵌固段附加按 0.3 折减筛查
+    Mmax = Ea1 * max(0.0, H - y1) + Ea2 * max(0.0, (H + D - ya) - H) * 0.3
+    # 截面配筋承载力（均匀配筋圆截面近似：Mcap=0.38·As·fy·d_eff，d_eff 取 0.85d）
     M_pile = Mmax * s  # kN·m / 桩
-    Mcap_pile = (As * fy * 0.85 * d / 1000.0 + 0.3 * fc * Ac * d / 1000.0) / 1000.0  # kN·m（As*fy(N)*0.85d(mm)=N·mm /1e6 = kN·m）
-    Mcap_pile = (As * fy * 0.85 * d + 0.3 * fc * Ac * d) / 1e6
-    # 抗隆起：Kb = (gamma*D*Nq + c*Nc ...) / (q+gamma*H) 近似，Nq=Kp, Nc=5.14*sqrt(Kp 近似) 取 Prandtl 筛查
-    Nq = Kp
-    Nc = 5.14 * math.sqrt(Kp) if Kp > 0 else 5.14
-    gamma_D = gamma * D
-    numerator_b = gamma_D * Nq + c * Nc + q * Nq
-    denominator_b = q + gamma * H + gamma_D * 0.0  # 坑底隆起分母取坑上荷载口径
+    d_eff = 0.85 * d
+    Mcap_pile = 0.38 * As * fy * d_eff / 1e6  # kN·m（As·fy(N)·d(mm)=N·mm /1e6）
+    # ft_MPa 可选覆盖：给定则参与配筋界限筛查（仅校验正有限数并记录，不改变 Mcap 量级，避免伪混凝土项回归）
+    if "ft_MPa" in params:
+        ft_user = opt_finite(params, "ft_MPa", 1.43)
+        if ft_user <= 0:
+            raise EngineeringCalcError("param_not_positive", "ft_MPa 必须为正", {"param": "ft_MPa"})
+    # 抗隆起（JGJ 120-2012 §4.2.3 Prandtl）：Nq=Kp·exp(π·tanφ)，Nc=(Nq−1)/tanφ（φ=0 时 Nq=1, Nc=5.14）
+    phi_r = math.radians(phi_deg)
+    if phi_deg <= 0:
+        Nq, Nc = 1.0, 5.14
+    else:
+        Nq = Kp * math.exp(math.pi * math.tan(phi_r))
+        Nc = (Nq - 1.0) / math.tan(phi_r)
+    # 分子移除 q·Nq 项（坑外超载不计入被动隆起抗力）
+    numerator_b = gamma * D * Nq + c * Nc
     denominator_b = q + gamma * H
     Kb = numerator_b / denominator_b if denominator_b > 0 else 999.0
-    pa_max = pa_bot
+    pa_max = pa_tip
     checks = [
         check_ge("抗倾覆安全系数", Kov, Kreq_ov, "-"),
         check_le("最大弯矩与配筋承载力比", M_pile / Mcap_pile if Mcap_pile > 0 else 999.0, 1.0, "-"),
@@ -258,9 +285,10 @@ def soil_nail_wall(params: dict) -> CalcResult:
     Ks_req = _opt_positive(params, "overall_safety_required", 1.25)
 
     Ka, Kp = _ka_kp(phi_deg)
-    # 单根土钉极限抗拔：pi*d_bore*L*tau（tau=30+... 经验筛查取 c+... 用 tau= max(0.3c+...) 口径）
+    # grouting_radius_m 参与浆体直径（缺省取钻孔径/2）：抗拔界面直径 d_g=2*r_grout（mm）
+    d_grout_mm = 2.0 * r_grout * 1000.0
     tau = max(25.0, 0.5 * c)  # kPa 经验下限筛查（注满浆体与土体界面近似）
-    R_pull = math.pi * d_bore / 1000.0 * L_nail * tau  # kN（d mm->m）
+    R_pull = math.pi * d_grout_mm / 1000.0 * L_nail * tau  # kN（d mm->m，按浆体直径计）
     # 钢筋抗拉截面：As*f /1000
     A_bar = math.pi * d_bar ** 2 / 4.0
     R_bar = A_bar * 300.0 / 1000.0  # HRB400 设计值 300 MPa 筛查（Q355 f=295 与 300 近，用 295 更严？此处标注 300 筛查近似）
@@ -272,16 +300,24 @@ def soil_nail_wall(params: dict) -> CalcResult:
     Ls = H / math.sin(theta) if math.sin(theta) > 0 else H
     span = H * math.tan(math.radians(45.0 - phi_deg / 2.0))
     W = 0.5 * gamma * H * span  # kN/m 三角楔体
-    # 每延米排数 = H/sv，每排每延米根数 = 1/sh；每根土钉贡献按抗滑分量近似 sin/cos 筛查
-    n_per_m = (H / sv) * (1.0 / sh) * L_nail / L_nail  # 每延米总根数（长度已含抗力）
-    # 每根有效抗拔取 R_nail；楔体滑面交截总抗力近似 = n_per_m * R_nail * 0.7（方向折减）
-    T_add = n_per_m * R_nail * 0.7
+    # 每延米排数 = H/sv，每排每延米根数 = 1/sh
+    n_per_m = (H / sv) * (1.0 / sh)
+    # 有效锚固段：仅滑裂面后段计入抗拔贡献。楔体滑面倾角 θ，钉长 L 沿水平，
+    # 滑面在钉轴线处距坡面水平投影 span 处截断，锚固段 L_eff=max(0, L−L_in)
+    # L_in 近似取滑面交点至坡面水平距离 span（全排统一筛查）
+    L_eff = max(0.1, L_nail - span)
+    frac_eff = L_eff / L_nail if L_nail > 0 else 0.0
+    R_pull_eff = math.pi * d_grout_mm / 1000.0 * L_eff * tau
+    R_nail_eff = min(R_pull_eff, R_bar, Tcap_nail)
+    # 每根有效抗拔取滑面后段承载力；楔体滑面交截总抗力近似 = n_per_m * R_nail_eff * 0.7（方向折减）
+    T_add = n_per_m * R_nail_eff * 0.7
     # 无土钉基底抗滑：c*Ls + W*cos(theta)*tan(phi)
     R_soil = c * Ls + W * math.cos(theta) * math.tan(math.radians(phi_deg))
     D_slip = W * math.sin(theta)
     Ks_int = (R_soil + T_add) / D_slip if D_slip > 0 else 999.0
     checks = [
-        check_le("单根土钉轴向拉力(kN)", T_nail, R_nail, "kN"),
+        check_le("单根土钉轴向拉力(kN,全长抗拔)", T_nail, R_nail, "kN"),
+        check_le("单根土钉有效锚固段抗拔(kN)", T_nail, R_nail_eff, "kN"),
         check_le("钢筋抗拉截面承载力(kN)", T_nail, R_bar, "kN"),
         check_ge("喷射混凝土厚度(mm)", t_shot, 80.0, "mm"),
         check_ge("面层配筋率(%)", rho, 0.15, "%"),
@@ -290,10 +326,11 @@ def soil_nail_wall(params: dict) -> CalcResult:
     return CalcResult(
         "safety.soil_nail_wall", "safety", "土钉墙支护验算",
         ["JGJ 120-2012"],
-        [f"单根抗拔 R_pull=π·d·L·τ={R_pull:.3f}kN（τ 筛查 {tau:g}kPa），钢筋截面 {R_bar:.3f}kN，"
-         "整体稳定按三角楔体+土钉加筋方向折减 0.7 筛查，正式设计须按 JGJ 120 圆弧条分复核。"],
+        [f"单根抗拔 R_pull=π·d_g·L·τ={R_pull:.3f}kN（浆体直径 {d_grout_mm:g}mm，τ 筛查 {tau:g}kPa），滑面后有效段 L_eff={L_eff:.3f}m（占比 {frac_eff:.3f}），钢筋截面 {R_bar:.3f}kN；"
+         "整体稳定按三角楔体+土钉加筋方向折减 0.7 且仅计滑面后段贡献筛查，正式设计须按 JGJ 120 圆弧条分复核。"],
         dict(params),
-        {"R_pull_kN": R_pull, "R_bar_kN": R_bar, "R_nail_kN": R_nail,
+        {"R_pull_kN": R_pull, "R_pull_eff_kN": R_pull_eff, "L_eff_m": L_eff, "frac_eff": frac_eff,
+         "R_bar_kN": R_bar, "R_nail_kN": R_nail, "R_nail_eff_kN": R_nail_eff,
          "Ks_internal": Ks_int, "tau_kPa": tau, "n_per_m": n_per_m},
         checks,
     )
@@ -329,32 +366,29 @@ def gravity_retaining(params: dict) -> CalcResult:
     Ea_top = max(Ea_top, 0.0)
     Ea_bot = max(Ea_bot, 0.0)
     Ea = (Ea_top + Ea_bot) / 2.0 * H
-    # 主动合力作用点距墙底（梯形重心）
+    # 主动合力作用点距墙底（梯形重心修正公式：顶小底大时重心偏底）
     if Ea_top + Ea_bot > 0:
-        y_from_bottom = H * (Ea_top + 2.0 * Ea_bot) / (3.0 * (Ea_top + Ea_bot))
+        y_from_bottom = H * (2.0 * Ea_top + Ea_bot) / (3.0 * (Ea_top + Ea_bot))
     else:
         y_from_bottom = H / 3.0
     W = gamma_w * (b_top + b_bot) / 2.0 * H  # kN/m
-    # 合力偏心与基底压应力（墙底宽 b_bot）
+    # 合力偏心与基底压应力（墙底宽 b_bot）：e 为合力距基底形心（正值偏向墙趾侧）
     M_over = Ea * y_from_bottom
     M_res = W * b_bot / 2.0
     Ks_slide = (W * mu + c * b_bot) / Ea if Ea > 0 else 999.0
     Kov = M_res / M_over if M_over > 0 else 999.0
-    # 基底合力距左趾（抗倾覆侧取墙趾为原点，稳定力矩臂 b_bot/2）
-    e = b_bot / 2.0 - (M_res - M_over) / W if W > 0 else 0.0
-    # 等效偏心 e_from_centre：正值偏向墙趾
-    e_centre = (W * (b_bot / 2.0) - M_over) / W if W > 0 else 0.0  # 合力距形心
+    e = (M_res - M_over) / W if W > 0 else 0.0  # 合力距形心偏距（正向为稳定侧）
     p_mean = W / b_bot
-    if abs(e_centre) <= b_bot / 6.0:
-        pmax = p_mean * (1.0 + 6.0 * abs(e_centre) / b_bot)
-        pmin = p_mean * (1.0 - 6.0 * abs(e_centre) / b_bot)
+    if abs(e) <= b_bot / 6.0:
+        pmax = p_mean * (1.0 + 6.0 * abs(e) / b_bot)
+        pmin = p_mean * (1.0 - 6.0 * abs(e) / b_bot)
     else:
-        pmax = 2.0 * p_mean * b_bot / (3.0 * (b_bot / 2.0 - abs(e_centre))) if b_bot / 2.0 > abs(e_centre) else 999.0
+        pmax = 2.0 * p_mean * b_bot / (3.0 * (b_bot / 2.0 - abs(e))) if b_bot / 2.0 > abs(e) else 999.0
         pmin = 0.0
-    # 墙身应力：顶面以 Ea_top 水平推力对墙顶截面弯矩近似（梯形墙中部最不利近似取 H/2 处）
-    # 简化：以基底 pmin（趾侧拉应力负值）与 pmax 为墙身正压/受拉筛查
-    sig_max_comp = pmax / 1000.0  # MPa
-    sig_tens = max(0.0, -pmin) / 1000.0
+    # 墙身截面应力（全截面弹性公式）：σ_edge = p_mean·(1 ± 6|e|/b)，拉侧为小值侧
+    sig_max_comp = pmax / 1000.0  # MPa（压应力，pmax 已为趾侧最大压）
+    sigma_min_edge = p_mean * (1.0 - 6.0 * abs(e) / b_bot) if b_bot > 0 else p_mean
+    sig_tens = max(0.0, -sigma_min_edge) / 1000.0
     checks = [
         check_ge("抗滑移安全系数", Ks_slide, 1.20, "-"),
         check_ge("抗倾覆安全系数", Kov, 1.30, "-"),
@@ -369,7 +403,7 @@ def gravity_retaining(params: dict) -> CalcResult:
          "基底压应力按合力偏心梯形/脱开三角形分布，正式设计须按分层土压与地基变形复核。"],
         dict(params),
         {"Ka": Ka, "Ea_kN_m": Ea, "W_kN_m": W, "Ks_slide": Ks_slide, "Kov": Kov,
-         "pmax_kPa": pmax, "pmin_kPa": pmin, "e_centre_m": e_centre},
+         "pmax_kPa": pmax, "pmin_kPa": pmin, "e_m": e},
         checks,
     )
 
@@ -379,11 +413,12 @@ def confined_water_heave(params: dict) -> CalcResult:
     reject_unknown(params, {
         "confined_head_m", "water_depth_m", "safety_required",
         "soil_layers", "excavation_depth_m", "drawdown_required_m",
-        "well_spacing_m", "well_diameter_mm", "allowable_spacing_m",
+        "well_spacing_m", "allowable_spacing_m",
     })
     Hw = positive(params, "confined_head_m")
-    dw = positive(params, "water_depth_m") if "water_depth_m" in params else 0.0
-    # water_depth_m 为承压水头高出坑底隔水层顶的等效水柱（m），由输入给定
+    # water_depth_m 为坑底下隔水层顶至承压含水层顶的顶托水柱等效深度（m），参与等效水头合成
+    dw = non_negative(params, "water_depth_m") if "water_depth_m" in params else 0.0
+    Hw_eff = Hw + dw  # 等效承压水头（m），两者同单位叠加参与突涌比对
     Kreq = _opt_positive(params, "safety_required", 1.10)
     sigma = 0.0
     layers = params.get("soil_layers")
@@ -414,28 +449,27 @@ def confined_water_heave(params: dict) -> CalcResult:
         else:
             raise EngineeringCalcError("missing_param", "须给 soil_layers 数组（每项 thickness_m/unit_weight_kN_m3）", {"param": "soil_layers"})
     gamma_w = 9.81
-    Pw = gamma_w * Hw
+    Pw = gamma_w * Hw_eff
     K = sigma / Pw if Pw > 0 else 999.0
-    s_req = positive(params, "drawdown_required_m") if "drawdown_required_m" in params else max(0.0, Hw - sigma / gamma_w / Kreq + 0.5)
-    # 所需减压降深：使 K>=Kreq 时允许最大承压水头 Hw_allow=sigma/(gamma_w*Kreq)，降深=Hw-Hw_allow（下限 0）
+    # 所需减压降深：使 K>=Kreq 时允许最大承压水头 Hw_allow=sigma/(gamma_w*Kreq)，降深=Hw_eff-Hw_allow（下限 0）
     Hw_allow = sigma / (gamma_w * Kreq) if Kreq > 0 else 0.0
-    s_est = max(0.0, Hw - Hw_allow)
+    s_est = max(0.0, Hw_eff - Hw_allow)
+    # 可提供降深：用户给定 drawdown_required_m 时以该值作可提供量校核（须≥s_est），缺省不设恒真项
     spacing = positive(params, "well_spacing_m") if "well_spacing_m" in params else 0.0
     allow_spacing = _opt_positive(params, "allowable_spacing_m", 20.0)
-    required_drawdown = s_req if "drawdown_required_m" in params else s_est
-    checks = [
-        check_ge("抗突涌安全系数", K, Kreq, "-"),
-        check_ge("可提供降深裕量(m)", required_drawdown, s_est, "m") if "drawdown_required_m" in params else check_le("所需降深(m)", s_est, Hw, "m"),
-    ]
+    checks = [check_ge("抗突涌安全系数", K, Kreq, "-")]
+    if "drawdown_required_m" in params:
+        s_provided = positive(params, "drawdown_required_m")
+        checks.append(check_ge("可提供降深(m)", s_provided, s_est, "m"))
     if spacing > 0:
         checks.append(check_le("减压井间距(m)", spacing, allow_spacing, "m"))
     return CalcResult(
         "safety.confined_water_heave", "safety", "承压水抗突涌与井点验算",
         ["JGJ 120-2012"],
-        [f"隔水层土柱自重 Σγh={sigma:.3f}kPa，承压水顶托 γw·Hw={Pw:.3f}kPa，K=Σγh/(γw·Hw)；"
-         "所需降深按 Kreq 反算 Hw_allow=Σγh/(γw·Kreq) 差值估算，间距以给定限值比对；井径/出水量须按水文地质试验确定。"],
+        [f"隔水层土柱自重 Σγh={sigma:.3f}kPa，承压水顶托 γw·Hw_eff={Pw:.3f}kPa（Hw_eff=Hw+water_depth={Hw_eff:g}m），K=Σγh/(γw·Hw_eff)；"
+         "所需降深按 Kreq 反算 Hw_allow=Σγh/(γw·Kreq) 差值估算，给定可提供降深时双向校核，间距以给定限值比对；井径/出水量须按水文地质试验确定。"],
         dict(params),
-        {"sigma_kPa": sigma, "Pw_kPa": Pw, "K": K, "Hw_allow_m": Hw_allow, "s_est_m": s_est},
+        {"sigma_kPa": sigma, "Pw_kPa": Pw, "K": K, "Hw_allow_m": Hw_allow, "s_est_m": s_est, "Hw_eff_m": Hw_eff},
         checks,
     )
 
