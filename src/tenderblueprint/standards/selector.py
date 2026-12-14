@@ -530,7 +530,16 @@ def select(
                         add_decision("excluded", e["version"], "; ".join(e["reasons"]))
             continue
 
-        if chosen is not None:
+        # R3.7：pending 条目不得误置 selected——过渡命中（chosen 来自
+        # transition）只说明条件满足，不代表地点/条文适用性已核定；
+        # outcome==pending 且非日期逻辑确证（effective_at_decision_date
+        # 或 tender_pinned）时降级为 pendingdecision，不写 selected。
+        if chosen is not None and chosen.get("outcome") == "pending":
+            _confirmed = bool(decision_date is not None and _in_effect(chosen["version"], decision_date))
+            _pinned = bool(pinned_here and chosen in pinned_here)
+            if not (_confirmed or _pinned):
+                hard_pending.append("pending_not_confirmed: 适用条件未核定，不冒充已选用")
+        if chosen is not None and not hard_pending:
             cv = chosen["version"]
             # 编号冲突标准永不 selected
             if cv.get("document_status") == "pending_code_conflict":
@@ -616,7 +625,15 @@ def select(
             state = "unknown_date"
             if decision_date is not None and eff is not None:
                 state = "effective" if decision_date >= eff else "scheduled"
-            if ev.get("new_code") in selected_codes or (decision_date is not None and eff is not None and decision_date >= eff and ev.get("old_code")):
+            _in_profile = bool(profile) and (
+                (ev.get("new_code") and ev.get("new_code") in selected_codes)
+                or (ev.get("old_code") and ev.get("old_code") in selected_codes)
+            )
+            _effective_scope = (
+                decision_date is not None and eff is not None and decision_date >= eff
+                and _in_profile
+            )
+            if _in_profile or _effective_scope:
                 change_impact.append({
                     "event_id": ev.get("event_id"), "event_type": ev.get("event_type"),
                     "old_code": ev.get("old_code"), "new_code": ev.get("new_code"),
@@ -768,7 +785,9 @@ def check(
             blockers.append(_issue("pending_blocks_export", f"{d.get('code')} 仍为 pending，不得正式导出", code=d.get("code")))
         for i in result.get("issues", []):
             if i.get("code") in ("mandatory_conflict", "transition_unknown", "tender_pinned_not_effective", "tender_pinned_conflict"):
-                blockers.append(_issue(i["code"], i.get("message", ""), code=i.get("code")))
+                # R3.7：标准编号写入 standard_code（旧写法 code= 覆盖
+                # 问题类型字段，blockers 的 code 变成标准号而非问题类型）。
+                blockers.append(_issue(i["code"], i.get("message", ""), standard_code=i.get("standard_code")))
         effective_checked = checked_at or last_checked_at or result.get("last_checked_at")
         if not effective_checked:
             blockers.append(_issue("missing_check_time", "正式导出缺少上次查验时间，离线状态不可追溯"))

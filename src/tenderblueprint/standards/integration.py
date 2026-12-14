@@ -47,8 +47,9 @@ def formal_check(root):
         return
     try:
         coverage = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return  # 由正式组稿报告校验给出对应错误码
+    except (ValueError, OSError) as exc:
+        # R3.7：JSON 损坏不得静默 fail-open 放行导出，显式阻断。
+        raise ExportError("standards_invalid", f"覆盖报告解析失败，拒绝导出: {exc}") from exc
     if not isinstance(coverage, dict) or "standards" not in coverage:
         return
     snapshot = coverage["standards"]

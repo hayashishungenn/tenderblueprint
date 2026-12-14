@@ -1800,8 +1800,11 @@ def build_book_package(
     tmp_root = Path(tempfile.mkdtemp(prefix="tenderblueprint-book-ws-"))
     try:
         workspace = tmp_root / "workspace"
+        # R2.2.7：provenance 仅收录实际入包卡片的 source_id
+        # （cards 全集含未入包卡片，会误报来源）。
+        _packaged_caps = set(texts_by_module)
         source_ids = sorted(
-            {str(ev.get("source_id")) for card in cards or [] for ev in (card.get("evidence") or []) if ev.get("source_id")}
+            {str(ev.get("source_id")) for card in (cards or []) if str(card.get("capability_id") or "") in _packaged_caps for ev in (card.get("evidence") or []) if ev.get("source_id")}
         )
         write_module_workspace(
             modules,
@@ -1817,6 +1820,29 @@ def build_book_package(
                 target = workspace / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+        # R2.2.7：资产校验前移至 build_release 之前——先做工作区资产
+        # 白名单预检（validate_release 须 manifest，工作区尚无；
+        # 发布后仍走 validate_book_assets 全量校验），未通过时拒绝
+        # 建版发布，避免已发布半成品版。
+        _pre_errors: list[dict] = []
+        if package_kind == "public_synthetic" and asset_items:
+            _pre_errors.append(
+                {"code": "public_asset_forbidden", "path": "assets/",
+                 "detail": "公开合成包拒绝随包资产（只发布文本卡片）"}
+            )
+        for _rel in sorted(asset_items):
+            _suffix = Path(_rel).suffix.lower()
+            if _suffix not in ALLOWED_ASSET_SUFFIXES:
+                _pre_errors.append(
+                    {"code": "asset_not_whitelisted", "path": _rel,
+                     "detail": f"资产后缀 {_suffix!r} 不在白名单内"}
+                )
+        if _pre_errors:
+            raise BookSkillError(
+                "package_validation_failed",
+                "待入包资产校验未通过，拒绝建版（见 errors）",
+                {"errors": _pre_errors},
+            )
         try:
             built = build_release(workspace, library_dir, version, parent=parent, package_kind=package_kind)
         except PackageError as exc:

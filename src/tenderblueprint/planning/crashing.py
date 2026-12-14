@@ -652,6 +652,21 @@ def analyze_crashing(
             }
         )
 
+    # R2.4.22：退出循环时回滚未能降低总工期的尾部无效压缩步骤
+    # （可选活动已压到下限或关键路径切换后末步未缩短工期），
+    # 避免报告为无效步骤支付成本。从末尾回滚直到末步有效为止。
+    while steps and steps[-1]["project_duration_before"] == steps[-1]["project_duration_after"]:
+        _tail = steps.pop()
+        cumulative_cost -= _tail["incremental_cost"]
+        current_durations[_tail["activity_id"]] = _tail["from_duration"]
+        current_activities = [
+            replace(act, duration=current_durations[act.id]) for act in current_activities
+        ]
+        try:
+            current_cpm = compute_cpm(current_activities)
+        except CPMError:
+            break
+
     return _result(
         status,
         original_duration=original_duration,

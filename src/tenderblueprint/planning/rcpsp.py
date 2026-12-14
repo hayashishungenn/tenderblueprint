@@ -347,6 +347,20 @@ def _resolve_assignment_key(
         return canonical
     candidates: list[str] = []
     for key, limit in limits.items():
+        # R2.4.21：禁止显式 trade 错配到其他工种限额（仅同名工种或
+        # limit.trade=="" 大类总限额可匹配）。旧实现 kind 相等即匹配，
+        # 水电工分配被误计入土建限额。
+        if trade:
+            if limit.trade and limit.trade != trade:
+                continue
+            if limit.kind and kind and limit.kind != kind:
+                continue
+            if not limit.trade and limit.kind and kind and limit.kind == kind:
+                candidates.append(key)
+                continue
+            if limit.trade == trade:
+                candidates.append(key)
+            continue
         matched = False
         if kind and limit.kind and kind == limit.kind:
             matched = True

@@ -31,6 +31,8 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from ..workflow.state import is_link_or_junction
+
 MODULE_STATUSES = ("candidate", "pending", "reusable", "retired")
 BLOCK_ORIGINS = ("retained", "parameterized", "merged", "edited", "pending")
 PARAM_TYPES = ("text", "number", "length", "duration", "date", "enum")
@@ -1156,9 +1158,33 @@ def write_module_workspace(
     全部内容先在内存构建，再写入同级临时目录成套构建后整体 rename
     发布（旧目录暂存备份，发布失败自动恢复）。
     """
-    root = Path(out_root).expanduser().resolve()
+    # R1.12：拒绝链接/junction 目标（须在未 resolve 的词法路径上检查，
+    # 否则链接组件已被解析掉）；非空目标目录必须含合法工作区归属标记
+    # （catalog.json + modules/），否则拒绝覆盖（含无关文件的目录）。
+    lexical_root = Path(out_root).expanduser()
+    if not lexical_root.is_absolute():
+        lexical_root = Path.cwd() / lexical_root
+    if is_link_or_junction(lexical_root):
+        raise ModuleDistillError("workspace_symlink_forbidden", f"工作区输出路径是符号链接/junction: {out_root!r}")
+    root = lexical_root.resolve()
     if not root.name:
         raise ModuleDistillError("workspace_invalid", f"工作区输出路径不合法: {out_root!r}")
+    if root.exists():
+        if not root.is_dir():
+            raise ModuleDistillError(
+                "workspace_invalid",
+                f"工作区输出路径已存在且不是目录: {root.name}",
+                {"module_id": None},
+            )
+        if any(root.iterdir()):
+            has_catalog = (root / "catalog.json").is_file()
+            has_modules = (root / "modules").is_dir()
+            if not (has_catalog and has_modules):
+                raise ModuleDistillError(
+                    "workspace_unowned",
+                    f"工作区输出目录非空且无归属标记（catalog.json+modules/），拒绝覆盖: {root}",
+                    {"path": str(root)},
+                )
     seen_ids: set[str] = set()
     for module in modules:
         mid = str(module.get("module_id") or "")

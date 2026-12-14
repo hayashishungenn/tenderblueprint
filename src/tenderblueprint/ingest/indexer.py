@@ -296,24 +296,36 @@ def _extract_xlsx(path: Path, out_dir: Path) -> dict:
         result["status"] = "unparseable"
         result["notes"].append(f"XLSX 打开失败: {exc}")
         return result
+    # R2.3.16：工作簿句柄 finally 关闭；text_chars 为字符数（非单元格数）。
+    from contextlib import closing
+
     sheets = []
-    for sheet in workbook.worksheets:
-        rows = 0
-        cells = 0
-        chars = 0
-        for row in sheet.iter_rows(values_only=True):
-            rows += 1
-            for value in row:
-                if value is None:
-                    continue
-                cells += 1
-                chars += len(str(value))
-        sheets.append({"name": sheet.title, "rows": rows, "cells": cells})
-    workbook.close()
-    summary = {"sheets": sheets}
+    total_chars = 0
+    total_cells = 0
+    try:
+        with closing(workbook):
+            for sheet in workbook.worksheets:
+                rows = 0
+                cells = 0
+                chars = 0
+                for row in sheet.iter_rows(values_only=True):
+                    rows += 1
+                    for value in row:
+                        if value is None:
+                            continue
+                        cells += 1
+                        chars += len(str(value))
+                sheets.append({"name": sheet.title, "rows": rows, "cells": cells, "chars": chars})
+                total_chars += chars
+                total_cells += cells
+    except Exception as exc:  # noqa: BLE001 - 遍历失败标 unparseable，不静默
+        result["status"] = "unparseable"
+        result["notes"].append(f"XLSX 遍历失败: {exc}")
+        return result
+    summary = {"sheets": sheets, "cells": total_cells, "chars": total_chars}
     atomic_write_json(out_dir / "workbook.json", summary)
     result["status"] = "text_layer"
-    result["text_chars"] = sum(s["cells"] for s in sheets)
+    result["text_chars"] = total_chars
     result["sheet_count"] = len(sheets)
     result["sheets"] = sheets
     return result
@@ -476,17 +488,23 @@ def index_inputs(
         ocr_engine: str | None = None
         unparseable: list[dict] = []
 
-        files = sorted(
-            p
-            for p in input_dir.rglob("*")
-            if p.is_file() and not p.name.startswith(".")
-        )
+        # R2.3.16：input/ 链接边界收窄到 input_dir.resolve()——链接指向
+        # 项目内其他目录（如 analysis/）同样拒绝，不只查项目根。
+        input_resolved = input_dir.resolve()
+        try:
+            files = sorted(
+                p
+                for p in input_dir.rglob("*")
+                if p.is_file() and not p.name.startswith(".")
+            )
+        except OSError as exc:
+            raise IngestError("input_unreadable", f"输入目录遍历失败: {exc}") from exc
         for path in files:
             try:
                 resolved = path.resolve()
-                resolved.relative_to(root)
+                resolved.relative_to(input_resolved)
             except ValueError:
-                raise IngestError("unsafe_input", f"输入文件越出项目目录: {path}")
+                raise IngestError("unsafe_input", f"输入文件越出输入目录: {path}")
             rel = path.relative_to(root).as_posix()
             seen_paths.add(rel)
             sid = source_id_for(rel)
@@ -494,24 +512,34 @@ def index_inputs(
             digest = sha256_file(path)
             out_dir = root / "analysis" / "text" / sid
             work_dir = root / "build" / "ocr" / sid
-            if file_type == "pdf":
-                extracted = _extract_pdf(
-                    path, out_dir, work_dir, ocr=ocr, ocr_lang=ocr_lang, ocr_dpi=ocr_dpi
-                )
-            elif file_type == "docx":
-                extracted = _extract_docx(path, out_dir)
-            elif file_type == "pptx":
-                extracted = _extract_pptx(path, out_dir)
-            elif file_type == "xlsx":
-                extracted = _extract_xlsx(path, out_dir)
-            elif file_type == "dxf":
-                extracted = _extract_dxf(path, out_dir)
-            elif file_type in ("txt", "markdown", "csv"):
-                extracted = _extract_text(path, out_dir)
-            elif file_type == "image":
-                extracted = _extract_image(path, out_dir, ocr=ocr, ocr_lang=ocr_lang)
-            else:
-                extracted = _extract_other(path)
+            # R2.3.16：延迟遍历（docx/pptx/xlsx 内容迭代）纳入 try/except，
+            # 失败返回 unparseable 登记，不中断整批索引。
+            try:
+                if file_type == "pdf":
+                    extracted = _extract_pdf(
+                        path, out_dir, work_dir, ocr=ocr, ocr_lang=ocr_lang, ocr_dpi=ocr_dpi
+                    )
+                elif file_type == "docx":
+                    extracted = _extract_docx(path, out_dir)
+                elif file_type == "pptx":
+                    extracted = _extract_pptx(path, out_dir)
+                elif file_type == "xlsx":
+                    extracted = _extract_xlsx(path, out_dir)
+                elif file_type == "dxf":
+                    extracted = _extract_dxf(path, out_dir)
+                elif file_type in ("txt", "markdown", "csv"):
+                    extracted = _extract_text(path, out_dir)
+                elif file_type == "image":
+                    extracted = _extract_image(path, out_dir, ocr=ocr, ocr_lang=ocr_lang)
+                else:
+                    extracted = _extract_other(path)
+            except Exception as exc:  # noqa: BLE001 - 单文件失败隔离登记
+                extracted = {
+                    "status": "unparseable",
+                    "parser": "unknown",
+                    "text_chars": 0,
+                    "notes": [f"解析失败: {exc}"],
+                }
 
             source_status = (
                 "registered"

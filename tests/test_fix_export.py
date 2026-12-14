@@ -7,7 +7,14 @@ import pytest
 
 from tenderblueprint.quality import export as delivery
 from tenderblueprint.workflow.state import load_state
-from test_export import add_visual, make_pdf, make_project, refresh_review, write_json
+from test_export import (
+    add_visual,
+    make_pdf,
+    make_project,
+    refresh_review,
+    strip_creator_metadata,
+    write_json,
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 
@@ -40,9 +47,18 @@ def test_r03_pdf_replaced_after_approval(tmp_path, monkeypatch, mode):
     assert snapshot(root) == before
 
 
+def _strip_all_creator(root) -> None:
+    """R2.1.2 后 require_anonymity 按暗标检查：签认前去 Creator。"""
+    for mode in ("document", "visual"):
+        pdf = root / "build" / mode / "main.pdf"
+        if pdf.is_file():
+            strip_creator_metadata(pdf)
+
+
 def test_r04_scan_published_names(tmp_path):
     root = make_project(tmp_path)
     add_visual(root)
+    _strip_all_creator(root)
     refresh_review(root)
     write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
     result = delivery.export_project(root, include_visual=True, require_anonymity=True)
@@ -64,12 +80,15 @@ def test_r04_scan_published_names(tmp_path):
 @pytest.mark.parametrize("failure", ["record", "manifest", "state"])
 def test_r05_failed_publish_restores_all_outputs(tmp_path, monkeypatch, failure):
     root = make_project(tmp_path)
+    _strip_all_creator(root)
+    refresh_review(root)
     write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
     delivery.export_project(root, require_anonymity=True)
     before = snapshot(root)
     report_path = root / "review/anonymity-report.json"
     report = report_path.read_bytes()
     make_pdf(root / "build/document/main.pdf", content="第二版内容")
+    _strip_all_creator(root)
     refresh_review(root)
     before_state = load_state(root)
 
@@ -128,6 +147,8 @@ def test_r41_draft_keeps_formal_record_and_artifacts(tmp_path):
 @pytest.mark.parametrize("problem", ["malformed", "mismatch", "unknown", "nested", "replaced"])
 def test_r04_unverified_previous_files_block_anonymous_export(tmp_path, problem):
     root = make_project(tmp_path)
+    _strip_all_creator(root)
+    refresh_review(root)
     result = delivery.export_project(root)
     public = root / "deliverables/public"
     old = public / result["files"][0]["output"]
@@ -157,6 +178,8 @@ def test_r04_unverified_previous_files_block_anonymous_export(tmp_path, problem)
 
 def test_r04_unmanaged_pdf_without_manifest_blocks_first_export(tmp_path):
     root = make_project(tmp_path)
+    _strip_all_creator(root)
+    refresh_review(root)
     write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
     public = root / "deliverables/public"
     (public / "实名.pdf").write_bytes(b"unmanaged")
@@ -169,6 +192,8 @@ def test_r04_unmanaged_pdf_without_manifest_blocks_first_export(tmp_path):
 
 def test_r04_managed_bright_to_anonymous_preserves_notes(tmp_path):
     root = make_project(tmp_path)
+    _strip_all_creator(root)
+    refresh_review(root)
     write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
     before = delivery.export_project(root)
     public = root / "deliverables/public"

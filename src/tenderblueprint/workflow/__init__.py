@@ -10,12 +10,14 @@ from .state import (
     STATE_FILENAME,
     ProjectError,
     ProjectLock,
+    assert_within,
     atomic_write_json,
     atomic_write_text,
     copy_project_samples,
     guarded_rmtree,
     guarded_rmtree_quiet,
     init_project,
+    is_link_or_junction,
     load_state,
     mark_owned_directory,
     reset_owned_directory,
@@ -25,6 +27,7 @@ from .state import (
     state_summary,
     update_stage,
     utc_now,
+    validate_single_name,
 )
 
 __all__ = [
@@ -37,12 +40,14 @@ __all__ = [
     "STATE_FILENAME",
     "ProjectError",
     "ProjectLock",
+    "assert_within",
     "atomic_write_json",
     "atomic_write_text",
     "copy_project_samples",
     "guarded_rmtree",
     "guarded_rmtree_quiet",
     "init_project",
+    "is_link_or_junction",
     "load_state",
     "mark_owned_directory",
     "reset_owned_directory",
@@ -52,4 +57,5 @@ __all__ = [
     "state_summary",
     "update_stage",
     "utc_now",
+    "validate_single_name",
 ]

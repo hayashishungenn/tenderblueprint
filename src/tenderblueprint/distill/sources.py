@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..ingest.indexer import sha256_file
+from ..workflow.state import is_link_or_junction
 
 EXTRACTOR_VERSION = "1.0.0"
 
@@ -121,10 +122,11 @@ def _checked_resolved(path: Path, root: Path | None) -> Path:
                 {"path": str(raw), "resolved": str(resolved)},
             ) from None
         return resolved
-    if raw.is_symlink():
+    # R2.3.11：junction 的 is_symlink() 为 False，须一并拒绝。
+    if is_link_or_junction(raw):
         raise DistillError(
             "unsafe_path",
-            f"来源文件本身是符号链接且未提供授权根校验逃逸目标，拒绝登记: {raw}；"
+            f"来源文件本身是符号链接/junction且未提供授权根校验逃逸目标，拒绝登记: {raw}；"
             "请提供 root 参数或改用真实路径",
             {"path": str(raw)},
         )

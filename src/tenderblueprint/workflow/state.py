@@ -285,12 +285,14 @@ def _lexical_absolute_no_resolve(path: Path) -> Path:
     return expanded
 
 
-def _is_link_component(path: Path) -> bool:
-    """判断路径组件是否为符号链接/junction。
+def is_link_or_junction(path: Path) -> bool:
+    """判断路径是否为符号链接/junction（须在未 ``resolve()`` 的词法路径上调用）。
 
-    Windows junction（mklink /J）在 CPython 中 ``is_symlink()`` 为 False，
-    须同时检查重解析点属性（FILE_ATTRIBUTE_REPARSE_POINT）与 is_junction()；
-    普通符号链接由 is_symlink() 覆盖。
+    ``Path.is_symlink()`` 只覆盖符号链接；Windows junction 的
+    ``is_symlink()`` 为 False，须同时检查 ``os.path.isjunction`` /
+    ``Path.is_junction``（Python 3.12+）。调用方若已先 ``resolve()``，
+    链接组件已被解析掉，本检查恒为 False，因此本函数仅应在原始
+    词法路径上使用，docstring 与命名对此显式说明。
     """
     try:
         if path.is_symlink():
@@ -305,11 +307,80 @@ def _is_link_component(path: Path) -> bool:
         except OSError:
             pass
     try:
+        if os.path.isjunction(path):  # type: ignore[attr-defined]
+            return True
+    except Exception:  # noqa: BLE001 - 非 Windows/旧版本无此 API
+        pass
+    try:
         st = path.lstat()
     except OSError:
         return False
     # FILE_ATTRIBUTE_REPARSE_POINT == 0x400
     return bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
+_SINGLE_NAME_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def validate_single_name(name: str, *, pattern: re.Pattern | None = None) -> str:
+    """校验单级路径组件名，拒绝空串、分隔符、``..``、盘符与控制字符。
+
+    非法名称抛 ``ProjectError(code="unsafe_name")``。``pattern`` 给定时
+    名称须 ``fullmatch`` 通过（常规单名放行后仍受分隔符等规则约束）。
+    """
+    if not isinstance(name, str) or not name:
+        raise ProjectError("unsafe_name", "名称不能为空字符串", {"name": name})
+    if name in (".", ".."):
+        raise ProjectError("unsafe_name", f"名称不允许为当前/上级目录标记: {name!r}", {"name": name})
+    if "/" in name or "\\" in name:
+        raise ProjectError("unsafe_name", f"名称不得包含路径分隔符: {name!r}", {"name": name})
+    if ".." in name:
+        raise ProjectError("unsafe_name", f"名称不得包含 .. : {name!r}", {"name": name})
+    if _SINGLE_NAME_CONTROL_RE.search(name):
+        raise ProjectError("unsafe_name", f"名称不得包含控制字符: {name!r}", {"name": name})
+    windows = PureWindowsPath(name)
+    if windows.drive or windows.root or windows.is_absolute():
+        raise ProjectError("unsafe_name", f"名称不得为盘符/UNC/绝对路径: {name!r}", {"name": name})
+    if re.match(r"^[A-Za-z]:", name):
+        raise ProjectError("unsafe_name", f"名称不得为盘符相对路径: {name!r}", {"name": name})
+    if pattern is not None and not pattern.fullmatch(name):
+        raise ProjectError("unsafe_name", f"名称不符合允许模式: {name!r}", {"name": name})
+    return name
+
+
+def assert_within(target: Path, parent: Path, *, allow_equal: bool = False) -> Path:
+    """严格校验 ``resolve()`` 后的包含关系，越界抛 ``ProjectError(code="unsafe_path")``。
+
+    返回解析后的目标绝对路径。``allow_equal=False``（默认）时目标
+    等于父目录本身也拒绝（与清理/写入守卫一致，防止误删允许根）。
+    """
+    resolved_parent = parent.expanduser().resolve()
+    try:
+        resolved_target = target.expanduser().resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ProjectError(
+            "unsafe_path", f"目标路径无法解析: {target}", {"target": str(target)}
+        ) from exc
+    if allow_equal:
+        if resolved_target == resolved_parent or _is_within(resolved_target, resolved_parent):
+            return resolved_target
+        raise ProjectError(
+            "unsafe_path",
+            f"目标越出允许根: {resolved_target}（允许根: {resolved_parent}）",
+            {"target": str(resolved_target), "allowed_root": str(resolved_parent)},
+        )
+    if _is_within(resolved_target, resolved_parent) and resolved_target != resolved_parent:
+        return resolved_target
+    raise ProjectError(
+        "unsafe_path",
+        f"目标须严格位于允许根内: {resolved_target}（允许根: {resolved_parent}）",
+        {"target": str(resolved_target), "allowed_root": str(resolved_parent)},
+    )
+
+
+def _is_link_component(path: Path) -> bool:
+    """判断路径组件是否为符号链接/junction（见 ``is_link_or_junction``）。"""
+    return is_link_or_junction(path)
 
 
 def _existing_link_components(path: Path, relative_to_root: Path | None = None) -> list[Path]:
@@ -813,6 +884,17 @@ def guarded_rmtree_quiet(
     resolved_roots = [_lexical_absolute(root) for root in allowed_roots]
     if not any(_is_within(resolved_target, root) for root in resolved_roots):
         return False
+    # R1.4：禁止根校验（任务：参数必须实际生效）；目标等于允许根本身拒绝，
+    # 防止误删整个允许根（export staging 恒为允许根严格后代）。
+    forbidden_resolved = [_lexical_absolute(root) for root in forbidden_roots]
+    for forbidden in forbidden_resolved:
+        if resolved_target == forbidden or _is_within(resolved_target, forbidden):
+            return False
+        if _is_within(forbidden, resolved_target):
+            return False
+    for root in resolved_roots:
+        if resolved_target == root:
+            return False
     if resolved_target.is_file():
         return False
     if not resolved_target.exists():
@@ -828,6 +910,14 @@ def guarded_rmtree_quiet(
             for root in resolved_roots
         ):
             return False
+    # R1.4：子树内不得藏有符号链接/junction（rmtree 对 junction 的
+    # 处理随 Python 版本不一致，且链接子项指向允许根外时不得跟随删除）。
+    try:
+        for child in resolved_target.rglob("*"):
+            if _is_link_component(child):
+                return False
+    except OSError:
+        return False
     shutil.rmtree(resolved_target, ignore_errors=True)
     return not resolved_target.exists()
 

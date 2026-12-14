@@ -431,49 +431,10 @@ def _bind_selected(modules: list[dict], texts_by_module: dict, selected_ids: lis
 
 
 def _dedupe_owned(modules: list[dict], selected_ids: list[str], bound_all: dict) -> tuple[set[tuple[str, str]], list[dict]]:
-    """重复正文只完整呈现一次：归属来源数最多者（同数取目录序后者）。
+    """重复正文只完整呈现一次（公共实现见 distill._dedupe，R2.2.9）。"""
+    from ._dedupe import dedupe_owned_blocks
 
-    与文字型同口径示例：成品保护句在屋面/成品保护两模块重复时，
-    成品保护块来源合并两源（2 源）多于屋面块（1 源），归成品保护。
-    """
-    by_id = {str(m.get("module_id")): m for m in modules}
-    catalog_index = {str(m.get("module_id")): i for i, m in enumerate(modules)}
-    owners: dict[str, tuple[str, str, int, int]] = {}
-    suppressed: dict[tuple[str, str], dict] = {}
-    for mid in selected_ids:
-        module = by_id[mid]
-        blocks = {str(b.get("id")): b for b in module.get("blocks") or []}
-        for bid, text in (bound_all.get(mid) or {}).items():
-            key = " ".join(str(text).split())
-            if not key:
-                continue
-            source_count = len((blocks.get(bid) or {}).get("sources") or [])
-            candidate = (source_count, catalog_index.get(mid, 0))
-            existing = owners.get(key)
-            if existing is None:
-                owners[key] = (mid, bid, source_count, catalog_index.get(mid, 0))
-            elif candidate >= (existing[2], existing[3]) and (mid, bid) != (existing[0], existing[1]):
-                suppressed[(existing[0], existing[1])] = {
-                    "module_id": existing[0],
-                    "block_id": existing[1],
-                    "owner_module_id": mid,
-                    "owner_block_id": bid,
-                }
-                owners[key] = (mid, bid, source_count, catalog_index.get(mid, 0))
-            elif (mid, bid) != (existing[0], existing[1]):
-                suppressed[(mid, bid)] = {
-                    "module_id": mid,
-                    "block_id": bid,
-                    "owner_module_id": existing[0],
-                    "owner_block_id": existing[1],
-                }
-    owned = {(mid, bid) for mid, bid, _, _ in owners.values()}
-    deduped = [
-        {**v, "reason": "相同正文只完整呈现一次（与文字型同一去重口径），非归属块以归属页交叉引用"}
-        for v in suppressed.values()
-        if (v["module_id"], v["block_id"]) not in owned
-    ]
-    return owned, deduped
+    return dedupe_owned_blocks(modules, selected_ids, bound_all)
 
 
 # ---------------------------------------------------------------------------

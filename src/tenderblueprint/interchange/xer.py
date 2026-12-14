@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from collections.abc import Mapping
@@ -173,6 +174,9 @@ def _parse_quantity(text: str, label: str) -> int | float:
         value = float(stripped)
     except ValueError as exc:
         raise _invalid(f"{label} 必须为数值: {text!r}", {"value": text}) from exc
+    # R3.3：拒绝 NaN/Inf（float("nan") 可绕过 <0 检查污染下游）。
+    if not math.isfinite(value):
+        raise _invalid(f"{label} 必须为有限数值: {text!r}", {"value": text})
     if value < 0:
         raise _invalid(f"{label} 不能为负: {value}", {"quantity": value})
     return int(value) if value.is_integer() else value
@@ -313,11 +317,12 @@ def _validate_export_assignments(
         if (
             not isinstance(quantity, (int, float))
             or isinstance(quantity, bool)
+            or not math.isfinite(float(quantity))
             or float(quantity) < 0
         ):
             raise XERError(
                 "invalid_quantity",
-                f"分配 {assignment_id} 数量必须为非负数值: {quantity!r}",
+                f"分配 {assignment_id} 数量必须为非负有限数值: {quantity!r}",
             )
         for field in ("trade", "unit"):
             value = item.get(field)

@@ -43,6 +43,13 @@ GEMMA_MODEL = "gemma4-12b:unsloth-q4_k_m"
 DEFAULT_OLLAMA_ENDPOINT = "http://127.0.0.1:11434"
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
+
+class _NoRedirectHandlerCards(urllib.request.HTTPRedirectHandler):
+    """拒绝一切重定向（R1.9）：同 book_ocr，禁止跟随 3xx 外泄请求。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        raise urllib.error.URLError(f"拒绝跟随重定向: HTTP {code} -> {newurl}")
+
 # 五类内容：选型条件、工艺步骤、节点/专业接口、检查与纠偏、计算输入/适用范围。
 CONTENT_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("selection", "选型条件"),
@@ -678,7 +685,8 @@ class OllamaChatClient:
         data = json.dumps(request_doc, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 本机回环
+            opener = urllib.request.build_opener(_NoRedirectHandlerCards())
+            with opener.open(req, timeout=self.timeout) as resp:  # noqa: S310 本机回环
                 raw = resp.read().decode("utf-8")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise BookCardError("card_model_unavailable", f"本机模型不可用: {exc}", {"model": self.model}) from exc

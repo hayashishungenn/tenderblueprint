@@ -66,8 +66,33 @@ def _note_typst(note: str) -> list[str]:
     ]
 
 
+def _validate_asset_ref(asset: str) -> str:
+    """资产引用路径遍历校验（R2.5.25）：拒绝绝对路径与 ``..`` 穿越。"""
+    text = str(asset or "")
+    if not text:
+        raise ValueError("资产引用不能为空")
+    if "\\" in text:
+        raise ValueError(f"资产引用不得含反斜杠: {text!r}")
+    if text.startswith("/") or text.startswith("//"):
+        raise ValueError(f"资产引用不得为绝对路径: {text!r}")
+    if re.match(r"^[A-Za-z]:", text):
+        raise ValueError(f"资产引用不得为盘符路径: {text!r}")
+    parts = text.split("/")
+    if any(p == ".." for p in parts):
+        raise ValueError(f"资产引用不得含 .. 穿越: {text!r}")
+    if any(p == "" for p in parts):
+        raise ValueError(f"资产引用不得含空路径段: {text!r}")
+    return text
+
+
+def _comment_safe(value: object) -> str:
+    """注释文本换行剥离（R2.5.25）：标题含换行会提前终止 ``//`` 注释行。"""
+    return str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+
+
 def _asset_image(asset: str) -> str:
-    rel = f"../{asset}" if str(asset).startswith("assets/") else str(asset)
+    safe = _validate_asset_ref(str(asset))
+    rel = f"../{safe}" if safe.startswith("assets/") else safe
     return f'image({_string(rel)}, width: 100%)'
 
 
@@ -85,7 +110,7 @@ def render_page_typ(page: dict) -> str:
     """
     kind = str(page.get("kind") or "")
     lines = [
-        f"// 图册页「{page.get('title', '')}」（{page.get('component', '')}，"
+        f"// 图册页「{_comment_safe(page.get('title', ''))}」（{_comment_safe(page.get('component', ''))}，"
         f"S24 由 distill.album 编排生成）",
     ]
     if kind == "bigimage":
@@ -93,10 +118,10 @@ def render_page_typ(page: dict) -> str:
         lines.append("")
         lines.append(f"#tb-kicker{_content(page.get('kicker', ''))}")
         lines.append(f"#tb-title{_content(page.get('title', ''))}")
-        asset = str(page["asset"])
+        asset = _validate_asset_ref(str(page["asset"]))
         # 页面文件位于 pages/，资产位于工程根 assets/：引用须回退一层（自包含相对路径）。
         asset_rel = f"../{asset}" if asset.startswith("assets/") else asset
-        lines.append(f'#image("{asset_rel}", width: 100%)')
+        lines.append(f'#image({_string(asset_rel)}, width: 100%)')
         lines.append("#v(8pt)")
         lines.append(
             '#align(center)[#text(size: 9pt, fill: rgb("#5B6B7C"))'
@@ -166,7 +191,8 @@ def render_page_typ(page: dict) -> str:
     elif kind == "table":
         header = _content_tuple(list(page.get("header") or []))
         rows = list(page.get("rows") or [])
-        rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in rows) + ")"
+        # R2.5.25：单元素数组补尾逗号（Typst 单元素须 (x,) 才是 array）。
+        rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in rows) + ("," if len(rows) == 1 else "") + ")"
         lines.append(
             "#tb-table-page(\n"
             f"  {_content(page.get('kicker', '参数与检查'))},\n"
@@ -178,7 +204,7 @@ def render_page_typ(page: dict) -> str:
         lines.extend(_note_typst(str(page.get("note") or "")))
     elif kind == "kpi":
         items = [(str(v), str(l)) for v, l in (page.get("items") or [])]
-        items_typ = "(" + ", ".join(f"({_string(v)}, {_string(l)})" for v, l in items) + ")"
+        items_typ = "(" + ", ".join(f"({_string(v)}, {_string(l)})" for v, l in items) + ("," if len(items) == 1 else "") + ")"
         lines.append(
             "#tb-kpi(\n"
             f"  {_content(page.get('kicker', '关键指标'))},\n"
@@ -247,7 +273,8 @@ def render_page_typ(page: dict) -> str:
     elif kind == "equipment_material":
         _require(page, "header", "rows")
         header = _content_tuple(list(page.get("header") or []))
-        rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in page.get("rows") or []) + ")"
+        _em_rows = list(page.get("rows") or [])
+        rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in _em_rows) + ("," if len(_em_rows) == 1 else "") + ")"
         lines.append(
             "#tb-material-page(\n"
             f"  {_content(page.get('kicker', '设备材料'))},\n"
@@ -284,7 +311,7 @@ def render_page_typ(page: dict) -> str:
             if start < 0 or duration < 0 or start + duration > float(total):
                 raise ValueError(f"进度资源页 {page.get('page_id')!r} 排程越界: {label} start={start} duration={duration} total={total}")
             rows.append((label, start, duration))
-        rows_typ = "(" + ", ".join(f"({_string(l)}, {s:g}, {d:g})" for l, s, d in rows) + ")"
+        rows_typ = "(" + ", ".join(f"({_string(l)}, {s:g}, {d:g})" for l, s, d in rows) + ("," if len(rows) == 1 else "") + ")"
         resources = [str(r) for r in (page.get("resources") or [])]
         resources_typ = _tuple(resources) if resources else "()"
         lines.append(
@@ -340,12 +367,15 @@ def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float |
     for page in pages:
         slug = slugify(str(page.get("page_id") or "page"))
         fname = str(page.get("file") or f"{slug}.typ")
+        # R2.5.25：fname 禁止路径遍历（相对 pages/ 的单文件名）。
+        if "/" in fname or "\\" in fname or fname in (".", "..") or ".." in fname.split("/"):
+            raise ValueError(f"页面文件名不得含路径穿越: {fname!r}")
         lines.append(
             f'#tb-visual-page(width: {page_w}, height: {page_h}, '
             f'margin: {page_m}, number: "1")[ '
         )
-        lines.append(f'  #metadata("{page.get("page_id", slug)}") <pg-{slug}>')
-        lines.append(f'  #include "pages/{fname}"')
+        lines.append(f'  #metadata({_string(str(page.get("page_id", slug)))}) <pg-{slug}>')
+        lines.append(f'  #include {_string("pages/" + fname)}')
         lines.append("]")
         lines.append("")
     return "\n".join(lines)

@@ -38,6 +38,27 @@ def data_hashes(project: Path, names: tuple[str, ...]) -> dict[str, str | None]:
     return result
 
 
+def strip_creator_metadata(path: Path) -> None:
+    """R2.1.2 后 require_anonymity 按暗标检查：去 Typst 默认 Creator。
+
+    须在 review 签认（refresh_review）之前调用，否则 PDF 哈希变化
+    使签认失效。与 test_s47_export.strip_creator_metadata 同口径。
+    """
+    from pypdf import PdfReader, PdfWriter
+
+    reader = PdfReader(str(path))
+    writer = PdfWriter()
+    for page in reader.pages:
+        writer.add_page(page)
+    meta = {
+        k: v for k, v in dict(reader.metadata or {}).items()
+        if k not in ("/Creator", "/Author", "/Producer", "/Title", "/Subject", "/Keywords")
+    }
+    writer.add_metadata(meta)
+    with path.open("wb") as fh:
+        writer.write(fh)
+
+
 def make_pdf(path: Path, text: bool = True, content: str = "合成测试 PDF") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not text:
@@ -285,6 +306,8 @@ def test_export_blocks_anonymity_hits(tmp_path) -> None:
     assert report["summary"]["hits"] >= 1
 
     make_pdf(project / "build" / "document" / "main.pdf", content="项目经理：已脱敏")
+    # R2.1.2：require_anonymity 按暗标检查 Creator，去元数据后签认。
+    strip_creator_metadata(project / "build" / "document" / "main.pdf")
     refresh_review(project)
     manifest = export_project(project, require_anonymity=True)
     assert manifest["public_manifest"]["anonymity"]["summary"]["hits"] == 0
@@ -533,6 +556,9 @@ def test_anonymity_non_image_unknown_blocks(tmp_path, monkeypatch) -> None:
 
 def test_anonymity_image_unknown_allows(tmp_path, monkeypatch) -> None:
     project = make_project(tmp_path)
+    strip_creator_metadata(project / "build" / "document" / "main.pdf")
+    # R2.1.4 后签审哈希含各配置/预筛，去元数据后须刷新签认。
+    refresh_review(project)
     document_sha = file_sha256(project / "build" / "document" / "main.pdf")
     report = _fake_anonymity_report("image_unscanned", sha256=document_sha)
 
@@ -714,6 +740,8 @@ def test_r303_strict_image_unscanned_with_evidence_allows(
     tmp_path, monkeypatch
 ) -> None:
     project = make_project(tmp_path)
+    strip_creator_metadata(project / "build" / "document" / "main.pdf")
+    refresh_review(project)
     document_sha = file_sha256(project / "build" / "document" / "main.pdf")
     report = _fake_anonymity_report("image_unscanned", sha256=document_sha)
 

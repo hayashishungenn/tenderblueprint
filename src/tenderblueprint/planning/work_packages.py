@@ -65,6 +65,7 @@ from .multi_calendar import (
     build_multi_resource_plan,
     compute_multi_calendar,
     ordinal_before,
+    snap_on_or_after,
     workday_dates_between,
     workdays_between,
 )
@@ -294,6 +295,19 @@ class _Issues:
 # ---------------------------------------------------------------------------
 
 
+def _unit_factor(raw) -> Decimal | None:
+    """解析 ``factor_to_base`` 为正数 Decimal；无效/缺失返回 None。"""
+    if raw is None:
+        return None
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if not value.is_finite() or value <= 0:
+        return None
+    return value
+
+
 def _unit_index(units: list) -> dict[str, dict]:
     index: dict[str, dict] = {}
     for unit in units:
@@ -306,6 +320,9 @@ def _unit_index(units: list) -> dict[str, dict]:
             "symbol": symbol.strip(),
             "dimension": _text(unit.get("dimension")),
             "base_unit": _text(unit.get("base_unit")) or symbol.strip(),
+            # R1.5：保留换算因子供后续 qty×(qty_factor/exp_factor) 使用；
+            # 缺失/无效因子同样记录为 None，下游按规则拒绝跨符号相除。
+            "factor_to_base": _unit_factor(unit.get("factor_to_base")),
         }
         tokens = [symbol]
         aliases = unit.get("aliases")
@@ -316,6 +333,40 @@ def _unit_index(units: list) -> dict[str, dict]:
             if key and key not in index:
                 index[key] = record
     return index
+
+
+def _unit_conversion_factor(
+    from_unit: str, to_unit: str, index: dict[str, dict] | None
+) -> Decimal | None:
+    """返回把 from_unit 口径数量换算到 to_unit 口径的乘数。
+
+    先按 ``value × factor(from)`` 归一到基准单位，再除以
+    ``factor(to)`` 得到目标口径数值。例如 2 km（factor 1000）
+    换算到 m（factor 1）：2×1000/1 = 2000。
+
+    - 符号完全一致：返回 1（无需登记表，亦不依赖 factor）。
+    - 两单位均在登记表且 dimension/base_unit 一致、factor 有效：
+      返回 from_factor / to_factor。
+    - 其余情形（未登记、缺因子、量纲不一致）：返回 None，
+      调用方须报 ``unit_mismatch``/``unknown_unit`` 而非直接相除。
+    """
+    if from_unit == to_unit:
+        return Decimal(1)
+    if not index:
+        return None
+    rec_from = index.get(from_unit)
+    rec_to = index.get(to_unit)
+    if rec_from is None or rec_to is None:
+        return None
+    if rec_from["dimension"] != rec_to["dimension"] or (
+        rec_from["base_unit"] != rec_to["base_unit"]
+    ):
+        return None
+    from_factor = rec_from.get("factor_to_base")
+    to_factor = rec_to.get("factor_to_base")
+    if from_factor is None or to_factor is None:
+        return None
+    return from_factor / to_factor
 
 
 def _parse_productivity_unit(raw: str) -> tuple[str, str] | None:
@@ -336,6 +387,13 @@ def _unit_consistent(
     wp_id: str,
     context: str,
 ) -> bool:
+    """量纲一致且可换算时返回 True；km 与 m 须有有效 factor 才可换算。
+
+    R1.5：仅同量纲/同基准不足以相除（km 量除 m/工日偏差千倍）；
+    缺有效 ``factor_to_base`` 且符号不一致时报 ``unit_mismatch``。
+    """
+    if qty_unit == expected_unit:
+        return True
     if index:
         rec_qty = index.get(qty_unit)
         rec_exp = index.get(expected_unit)
@@ -362,18 +420,26 @@ def _unit_consistent(
                 productivity_unit=qty_unit,
             )
             return False
+        if rec_qty.get("factor_to_base") is None or rec_exp.get("factor_to_base") is None:
+            issues.add(
+                "unit_mismatch",
+                f"{context}：单位 {qty_unit} 与 {expected_unit} 符号不同且缺有效 "
+                "factor_to_base，无法换算后相除",
+                work_package_id=wp_id,
+                expected_unit=expected_unit,
+                productivity_unit=qty_unit,
+            )
+            return False
         return True
-    if qty_unit != expected_unit:
-        issues.add(
-            "unit_mismatch",
-            f"{context}：生产率量单位 {qty_unit or '(空)'} 与工程量单位 "
-            f"{expected_unit or '(空)'} 不一致（字符串口径，无 units 登记可换算）",
-            work_package_id=wp_id,
-            expected_unit=expected_unit,
-            productivity_unit=qty_unit,
-        )
-        return False
-    return True
+    issues.add(
+        "unit_mismatch",
+        f"{context}：生产率量单位 {qty_unit or '(空)'} 与工程量单位 "
+        f"{expected_unit or '(空)'} 不一致（字符串口径，无 units 登记可换算）",
+        work_package_id=wp_id,
+        expected_unit=expected_unit,
+        productivity_unit=qty_unit,
+    )
+    return False
 
 
 def _normalize_assumptions(payload: dict, issues: _Issues) -> list[dict]:
@@ -701,46 +767,67 @@ def _parse_one_work_package(
         and parsed.get("_prod_dec") is not None
         and crew is not None
     ):
-        qty: Decimal = parsed["_quantity_dec"]
+        qty_raw: Decimal = parsed["_quantity_dec"]
         prod_dec: Decimal = parsed["_prod_dec"]
         divisor = Decimal(crew["person_days_per_workday"])
         basis = parsed["productivity"]["basis"]
-        if basis == "person_day":
-            man_days = qty / prod_dec
-            nominal = man_days / divisor
-        else:  # crew_day
-            crew_days = qty / prod_dec
-            man_days = crew_days * divisor
-            nominal = crew_days
-        duration = max(1, _ceil_int(nominal))
-        scheduled = Decimal(duration) * divisor
-        parsed["man_days_nominal"] = _round4(man_days)
-        parsed["nominal_duration_days"] = _round4(nominal)
-        parsed["duration_days"] = duration
-        parsed["scheduled_person_days"] = _json_number(scheduled)
-        parsed["rounding_slack_person_days"] = _round4(scheduled - man_days)
-        parsed["duration_calc"] = {
-            "formula": (
-                f"man_days={_json_number(qty)}/{_json_number(prod_dec)}="
-                f"{_round4(man_days)}（{'单人' if basis == 'person_day' else '班组'}口径）"
-                if basis == "person_day"
-                else f"crew_days={_json_number(qty)}/{_json_number(prod_dec)}="
-                f"{_round4(qty / prod_dec)}; man_days=crew_days×{_json_number(divisor)}"
-                f"={_round4(man_days)}"
-            ),
-            "rounding": f"ceil({_round4(nominal)})={duration} 工作日",
-        }
-        # D 类假设区间 -> 工期区间（乐观=高生产率、保守=低生产率）
-        interval_dec = parsed.get("_interval_dec") or {}
-        if interval_dec:
-            def _dur(p: Decimal) -> int:
-                if basis == "person_day":
-                    return max(1, _ceil_int((qty / p) / divisor))
-                return max(1, _ceil_int(qty / p))
+        prod_qty_unit = parsed["productivity"].get("quantity_unit") or parsed["unit"]
+        # R1.5：工程量先换算到生产率量单位再相除。如 qty=2 km、
+        # p=100 m/人·工日 → qty_conv = 2 km × (1000/1) = 2000 m。
+        # from=工程量单位，to=生产率量单位，故乘数 = qty_factor/exp_factor。
+        convert = _unit_conversion_factor(parsed["unit"], prod_qty_unit, unit_index)
+        if convert is None:
+            issues.add(
+                "unit_mismatch",
+                f"工作包 {wp_id} 生产率量单位 {prod_qty_unit} 与工程量单位 "
+                f"{parsed['unit']} 不可换算，拒绝直接相除",
+                work_package_id=wp_id,
+                expected_unit=parsed["unit"],
+                productivity_unit=prod_qty_unit,
+            )
+        else:
+            qty = qty_raw * convert
+            parsed["_quantity_converted_dec"] = qty
+            if convert != 1:
+                parsed["quantity_converted"] = _json_number(qty)
+                parsed["quantity_converted_unit"] = prod_qty_unit
+                parsed["unit_conversion_factor"] = _json_number(convert)
+            if basis == "person_day":
+                man_days = qty / prod_dec
+                nominal = man_days / divisor
+            else:  # crew_day
+                crew_days = qty / prod_dec
+                man_days = crew_days * divisor
+                nominal = crew_days
+            duration = max(1, _ceil_int(nominal))
+            scheduled = Decimal(duration) * divisor
+            parsed["man_days_nominal"] = _round4(man_days)
+            parsed["nominal_duration_days"] = _round4(nominal)
+            parsed["duration_days"] = duration
+            parsed["scheduled_person_days"] = _json_number(scheduled)
+            parsed["rounding_slack_person_days"] = _round4(scheduled - man_days)
+            parsed["duration_calc"] = {
+                "formula": (
+                    f"man_days={_json_number(qty)}/{_json_number(prod_dec)}="
+                    f"{_round4(man_days)}（{'单人' if basis == 'person_day' else '班组'}口径）"
+                    if basis == "person_day"
+                    else f"crew_days={_json_number(qty)}/{_json_number(prod_dec)}="
+                    f"{_round4(qty / prod_dec)}; man_days=crew_days×{_json_number(divisor)}"
+                    f"={_round4(man_days)}"
+                ),
+                "rounding": f"ceil({_round4(nominal)})={duration} 工作日",
+            }
+            # D 类假设区间 -> 工期区间（乐观=高生产率、保守=低生产率）
+            interval_dec = parsed.get("_interval_dec") or {}
+            if interval_dec:
+                def _dur(p: Decimal, _qty: Decimal = qty) -> int:
+                    if basis == "person_day":
+                        return max(1, _ceil_int((_qty / p) / divisor))
+                    return max(1, _ceil_int(_qty / p))
 
-            lo = _dur(interval_dec.get("optimistic_value", prod_dec))
-            hi = _dur(interval_dec.get("conservative_value", prod_dec))
-            parsed["duration_range_workdays"] = [lo, hi]
+                lo = _dur(interval_dec.get("optimistic_value", prod_dec))
+                hi = _dur(interval_dec.get("conservative_value", prod_dec))
+                parsed["duration_range_workdays"] = [lo, hi]
 
     # --- 机械 ---
     machinery_out: list[dict] = []
@@ -1320,7 +1407,14 @@ def compile_work_package_plan(
                 return _result("blocked")
             issues.add("invalid_network", str(exc), original_code=code)
             return _result("blocked")
-        anchor = multi_result.adjusted_start_by_calendar[default_calendar_id]
+        # R2.4.19：默认日历未被任何工作包引用时，adjusted_start 可能
+        # 仍为合同 start_date 原值（非工作日）；项目锚点须 snap 到
+        # 默认日历工作日，避免索引基准落在非工作日。
+        _default_referenced = default_calendar_id in set(calendar_by_wp.values())
+        if _default_referenced:
+            anchor = multi_result.adjusted_start_by_calendar[default_calendar_id]
+        else:
+            anchor = snap_on_or_after(default_cal, start_date)
         project_start_date = anchor.isoformat()
         project_finish_date = multi_result.project_finish_date.isoformat()
         critical_activities = list(multi_result.critical_activities)
@@ -1433,6 +1527,22 @@ def compile_work_package_plan(
         return float(row["es"]), float(row["ef"])
 
     def _overlaps(a: str, b: str) -> bool:
+        # R2.4.19：多日历下按实际工作日交集判定——整数索引在默认
+        # 日历口径下交叠不代表两活动在各自日历上同一自然日重叠。
+        if use_multi:
+            ra, rb = row_by_id[a], row_by_id[b]
+            sa, fa = _parse_date(ra.get("start_date")), _parse_date(ra.get("finish_date"))
+            sb, fb = _parse_date(rb.get("start_date")), _parse_date(rb.get("finish_date"))
+            if not all([sa, fa, sb, fb]):
+                return False
+            lo, hi = max(sa, sb), min(fa, fb)
+            if lo > hi:
+                return False
+            cal_a = calendars[ra["calendar_id"]]
+            days_a = set(workday_dates_between(cal_a, sa, fa))
+            cal_b = calendars[rb["calendar_id"]]
+            days_b = set(workday_dates_between(cal_b, sb, fb))
+            return bool(days_a & days_b)
         a0, a1 = _interval(a)
         b0, b1 = _interval(b)
         if a1 <= a0 or b1 <= b0:
@@ -1486,7 +1596,18 @@ def compile_work_package_plan(
             out_dec = _decimal(mach.get("output_per_shift")) if mach.get("output_per_shift") is not None else None
             if out_dec is None or qty_dec is None:
                 continue
-            nominal_shifts = qty_dec / out_dec
+            # R1.5：台班产量量单位与工程量单位不同时先换算（如 km 配
+            # m/台班：2 km → 2000 后再除以 m/台班）；不可换算时跳过
+            # 瓶颈判定，单位问题已由上文 _unit_consistent 登记。
+            out_qty_unit = mach.get("_output_qty_unit")
+            if out_qty_unit and wp.get("unit"):
+                mach_convert = _unit_conversion_factor(wp["unit"], out_qty_unit, unit_index)
+                if mach_convert is None:
+                    continue
+                qty_for_mach = qty_dec * mach_convert
+            else:
+                qty_for_mach = qty_dec
+            nominal_shifts = qty_for_mach / out_dec
             scheduled_shifts = _decimal(mach["quantity"]) * Decimal(wp["duration_days"])
             if nominal_shifts > scheduled_shifts + Decimal("1e-9"):
                 issues.add(
@@ -1565,7 +1686,11 @@ def compile_work_package_plan(
                 )
 
     # --- 资源限额超限（指出重叠活动）---
+    # R2.4.19：分工种限额归因须读取 by_trade[v_trade] 峰值并校验当日
+    # 为该活动工作日（旧口径用大类峰值 + 自然日区间包含，误报跨日历
+    # 非工作日活动为贡献者）。
     peaks = resource.get("peaks") or {}
+    _resource_by_trade = resource.get("by_trade") or {}
     for violation in resource.get("violations") or []:
         # 由 limits 反查 kind/trade（violations 不带 kind 字段）
         lim = next(
@@ -1574,7 +1699,10 @@ def compile_work_package_plan(
         )
         v_kind = _text(lim.get("resource_kind"))
         v_trade = _text(lim.get("trade")) or None
-        peak_info = peaks.get(v_kind, {}) if v_kind else {}
+        if v_trade:
+            peak_info = _resource_by_trade.get(v_trade, {}) if isinstance(_resource_by_trade, dict) else {}
+        else:
+            peak_info = peaks.get(v_kind, {}) if v_kind else {}
         contributors: list[str] = []
         for assignment in assignments:
             if v_kind and assignment["resource_kind"] != v_kind:
@@ -1586,8 +1714,11 @@ def compile_work_package_plan(
             if use_multi:
                 peak_date = peak_info.get("peak_date")
                 if peak_date and row.get("start_date") and row.get("finish_date"):
-                    if row["start_date"] <= peak_date <= row["finish_date"]:
-                        contributors.append(aid)
+                    pd = _parse_date(peak_date)
+                    cal = calendars.get(row.get("calendar_id") or default_calendar_id)
+                    if pd is not None and cal is not None and cal.is_workday(pd):
+                        if row["start_date"] <= peak_date <= row["finish_date"]:
+                            contributors.append(aid)
             else:
                 peak_day = peak_info.get("peak_day")
                 if peak_day is not None and row["es"] <= peak_day - 1 < row["ef"]:
@@ -1666,6 +1797,18 @@ def compile_work_package_plan(
     # =====================================================================
     # 四件套文档（仅 ok 时构建）
     # =====================================================================
+    # R2.4.19：draw_data.schedule 补齐 predecessors 序列化字段
+    # （graphics.schedule.network_svg 靠 "id:类型:lag" 字符串画箭头，
+    # 此前 schedule_rows 无此字段 → 网络图无边）。
+    _pred_str_by_id: dict[str, str] = {}
+    for _wp in parsed_list:
+        _parts = [
+            f"{e['from_work_package_id']}:{e['type']}:{int(e['lag_days'])}"
+            for e in _wp.get("predecessors") or []
+        ]
+        _pred_str_by_id[_wp["work_package_id"]] = ";".join(_parts)
+    for _row in schedule_rows:
+        _row.setdefault("predecessors", _pred_str_by_id.get(str(_row.get("id")), ""))
     # 甘特/网络用的 schedule 同形对象（与 plans/schedule.json 同形）
     schedule_doc: dict = {
         "project_duration_workdays": schedule_rows and max(r["ef"] for r in schedule_rows) or 0,
@@ -1964,7 +2107,14 @@ def compile_work_package_plan(
             slot["peak_daily"] = max(slot["peak_daily"], float(row["person_days"]))
             slot["days"] += 1
         out = []
-        for key in sorted(groups, key=lambda k: str(k)):
+        # R2.4.19：周/月汇总按数值顺序排序（旧口径 str 排序使 week 10
+        # 排在 week 2 之前）。
+        def _sort_key(k):
+            if isinstance(k, (int, float)):
+                return (0, float(k), "")
+            return (1, 0.0, str(k))
+
+        for key in sorted(groups, key=_sort_key):
             slot = groups[key]
             out.append(
                 {

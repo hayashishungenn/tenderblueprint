@@ -69,6 +69,9 @@ def _read_merged_ranges(ws, get_column_letter) -> tuple[list[dict], bool, str | 
 
         for _event, elem in ET.iterparse(src, events=("end",)):
             if not elem.tag.endswith("mergeCell"):
+                # R3.10：流式解析须清非目标元素防内存泄漏（旧实现只清
+                # mergeCell，其余元素累积在树中，大表内存膨胀）。
+                elem.clear()
                 continue
             ref = elem.get("ref") or ""
             elem.clear()

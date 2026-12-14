@@ -505,10 +505,25 @@ def _sync_criteria_locked(lock: ProjectLock, effective_report: dict) -> dict:
     declared_delta = 0.0
     updated: list[str] = []
     removed: list[str] = []
+    # R2.3.14：删除父评分项时须级联删除子项（parent_id 指向已删项
+    # 会形成悬空引用，下游评分解析失败）。先预扫父子关系。
+    _parent_of = {
+        str(it.get("criterion_id") or ""): str(it.get("parent_id") or "")
+        for it in criteria
+        if isinstance(it, dict)
+    }
+    _cascade_deleted: set[str] = set(deleted_criteria)
+    _changed = True
+    while _changed:
+        _changed = False
+        for _cid, _pid in _parent_of.items():
+            if _cid and _pid in _cascade_deleted and _cid not in _cascade_deleted:
+                _cascade_deleted.add(_cid)
+                _changed = True
     new_criteria: list[dict] = []
     for item in criteria:
         cid = str(item.get("criterion_id") or "")
-        if cid in deleted_criteria:
+        if cid in _cascade_deleted:
             removed.append(cid)
             if isinstance(item.get("max_score"), (int, float)):
                 declared_delta -= float(item["max_score"])

@@ -469,39 +469,18 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
 
 
 def _dedupe_owned(modules: list[dict], selected_ids: list[str], bound_all: dict):
-    """重复正文只完整呈现一次（归属规则同 distill.album）。"""
-    by_id = {str(m.get("module_id")): m for m in modules}
-    catalog_index = {str(m.get("module_id")): i for i, m in enumerate(modules)}
-    owners: dict[str, tuple[str, str, int, int]] = {}
-    suppressed: dict[tuple[str, str], dict] = {}
-    for mid in selected_ids:
-        module = by_id[mid]
-        blocks = {str(b.get("id")): b for b in module.get("blocks") or []}
-        for bid, text in (bound_all.get(mid) or {}).items():
-            key = " ".join(str(text).split())
-            if not key:
-                continue
-            source_count = len((blocks.get(bid) or {}).get("sources") or [])
-            candidate = (source_count, catalog_index.get(mid, 0))
-            existing = owners.get(key)
-            if existing is None:
-                owners[key] = (mid, bid, source_count, catalog_index.get(mid, 0))
-            elif candidate >= (existing[2], existing[3]) and (mid, bid) != (existing[0], existing[1]):
-                suppressed[(existing[0], existing[1])] = {
-                    "module_id": existing[0],
-                    "block_id": existing[1],
-                    "owner_module_id": mid,
-                    "owner_block_id": bid,
-                }
-                owners[key] = (mid, bid, source_count, catalog_index.get(mid, 0))
-            elif (mid, bid) != (existing[0], existing[1]):
-                suppressed[(mid, bid)] = {
-                    "module_id": mid,
-                    "block_id": bid,
-                    "owner_module_id": existing[0],
-                    "owner_block_id": existing[1],
-                }
-    owned = {(mid, bid) for mid, bid, _, _ in owners.values()}
+    """重复正文只完整呈现一次（公共实现见 distill._dedupe）。
+
+    R2.2.9：三方重复时中间被取代者的 suppressed 条目须回填最终归属者，
+    否则交叉引用悬空指向已被压制的块。公共实现统一处理；
+    本函数仅做返回值形状适配（compose 返回 suppressed dict）。
+    """
+    from ._dedupe import dedupe_owned_blocks
+
+    owned, suppressed_list = dedupe_owned_blocks(modules, selected_ids, bound_all)
+    suppressed = {
+        (entry["module_id"], entry["block_id"]): entry for entry in suppressed_list
+    }
     return owned, suppressed
 
 

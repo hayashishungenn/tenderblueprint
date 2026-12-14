@@ -153,6 +153,21 @@ def _preserved_signoff(
     }
 
 
+def _required_present(present: dict) -> bool:
+    """必需产物齐备判定（build_review_plan 与 update_role_signoff 共用，R2.1.1）。
+
+    纯图册模式（visual 在、document 缺）只要求图册侧产物；旧
+    update_role_signoff 硬编码四件套（含 document_pdf）导致纯图册
+    签审后持久 ``blockers=True``。
+    """
+    required_keys = list(REQUIRED_ARTIFACT_KEYS)
+    if present.get("visual_pdf") and not present.get("document_pdf"):
+        required_keys = [
+            "visual_pdf", "visual_page_index", "scoring_report", "response_matrix"
+        ]
+    return all(present.get(key, False) for key in required_keys)
+
+
 def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     path = root / "review" / "review-plan.json"
     if not path.is_file():
@@ -164,9 +179,15 @@ def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
         return {}
     previous = data.get("artifact_sha256")
+    # R2.1.4：评分/矩阵/配置/页码索引/预筛任一变更都使既有签审失效，
+    # 否则评分或展示配置改版后旧签认被误保留为 approved。
     if not isinstance(previous, dict) or any(
         previous.get(key) != hashes.get(key)
-        for key in ("document_report", "visual_report", "composition_coverage", "draft_manifest")
+        for key in (
+            "document_report", "visual_report", "composition_coverage", "draft_manifest",
+            "scoring_report", "response_matrix", "document_config", "visual_config",
+            "page_index", "visual_page_index", "machine_prescreen",
+        )
     ):
         return {}
     result: dict[str, dict] = {}
@@ -462,14 +483,7 @@ def build_review_plan(project_dir: Path) -> dict:
                     **signoff,
                 }
             )
-        required_keys = list(REQUIRED_ARTIFACT_KEYS)
-        if present.get("visual_pdf") and not present.get("document_pdf"):
-            required_keys = [
-                "visual_pdf", "visual_page_index", "scoring_report", "response_matrix"
-            ]
-        required_present = all(
-            present[key] for key in required_keys
-        )
+        required_present = _required_present(present)
         blockers = bool(
             blocking_issues
             or not required_present
@@ -675,15 +689,16 @@ def update_role_signoff(
                 visual_pdf_sha256=hashes["visual_pdf"],
                 synthetic=bool(synthetic),
             )
-        artifact_paths = {
-            "document_pdf": root / "build" / "document" / "main.pdf",
-            "scoring_report": root / "review" / "scoring-report.json",
-            "response_matrix": root / "analysis" / "response-matrix.json",
-            "page_index": root / "build" / "document" / "page-index.json",
+        # R2.1.1：与 build_review_plan 共用 _required_present（含纯图册口径）。
+        present_now = {
+            "document_pdf": (root / "build" / "document" / "main.pdf").is_file(),
+            "visual_pdf": (root / "build" / "visual" / "main.pdf").is_file(),
+            "scoring_report": (root / "review" / "scoring-report.json").is_file(),
+            "response_matrix": (root / "analysis" / "response-matrix.json").is_file(),
+            "page_index": (root / "build" / "document" / "page-index.json").is_file(),
+            "visual_page_index": (root / "build" / "visual" / "page-index.json").is_file(),
         }
-        required_present = all(
-            path.is_file() for path in artifact_paths.values()
-        )
+        required_present = _required_present(present_now)
         blocking_issues = plan.get("blocking_issues")
         visual = plan.get("visual_review") if isinstance(plan.get("visual_review"), dict) else {}
         plan["blockers"] = bool(

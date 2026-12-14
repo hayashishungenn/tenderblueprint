@@ -338,6 +338,20 @@ def image_bytes_to_pil(data: bytes) -> object:
 # 传输签名：(method, path, json_body|None, timeout_s) -> (status, parsed)
 Transport = Callable[[str, str, dict | None, float], tuple[int, object]]
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """拒绝一切重定向（R1.9）：回环 Ollama 无重定向需求，跟随 3xx
+    会把含书页图像的请求外泄到重定向目标。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        raise urllib.error.URLError(f"拒绝跟随重定向: HTTP {code} -> {newurl}")
+
+
+def _no_redirect_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_NoRedirectHandler())
+
 
 @dataclass(frozen=True)
 class OllamaConfig:
@@ -353,6 +367,14 @@ class OllamaConfig:
             raise ValueError("api_style 必须是 generate 或 chat")
         if self.connect_timeout <= 0 or self.read_timeout <= 0:
             raise ValueError("连接/读超时必须为正数（秒）")
+        # R1.9：强制回环校验，含书页图像的请求禁止发往外部主机。
+        from urllib.parse import urlparse
+
+        host = urlparse(self.base_url).hostname or ""
+        if host not in _LOOPBACK_HOSTS:
+            raise ValueError(
+                f"Ollama base_url 必须是本机回环地址（127.0.0.1/localhost/::1），拒绝外发: {self.base_url!r}"
+            )
 
     def to_dict(self) -> dict:
         return {
@@ -406,7 +428,7 @@ def _urllib_transport(base_url: str) -> Transport:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            with _no_redirect_opener().open(req, timeout=timeout) as resp:  # noqa: S310
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             # 保留状态码与截断错误体，供上层归类（不把响应体原文写入日志字段）。

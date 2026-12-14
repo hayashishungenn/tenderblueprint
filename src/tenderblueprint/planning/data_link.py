@@ -703,7 +703,7 @@ def _schematic_svg(site_doc: dict) -> str:
             f'<rect x="{x}" y="150" width="220" height="120" fill="#E8E0C8" stroke="#8A6D1F"/>'
             f'<text x="{x + 110}" y="195" text-anchor="middle" font-size="15" fill="#12304A">{escape(seg)} · {escape(yard)}</text>'
             f'<text x="{x + 110}" y="220" text-anchor="middle" font-size="12" fill="#6B7785">临时堆场（示意）</text>'
-            f'<text x="{x + 110}" y="245" text-anchor="middle" font-size="12" fill="#6B7785">{escape(label)[:40]}</text>'
+            f'<text x="{x + 110}" y="245" text-anchor="middle" font-size="12" fill="#6B7785">{escape(label[:40])}</text>'
         )
         x += 270
     width = max(700, x + 40)
@@ -1092,8 +1092,36 @@ def build_data_link(
             "artifacts": {},
         }
     diff = build_diff_report(baseline, variant, spec)
-    yards = yard_occupancies(variant, payload, ids_doc)
-    site = render_site_plan(site_doc, variant)
+    # R2.4.23：堆场占用/平面渲染的 DataLinkError 转 blocked 状态返回
+    # （fail-closed 带诊断），不向调用方抛未包装异常中断整批。
+    try:
+        yards = yard_occupancies(variant, payload, ids_doc)
+    except DataLinkError as exc:
+        return {
+            "status": "blocked",
+            "issues": issues + [_issue(exc.code, str(exc))],
+            "baseline": baseline,
+            "variant": variant,
+            "diff": diff,
+            "figures": None,
+            "site": None,
+            "yards": None,
+            "artifacts": {},
+        }
+    try:
+        site = render_site_plan(site_doc, variant)
+    except DataLinkError as exc:
+        return {
+            "status": "blocked",
+            "issues": issues + [_issue(exc.code, str(exc))],
+            "baseline": baseline,
+            "variant": variant,
+            "diff": diff,
+            "figures": None,
+            "site": None,
+            "yards": yards,
+            "artifacts": {},
+        }
     if site["status"] == "precise_check_failed":
         issues = issues + [
             _issue(
@@ -1105,6 +1133,25 @@ def build_data_link(
         return {
             "status": "blocked",
             "issues": issues,
+            "baseline": baseline,
+            "variant": variant,
+            "diff": diff,
+            "figures": None,
+            "site": site,
+            "yards": yards,
+            "artifacts": {},
+        }
+    # R2.4.23：校验所需图号 FIG-01～FIG-07 存在性，缺失时 blocked
+    # （_build_artifacts 直接索引 metas 会抛 KeyError 中断整批）。
+    _figure_ids = {f.get("figure_id") for f in _figure_meta(ids_doc, variant)}
+    _required_figs = {f"FIG-0{i}" for i in range(1, 8)}
+    _missing_figs = sorted(_required_figs - _figure_ids)
+    if _missing_figs:
+        return {
+            "status": "blocked",
+            "issues": issues + [
+                _issue("figure_missing", f"ids_doc 缺少所需图号: {', '.join(_missing_figs)}")
+            ],
             "baseline": baseline,
             "variant": variant,
             "diff": diff,

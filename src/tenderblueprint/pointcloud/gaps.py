@@ -17,7 +17,7 @@ from typing import Any
 from .io import PointCloudError, require_numpy
 from .stats import _check_voxel_size, as_points
 
-__all__ = ["coverage_gaps", "PLANES"]
+__all__ = ["coverage_gaps", "PLANES", "MAX_GRID_CELLS"]
 
 PLANES = ("XY", "XZ", "YZ")
 _AXIS = {"XY": (0, 1), "XZ": (0, 2), "YZ": (1, 2)}
@@ -59,11 +59,16 @@ def _point_in_hull(px: float, py: float, hull: list[tuple[float, float]]) -> boo
     return True
 
 
-def coverage_gaps(data_or_points, *, voxel_size, plane: str = "XY", low_density_max_points=None) -> dict:
+MAX_GRID_CELLS = 4_000_000
+
+
+def coverage_gaps(data_or_points, *, voxel_size, plane: str = "XY", low_density_max_points=None, max_grid_cells: int = MAX_GRID_CELLS) -> dict:
     """计算指定投影平面上的覆盖缺口。
 
     - ``voxel_size`` 由调用方传入（与 stats 同口径，不内置项目阈值）。
     - ``low_density_max_points`` 可选，由调用方给出低密度格阈值。
+    - ``max_grid_cells`` 上限保护（R3.6）：格数超限显式报错，不静默
+      膨胀内存/超时（逐格判定循环格数不可控）。
     - 返回的 ``conclusion`` 恒为 ``"unknown"``。
     """
     np = require_numpy()
@@ -71,6 +76,8 @@ def coverage_gaps(data_or_points, *, voxel_size, plane: str = "XY", low_density_
     plane_up = str(plane).upper()
     if plane_up not in _AXIS:
         raise PointCloudError("invalid_plane", f"plane 只支持 {'/'.join(PLANES)}，实际 {plane!r}")
+    if isinstance(max_grid_cells, bool) or int(max_grid_cells) <= 0:
+        raise PointCloudError("invalid_threshold", "max_grid_cells 必须为正整数")
     ax0, ax1 = _AXIS[plane_up]
     arr = as_points(data_or_points)
     pts2d = arr[:, [ax0, ax1]]
@@ -79,6 +86,12 @@ def coverage_gaps(data_or_points, *, voxel_size, plane: str = "XY", low_density_
     lo = pts2d.min(axis=0)
     hi = pts2d.max(axis=0)
     dims = [max(1, int(math.ceil(float(hi[k] - lo[k]) / size))) for k in (0, 1)]
+    if dims[0] * dims[1] > int(max_grid_cells):
+        raise PointCloudError(
+            "grid_too_large",
+            f"覆盖格数 {dims[0] * dims[1]} 超过上限 {int(max_grid_cells)}，请增大 voxel_size 或先降采样",
+            {"grid_dims": dims, "max_grid_cells": int(max_grid_cells)},
+        )
     idx = np.floor((pts2d - lo) / size).astype(np.int64)
     idx[:, 0] = np.clip(idx[:, 0], 0, dims[0] - 1)
     idx[:, 1] = np.clip(idx[:, 1], 0, dims[1] - 1)

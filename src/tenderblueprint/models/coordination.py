@@ -121,12 +121,25 @@ def _require_clash() -> None:
     require_bim()
     import importlib.util
 
-    if importlib.util.find_spec("ifcclash.ifcclash") is None:
+    # R3.1：先查顶层 find_spec，避免 ifcclash 包缺失时在子模块查询
+    # 抛出原生 ModuleNotFoundError（上层捕获的是 ModelError）。
+    if importlib.util.find_spec("ifcclash") is None:
         raise ModelError(
             "backend_missing",
             "缺少可选后端 ifcclash，无法做碰撞检测。"
             "请安装：uv sync --extra bim-coordination",
             {"missing": "ifcclash", "missing_extra": "bim-coordination"},
+        )
+    try:
+        has_sub = importlib.util.find_spec("ifcclash.ifcclash") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        has_sub = False
+    if not has_sub:
+        raise ModelError(
+            "backend_missing",
+            "缺少可选后端 ifcclash.ifcclash，无法做碰撞检测。"
+            "请安装：uv sync --extra bim-coordination",
+            {"missing": "ifcclash.ifcclash", "missing_extra": "bim-coordination"},
         )
 
 
@@ -430,10 +443,15 @@ def check_model_alignment(
                         origin_tolerance_m=origin_tolerance_m,
                     )
                 )
+            # R3.1：角度差做 360° 周期归一化（359° 与 1° 差 2° 非 358°）。
+            _ang_a = ref["grid_north_deg"]
+            _ang_b = other["grid_north_deg"]
+            _ang_diff = abs((_ang_a - _ang_b) % 360.0) if (_ang_a is not None and _ang_b is not None) else 0.0
+            _ang_diff = min(_ang_diff, 360.0 - _ang_diff)
             if (
-                ref["grid_north_deg"] is not None
-                and other["grid_north_deg"] is not None
-                and abs(ref["grid_north_deg"] - other["grid_north_deg"]) > angle_tolerance_deg
+                _ang_a is not None
+                and _ang_b is not None
+                and _ang_diff > angle_tolerance_deg
             ):
                 issues.append(
                     _issue(
@@ -1196,7 +1214,8 @@ def _vertical_z_at(entry: dict, x: float, y: float, np_module):
     if not inside.any():
         return []
     tri3 = tri2[inside]
-    z = w[inside] * tri3[:, 0, 2] + u[inside] * tri3[:, 1, 2] + v[inside] * tri3[:, 2, 2]
+    # R1.6：u、v、w 分别对应顶点 0、1、2，须按序加权。
+    z = u[inside] * tri3[:, 0, 2] + v[inside] * tri3[:, 1, 2] + w[inside] * tri3[:, 2, 2]
     return [float(v) for v in z]
 
 
@@ -1578,8 +1597,9 @@ def compute_quantities(sources, mapping_rules, *, require_aligned: bool = True) 
     import ifcopenshell
     import ifcopenshell.util.selector as selector_util
 
-    # 选择器每源求值一次（条件含 selector 时用上游选择器引擎）
-    selector_gids_by_source: dict[int, set] = {}
+    # R3.1：选择器按 (source_idx, query) 分别缓存。旧实现按源合并
+    # 全部 query 的 gid 并集，不同 query 共用同一集合造成串扰。
+    selector_cache: dict[tuple[int, str], set] = {}
     selector_errors: dict[int, str] = {}
     used_selectors = [
         str((r.get("condition") or {}).get("selector"))
@@ -1587,17 +1607,28 @@ def compute_quantities(sources, mapping_rules, *, require_aligned: bool = True) 
         if isinstance(r.get("condition"), dict) and r["condition"].get("selector")
     ]
     models = [ifcopenshell.open(str(s["path"].expanduser().resolve())) for s in specs]
-    for idx, model in enumerate(models):
+
+    def _selector_gids(source_idx: int, query: str) -> set:
+        key = (source_idx, query)
+        if key in selector_cache:
+            return selector_cache[key]
         gids: set = set()
+        try:
+            for entity in selector_util.filter_elements(models[source_idx], query):
+                gid = ifc_global_id(entity)
+                if gid:
+                    gids.add(gid)
+        except Exception as exc:
+            selector_errors[source_idx] = f"selector_failed {query}: {exc}"
+        selector_cache[key] = gids
+        return gids
+
+    selector_gids_by_source: dict[int, set] = {}
+    for idx in range(len(models)):
+        merged: set = set()
         for query in used_selectors:
-            try:
-                for entity in selector_util.filter_elements(model, query):
-                    gid = ifc_global_id(entity)
-                    if gid:
-                        gids.add(gid)
-            except Exception as exc:
-                selector_errors[idx] = f"selector_failed {query}: {exc}"
-        selector_gids_by_source[idx] = gids
+            merged |= _selector_gids(idx, query)
+        selector_gids_by_source[idx] = merged
 
     seen_gids: dict[str, str] = {}
     element_records: list[dict] = []
@@ -1731,9 +1762,11 @@ def compute_quantities(sources, mapping_rules, *, require_aligned: bool = True) 
                     error_msg = f"mesh_missing: {gid}"
                 else:
                     value = float(mesh["volume"] if kind == "mesh_volume" else mesh["surface_area"])
-                    quantity_unit = "m3" if kind == "mesh_volume" else "m2"
+                    # R3.1：单位未知时不硬编码 m2/m3——网格在文件单位
+                    # 下计算，标注 unknown 并由 rule 单位比对判 mismatch。
+                    quantity_unit = mesh.get("unit") or "unknown"
                     source_kind = kind
-                    if rule["unit"] and rule["unit"] != quantity_unit:
+                    if rule["unit"] and quantity_unit != "unknown" and rule["unit"] != quantity_unit:
                         unit_mismatch = True
                         error_msg = (
                             f"unit_mismatch: 映射单位 {rule['unit']} != 网格单位 {quantity_unit}"

@@ -271,8 +271,11 @@ def write_dxf(entities, output_path, *, layers=None, units: str = "mm", text_sty
                 text_attribs.setdefault("style", text_style)
                 text_attribs["height"] = float(ent.get("text_height", 250))
                 label_ent = msp.add_text(str(label), dxfattribs=text_attribs)
-                # 标签放在矩形左上角内侧（示意定位，不作计量依据）
-                label_ent.dxf.insert = (points[0][0] + 50, points[1][1] - float(ent.get("text_height", 250)) - 50)
+                # R3.4：标签 Y 取 max_y 落于矩形左上角内侧。
+                # _rect_points 顺序为 (x1,y1)(x2,y1)(x2,y2)(x1,y2)，
+                # points[1][1] 是 y1（下沿），旧写法把标签放到矩形外下方。
+                _max_y = max(p[1] for p in points)
+                label_ent.dxf.insert = (points[0][0] + 50, _max_y - float(ent.get("text_height", 250)) - 50)
         entity_count += 1
 
     # 写出前审计（fail-closed）

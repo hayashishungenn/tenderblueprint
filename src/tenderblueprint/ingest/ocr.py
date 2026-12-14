@@ -7,11 +7,14 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+_LANG_RE = re.compile(r"^[A-Za-z0-9_]+(?:\+[A-Za-z0-9_]+)*$")
 
 
 @dataclass
@@ -62,16 +65,28 @@ def ocr_available(
     return True, "ok"
 
 
+def _validate_lang(lang: str) -> str | None:
+    """lang 白名单校验（R2.3.17）：防前导 ``-`` 选项注入（如 ``--psm``）。"""
+    if not lang or not _LANG_RE.fullmatch(lang):
+        return f"OCR 语言参数不合法: {lang!r}（须字母/数字/下划线与 + 分隔）"
+    return None
+
+
 def ocr_image(image_path: Path, lang: str = "chi_sim+eng") -> OcrResult:
     exe = shutil.which("tesseract")
     if not exe:
         return OcrResult(error="未找到 tesseract")
+    lang_error = _validate_lang(lang)
+    if lang_error:
+        return OcrResult(error=lang_error)
     try:
+        resolved = Path(image_path).expanduser().resolve()
         out = subprocess.run(
-            [exe, str(image_path), "stdout", "-l", lang, "--psm", "3"],
+            [exe, str(resolved), "stdout", "-l", lang, "--psm", "3"],
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",
             timeout=120,
         )
     except Exception as exc:
@@ -89,6 +104,8 @@ def pdf_page_to_png(
         return None, "未找到 pdftoppm（Poppler）"
     out_prefix.parent.mkdir(parents=True, exist_ok=True)
     try:
+        pdf_resolved = Path(pdf_path).expanduser().resolve()
+        prefix_resolved = Path(out_prefix).expanduser().resolve()
         result = subprocess.run(
             [
                 exe,
@@ -100,8 +117,8 @@ def pdf_page_to_png(
                 str(dpi),
                 "-png",
                 "-singlefile",
-                str(pdf_path),
-                str(out_prefix),
+                str(pdf_resolved),
+                str(prefix_resolved),
             ],
             capture_output=True,
             text=True,
@@ -113,7 +130,7 @@ def pdf_page_to_png(
         return None, f"页面渲染失败: {exc}"
     if result.returncode != 0:
         return None, (result.stderr or "pdftoppm 返回非零退出码")[:300]
-    png = out_prefix.with_suffix(".png")
+    png = Path(out_prefix).expanduser().resolve().with_suffix(".png")
     if not png.exists():
         return None, "页面渲染未生成 PNG"
     return png, None

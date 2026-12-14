@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..ingest.indexer import IMAGE_SUFFIXES, detect_type as ingest_detect_type, sha256_file
+from ..workflow.state import is_link_or_junction
 from .config import (
     LibraryConfig,
     ReferenceRoot,
@@ -247,8 +248,17 @@ def _page_size_class(w: float, h: float) -> str:
     return "other"
 
 
+def _read_head(path: Path, n: int) -> bytes:
+    """仅读文件头 N 字节（R2.3.12：避免大文件全量读入 OOM）。"""
+    try:
+        with path.open("rb") as fh:
+            return fh.read(n)
+    except OSError:
+        return b""
+
+
 def _probe_office(path: Path, file_type: str) -> tuple[str, str, dict]:
-    head = path.read_bytes()[:8]
+    head = _read_head(path, 8)
     if head.startswith(OLE_HEAD):
         return (
             "encrypted",
@@ -302,7 +312,7 @@ def _probe_zip(path: Path) -> tuple[str, str, dict]:
 
 
 def _probe_image(path: Path) -> tuple[str, str, dict]:
-    head = path.read_bytes()[:16]
+    head = _read_head(path, 16)
     for magic, _label in IMAGE_MAGICS:
         if head.startswith(magic):
             extra: dict = {}
@@ -318,7 +328,7 @@ def _probe_image(path: Path) -> tuple[str, str, dict]:
 
 
 def _probe_dxf(path: Path) -> tuple[str, str, dict]:
-    head = path.read_bytes()[:65536]
+    head = _read_head(path, 65536)
     try:
         text_head = head.decode("utf-8", errors="ignore").upper()
     except Exception:  # noqa: BLE001
@@ -337,7 +347,7 @@ def _probe_dxf(path: Path) -> tuple[str, str, dict]:
 
 
 def _probe_text(path: Path) -> tuple[str, str, dict]:
-    raw = path.read_bytes()[:8192]
+    raw = _read_head(path, 8192)
     for enc in ("utf-8-sig", "utf-8", "gb18030"):
         try:
             raw.decode(enc)
@@ -378,14 +388,21 @@ def _iter_root_files(root: ReferenceRoot, summary: dict) -> list[tuple[Path, str
         return []
     found: list[tuple[Path, str, str]] = []
     for dirpath, dirnames, filenames in os.walk(root_path, followlinks=False):
-        # 目录剪枝：跳过 VCS/缓存 + 符号链接目录
+        # 目录剪枝：跳过 VCS/缓存 + 符号链接/junction 目录（R2.3.11：
+        # Junction 的 is_symlink() 为 False，须用 is_link_or_junction，
+        # 并校验 resolve() 不越出授权根）。
         kept: list[str] = []
         for d in dirnames:
             full = Path(dirpath) / d
             if d in SKIP_DIR_NAMES:
                 summary["skipped_dirs"] += 1
                 continue
-            if full.is_symlink():
+            if is_link_or_junction(full):
+                summary["symlink_dirs_skipped"] += 1
+                continue
+            try:
+                full.resolve().relative_to(root_resolved)
+            except (ValueError, OSError):
                 summary["symlink_dirs_skipped"] += 1
                 continue
             kept.append(d)

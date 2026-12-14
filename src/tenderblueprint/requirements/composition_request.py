@@ -230,7 +230,8 @@ def detect_open_questions(
         })
 
     # 3) 页限：招标（快照）限页与用户偏好不一致，招标优先、分列登记。
-    tender_limit = field_value(snapshot or {}, "page_limit") if snapshot else None
+    # R3.11：对齐 verified_only=True 口径（未核实快照值不作硬约束比对）。
+    tender_limit = field_value(snapshot or {}, "page_limit", verified_only=True) if snapshot else None
     if tender_limit is None:
         tender_limit = _unwrap(facts.get("page_limit"))
     pref_limit = _unwrap(
@@ -469,7 +470,7 @@ def validate_composition_request(
             err("duration_merged", "日历天与工作日被合并登记，缺换算依据时不得合并")
         elif "duration_days" in params:
             err("duration_merged", "日历天与工作日分列时不得另设合并 duration_days")
-    tender_limit = field_value(snapshot or {}, "page_limit") if snapshot else None
+    tender_limit = field_value(snapshot or {}, "page_limit", verified_only=True) if snapshot else None
     if tender_limit is not None:
         actual = (request.get("tender") or {}).get("page_limit")
         if actual != tender_limit:

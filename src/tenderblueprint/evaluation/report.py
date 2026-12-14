@@ -211,10 +211,14 @@ def _apply_effective_linkage(
             continue
         new_item = dict(item)
         linked = active_by_criterion.get(cid) or []
+        # R3.9：math.isfinite 校验——NaN/Inf 分值不得进入满分集合。
+        import math as _math
+
         values = {
             float(r["score_value"]) for r in linked
             if isinstance(r.get("score_value"), (int, float))
             and not isinstance(r.get("score_value"), bool)
+            and _math.isfinite(float(r["score_value"]))
         }
         if len(values) > 1:
             issues.append({
@@ -362,6 +366,22 @@ def build_scoring_report(project_dir: Path, *, use_effective: bool = False) -> d
                     evidence_ids=tuple(item.get("evidence_ids") or ()),
                 )
                 if criterion.id in pending:
+                    # R3.9：待核项清空上下界前先校验——原区间必须合法
+                    # （low<=high<=max），非法区间显式报错而非静默清空掩盖。
+                    lo = criterion.score_low
+                    hi = criterion.score_high
+                    if lo is not None and hi is not None and float(lo) > float(hi):
+                        raise EvaluationError(
+                            "bounds_invalid",
+                            f"待核项 {criterion.id} 评分区间非法（low>high）: {lo} > {hi}",
+                            {"criterion_id": criterion.id},
+                        )
+                    if hi is not None and float(hi) > float(criterion.max_score):
+                        raise EvaluationError(
+                            "bounds_invalid",
+                            f"待核项 {criterion.id} 评分上限超过满分: {hi} > {criterion.max_score}",
+                            {"criterion_id": criterion.id},
+                        )
                     criterion.bounds()  # 不因降级为待核而放过非法区间。
                     criterion = replace(criterion, score_low=None, score_high=None)
                 criteria.append(criterion)

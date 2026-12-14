@@ -308,7 +308,10 @@ def _read_raw_via_jpype(path: Path, jar_path: Path | None) -> tuple[dict, dict]:
         for task in _call(project, "getTasks") or []:
             predecessors_raw: list[dict] = []
             for relation in _call(task, "getPredecessors") or []:
-                source_task = _call(relation, "getSourceTask", "getPredecessorTask")
+                # R3.2：优先 getPredecessorTask（本任务的前置任务），
+                # 回退 getTargetTask；不得把 getSourceTask 放首位
+                # （关系方向相反时会交换起止导致网络镜像）。
+                source_task = _call(relation, "getPredecessorTask")
                 if source_task is None:
                     source_task = _call(relation, "getTargetTask")
                 predecessors_raw.append(

@@ -63,10 +63,24 @@ def _load_config(root: Path) -> dict:
     profile = {}
     profile_name = str(data.get("style_profile") or "").strip()
     if profile_name:
-        profile_path = root / "data" / "visual_profiles" / f"{profile_name}.json"
-        if not profile_path.is_file():
+        # R2.5.26：同 document 口径，强制名称模式与包含校验。
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", profile_name):
+            raise VisualBuildError(
+                "style_profile_invalid", f"style_profile 不合法（须字母/数字/下划线/连字符）: {profile_name!r}"
+            )
+        profiles_dir = root / "data" / "visual_profiles"
+        profile_path = profiles_dir / f"{profile_name}.json"
+        try:
+            profile_resolved = profile_path.resolve()
+            base = profiles_dir.resolve() if profiles_dir.exists() else (root / "data").resolve()
+            profile_resolved.relative_to(base)
+        except (ValueError, OSError) as exc:
+            raise VisualBuildError(
+                "style_profile_invalid", f"style_profile 路径越界: {profile_name!r}"
+            ) from exc
+        if not profile_resolved.is_file():
             raise VisualBuildError("style_profile_missing", f"视觉样式 profile 不存在: {profile_name}")
-        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        profile = json.loads(profile_resolved.read_text(encoding="utf-8"))
     config = {**DEFAULTS, **profile, **data}
     errors = validate_document(config, "visual_config")
     if errors:
@@ -96,8 +110,14 @@ def _prepare_pages(root: Path, config: dict, out_dir: Path) -> tuple[list[str], 
                 warnings.append(f"{rel}: 页面文件包含 #set page，可能覆盖统一页面尺寸")
             target.write_text(text, encoding="utf-8", newline="\n")
         elif suffix in (".md", ".markdown"):
+            # R2.5.26：补全图片上下文参数（此前整行图片Markdown在
+            # visual 模式恒 markdown_image_context_missing）。
             converted, page_warnings = _markdown_to_typst(
-                source.read_text(encoding="utf-8"), rel
+                source.read_text(encoding="utf-8"),
+                rel,
+                root=root,
+                source_dir=source.parent,
+                chapters_out_dir=pages_dir,
             )
             target.write_text(converted, encoding="utf-8", newline="\n")
             warnings.extend(page_warnings)
@@ -147,11 +167,21 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             if stale.exists():
                 stale.unlink()
         theme_name = str(config.get("theme") or "engineering")
-        theme_path = (
-            resource_root("templates") / "visual" / "themes" / f"{theme_name}.typ"
-        )
-        if not theme_path.is_file():
+        # R2.5.26：theme 强制名称模式与路径包含校验。
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", theme_name):
+            raise VisualBuildError(
+                "theme_invalid", f"theme 不合法（须字母/数字/下划线/连字符）: {theme_name!r}"
+            )
+        themes_root = resource_root("templates") / "visual" / "themes"
+        theme_path = themes_root / f"{theme_name}.typ"
+        try:
+            theme_resolved = theme_path.resolve()
+            theme_resolved.relative_to(themes_root.resolve())
+        except (ValueError, OSError) as exc:
+            raise VisualBuildError("theme_invalid", f"theme 路径越界: {theme_name!r}") from exc
+        if not theme_resolved.is_file():
             raise VisualBuildError("theme_missing", f"主题不存在: {theme_name}")
+        theme_path = theme_resolved
         shutil.copyfile(theme_path, out_dir / "theme.typ")
         try:
             reset_project_output_directory(root, "typesetting/visual/pages")

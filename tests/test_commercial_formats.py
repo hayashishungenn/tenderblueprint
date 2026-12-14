@@ -344,6 +344,10 @@ class _FakeRelation:
     def getSourceTask(self):
         return self._source
 
+    def getPredecessorTask(self):
+        # R3.2 后适配层优先本方法（假桩同步补齐）。
+        return self._source
+
     def getType(self):
         return _FakeEnum("FINISH_START")
 

@@ -725,20 +725,34 @@ def cmd_resume(args: argparse.Namespace) -> int:
 
 
 def cmd_style_import(args: argparse.Namespace) -> int:
-    root = Path(args.project).expanduser().resolve()
-    style_path = root / "analysis" / "text" / args.source / "style.json"
-    if not style_path.is_file():
-        raise DocumentBuildError("style_source_missing", f"缺少样式文件: {style_path}")
-    style = json.loads(style_path.read_text(encoding="utf-8"))
-    if args.mode == "document":
-        profile = map_docx_style(style, name=args.name)
-        out = root / "data" / "style_profiles" / f"{args.name}.json"
-    else:
-        profile = map_pptx_style(style, name=args.name)
-        out = root / "data" / "visual_profiles" / f"{args.name}.json"
-    from .workflow.state import atomic_write_json
+    from .workflow.state import ProjectLock, assert_within, atomic_write_json, validate_single_name
 
-    atomic_write_json(out, profile)
+    root = Path(args.project).expanduser().resolve()
+    # R1.3：source 与 name 均为外部给定单级名，校验后仍须确认解析后
+    # 落在对应子目录内（防符号链接逃逸）；全过程持 ProjectLock。
+    try:
+        source_name = validate_single_name(str(args.source))
+        profile_name = validate_single_name(str(args.name))
+    except ProjectError as exc:
+        raise DocumentBuildError("style_name_invalid", f"样式名称不合法: {exc}") from exc
+    with ProjectLock(root, purpose="style-import"):
+        analysis_text_root = root / "analysis" / "text"
+        source_root = assert_within(analysis_text_root / source_name, analysis_text_root)
+        style_path = source_root / "style.json"
+        if not style_path.is_file():
+            raise DocumentBuildError("style_source_missing", f"缺少样式文件: {style_path}")
+        try:
+            style = json.loads(style_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise DocumentBuildError("style_json_invalid", f"样式 JSON 解析失败: {exc}") from exc
+        if args.mode == "document":
+            profile = map_docx_style(style, name=profile_name)
+            out_dir = assert_within(root / "data" / "style_profiles", root / "data", allow_equal=True)
+        else:
+            profile = map_pptx_style(style, name=profile_name)
+            out_dir = assert_within(root / "data" / "visual_profiles", root / "data", allow_equal=True)
+        out = assert_within(out_dir / f"{profile_name}.json", out_dir)
+        atomic_write_json(out, profile)
     if args.json:
         _print_json({"profile": profile, "path": str(out)})
     else:

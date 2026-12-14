@@ -118,11 +118,31 @@ def _load_config(root: Path, defaults: dict) -> dict:
     profile = {}
     profile_name = str(data.get("style_profile") or "").strip()
     if profile_name:
-        profile_path = (
-            resource_root("templates") / "document" / "profiles" / f"{profile_name}.json"
-        )
+        # R2.5.26：style_profile 强制 ^[A-Za-z0-9_-]+$ 与路径包含校验，
+        # 防 ../../x 穿越读取任意 .json（且不得回退到任意 fallback 路径）。
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", profile_name):
+            raise DocumentBuildError(
+                "style_profile_invalid", f"style_profile 不合法（须字母/数字/下划线/连字符）: {profile_name!r}"
+            )
+        profiles_root = resource_root("templates") / "document" / "profiles"
+        candidate = profiles_root / f"{profile_name}.json"
+        try:
+            candidate_resolved = candidate.resolve()
+            candidate_resolved.relative_to(profiles_root.resolve())
+        except (ValueError, OSError) as exc:
+            raise DocumentBuildError(
+                "style_profile_invalid", f"style_profile 路径越界: {profile_name!r}"
+            ) from exc
+        profile_path = candidate_resolved
         if not profile_path.is_file():
-            profile_path = root / "data" / "style_profiles" / f"{profile_name}.json"
+            project_candidate = root / "data" / "style_profiles" / f"{profile_name}.json"
+            try:
+                project_resolved = project_candidate.resolve()
+                project_resolved.relative_to((root / "data" / "style_profiles").resolve()
+                    if (root / "data" / "style_profiles").exists() else (root / "data").resolve())
+            except (ValueError, OSError):
+                project_resolved = None
+            profile_path = project_resolved if project_resolved is not None and project_resolved.is_file() else candidate_resolved
         if not profile_path.is_file():
             raise DocumentBuildError(
                 "style_profile_missing", f"样式 profile 不存在: {profile_name}"
@@ -382,7 +402,11 @@ def _md_inline(text: str, filename: str, lineno: int) -> str:
                     {"file": filename, "line": lineno},
                 )
             code = text[i + j : end]
-            out.append("`" + code.replace("\\", "\\\\") + "`")
+            # R1.1：内容可能含反引号与 #read(...) 等注入序列。用
+            # #raw(json.dumps(...)) 输出字面量字符串，禁止单反引号
+            # 包裹（内部反引号会提前闭合 Typst raw span 执行代码），
+            # 且不对反斜杠做替换（替换会破坏原代码内容）。
+            out.append("#raw(" + json.dumps(code, ensure_ascii=False) + ")")
             i = end + j
             continue
         # 图片 ![alt](src)（仅允许整行图片由块层处理；行内图片报错）
@@ -732,8 +756,17 @@ def _markdown_to_typst(
                     f"{filename}:{lineno}: 代码块未闭合（{marker}）",
                     {"file": filename, "line": lineno},
                 )
-            code = "\n".join(body).replace("\\", "\\\\").replace("`", "\\`")
-            out.append("```" + (lang if re.fullmatch(r"[A-Za-z0-9_+-]*", lang) else "") + "\n" + code + "\n```")
+            code_text = "\n".join(body)
+            safe_lang = lang if re.fullmatch(r"[A-Za-z0-9_+-]*", lang) and lang else None
+            if safe_lang:
+                out.append(
+                    "#raw(" + json.dumps(code_text, ensure_ascii=False)
+                    + ", block: true, lang: " + json.dumps(safe_lang, ensure_ascii=False) + ")"
+                )
+            else:
+                out.append(
+                    "#raw(" + json.dumps(code_text, ensure_ascii=False) + ", block: true)"
+                )
             continue
         # 纯图片行
         img = _MD_IMAGE_RE.match(stripped)
@@ -2105,6 +2138,8 @@ def build_document(
                     [
                         typst_exe,
                         "eval",
+                        "--root",
+                        str(root),
                         expression,
                         "--format",
                         "json",
@@ -2388,15 +2423,22 @@ def build_document(
         )
         stage["status"] = "needs_review" if blockers else "in_progress"
         stage["started_at"] = stage.get("started_at") or utc_now()
-        stage["artifacts"] = [
+        # R2.5.26：按前缀增量替换 visual 产物（先建后建互不覆写）。
+        _kept = [
+            a for a in stage.get("artifacts", [])
+            if not str(a.get("path", "")).startswith("build/document/")
+            and a.get("artifact_id") != "document-main"
+        ]
+        _doc_artifacts = [
             {"artifact_id": "document-main", "path": "typesetting/document/main.typ"},
             {"artifact_id": "document-report", "path": "build/document/report.json"},
             {"artifact_id": "document-page-index", "path": "build/document/page-index.json"},
             {"artifact_id": "document-block-page-index", "path": "build/document/block-page-index.json"},
         ]
         if compile_pdf:
-            stage["artifacts"].append(
+            _doc_artifacts.append(
                 {"artifact_id": "document-pdf", "path": "build/document/main.pdf"}
             )
+        stage["artifacts"] = _kept + _doc_artifacts
         save_state(root, state)
         return report

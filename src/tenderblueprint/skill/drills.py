@@ -629,8 +629,13 @@ def run_all_drills(workdir: Path, *, include_fresh_install: bool = True) -> dict
     _safe("private_reuse", lambda: private_reuse_drill(workdir / "private-reuse"))
     _safe("low_load", lambda: low_load_drill(workdir / "low-load"))
     _safe("failure_recovery", lambda: failure_recovery_drill(workdir / "failure-recovery"))
-    statuses = [str(v.get("status")) for v in results.values()]
-    overall = "passed" if all(s == "passed" for s in statuses) else (
+    statuses = [
+        str(v.get("status")) for v in results.values()
+        if str(v.get("status")) != "skipped"
+    ]
+    # R3.8：跳过 fresh_install 时 overall 不按 failed 计——skipped
+    # 不参与聚合，其余全部 passed 时 overall=passed。
+    overall = "passed" if statuses and all(s == "passed" for s in statuses) else (
         "blocked" if "blocked" in statuses and "failed" not in statuses else "failed"
     )
     return {"format": "tenderblueprint-s48-drills", "status": overall, "drills": results}

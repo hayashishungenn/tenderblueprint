@@ -23,6 +23,7 @@ docs/adr/0027-mspdi-interchange.md。
 from __future__ import annotations
 
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -318,11 +319,12 @@ def _validate_export_assignments(
         if (
             not isinstance(quantity, (int, float))
             or isinstance(quantity, bool)
+            or not math.isfinite(float(quantity))
             or float(quantity) < 0
         ):
             raise MspdiError(
                 "invalid_quantity",
-                f"分配 {assignment_id} 数量必须为非负数值: {quantity!r}",
+                f"分配 {assignment_id} 数量必须为非负有限数值: {quantity!r}",
             )
         for field in ("trade", "unit"):
             value = item.get(field)
@@ -547,9 +549,16 @@ def mspdi_to_internal(source: str | bytes) -> dict:
     raw = source.encode("utf-8") if isinstance(source, str) else source
     if not isinstance(raw, (str, bytes, bytearray)):
         raise MspdiError("invalid_xml", f"MSPDI 输入必须为文本或字节: {type(source).__name__}")
+    # R3.3：解析 XML 前拒绝 DOCTYPE/ENTITY（XXE billion-laughs 防护），
+    # 并捕获 ValueError/RecursionError（深层嵌套）转显式错误。
+    _raw_text = bytes(raw).decode("utf-8", errors="ignore")[:8192]
+    if "<!DOCTYPE" in _raw_text.upper() or "<!ENTITY" in _raw_text.upper():
+        raise MspdiError("invalid_xml", "MSPDI 输入含 DOCTYPE/ENTITY，拒绝解析（XXE 防护）")
     try:
         root = ET.fromstring(bytes(raw))
     except ET.ParseError as exc:
+        raise MspdiError("invalid_xml", f"XML 解析失败: {exc}") from exc
+    except (ValueError, RecursionError) as exc:
         raise MspdiError("invalid_xml", f"XML 解析失败: {exc}") from exc
     if _local(root.tag) != "Project":
         raise MspdiError(
@@ -765,6 +774,10 @@ def mspdi_to_internal(source: str | bytes) -> dict:
                     "invalid_quantity",
                     f"Assignment {uid} Units 必须为数值: {units_text!r}",
                 ) from exc
+            if not math.isfinite(quantity):
+                raise MspdiError(
+                    "invalid_quantity", f"Assignment {uid} Units 必须为有限数值: {quantity}"
+                )
             if quantity < 0:
                 raise MspdiError(
                     "invalid_quantity", f"Assignment {uid} Units 不能为负: {quantity}"

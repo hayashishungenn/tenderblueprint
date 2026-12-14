@@ -60,8 +60,9 @@ def gantt_svg(report: dict, width: int = 1200) -> str:
             parts.append(
                 f'<rect x="{_num(x)}" y="{y + 4}" width="{_num(w)}" height="20" rx="3" fill="{fill}" opacity="0.9"/>'
             )
+        # R2.4.18：文本先截断再转义（escape 后截断可能切开实体 &amp;）。
         parts.append(
-            f'<text x="{_num(x + 4)}" y="{y + 18}" font-family="{FONT}" font-size="10" fill="#FFFFFF">{act.get("id")}</text>'
+            f'<text x="{_num(x + 4)}" y="{y + 18}" font-family="{FONT}" font-size="10" fill="#FFFFFF">{escape(str(act.get("id") or "")[:20])}</text>'
         )
     parts.append(
         f'<text x="{left}" y="{height - 18}" font-family="{FONT}" font-size="10" fill="#6B7785">红色为关键活动；数据源 plans/schedule.json</text>'

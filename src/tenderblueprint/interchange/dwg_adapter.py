@@ -35,9 +35,11 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -113,6 +115,20 @@ def _normalize_tool(tool: str) -> str:
     )
 
 
+def _infer_tool_kind(candidate: Path) -> str | None:
+    """按可执行文件名推断工具种类（R1.8）：含 oda 字样的判为 ODA。"""
+    stem = candidate.name.lower()
+    for suffix in (".exe", ".py", ".bat", ".cmd", ".com"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    if "oda" in stem:
+        return _ODA
+    if "dwg2dxf" in stem or "libredwg" in stem:
+        return _LIBREDWG
+    return None
+
+
 def _blocked_oda_message() -> DwgAdapterError:
     return DwgAdapterError(
         "blocked_no_license",
@@ -135,10 +151,23 @@ def _resolve_tool(
     requested = _normalize_tool(tool)
 
     if tool_path is not None:
-        # 显式 tool_path + oda 时先核授权，再核路径（授权未确认不启动）。
-        if requested == _ODA and not commercial_license_confirmed:
-            raise _blocked_oda_message()
         candidate = Path(tool_path).expanduser()
+        # R1.8：tool="auto" 配 ODAFileConverter 路径不得误判为
+        # LibreDWG 绕过商业授权门禁。按文件名识别（oda* 或
+        # odafileconverter* 含 .exe/.py），命中 ODA 必须先核授权。
+        inferred = _infer_tool_kind(candidate)
+        effective = requested
+        if requested == "auto":
+            effective = inferred or _LIBREDWG
+        if effective == _ODA and not commercial_license_confirmed:
+            raise _blocked_oda_message()
+        if effective == _ODA and requested != _ODA and inferred is None:
+            raise DwgAdapterError(
+                "tool_missing",
+                "tool='auto' 配 tool_path 时无法按文件名识别 ODAFileConverter，"
+                "请显式指定 tool='oda' 与 commercial_license_confirmed=True。",
+                {"tool_path": str(candidate), "reason": "oda_kind_ambiguous"},
+            )
         if not candidate.is_file():
             raise DwgAdapterError(
                 "tool_missing",
@@ -146,7 +175,7 @@ def _resolve_tool(
                 "（本项目不捆绑、不自动下载 GPL/商业二进制，请自备并以 tool_path 指定）",
                 {"tool_path": str(candidate)},
             )
-        kind = _ODA if requested == _ODA else _LIBREDWG
+        kind = effective
         display = "ODAFileConverter" if kind == _ODA else "dwg2dxf (LibreDWG)"
         return kind, str(candidate), display
 
@@ -414,17 +443,26 @@ def convert_dwg_to_dxf(
     )
     version = _probe_tool_version(kind, executable, timeout_value)
 
+    # R1.8：ODA 按目录转换，须隔离输入（仅目标单个 DWG）避免同目录
+    # 全部 DWG 被转换；隔离输出目录转换后原子移至目标路径，清理陈旧
+    # 输出，临时目录在 finally 中清理。
+    oda_tmp = None
     if kind == _ODA:
-        # ODAFileConverter 命令行契约：<输入目录> <输出目录> <版本> <格式>，
-        # 输出同主名 .dxf 落在输出目录。
+        oda_tmp = tempfile.TemporaryDirectory(prefix="tb-oda-")
+        iso_in = Path(oda_tmp.name) / "in"
+        iso_out = Path(oda_tmp.name) / "out"
+        iso_in.mkdir(parents=True, exist_ok=True)
+        iso_out.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(input_path.resolve()), str(iso_in / input_path.name))
         command = [
             *_exe_prefix(executable),
-            str(input_path.resolve().parent),
-            str(output_dir.resolve()),
+            str(iso_in.resolve()),
+            str(iso_out.resolve()),
             "ACAD2018",
             "DXF",
         ]
     else:
+        iso_out = None
         command = [
             *_exe_prefix(executable),
             "-o",
@@ -434,46 +472,70 @@ def convert_dwg_to_dxf(
 
     started = time.monotonic()
     try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_value,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise DwgAdapterError(
-            "timeout",
-            f"DWG 转换超时（>{timeout_value} 秒）: {display_name}",
-            {"timeout_s": timeout_value, "tool": display_name},
-        ) from exc
-    except OSError as exc:
-        raise DwgAdapterError(
-            "tool_missing",
-            f"无法启动转换工具 {display_name}: {exc}",
-            {"tool": display_name, "executable": executable, "error": str(exc)},
-        ) from exc
-    elapsed = time.monotonic() - started
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout_value,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise DwgAdapterError(
+                "timeout",
+                f"DWG 转换超时（>{timeout_value} 秒）: {display_name}",
+                {"timeout_s": timeout_value, "tool": display_name},
+            ) from exc
+        except OSError as exc:
+            raise DwgAdapterError(
+                "tool_missing",
+                f"无法启动转换工具 {display_name}: {exc}",
+                {"tool": display_name, "executable": executable, "error": str(exc)},
+            ) from exc
+        elapsed = time.monotonic() - started
 
-    if completed.returncode != 0:
-        raise DwgAdapterError(
-            "conversion_failed",
-            f"DWG 转换失败（{display_name} 退出码 {completed.returncode}）",
-            {
-                "tool": display_name,
-                "exit_code": completed.returncode,
-                "stderr_tail": (completed.stderr or "")[-500:],
-                "stdout_tail": (completed.stdout or "")[-500:],
-            },
-        )
-    if not dxf_out.is_file():
-        raise DwgAdapterError(
-            "conversion_failed",
-            f"转换工具退出成功但未生成输出 DXF: {dxf_out}",
-            {"tool": display_name, "reason": "output_missing", "dxf_path": str(dxf_out)},
-        )
+        if completed.returncode != 0:
+            raise DwgAdapterError(
+                "conversion_failed",
+                f"DWG 转换失败（{display_name} 退出码 {completed.returncode}）",
+                {
+                    "tool": display_name,
+                    "exit_code": completed.returncode,
+                    "stderr_tail": (completed.stderr or "")[-500:],
+                    "stdout_tail": (completed.stdout or "")[-500:],
+                },
+            )
+        if kind == _ODA:
+            produced = iso_out / (input_path.stem + ".dxf")
+            if not produced.is_file():
+                raise DwgAdapterError(
+                    "conversion_failed",
+                    f"转换工具退出成功但未生成输出 DXF: {dxf_out}",
+                    {"tool": display_name, "reason": "output_missing", "dxf_path": str(dxf_out)},
+                )
+            output_dir.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=f".{input_path.stem}.", suffix=".tmp", dir=str(output_dir.resolve()))
+            try:
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(produced.read_bytes())
+                os.replace(tmp_name, dxf_out)
+            except BaseException:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+        elif not dxf_out.is_file():
+            raise DwgAdapterError(
+                "conversion_failed",
+                f"转换工具退出成功但未生成输出 DXF: {dxf_out}",
+                {"tool": display_name, "reason": "output_missing", "dxf_path": str(dxf_out)},
+            )
+    finally:
+        if oda_tmp is not None:
+            oda_tmp.cleanup()
 
     summary = _summarize_dxf(dxf_out)
     result: dict = {

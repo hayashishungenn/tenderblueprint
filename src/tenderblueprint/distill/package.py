@@ -57,6 +57,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from ..workflow.state import is_link_or_junction
 from .modules import (
     ModuleDistillError,
     _serialize_module,
@@ -297,6 +298,10 @@ def _resolve_release(path: Path | str) -> tuple[Path | None, Path | None, dict |
         errors.extend(errs)
         if isinstance(doc, dict):
             version = str(doc.get("package_version") or doc.get("version") or "")
+            # R2.2.10：同上，非法版本不得拼接到 releases/ 路径。
+            if version and not _VERSION_RE.fullmatch(version):
+                errors.append(_err("version_invalid", "current.json", f"current 版本不合法: {version!r}"))
+                return library, None, doc, errors
             release = library / "releases" / version if version else None
             return library, release, doc, errors
         return library, None, None, errors
@@ -313,6 +318,11 @@ def _resolve_release(path: Path | str) -> tuple[Path | None, Path | None, dict |
         version = ""
         if isinstance(doc, dict):
             version = str(doc.get("package_version") or doc.get("version") or "")
+            # R2.2.10：current.json 的 version 须 fullmatch 合法单段版本，
+            # 否则 releases/<恶意版本> 可穿越目录拼接到任意路径。
+            if version and not _VERSION_RE.fullmatch(version):
+                errors.append(_err("version_invalid", "current.json", f"current 版本不合法: {version!r}"))
+                return resolved, None, doc, errors
         release = resolved / "releases" / version if version else None
         return resolved, release, doc if isinstance(doc, dict) else None, errors
     errors.append(
@@ -611,9 +621,14 @@ def build_release(
             "version_invalid", f"发布版本须为 X.Y.Z[[-+后缀]] 形式: {version!r}", {"version": version}
         )
     workspace = Path(workspace).expanduser().resolve()
-    library = Path(out_dir).expanduser().resolve()
-    if _is_link(library):
-        raise PackageError("symlink_forbidden", f"库输出路径本身是符号链接: {library}")
+    # R1.11：链接检查须在未 resolve 的词法路径上进行——先 resolve
+    # 再查 _is_link 恒为 False（链接组件已被解析掉）。
+    library_lexical = Path(out_dir).expanduser()
+    if not library_lexical.is_absolute():
+        library_lexical = Path.cwd() / library_lexical
+    if is_link_or_junction(library_lexical):
+        raise PackageError("symlink_forbidden", f"库输出路径本身是符号链接: {library_lexical}")
+    library = library_lexical.resolve()
     if not workspace.is_dir() or not (workspace / "modules").is_dir():
         raise PackageError(
             "workspace_invalid", f"工作区不合法（缺 modules/ 目录）: {workspace}",
@@ -641,13 +656,26 @@ def build_release(
                 for name in sorted(filenames):
                     src = Path(dirpath) / name
                     rel = "assets/" + src.relative_to(assets_root).as_posix()
+                    # R1.11：资产文件为链接时立即 continue，不得 stat/read
+                    # 跟随链接（断链时 stat 抛未包装 OSError 中断整批）。
+                    if is_link_or_junction(src):
+                        errors.append(_err("symlink_forbidden", rel, "资产是符号链接/junction"))
+                        continue
                     if src.suffix.lower() in _ASSET_EXECUTABLE_SUFFIXES:
                         errors.append(_err("asset_forbidden", rel, "可执行类资产禁止随包发布"))
                         continue
-                    if src.stat().st_size > MAX_ASSET_BYTES:
+                    try:
+                        size = src.stat().st_size
+                    except OSError as exc:
+                        errors.append(_err("asset_unreadable", rel, f"资产无法读取: {exc}"))
+                        continue
+                    if size > MAX_ASSET_BYTES:
                         errors.append(_err("asset_too_large", rel, "资产超过单文件体积上限"))
                         continue
-                    asset_bytes[rel] = src.read_bytes()
+                    try:
+                        asset_bytes[rel] = src.read_bytes()
+                    except OSError as exc:
+                        errors.append(_err("asset_unreadable", rel, f"资产无法读取: {exc}"))
     if package_kind == "public_synthetic" and asset_bytes:
         errors.append(
             _err("public_asset_forbidden", "assets/", "公开合成包 v1 只发布文本模块，拒绝一切二进制资产")
@@ -685,7 +713,18 @@ def build_release(
         texts: dict[str, str] = {}
         readable = True
         for name in _MODULE_FILES:
-            files[name] = (module_dir / name).read_bytes()
+            # R1.11：逐文件查链接再读，防模块内文件符号链接逃逸。
+            member_path = module_dir / name
+            if is_link_or_junction(member_path):
+                errors.append(_err("symlink_forbidden", f"modules/{mid}/{name}", "模块文件是符号链接/junction"))
+                readable = False
+                continue
+            try:
+                files[name] = member_path.read_bytes()
+            except OSError as exc:
+                errors.append(_err("module_file_unreadable", f"modules/{mid}/{name}", f"模块文件无法读取: {exc}"))
+                readable = False
+                continue
             try:
                 texts[name] = files[name].decode("utf-8")
             except UnicodeDecodeError:
@@ -1080,6 +1119,14 @@ def _validate_release_dir(release_dir: Path, library: Path | None = None) -> dic
         errors.append(_err("provenance_missing", str(provenance_path), "provenance.json 缺失"))
     elif manifest.get("provenance_sha256") and _sha256_file(provenance_path) != manifest["provenance_sha256"]:
         errors.append(_err("hash_mismatch", "provenance.json", "provenance 哈希与 manifest 不一致"))
+    # R2.2.10：provenance.json 同样执行绝对路径扫描（此前仅公开包扫描）。
+    if provenance_path.is_file():
+        try:
+            _prov_text = provenance_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            _prov_text = ""
+        for _hit in _abs_hits(_prov_text):
+            errors.append(_err("abs_path_forbidden", "provenance.json", f"含绝对路径形文本: {_hit}"))
     if not (release_dir / "reports").is_dir():
         errors.append(_err("reports_missing", str(release_dir / "reports"), "reports/ 目录缺失"))
 
@@ -1445,6 +1492,9 @@ def _extract_zip_safely(archive: Path, dest: Path, limits: dict) -> list[str]:
                 {"count": len(infos)},
             )
         total = sum(info.file_size for info in infos)
+        # R1.10：info.file_size 可伪造，以下仅为预检（声明体积超限
+        # 快速拒绝）；实际展开以流式实时累加为准（见循环内 total_actual）。
+        total_actual = 0
         if total > limits["max_total_bytes"]:
             raise PackageError(
                 "archive_too_large", f"归档展开体积超过上限 {limits['max_total_bytes']}",
@@ -1473,13 +1523,37 @@ def _extract_zip_safely(archive: Path, dest: Path, limits: dict) -> list[str]:
                 target.mkdir(parents=True, exist_ok=True)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            data = zf.read(info)
-            if len(data) > limits["max_member_bytes"]:
-                raise PackageError(
-                    "archive_member_too_large", f"归档成员实际体积超过上限: {info.filename}",
-                    {"member": info.filename},
-                )
-            target.write_bytes(data)
+            # R1.10：禁止信任可伪造的 info.file_size 后全量读入内存。
+            # 分块流式写入并实时累加单成员与全局实际字节，超限立即
+            # 中止并删除部分写入文件（防 Zip Bomb 内存绕过）。
+            member_bytes = 0
+            try:
+                with zf.open(info) as src, target.open("wb") as dst:
+                    while True:
+                        chunk = src.read(64 * 1024)
+                        if not chunk:
+                            break
+                        member_bytes += len(chunk)
+                        total_actual += len(chunk)
+                        if member_bytes > limits["max_member_bytes"]:
+                            raise PackageError(
+                                "archive_member_too_large",
+                                f"归档成员实际体积超过上限: {info.filename}",
+                                {"member": info.filename, "bytes": member_bytes},
+                            )
+                        if total_actual > limits["max_total_bytes"]:
+                            raise PackageError(
+                                "archive_too_large",
+                                f"归档实际展开体积超过上限 {limits['max_total_bytes']}",
+                                {"bytes": total_actual},
+                            )
+                        dst.write(chunk)
+            except BaseException:
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+                raise
             names.append(safe)
     return sorted(names)
 
@@ -1578,9 +1652,13 @@ def import_release(
             "package_kind_invalid", f"未知期望包类型: {expected_kind!r}", {"package_kind": expected_kind}
         )
     src = Path(source).expanduser()
-    library = Path(dest).expanduser().resolve()
-    if _is_link(library):
-        raise PackageError("symlink_forbidden", f"导入目标库本身是符号链接: {library}")
+    # R1.11：同样在未 resolve 的词法路径上查链接（先 resolve 恒查不到）。
+    library_lexical = Path(dest).expanduser()
+    if not library_lexical.is_absolute():
+        library_lexical = Path.cwd() / library_lexical
+    if is_link_or_junction(library_lexical):
+        raise PackageError("symlink_forbidden", f"导入目标库本身是符号链接: {library_lexical}")
+    library = library_lexical.resolve()
     if not src.exists():
         raise PackageError("source_missing", f"导入源不存在: {src}", {"path": str(src)})
     limits = {
@@ -1705,6 +1783,14 @@ def revoke_module(
     if release_dir is None:
         raise PackageError("release_invalid", "无法定位要撤销的发布目录", {"errors": errors})
     report = _validate_release_dir(release_dir, library)
+    # R2.2.6：前置校验失败时禁止继续改写撤销清单/catalog/manifest，
+    # 否则损坏的发布版会被部分撤销而留下不一致半成品。
+    if not report.get("ok"):
+        raise PackageError(
+            "release_invalid",
+            "发布目录校验失败，拒绝撤销改写",
+            {"errors": report.get("errors") or []},
+        )
     manifest, _errs = _load_json(release_dir / "manifest.json")
     known = set((manifest.get("modules") or {}).keys()) if isinstance(manifest, dict) else set()
     if module_id not in known:
@@ -1737,9 +1823,39 @@ def revoke_module(
             }
         )
         records.sort(key=lambda r: str(r.get("module_id")))
-    _write_revocation_records(library, release_dir, records)
-    revoked = {str(r["module_id"]) for r in records}
-    _apply_revocations(release_dir, revoked)
+    # R2.2.6：多文件改写前备份原字节，异常时回滚到改写前状态，
+    # 避免撤销清单/catalog/manifest 半更新的不一致状态。
+    _backup_files = [
+        p for p in (
+            (library / "revocations.json") if library else None,
+            release_dir / "revocations.json",
+            release_dir / "catalog.json",
+            release_dir / "manifest.json",
+        ) if p is not None
+    ]
+    _backup_bytes: dict[Path, bytes | None] = {}
+    for _p in _backup_files:
+        try:
+            _backup_bytes[_p] = _p.read_bytes() if _p.is_file() else None
+        except OSError:
+            try:
+                _backup_bytes[_p] = _p.read_bytes()
+            except OSError:
+                _backup_bytes[_p] = None
+    try:
+        _write_revocation_records(library, release_dir, records)
+        revoked = {str(r["module_id"]) for r in records}
+        _apply_revocations(release_dir, revoked)
+    except BaseException:
+        for _p, _data in _backup_bytes.items():
+            try:
+                if _data is None:
+                    _p.unlink(missing_ok=True)
+                else:
+                    _atomic_write_bytes(_p, _data)
+            except OSError:
+                pass
+        raise
 
     available = _available_ids(entries, revoked)
     revocation_report = {

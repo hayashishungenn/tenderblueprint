@@ -254,8 +254,9 @@ def test_symlink_escape_not_read(tmp_path: Path) -> None:
 
 
 def test_junction_escape_not_followed(tmp_path: Path) -> None:
-    """Windows 目录联接（junction）无需管理员即可创建：联接内文件解析后越出授权根，
-    须登记 symlink_escape 且不可读，与文件符号链接同一防逃逸路径。"""
+    """Windows 目录联接（junction）无需管理员即可创建：R2.3.11 后联接目录
+    在遍历层剪枝（is_link_or_junction + resolve 不越根校验），联接内文件
+    不入索引、不可读；无联接时正常文件仍可读。"""
     if os.name != "nt":
         pytest.skip("junction 仅 Windows")
     root = make_root(tmp_path)
@@ -273,9 +274,10 @@ def test_junction_escape_not_followed(tmp_path: Path) -> None:
     _, cfg = write_config(tmp_path, [ReferenceRoot(id="root-a", path=str(root))])
     scan_library(cfg, tmp_path / "reference-library.json")
     index = load_index(index_path_for(cfg, tmp_path / "reference-library.json"))
-    escaped = [e for e in index["entries"] if e["readable_status"] == "symlink_escape"]
-    assert escaped, "联接内文件应登记为 symlink_escape"
-    assert all(e["sha256"] is None for e in escaped)
+    # R2.3.11：联接目录被剪枝，联接内文件不登记（不读内容、不哈希），
+    # 也不残留任何指向根外的条目；正常文件仍唯一可读。
+    assert all("联接目录" not in (e.get("rel_path") or "") for e in index["entries"])
+    assert all("根外文件" not in (e.get("rel_path") or "") for e in index["entries"])
     readable = [e for e in index["entries"] if e["readable_status"] == "readable"]
     assert len(readable) == 1
 

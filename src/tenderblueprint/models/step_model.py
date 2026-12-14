@@ -243,8 +243,10 @@ def _hlr_svg(shape, factor, projection, deflection_file_units):
     min_y = min(p[1] for p in all_points); max_y = max(p[1] for p in all_points)
     width = max(max_x - min_x, 1e-9); height = max(max_y - min_y, 1e-9)
     pad = 0.05 * max(width, height)
+    # R1.7：polyline 输出 -y，viewBox 的 Y 起点须取 -max_y-pad；
+    # 非对称 Y 区间若仍用 min_y-pad，点阵整体落入视口外完全空白。
     view_box = (
-        f"{min_x - pad:.6f} {min_y - pad:.6f} {width + 2 * pad:.6f} {height + 2 * pad:.6f}"
+        f"{min_x - pad:.6f} {-max_y - pad:.6f} {width + 2 * pad:.6f} {height + 2 * pad:.6f}"
     )
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view_box}" '

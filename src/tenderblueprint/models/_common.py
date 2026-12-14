@@ -316,7 +316,11 @@ def unit_symbol_and_factor(unit_entity, dimension: int) -> tuple[str | None, flo
             conversion = getattr(unit_entity, "ConversionFactor", None)
             if conversion is None:
                 return getattr(unit_entity, "Name", None), None
-            value = finite_float(getattr(conversion, "ValueComponent", None))
+            # R3.5：解包 IfcMeasureValue 的 wrappedValue（直接取
+            # ValueComponent 对象会把实体对象当数值，换算恒 None）。
+            _vc = getattr(conversion, "ValueComponent", None)
+            _raw_value = getattr(_vc, "wrappedValue", _vc)
+            value = finite_float(_raw_value)
             base_unit = getattr(conversion, "UnitComponent", None)
             if value is None or base_unit is None:
                 return getattr(unit_entity, "Name", None), None

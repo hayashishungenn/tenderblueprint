@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
+
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9_.\-]+)?$")
 
 # 任务书第 4.4 节首批清单（固定顺序）：(类别, 单元名, 主题匹配组)。
 # 每组为一组「或」别名，组间为「与」：模块 topics 须每组至少命中一个别名
@@ -307,10 +310,15 @@ def coverage_from_workspace(path: Path | str) -> dict:
         elif resolved.name == "current.json":
             doc = json.loads(resolved.read_text(encoding="utf-8"))
             version = str(doc.get("package_version") or doc.get("version") or "")
+            # R2.2.10：current.json 版本先 fullmatch，再拼接 releases/ 路径。
+            if not _VERSION_RE.fullmatch(version):
+                raise ValueError(f"current.json 版本不合法，拒绝拼接路径: {version!r}")
             release_dir = resolved.parent / "releases" / version
         else:
             doc = json.loads((resolved / "current.json").read_text(encoding="utf-8"))
             version = str(doc.get("package_version") or doc.get("version") or "")
+            if not _VERSION_RE.fullmatch(version):
+                raise ValueError(f"current.json 版本不合法，拒绝拼接路径: {version!r}")
             release_dir = resolved / "releases" / version
         try:
             rebuilt = rebuild_catalog(release_dir)

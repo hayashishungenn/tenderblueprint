@@ -145,7 +145,7 @@ def procedure_flow_svg(procedures: list[dict]) -> str:
             f'<text x="{x + node_w / 2:.1f}" y="{y + 18:.1f}" font-family="{FONT}" font-size="11" fill="#12304A" text-anchor="middle">{escape(matter)}</text>'
         )
         parts.append(
-            f'<text x="{x + node_w / 2:.1f}" y="{y + 34:.1f}" font-family="{FONT}" font-size="9" fill="#6B7785" text-anchor="middle">{escape(pid)} · {item.get("applicability")}</text>'
+            f'<text x="{x + node_w / 2:.1f}" y="{y + 34:.1f}" font-family="{FONT}" font-size="9" fill="#6B7785" text-anchor="middle">{escape(pid)} · {escape(str(item.get("applicability") or ""))}</text>'
         )
     parts.append("</svg>")
     return "\n".join(parts)

@@ -597,13 +597,18 @@ def uninstall(target: Path, dry_run: bool = False) -> int:
         dst.unlink()
         removed += 1
 
+    # R2.5.27：keep 条目键名为 expected_sha256（非 sha256），旧写法
+    # 按 sha256 取值恒落空导致非法条目在保留清单改写时丢键；invalid
+    # 条目无 sha256 字段时取 expected_sha256，仍无则跳过（不伪造）。
     retained_entries: list[dict[str, object]] = [
         {"path": entry["path"], "sha256": entry["expected_sha256"]} for entry in keep
-    ] + [
-        item
-        for item in invalid
-        if isinstance(item.get("path"), str) and isinstance(item.get("sha256"), str)
     ]
+    for _item in invalid:
+        if not isinstance(_item.get("path"), str):
+            continue
+        _sha = _item.get("sha256") or _item.get("expected_sha256")
+        if isinstance(_sha, str):
+            retained_entries.append({"path": _item["path"], "sha256": _sha})
     manifest_retained = False
     if retained_entries:
         retained_manifest = {

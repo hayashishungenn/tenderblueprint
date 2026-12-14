@@ -843,6 +843,10 @@ def dedupe_hits(hits: list[dict]) -> dict:
     pair_info: dict[tuple[int, int], dict] = {}
     for i in range(len(representatives)):
         for j in range(i + 1, len(representatives)):
+            # R2.2.8：传递合并时跳过已被淘汰下标，不得再与其比对/合并
+            # （旧实现会把已淘汰代表的 id 再迁移进胜者造成重复归属）。
+            if i in merged_away or j in merged_away:
+                continue
             left, right = representatives[i], representatives[j]
             cmp_result = compare_paragraphs(left.get("text", ""), right.get("text", ""))
             if cmp_result["exact_equal"]:

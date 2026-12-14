@@ -157,15 +157,17 @@ def _detect_requested_route(text: str) -> str | None:
 
 
 def _detect_page_limit(text: str) -> tuple[int | None, int | None]:
-    limit_match = re.search(r"(?:不超过|总页数不超过|限|以内|不得超过)\D{0,4}?(\d{1,4})\s*页", text)
+    # R3.8：页限正则收紧——上限词须紧邻数字（原 \D{0,4}? 会把
+    # “限售房 3栋共120页”类无关数字误配为页限）。
+    limit_match = re.search(r"(?:不超过|总页数不超过|不得超过|页数上限|页限)\s*[：:]?\s*(\d{1,4})\s*页", text)
     if limit_match:
         return int(limit_match.group(1)), None
+    plain = re.search(r"(\d{1,4})\s*页(?:以内|之内)", text)
+    if plain:
+        return int(plain.group(1)), None
     approx_match = re.search(r"(?:约|大约|左右)\s*(\d{1,4})\s*页", text)
     if approx_match:
         return None, int(approx_match.group(1))
-    plain = re.search(r"(\d{1,4})\s*页以内", text)
-    if plain:
-        return int(plain.group(1)), None
     return None, None
 
 
@@ -213,7 +215,14 @@ def diff_against_hard_constraints(intent: dict, hard: dict | None) -> list[dict]
                 "action": f"移除{token}候选，不生成对应做法正文",
             })
     max_pages = hard.get("max_pages")
-    if isinstance(max_pages, int) and intent.get("page_limit") is not None and intent["page_limit"] > max_pages:
+    # R3.8：排除 bool（True==1 会被当作页限 1 误判超限），并校验
+    # target_pages 与 max_pages 的整型关系。
+    if (
+        isinstance(max_pages, int) and not isinstance(max_pages, bool)
+        and isinstance(intent.get("page_limit"), int)
+        and not isinstance(intent.get("page_limit"), bool)
+        and intent["page_limit"] > max_pages
+    ):
         diffs.append({
             "kind": "page_limit_exceeded",
             "field": "page_limit",
@@ -224,7 +233,9 @@ def diff_against_hard_constraints(intent: dict, hard: dict | None) -> list[dict]
         })
     required_modes = [str(m) for m in (hard.get("required_modes") or [])]
     user_modes = list(intent.get("output_modes") or [])
-    if required_modes and user_modes and not (set(required_modes) & set(user_modes)):
+    # R3.8：required_modes 子集校验——用户模式须包含全部招标要求模式
+    # （旧交集判定下 both 只给了 document 也判通过）。
+    if required_modes and user_modes and not set(required_modes).issubset(set(user_modes)):
         diffs.append({
             "kind": "required_mode_missing",
             "field": "output_modes",

@@ -148,12 +148,22 @@ def _crs_from_header(header) -> dict:
     return {"status": status, "epsg": epsg, "wkt": wkt, "source": "vlr_wkt"}
 
 
-def read_las(path, *, chunk_size: int = 1_000_000, units: str | None = None) -> PointCloudData:
-    """流式读取 LAS/LAZ（laspy chunk_iterator），坐标已按 scale/offset 还原。"""
+MAX_POINTS = 50_000_000
+
+
+def read_las(path, *, chunk_size: int = 1_000_000, units: str | None = None, max_points: int = MAX_POINTS) -> PointCloudData:
+    """流式读取 LAS/LAZ（laspy chunk_iterator），坐标已按 scale/offset 还原。
+
+    R3.6：``max_points`` 护栏——点数超过上限显式报错（防大文件全量
+    vstack 峰值翻倍 OOM）；同时按 header point_count 预检上限。
+    """
     np = _require_numpy()
     p = _validate_path(Path(path))
     if chunk_size <= 0:
         raise PointCloudError("invalid_chunk_size", "chunk_size 必须为正整数")
+    if isinstance(max_points, bool) or int(max_points) <= 0:
+        raise PointCloudError("invalid_chunk_size", "max_points 必须为正整数")
+    _max_points = int(max_points)
     try:
         import laspy
     except ImportError as exc:
@@ -167,6 +177,7 @@ def read_las(path, *, chunk_size: int = 1_000_000, units: str | None = None) -> 
     return_numbers: list[Any] = []
     number_of_returns: list[Any] = []
     intensities: list[Any] = []
+    _total_seen = 0
     has_classification = has_returns = has_intensity = False
     header_count: int | None = None
     header_meta: dict[str, Any] = {}
@@ -191,7 +202,21 @@ def read_las(path, *, chunk_size: int = 1_000_000, units: str | None = None) -> 
             has_classification = "classification" in dims
             has_returns = "return_number" in dims
             has_intensity = "intensity" in dims
+            # R3.6：按 header point_count 预检（避免全量读完才发现超限）。
+            if header_count is not None and header_count > _max_points:
+                raise PointCloudError(
+                    "point_count_too_large",
+                    f"LAS 点数 {header_count} 超过上限 {_max_points}，拒绝读取",
+                    {"point_count": header_count, "max_points": _max_points},
+                )
             for chunk in reader.chunk_iterator(chunk_size):
+                _total_seen += len(chunk.x)
+                if _total_seen > _max_points:
+                    raise PointCloudError(
+                        "point_count_too_large",
+                        f"LAS 实测点数超过上限 {_max_points}，中止读取",
+                        {"measured": _total_seen, "max_points": _max_points},
+                    )
                 # chunk.x/y/z 为 ScaledArrayView，已应用 scale+offset（float64）
                 arr = np.column_stack(
                     [

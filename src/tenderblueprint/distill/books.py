@@ -38,6 +38,7 @@ from pathlib import Path
 from ..ingest.indexer import sha256_file
 from ..reflib.config import LibraryConfig, ReferenceRoot
 from ..reflib.indexer import SKIP_DIR_NAMES, is_placeholder_name
+from ..workflow.state import is_link_or_junction
 from .book_contracts import (
     BOOK_CONTRACT_VERSION,
     block_id,
@@ -1880,7 +1881,13 @@ def _iter_root_files(root: ReferenceRoot, extensions: tuple[str, ...]) -> tuple[
             if dirname in SKIP_DIR_NAMES:
                 summary["skipped_dirs"] += 1
                 continue
-            if full.is_symlink():
+            # R2.3.11：junction 剪枝 + resolve() 不越出授权根校验。
+            if is_link_or_junction(full):
+                summary["symlink_dirs_skipped"] += 1
+                continue
+            try:
+                full.resolve().relative_to(root_resolved)
+            except (ValueError, OSError):
                 summary["symlink_dirs_skipped"] += 1
                 continue
             kept.append(dirname)
@@ -2100,22 +2107,36 @@ def build_inventory(
                 reused += 1
                 continue
 
-            # 同哈希复用（改名/换根）：先算哈希命中已扫来源才复用页扫描
+            # R3.10：同哈希复用先算哈希——命中 prev_pages_by_source
+            # 时直接复用页记录，跳过 _scan_one_book 的逐页重扫
+            # （旧实现先扫完再丢弃扫描结果，白做一遍 PDF 解析）。
+            _hash_reused = False
+            if reuse_unchanged and previous and special == "":
+                try:
+                    _digest = sha256_file(path)
+                except OSError:
+                    _digest = None
+                if _digest:
+                    for _prev_book in prev_books_by_rel.values():
+                        if _prev_book.get("sha256") == _digest and _prev_book.get("category") == "readable":
+                            _src_id = str(_prev_book.get("source_id") or "")
+                            if _src_id in prev_pages_by_source:
+                                book = copy.deepcopy(_prev_book)
+                                book["root_id"] = root.id
+                                book["rel_path"] = rel_posix
+                                book["file_name"] = path.name
+                                pages = copy.deepcopy(prev_pages_by_source[_src_id])
+                                for page in pages:
+                                    page["root_id"] = root.id
+                                books.append(book)
+                                pages_all.extend(pages)
+                                reused += 1
+                                _hash_reused = True
+                            break
+            if _hash_reused:
+                continue
             book, pages = _scan_one_book(path, rel_posix, root.id, special)
-            if (
-                reuse_unchanged
-                and previous
-                and book.get("category") == "readable"
-                and book.get("source_id") in prev_pages_by_source
-                and book.get("sha256")
-            ):
-                # 哈希相同即内容相同，页记录可复用（source_id 本就相同）
-                pages = copy.deepcopy(prev_pages_by_source[str(book["source_id"])])  # type: ignore[name-defined]
-                for page in pages:
-                    page["root_id"] = root.id
-                reused += 1
-            else:
-                rescanned += 1
+            rescanned += 1
             books.append(book)
             pages_all.extend(pages)
         root_info["file_count"] = sum(1 for b in books if b.get("root_id") == root.id)

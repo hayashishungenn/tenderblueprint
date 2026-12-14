@@ -142,7 +142,7 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(18pt)
-  #let raw-value = if type(value) == str { value } else { value.text }
+  #let raw-value = if type(value) == str { value } else if value.has("text") { str(value.text) } else { str(value) }
   #let value-size = if raw-value.len() > 48 { 9pt } else if raw-value.len() > 28 { 14pt } else if raw-value.len() > 18 { 22pt } else { 42pt }
   #grid(columns: (1fr, 1.4fr), gutter: 18pt,
     block(fill: tb-light, radius: 8pt, inset: 18pt, [

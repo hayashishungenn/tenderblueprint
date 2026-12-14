@@ -27,8 +27,28 @@ KIND_LABELS = {
 
 
 def _peak_max(resource: dict) -> float:
+    # R2.4.24：不同 kinds（人/台/量纲各异）原始峰值不可直接混比；
+    # 改用相对限额的超额比（peak/limit，违规 kind 优先），同 kind
+    # 内比较仍保持原标度。无 limit 信息时退回原始峰值最大值。
+    peaks = resource.get("peaks") or {}
+    limits_map: dict[str, dict] = {}
+    for v in resource.get("violations") or []:
+        lid = str(v.get("limit_id") or "")
+        if lid:
+            limits_map[lid] = v
+    ratios: list[float] = []
+    for kind, peak in peaks.items():
+        p = float(peak.get("peak") or 0)
+        # peaks 按 kind 聚合；violations 按 limit 给出 peak/limit。
+        for v in resource.get("violations") or []:
+            if isinstance(peak, dict) and peak.get("kind") == kind:
+                lim = float(v.get("limit") or 0)
+                if lim > 0:
+                    ratios.append(float(v.get("peak") or p) / lim)
+    if ratios:
+        return max(ratios)
     return max(
-        (float(peak.get("peak") or 0) for peak in resource.get("peaks", {}).values()),
+        (float(p.get("peak") or 0) for p in peaks.values() if isinstance(p, dict)),
         default=0.0,
     )
 

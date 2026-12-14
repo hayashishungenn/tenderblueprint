@@ -46,10 +46,35 @@ def _items(root: Path, filename: str) -> list[dict]:
     path = root / "data" / filename
     if not path.exists():
         return []
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ResumeError("invalid_json", f"{filename} 解析失败: {exc}") from exc
     if isinstance(data, dict) and isinstance(data.get("items"), list):
         return data["items"]
     return data if isinstance(data, list) else []
+
+
+_PERSON_ID_RE = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def _validate_person_id(pid: str) -> str:
+    """非脱敏简历 person_id 路径安全校验（R2.3.15）。
+
+    拒绝空串、分隔符、``..``、盘符与控制字符，防止 ``../../x``
+    类 person_id 把简历写到项目目录外。
+    """
+    from ..workflow.state import validate_single_name
+
+    if not pid or pid in (".", ".."):
+        raise ResumeError("invalid_person_id", f"person_id 不合法（空或目录标记）: {pid!r}")
+    try:
+        validate_single_name(pid)
+    except Exception as exc:  # ProjectError(unsafe_name)
+        raise ResumeError("invalid_person_id", f"person_id 路径不安全: {pid!r}") from exc
+    if not _PERSON_ID_RE.fullmatch(pid):
+        raise ResumeError("invalid_person_id", f"person_id 不符合允许字符集: {pid!r}")
+    return pid
 
 
 RESUME_TYP = r'''#set document(title: "人员简历", author: "")
@@ -201,18 +226,29 @@ def build_resumes(
         files: list[dict] = []
 
         for person in persons:
-            pid = str(person.get("person_id"))
+            pid = str(person.get("person_id") or "")
+            # R2.3.15：非脱敏路径下 pid 直接用作目录名，须先校验；
+            # 脱敏版用哈希 ID 但仍校验原 pid 防止后续误用。
+            _validate_person_id(pid)
             cert_rows = []
             for cert in person.get("certificates") or []:
-                expiry = _parse_date(cert.get("expiry"))
-                if not cert.get("expiry"):
-                    status = "unknown"
-                elif expiry is None:
-                    status = "invalid_date"
-                elif expiry < base:
-                    status = "expired"
-                else:
+                # R2.3.15：长期有效证书逻辑与人员矩阵口径一致——
+                # validity_basis="long_term" 且无 expiry 时计 valid，
+                # 其余无日期计 unknown（缺失/非法日期不计合格）。
+                if cert.get("validity_basis") == "long_term" and not cert.get("expiry"):
                     status = "valid"
+                    expiry_display = cert.get("expiry") or "长期有效"
+                else:
+                    expiry = _parse_date(cert.get("expiry"))
+                    if not cert.get("expiry"):
+                        status = "unknown"
+                    elif expiry is None:
+                        status = "invalid_date"
+                    elif expiry < base:
+                        status = "expired"
+                    else:
+                        status = "valid"
+                    expiry_display = cert.get("expiry") or "未提供"
                 if status == "expired":
                     issues.append(
                         {
@@ -239,7 +275,7 @@ def build_resumes(
                         "name": cert.get("name") or "",
                         "number": "***" if anonymize else (cert.get("number") or ""),
                         "issuer": "" if anonymize else (cert.get("issuer") or ""),
-                        "expiry": cert.get("expiry") or "未提供",
+                        "expiry": expiry_display,
                         "status": {
                             "valid": "有效",
                             "expired": "已过期",

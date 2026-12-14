@@ -1482,10 +1482,15 @@ def _approve_locked(lock: ProjectLock, prepared: dict) -> dict:
                 allow_needs_check=bool(diff.get("allow_needs_check", False)),
                 expected_sha256=batch["sha256"], _lock=lock,
             )
+            # R2.3.13：allow_needs_check=True 已提交的 needs_check 条目
+            # 属合法已应用状态，须放行；旧校验将其与未提交条目同等
+            # 判失败，导致核准必败回滚。
+            _allow_nc = bool(diff.get("allow_needs_check", False))
             not_applied = [
                 entry
                 for entry in report.get("entries") or []
                 if entry.get("status") not in ("verified", "already_applied")
+                and not (_allow_nc and entry.get("status") == "needs_check")
                 and not entry.get("already_applied")
             ]
             if not_applied:

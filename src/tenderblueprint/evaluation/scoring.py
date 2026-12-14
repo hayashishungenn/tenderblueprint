@@ -286,8 +286,10 @@ def score_criteria(
             grouped.setdefault(gid, []).append(c)
         else:
             ungrouped.append(c)
-    for gid, members in grouped.items():
-        if not members:
+    # R3.9：empty_group 死代码修复——按 group_rules 声明逐组校验，
+    # 声明了分组但无成员（成员被过滤/未登记）时显式报错。
+    for gid, rule in (group_rules or {}).items():
+        if not grouped.get(gid):
             issues.append(
                 {
                     "code": "empty_group",

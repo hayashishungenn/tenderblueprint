@@ -859,7 +859,14 @@ def export_project(
             marker = root / "internal" / "draft_manifest.json"
             if marker.exists() or _is_link_component(marker):
                 raise ExportError("draft_workspace", "草稿工作区禁止正式导出")
-            if coverage_path.exists() or _is_link_component(coverage_path):
+            # R2.1.5：coverage 为链接时不跟随读取，直接 fail-closed。
+            if _is_link_component(coverage_path):
+                raise ExportError(
+                    "export_output_link",
+                    f"导出覆盖报告是符号链接/junction，拒绝跟随读取: {coverage_path}",
+                    {"path": str(coverage_path)},
+                )
+            if coverage_path.exists():
                 _validate_composition(coverage_path, expected_modes, bid_modes)
                 current_hashes["composition_coverage"] = _sha256(coverage_path)
             for mode in expected_modes:
@@ -869,11 +876,17 @@ def export_project(
             _validate_review_plan(review_plan, current_hashes, required_artifacts)
             _validate_scoring(scoring_report)
             _validate_matrix(matrix_report)
+            # R2.1.3：评分报告绑定 effective-requirements.json 时纳入校验
+            # （补遗生效集变更不得绕过导出哈希门禁）。
+            _scoring_names = ["criteria.json", "scoring_rules.json", "evidence.json", "sources.json"]
+            _bound = scoring_report.get("input_sha256")
+            if isinstance(_bound, dict) and "effective-requirements.json" in _bound:
+                _scoring_names.append("effective-requirements.json")
             _validate_input_bindings(
                 root,
                 scoring_report,
                 "scoring_report",
-                ("criteria.json", "scoring_rules.json", "evidence.json", "sources.json"),
+                tuple(_scoring_names),
             )
             _validate_input_bindings(
                 root,
@@ -1044,7 +1057,11 @@ def export_project(
                 info = _pdf_info(target)
                 mode = bid_modes.get(kind, "bright")
                 try:
-                    checks = inspect_pdf(target, anonymous=mode == "anonymous")
+                    # R2.1.2：require_anonymity 时即使 bid_mode 为 bright
+                    # 也须按暗标口径检查（此前漏检作者/标题等身份项）。
+                    checks = inspect_pdf(
+                        target, anonymous=(mode == "anonymous" or require_anonymity)
+                    )
                 except PdfQualityError as exc:
                     raise ExportError(
                         "pdf_quality_failed",

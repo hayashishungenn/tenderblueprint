@@ -80,13 +80,24 @@ def _normalize_header(text: object) -> str:
 
 
 def _role_for_header(header: str) -> tuple[str | None, str | None]:
-    """单列表头 -> (角色, 命中的别名)。总分列优先于一切角色。"""
+    """单列表头 -> (角色, 命中的别名)。总分列优先于一切角色。
+
+    R3.11：TOTAL_ALIASES 含“总分”时会抢占“分值（总分100分）”类
+    评分列——含明确角色别名（分值/分数/满分/权重）时优先按角色判定，
+    total 仅在无角色别名命中时生效。
+    """
     token = _normalize_header(header)
     if not token:
         return None, None
-    for alias in TOTAL_ALIASES:
-        if alias in token:
-            return "total", alias
+    _has_role_alias = any(
+        alias in token
+        for role in _ROLE_PRIORITY
+        for alias in ROLE_ALIASES[role]
+    )
+    if not _has_role_alias:
+        for alias in TOTAL_ALIASES:
+            if alias in token:
+                return "total", alias
     best_role: str | None = None
     best_alias: str | None = None
     best_score = -1

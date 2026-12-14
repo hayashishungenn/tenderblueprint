@@ -234,6 +234,38 @@ def _xobject_has_image(xobjects, depth: int = 0) -> bool:
     return False
 
 
+def _extract_xmp_text(xmp) -> str:
+    """提取 XMP 原始 XML 文本（R1.2）。
+
+    首选 ``xmp.stream.get_data()`` 按 UTF-8（回退 latin-1）解码；
+    其次序列化 ``xmp.rdf_root.toxml()``。皆失败返回空串，由调用方
+    记 unknowns 阻断（xmp 对象存在但无法提取属 fail-closed）。
+    """
+    stream = getattr(xmp, "stream", None)
+    if stream is not None:
+        try:
+            raw = stream.get_data()
+        except Exception:
+            raw = b""
+        if raw:
+            try:
+                return raw.decode("utf-8")
+            except UnicodeDecodeError:
+                try:
+                    return raw.decode("latin-1")
+                except Exception:  # noqa: BLE001
+                    pass
+    rdf_root = getattr(xmp, "rdf_root", None)
+    if rdf_root is not None:
+        try:
+            text = rdf_root.toxml()
+            if text:
+                return str(text)
+        except Exception:  # noqa: BLE001
+            pass
+    return ""
+
+
 def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
     try:
         from pypdf import PdfReader
@@ -301,7 +333,15 @@ def inspect_pdf_anonymity(path: Path, terms: dict[str, dict]) -> dict:
     try:
         xmp = getattr(reader, "xmp_metadata", None)
         if xmp is not None:
-            metadata_texts.append(str(xmp))
+            # R1.2：str(xmp) 仅输出对象 repr，XMP XML 字段（dc:creator/
+            # pdf:Producer 等）不在其中，写入的投标人信息会绕过暗标。
+            # 优先取原始流字节解码，失败回退 rdf_root 序列化；两者皆
+            # 失败但 xmp 对象存在时记 unknowns 阻断（fail-closed）。
+            xmp_text = _extract_xmp_text(xmp)
+            if xmp_text:
+                metadata_texts.append(xmp_text)
+            else:
+                unknown("元数据", "xmp_extract_failed", "XMP 元数据存在但文本提取失败")
     except Exception as exc:
         unknown("元数据", "xmp_scan_failed", str(exc))
     hits.extend(_scan_text("\n".join(metadata_texts), terms, "元数据", None))

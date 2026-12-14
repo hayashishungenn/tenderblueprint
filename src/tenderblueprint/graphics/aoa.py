@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict, deque
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 FONT = "SimSun, Source Han Sans, Microsoft YaHei"
 
@@ -46,6 +46,12 @@ def _parse_predecessors(value: str) -> list[dict]:
 
 
 def build_aoa(report: dict) -> dict:
+    # R2.4.20：入口显式拒绝多日历报告（双代号等价转换不支持）。
+    if report.get("multi_calendar"):
+        raise AOAError(
+            "aoa_multi_calendar_unsupported",
+            "双代号网络不支持多日历排程结果，请先转为单日历日期索引排程",
+        )
     activities = report.get("activities") or []
     if not activities:
         raise AOAError("aoa_empty", "没有活动，无法生成双代号网络")
@@ -415,8 +421,9 @@ def aoa_svg(model: dict, width: int = 1200) -> str:
             ux, uy = dx / distance, dy / distance
             start_x, start_y = x1 + ux * offset, y1 + uy * offset
             end_x, end_y = x2 - ux * offset, y2 - uy * offset
+        # R2.4.18：属性值用 quoteattr（escape 不转义双引号，会断开属性）。
         parts.append(
-            f'<line class="{css_class}" data-kind="{escape(kind)}" '
+            f'<line class={quoteattr(css_class)} data-kind={quoteattr(str(kind))} '
             f'data-virtual="{"true" if virtual else "false"}" '
             f'x1="{start_x:.2f}" y1="{start_y:.2f}" x2="{end_x:.2f}" y2="{end_y:.2f}" '
             f'stroke="{color}" stroke-width="{1.6 if critical and not dummy and not is_wait else 1.1}"{dash} marker-end="url(#{marker})"/>'
