@@ -168,6 +168,29 @@ def _required_present(present: dict) -> bool:
     return all(present.get(key, False) for key in required_keys)
 
 
+def _prescreen_content_hash(root: Path) -> str | None:
+    """预筛内容哈希：去 generated_at 后规范化序列化（R2.1.4 配套）。
+
+    build_review_plan 每次重算预筛并写入新 generated_at，整文件
+    哈希必然变化；签审失效判定须以预筛内容（PDF 哈希/问题清单）
+    为准，时间戳变化不使签审失效，内容变化仍失效。
+    """
+    path = root / "review" / "machine-prescreen.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    cleaned = {k: v for k, v in data.items() if k != "generated_at"}
+    import hashlib as _hl
+
+    payload = json.dumps(cleaned, ensure_ascii=False, sort_keys=True)
+    return _hl.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     path = root / "review" / "review-plan.json"
     if not path.is_file():
@@ -180,14 +203,20 @@ def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
         return {}
     previous = data.get("artifact_sha256")
     # R2.1.4：评分/矩阵/配置/页码索引/预筛任一变更都使既有签审失效，
-    # 否则评分或展示配置改版后旧签认被误保留为 approved。
-    if not isinstance(previous, dict) or any(
-        previous.get(key) != hashes.get(key)
-        for key in (
-            "document_report", "visual_report", "composition_coverage", "draft_manifest",
-            "scoring_report", "response_matrix", "document_config", "visual_config",
-            "page_index", "visual_page_index", "machine_prescreen",
-        )
+    # 否则评分或展示配置改版后旧签认被误保留为 approved。预筛以
+    # 内容哈希（去 generated_at）判定，避免时间戳刷新恒失效。
+    _keys = (
+        "document_report", "visual_report", "composition_coverage", "draft_manifest",
+        "scoring_report", "response_matrix", "document_config", "visual_config",
+        "page_index", "visual_page_index",
+    )
+    _prescreen_now = _prescreen_content_hash(root)
+    _prescreen_prev = previous.get("machine_prescreen_content") if isinstance(previous, dict) else None
+    _prescreen_ok = (
+        _prescreen_now is None and _prescreen_prev is None
+    ) or _prescreen_now == _prescreen_prev
+    if not isinstance(previous, dict) or not _prescreen_ok or any(
+        previous.get(key) != hashes.get(key) for key in _keys
     ):
         return {}
     result: dict[str, dict] = {}
@@ -417,6 +446,8 @@ def build_review_plan(project_dir: Path) -> dict:
         artifact_sha256 = {
             name: _sha256_file(path) for name, path in artifacts.items()
         }
+        # R2.1.4 配套：预筛内容哈希（去 generated_at）供签审失效判定。
+        artifact_sha256["machine_prescreen_content"] = _prescreen_content_hash(root)
 
         rendered: dict[str, dict] = {}
         render_errors: dict[str, str] = {}
