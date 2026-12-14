@@ -61,14 +61,16 @@ def glass_silicone(params: dict) -> CalcResult:
     D = positive(params, "glue_load_kN")
 
     # JGJ 102 筛查：玻璃最大应力取四边支承板系数式 σ≈β·q·a²/t²（β=0.2874 方板 SSSS 系数，a 为短边；
-    # q kPa→N/mm² 换算 q/1000，a、t 以 mm 计）；挠度 w≈0.00406·q·a⁴/(E·t³)（同口径筛查系数）；
-    # 结构胶粘结宽度 C=W/(2·c·fs) 须≤实设宽度。
+    # q kPa→N/mm² 换算 q/1000，a、t 以 mm 计）；挠度 w=0.00406·12(1−ν²)·q·a⁴/(E·t³)（ν=0.2）；
+    # 结构胶粘结宽度按 JGJ 102 式 C=1.4·wk·a/(2·f1)（wk 风荷载标准值 kPa、a 短边 m、f1 硅酮胶粘结强度设计值
+    # 取 0.2MPa 筛查值，另与最小构造宽度 7.0mm 比较；glue_load_kN 仅作荷载输入声明与压力率联动校验）。
     a_mm = c_short * 1000.0
     q_nmm2 = q / 1000.0  # kPa = 10^3 N/m² = 10^-3 N/mm²
     sigma = 0.2874 * q_nmm2 * a_mm * a_mm / (t * t)
-    w_mm = 0.00406 * q_nmm2 * a_mm ** 4 / (E * t ** 3) if t > 0 else 0.0
-    W_N = D * 1000.0
-    C_req_mm = W_N / (2000.0 * c_short * fs) if (c_short > 0 and fs > 0) else 0.0  # W/(2·c·f) 换算为 mm
+    nu = 0.2
+    w_mm = 0.00406 * 12.0 * (1.0 - nu ** 2) * q_nmm2 * a_mm ** 4 / (E * t ** 3) if t > 0 else 0.0
+    C_req_mm = 1.4 * q * c_short / (2.0 * fs) * 1000.0 if (c_short > 0 and fs > 0) else 0.0  # kPa·m/MPa→mm
+    C_req_mm = max(C_req_mm, 7.0)
     checks = [
         check_le("玻璃最大弯曲应力(MPa)", sigma, fg, "MPa"),
         check_le("玻璃挠度(mm)", w_mm, dlim, "mm"),
@@ -109,9 +111,9 @@ def mullion_anchor(params: dict) -> CalcResult:
     edge = non_negative(params, "anchor_edge_mm") if "anchor_edge_mm" in params else 100.0
     edge_min = _opt_positive(params, "anchor_min_edge_mm", 80.0)
 
-    # JGJ 102/JGJ 133 筛查：立柱（简支）弯矩 M=wL²/8、应力 σ=M/W≤f；挠度 f=5wL⁴/(384EI)；
-    # 预埋件锚筋拉剪复合以单项利用率筛查（拉+剪椭圆正式复核效应），边距≥最小构造。
-    M_Nmm = wq * 1000.0 * (L * 1000.0) ** 2 / 8.0
+    # JGJ 102/JGJ 133 筛查：立柱（简支）弯矩 M=wL²/8、应力 σ=M/W≤f（wq 以 kN/m 即 N/mm 口径，L 以 mm 计）；
+    # 挠度 f=5wL⁴/(384EI)；预埋件锚筋拉剪复合以单项利用率筛查（拉+剪椭圆正式复核效应），边距≥最小构造。
+    M_Nmm = wq * (L * 1000.0) ** 2 / 8.0
     sigma = M_Nmm / W if W > 0 else 0.0
     w_Nmm = wq  # kN/m 数值即 N/mm
     defl = 5.0 * w_Nmm * (L * 1000.0) ** 4 / (384.0 * E * I) if E > 0 and I > 0 else 0.0
@@ -160,7 +162,7 @@ def pc_lifting(params: dict) -> CalcResult:
     checks = [
         check_le("单根吊索轴力(kN)", T, cap, "kN"),
         check_le("起吊总需求(kN)", total, lim, "kN"),
-        check_ge("吊索与水平面夹角下限(°)", ang, 30.0, "°"),
+        check_ge("吊索与水平面夹角下限(°)", ang, 45.0, "°"),
     ]
     return CalcResult(
         "prefab.pc_lifting", "prefab", "装配式预制构件脱模吸附与吊索承载力校核",
@@ -183,6 +185,7 @@ def wall_brace_slab(params: dict) -> CalcResult:
         "slab_limit_deflection_mm",
     })
     H = positive(params, "wall_height_m")
+    # wall_weight_kN 接入抗倾覆筛查：墙自重对支座的竖向压应力须与风水平合力同根斜支撑的竖向分量合成比较（见下）
     G = positive(params, "wall_weight_kN")
     q = positive(params, "wind_pressure_kPa")
     n = _int_param(params, "brace_count", 1, 100)
@@ -193,20 +196,24 @@ def wall_brace_slab(params: dict) -> CalcResult:
     wslab = positive(params, "slab_load_kN_m2")
     dlim = _opt_positive(params, "slab_limit_deflection_mm", 10.0)
 
-    # JGJ 1 筛查：临时斜支撑水平抗力由风压×墙高×单位墙长（按墙自重口径输入 wind resultant）近似：
-    # 水平合力 Hw=q·H·1m（每延米墙）；单撑竖向分量承担的抗倾覆以支座反力比较；压杆稳定用 phi_stability 近似回转半径 30mm 声明。
+    # JGJ 1 筛查：水平合力 Hw=q·H·1m（每延米墙）；单撑轴力区分水平分量与自重竖向分量合成——
+    # 风致水平力由夹角 45° 斜撑承担、墙自重 G 沿斜撑轴向投影叠加（自重在单根支撑上取 G/n 的竖向分量经
+    # 夹角折算入轴力，与 phi_stability 以 brace_section_f_MPa 为屈服强度折减的容许轴力 Ncr=φ·cap 比较）。
     Hw = q * H  # kN/m 墙
-    Nb = Hw / (n * math.cos(math.radians(45.0)))  # 45° 临时斜撑筛查口径，正式按实际夹角复核
+    ang45 = math.radians(45.0)
+    Nb_wind = Hw / (n * math.cos(ang45))
+    Nb_self = (G / n) * math.sin(ang45)
+    Nb = Nb_wind + Nb_self
     lam = Lb * 1000.0 / 30.0
-    phi = phi_stability(lam)
+    phi = phi_stability(lam, fy_MPa=f)
     Ncr = phi * cap
-    fy_screen = f  # 输入 brace_section_f_MPa 与容许力同口径筛查：容许轴力须以稳定系数折减
-    # 叠合板施工阶段挠度筛查：简支均布 5wL⁴/(384EI)，I 取板厚 60mm 单位宽口径声明
+    # 叠合板施工阶段挠度筛查：简支均布 5wL⁴/(384EI)，I 取板厚 60mm 单位宽口径声明（w 为 kN/m²，
+    # 每延米线荷载数值为 N/mm 同量纲，不得再乘 1000）。
     h_plate = 60.0
     I_u = 1000.0 * h_plate ** 3 / 12.0
     Ec = 30000.0
-    w_Nmm = wslab  # kN/m² 数值 = N/mm 每延米宽线荷载口径（kN/m /1000→N/mm 于式中以 ×1000 显式换算）
-    defl = 5.0 * w_Nmm * (Lslab * 1000.0) ** 4 / (384.0 * Ec * I_u) * 1000.0
+    w_Nmm = wslab
+    defl = 5.0 * w_Nmm * (Lslab * 1000.0) ** 4 / (384.0 * Ec * I_u)
     checks = [
         check_le("斜支撑压杆轴力(kN)", Nb, Ncr, "kN"),
         check_le("叠合板施工挠度(mm)", defl, dlim, "mm"),
@@ -216,11 +223,12 @@ def wall_brace_slab(params: dict) -> CalcResult:
         "prefab.wall_brace_slab", "prefab", "预制墙板斜支撑稳定与叠合板施工挠度校核",
         ["JGJ 1"],
         [f"墙高 {H:g}m、风压 {q:g}kPa 水平合力 {Hw:.2f}kN/m；{n} 根斜支撑（45°筛查口径）轴力 {Nb:.2f}kN，"
-         f"L={Lb:g}m λ={lam:.0f} φ={phi:.3f}（i=30mm 筛查假设）折减容许 {Ncr:.2f}kN（容许轴力输入 {cap:g}kN×φ）；"
+         f"L={Lb:g}m λ={lam:.0f} φ={phi:.3f}（i=30mm、fy={f:g}MPa 筛查假设）折减容许 {Ncr:.2f}kN（容许轴力输入 {cap:g}kN×φ），轴力含自重竖向投影 {Nb_self:.2f}kN；"
          f"叠合板跨 {Lslab:g}m、施工荷载 {wslab:g}kN/m² 挠度 {defl:.2f}mm≤{dlim:g}mm（60mm 预制底板、Ec=30000MPa 单位宽筛查）。"
          "正式须按支撑夹角、板底桁架钢筋与临时支撑间距复核。"],
         dict(params),
-        {"Hw_kN_per_m": Hw, "Nb_kN": Nb, "lambda": lam, "phi": phi, "Ncap_reduced_kN": Ncr, "slab_deflection_mm": defl},
+        {"Hw_kN_per_m": Hw, "Nb_kN": Nb, "Nb_wind_kN": Nb_wind, "Nb_self_kN": Nb_self,
+         "lambda": lam, "phi": phi, "Ncap_reduced_kN": Ncr, "slab_deflection_mm": defl},
         checks,
     )
 
@@ -241,21 +249,21 @@ def buried_pipe_load(params: dict) -> CalcResult:
     K = _opt_positive(params, "bedding_support_factor", 0.1)
     Kp = _opt_positive(params, "pipe_class_factor", 1.0)
 
-    # GB 50332 筛查：管顶竖向荷载 q=γ·h+q_live（kPa）；柔性管变形 Δ/D=K·q/(1000·SN+3·E')（Spangler/Iowa 口径，
-    # SN 以 kN/m² 输入乘 1000 化为 kPa 与土模量 E' 同量纲；E' 以声明筛查值 5000kPa 折算）。
+    # GB 50332 筛查：管顶竖向荷载 q=γ·h+q_live（kPa，1 kN/m² ≡ 1 kPa）；柔性管变形 Δ/D=K·q/(8·SN+0.061·Kp·E')
+    # （Spangler/Iowa 筛查口径，SN 与 E' 以 kPa 同量纲相加；E' 以声明筛查值 5000kPa 折算，Kp 为管型系数）。
+    # outer_diameter_m 接入口径声明：环刚度 SN 已以标准试件口径给出，本筛查以变形比为控制项、管径仅作几何声明。
     q_top = gamma * cover + qlive
     Eprime_kPa = 5000.0  # 声明筛查土体约束模量
-    denom = 1000.0 * SN + 3.0 * Kp * Eprime_kPa
+    denom = 8.0 * SN + 0.061 * Kp * Eprime_kPa
     ratio = K * q_top / denom if denom > 0 else 0.0
     checks = [
         check_le("管径变形比 Δ/D", ratio, allow_ratio, "-"),
-        check_ge("环刚度下限(kN/m²)", SN, q_top, "kN/m²"),
     ]
     return CalcResult(
         "municipal.buried_pipe_load", "municipal", "埋地管道管顶荷载与柔性管环刚度变形校核",
         ["GB 50332"],
         [f"管径 {D:g}m、覆土 {cover:g}m：管顶竖向荷载 q=γh+q_live={gamma:g}×{cover:g}+{qlive:g}={q_top:.2f}kPa（GB 50332 筛查）；"
-         f"环刚度 SN={SN:g}kN/m²、变形比 Δ/D≈K·q/(1000SN+3E')={ratio:.4f}≤{allow_ratio:g}（K={K:g}、E' 筛查 5000kPa）。"
+         f"环刚度 SN={SN:g}kN/m²、变形比 Δ/D≈K·q/(8SN+0.061Kp·E')={ratio:.4f}≤{allow_ratio:g}（K={K:g}、Kp={Kp:g}、E' 筛查 5000kPa、管径 {D:g}m 声明）。"
          "正式须按 Marston 土压系数、活载扩散与回填质量复核。"],
         dict(params),
         {"q_top_kPa": q_top, "deflection_ratio": ratio, "denominator_kPa": denom},
@@ -351,14 +359,14 @@ def rooftop_pv_bracket(params: dict) -> CalcResult:
     qs = non_negative(params, "snow_load_kPa") if "snow_load_kPa" in params else 0.0
     qd = positive(params, "dead_load_kPa")
     ql = non_negative(params, "live_load_kPa") if "live_load_kPa" in params else 0.0
-    qrev = non_negative(params, "roof_reserve_kPa") if "roof_reserve_kPa" in params else 0.0
+    qrev = positive(params, "roof_reserve_kPa")
     A = positive(params, "panel_area_m2")
     ku = _opt_positive(params, "uplift_factor", 1.3)
     Gb = non_negative(params, "bracket_dead_load_kN") if "bracket_dead_load_kN" in params else 0.0
 
-    # GB 50797/GB 50009 筛查：向下组合 q_down=γG·qd+γQ·max(ql,qs)（γG=1.2、γQ=1.4）须≤屋面预留；
+    # GB 50797/GB 55001-2021 筛查：向下组合 q_down=1.3G+1.5·max(Q,S) 须≤屋面预留（防 0 除零，预留须正）；
     # 向上吸力 qu=ku·qw·A 须由支架自重+锚栓抗拔（以 Gb 口径输入抗拔力）抵抗，上拔净力校核。
-    q_down = 1.2 * qd + 1.4 * max(ql, qs)
+    q_down = 1.3 * qd + 1.5 * max(ql, qs)
     F_up = ku * qw * A
     checks = [
         check_le("屋面荷载组合(kPa)", q_down, qrev, "kPa"),
@@ -366,8 +374,8 @@ def rooftop_pv_bracket(params: dict) -> CalcResult:
     ]
     return CalcResult(
         "energy.rooftop_pv_bracket", "energy", "分布式屋面光伏支架荷载组合与风吸力抗拔校核",
-        ["GB 50797", "GB 50009"],
-        [f"组合 q=1.2G+1.4·max(Q,S)=1.2×{qd:g}+1.4×max({ql:g},{qs:g})={q_down:.2f}kPa（GB 50009 筛查组合）≤屋面预留 {qrev:g}kPa；"
+        ["GB 50797", "GB 55001-2021"],
+        [f"组合 q=1.3G+1.5·max(Q,S)=1.3×{qd:g}+1.5×max({ql:g},{qs:g})={q_down:.2f}kPa（GB 55001-2021 筛查组合）≤屋面预留 {qrev:g}kPa；"
          f"风吸力 Fu={ku:g}×{qw:g}×{A:g}={F_up:.1f}kN，支架/锚栓抗拔 {Gb:g}kN。正式须按组件倾角风压系数、雪压分布与锚固试验复核。"],
         dict(params),
         {"q_combined_kPa": q_down, "uplift_force_kN": F_up, "wind_pressure_kPa": qw},
@@ -388,21 +396,23 @@ def ev_charging_load(params: dict) -> CalcResult:
     S_exist = non_negative(params, "existing_load_kVA") if "existing_load_kVA" in params else 0.0
     S_res = non_negative(params, "growth_reserve_kVA") if "growth_reserve_kVA" in params else 0.0
 
-    # GB 50966/GB 51348 筛查：需用系数法 P=Kx·ΣPe、S=P/pf；变压器可用容量须覆盖既有负荷+充电负荷+预留。
+    # GB 50966/GB 51348 筛查：需用系数法 P=Kx·ΣPe、S=P/pf；总负荷须满足
+    # S_exist（既有）+S_ev（充电）+S_res（预留扩容）≤S_tr（变压器容量），避免可用容量为负的利用率错判。
     P_calc = Kd * Pinst
     S_calc = P_calc / pf if pf > 0 else 0.0
-    S_avail = S_tr - S_exist - S_res
+    S_total = S_exist + S_calc + S_res
+    S_avail = S_tr - S_total
     checks = [
-        check_ge("变压器可用容量(kVA)", S_avail, S_calc, "kVA"),
-        check_le("充电负荷比", S_calc / S_tr if S_tr > 0 else 0.0, 1.0, "-"),
+        check_le("变压器总负荷(kVA)", S_total, S_tr, "kVA"),
+        check_le("充电负荷占变压器容量比", S_calc / S_tr if S_tr > 0 else 0.0, 1.0, "-"),
     ]
     return CalcResult(
         "energy.ev_charging_load", "energy", "电动汽车充电桩需用系数负荷与变压器扩容校核",
         ["GB 50966", "GB 51348"],
         [f"P=Kx·Pe={Kd:g}×{Pinst:g}={P_calc:.1f}kW，S=P/pf（pf={pf:g}）={S_calc:.1f}kVA（GB 51348 需用系数法筛查）；"
-         f"变压器 {S_tr:g}kVA 扣既有 {S_exist:g}kVA 与预留 {S_res:g}kVA 后可用 {S_avail:.1f}kVA。正式须按充电同时率、谐波与三相不平衡复核。"],
+         f"总负荷 S_exist+S_ev+S_res={S_exist:g}+{S_calc:.1f}+{S_res:g}={S_total:.1f}kVA≤变压器容量 {S_tr:g}kVA（余量 {S_avail:.1f}kVA）。正式须按充电同时率、谐波与三相不平衡复核。"],
         dict(params),
-        {"P_calc_kW": P_calc, "S_calc_kVA": S_calc, "S_available_kVA": S_avail},
+        {"P_calc_kW": P_calc, "S_calc_kVA": S_calc, "S_total_kVA": S_total, "S_available_kVA": S_avail},
         checks,
     )
 
@@ -424,7 +434,6 @@ def sponge_runoff(params: dict) -> CalcResult:
     Vreq = 10.0 * H * psi * F
     checks = [
         check_ge("调蓄池容积(m³)", Vprov, Vreq, "m³"),
-        check_le("控制率上限", alpha, 1.0, "-"),
     ]
     return CalcResult(
         "municipal.sponge_runoff", "municipal", "海绵城市设计降雨量与雨水调蓄池容积校核",
@@ -439,18 +448,23 @@ def sponge_runoff(params: dict) -> CalcResult:
 
 
 # ---------------------------------------------------------------- 人防战时通风
+_PER_PERSON_AIR = {"clean": 5.0, "filter": 2.0, "isolated": 0.0}
+
+
 def civil_defense_ventilation(params: dict) -> CalcResult:
     reject_unknown(params, {
-        "mode", "protected_area_m2", "per_person_air_m3_h_person",
+        "mode", "per_person_air_m3_h_person",
         "occupant_count", "provided_airflow_m3_h", "filter_count",
         "filter_capacity_m3_h", "airlock_volume_m3", "provided_airlock_changes",
     })
     mode = params.get("mode", "clean")
-    if not isinstance(mode, str) or mode.strip().lower() not in ("clean", "filter", "isolated"):
+    if not isinstance(mode, str) or mode.strip().lower() not in _PER_PERSON_AIR:
         raise EngineeringCalcError("param_out_of_range", "mode 须为 clean/filter/isolated（清洁/滤毒/隔绝通风）", {"param": "mode"})
     mode = mode.strip().lower()
-    area = positive(params, "protected_area_m2")
-    per = _opt_positive(params, "per_person_air_m3_h_person", 50.0)
+    if "per_person_air_m3_h_person" in params:
+        per = non_negative(params, "per_person_air_m3_h_person")
+    else:
+        per = _PER_PERSON_AIR[mode]
     nocc_raw = req_finite(params, "occupant_count")
     if int(nocc_raw) != nocc_raw or nocc_raw < 1 or nocc_raw > 100000:
         raise EngineeringCalcError("param_out_of_range", "occupant_count 须为 1–100000 整数", {"param": "occupant_count"})
@@ -461,27 +475,30 @@ def civil_defense_ventilation(params: dict) -> CalcResult:
     Vlock = positive(params, "airlock_volume_m3") if "airlock_volume_m3" in params else 0.0
     ach_prov = non_negative(params, "provided_airlock_changes") if "provided_airlock_changes" in params else 0.0
 
-    # GB 50038 筛查：战时通风量按掩蔽人数×每人新风量（清洁 50m³/h·人筛查值，滤毒同口径）；
-    # 滤毒段须校核过滤吸收器总处理风量；防毒通道换气次数≥30次/h（筛查限值）；
-    # 隔绝通风按 CO₂ 浓度控制另行计算，本项以最小新风口径筛查并声明。
-    Q_people = float(nocc) * per
-    Q_req = Q_people
+    # GB 50038 筛查：战时通风量按掩蔽人数×每人新风量（清洁 5、滤毒 2、隔绝 0 m³/h·人分工况默认）；
+    # 滤毒段须校核过滤吸收器总处理风量；防毒通道换气次数以送风量/通道容积计算 Q/Vlock 并与实供换气次数
+    # 双向比较（下限 30 次/h 筛查）；隔绝通风按 CO₂/O₂ 浓度与隔绝防护时间复核，本项以需求 0 口径声明。
+    Q_req = float(nocc) * per
     checks = [
         check_ge("战时通风量(m³/h)", q_prov, Q_req, "m³/h"),
     ]
     if "filter_count" in params:
         checks.append(check_ge("过滤吸收器总风量(m³/h)", float(nf) * cap_f, Q_req, "m³/h"))
+    ach_calc = q_prov / Vlock if Vlock > 0 else None
     if "airlock_volume_m3" in params:
         checks.append(check_ge("防毒通道换气次数(次/h)", ach_prov, 30.0, "次/h"))
+        if ach_calc is not None:
+            checks.append(check_ge("防毒通道换气次数计算值(次/h)", ach_calc, 30.0, "次/h"))
     return CalcResult(
         "civil_defense.ventilation", "civil_defense", "人防地下室战时通风量与过滤吸收器校核",
         ["GB 50038"],
-        [f"{mode} 通风：掩蔽 {nocc} 人×{per:g}m³/h·人={Q_req:.0f}m³/h（GB 50038 筛查新风量口径），实供 {q_prov:g}m³/h；"
+        [f"{mode} 通风：掩蔽 {nocc} 人×{per:g}m³/h·人={Q_req:.0f}m³/h（GB 50038 分工况筛查新风量口径），实供 {q_prov:g}m³/h；"
          + (f"过滤吸收器 {nf} 台×{cap_f:g}={float(nf) * cap_f:.0f}m³/h；" if "filter_count" in params else "未设过滤段校核；")
-         + (f"防毒通道 {Vlock:g}m³ 换气 {ach_prov:g} 次/h（下限 30 次/h 筛查）。" if "airlock_volume_m3" in params else "")
+         + (f"防毒通道 {Vlock:g}m³ 换气实供 {ach_prov:g} 次/h、计算值 Q/V={ach_calc:.1f} 次/h（下限 30 次/h 筛查）。" if "airlock_volume_m3" in params else "")
          + "隔绝通风须按 CO₂/O₂ 浓度与隔绝防护时间复核，正式按防毒通道超压与过滤吸收器阻力复核。"],
         dict(params),
-        {"Q_required_m3_h": Q_req, "Q_provided_m3_h": q_prov,
+        {"Q_required_m3_h": Q_req, "Q_provided_m3_h": q_prov, "per_person_air_m3_h_person": per,
+         "airlock_changes_calc": ach_calc if ach_calc is not None else 0.0,
          "filter_total_m3_h": float(nf) * cap_f if "filter_count" in params else 0.0},
         checks,
     )
@@ -493,6 +510,7 @@ def machine_foundation(params: dict) -> CalcResult:
         "machine_weight_kN", "foundation_weight_kN", "soil_capacity_kPa",
         "base_area_m2", "natural_frequency_Hz", "excitation_frequency_Hz",
         "allowable_vibration_velocity_mm_s", "estimated_velocity_mm_s",
+        "mass_ratio_max",
     })
     Gm = positive(params, "machine_weight_kN")
     Gf = positive(params, "foundation_weight_kN")
@@ -502,28 +520,29 @@ def machine_foundation(params: dict) -> CalcResult:
     fe = positive(params, "excitation_frequency_Hz")
     vlim = positive(params, "allowable_vibration_velocity_mm_s")
     vest = positive(params, "estimated_velocity_mm_s")
+    mass_max = _opt_positive(params, "mass_ratio_max", 15.0)
 
-    # GB 50040 筛查：基础质量比 Gf/Gm（1.5–3.0 筛查区间）；地基平均压力 (Gm+Gf)/A≤fa；
-    # 避振频率比 fe/fn 避开共振区 [0.75,1.30]（筛查口径）；振动速度估算值与限值比较。
+    # GB 50040 筛查：基础质量比 Gf/Gm（下限 1.5、上限可配置默认 15.0）；地基平均压力 (Gm+Gf)/A≤fa；
+    # 避振频率比 fe/fn 避开共振开区间 (0.75,1.30)（边界 0.75/1.30 不计共振，筛查口径）；振动速度与限值比较。
     ratio_mass = Gf / Gm if Gm > 0 else 0.0
     p_avg = (Gm + Gf) / A if A > 0 else 0.0
     ratio_f = fe / fn if fn > 0 else 0.0
-    in_resonance = 0.75 <= ratio_f <= 1.30
+    in_resonance = 0.75 < ratio_f < 1.30
     checks = [
         check_ge("基础质量比下限", ratio_mass, 1.5, "-"),
-        check_le("基础质量比上限", ratio_mass, 3.0, "-"),
+        check_le("基础质量比上限", ratio_mass, mass_max, "-"),
         check_le("地基平均压力(kPa)", p_avg, fa, "kPa"),
-        check_le("频率比远离共振上限", ratio_f, 0.75, "-") if ratio_f < 0.75 else check_ge("频率比远离共振下限", ratio_f, 1.30, "-"),
+        check_le("频率比远离共振上限", ratio_f, 0.75, "-") if ratio_f <= 0.75 else check_ge("频率比远离共振下限", ratio_f, 1.30, "-"),
         check_le("振动速度(mm/s)", vest, vlim, "mm/s"),
     ]
     return CalcResult(
         "industrial.machine_foundation", "industrial", "动力机器基础质量比、地基承载与避振频率比校核",
         ["GB 50040"],
-        [f"质量比 Gf/Gm={Gf:g}/{Gm:g}={ratio_mass:.2f}（筛查区间 1.5–3.0）；地基平均压力 p=({Gm:g}+{Gf:g})/{A:g}={p_avg:.1f}kPa≤{fa:g}kPa；"
-         f"频率比 fe/fn={fe:g}/{fn:g}={ratio_f:.3f}（避开共振区 0.75–1.30{'，当前落入共振区' if in_resonance else ''}，筛查口径）；"
+        [f"质量比 Gf/Gm={Gf:g}/{Gm:g}={ratio_mass:.2f}（筛查区间 1.5–{mass_max:g}）；地基平均压力 p=({Gm:g}+{Gf:g})/{A:g}={p_avg:.1f}kPa≤{fa:g}kPa；"
+         f"频率比 fe/fn={fe:g}/{fn:g}={ratio_f:.3f}（避开共振开区间 (0.75,1.30){'，当前落入共振区' if in_resonance else ''}，筛查口径）；"
          f"振动速度 {vest:g}mm/s≤{vlim:g}mm/s。正式须按基础-机器系统固有频率、地基动力参数与隔振设计复核。"],
         dict(params),
-        {"mass_ratio": ratio_mass, "p_avg_kPa": p_avg, "frequency_ratio": ratio_f, "in_resonance_zone": 1.0 if in_resonance else 0.0},
+        {"mass_ratio": ratio_mass, "mass_ratio_max": mass_max, "p_avg_kPa": p_avg, "frequency_ratio": ratio_f, "in_resonance_zone": 1.0 if in_resonance else 0.0},
         checks,
     )
 

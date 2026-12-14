@@ -91,30 +91,34 @@ def sprinkler_hydraulics(params: dict) -> CalcResult:
 
 # ---------------------------------------------------------------- 灭火器配置
 _EXTINGUISHER_TABLE = {
-    # hazard_level: (U(m²/A), K, min_single_A, max_distance_m)
-    "severe": (30.0, 1.0, 3.0, 15.0),
-    "moderate": (50.0, 0.85, 2.0, 20.0),
-    "light": (80.0, 0.65, 1.0, 30.0),
+    # hazard_level: (U(m²/A) 严重/中危/轻危, min_single_A, max_distance_m)
+    "severe": (50.0, 3.0, 15.0),
+    "moderate": (75.0, 2.0, 20.0),
+    "light": (100.0, 1.0, 25.0),
 }
+_EXT_K_ALLOWED = (1.0, 0.9, 0.7, 0.5, 0.3)
 
 
 def extinguisher_config(params: dict) -> CalcResult:
     reject_unknown(params, {
         "hazard_level", "protected_area_m2", "extinguisher_rating_A",
-        "provided_count", "provided_max_distance_m",
+        "provided_count", "provided_max_distance_m", "K_factor",
     })
     level = params.get("hazard_level", "moderate")
     if not isinstance(level, str) or level.strip() not in _EXTINGUISHER_TABLE:
         raise EngineeringCalcError("param_out_of_range", f"hazard_level 须为 {sorted(_EXTINGUISHER_TABLE)} 之一", {"param": "hazard_level"})
     level = level.strip()
-    U, K, min_single, dist_lim = _EXTINGUISHER_TABLE[level]
+    U, min_single, dist_lim = _EXTINGUISHER_TABLE[level]
+    K = ranged(params, "K_factor", 0.3, 1.0) if "K_factor" in params else 1.0
+    if not any(abs(K - allowed) < 1e-9 for allowed in _EXT_K_ALLOWED):
+        raise EngineeringCalcError("param_out_of_range", f"K_factor 须为 {_EXT_K_ALLOWED} 之一（GB 50140 §7.3.2 修正系数分档）", {"param": "K_factor"})
     S = positive(params, "protected_area_m2")
     rating = positive(params, "extinguisher_rating_A")
     n_prov = _int_param(params, "provided_count", 1, 100000)
     dist = positive(params, "provided_max_distance_m")
 
-    # GB 50140：最小需配灭火级别 Q=K·S/U；设置点数按单个灭火器级别向上取整，
-    # 单具最小灭火级别与最大保护距离按危险等级表校核。
+    # GB 50140：最小需配灭火级别 Q=K·S/U（K 无消火栓取 1.0）；设置点数按单个灭火器级别向上取整，
+    # 单具最小灭火级别与最大保护距离按危险等级表（U=50/75/100 m²/A）校核。
     Q_req = K * S / U
     Q_prov = float(n_prov) * rating
     n_min = math.ceil(Q_req / rating) if rating > 0 else 0
@@ -126,7 +130,7 @@ def extinguisher_config(params: dict) -> CalcResult:
     return CalcResult(
         "fire.extinguisher_config", "fire", "建筑灭火器配置级别与保护距离校核",
         ["GB 50140"],
-        [f"危险等级 {level}：U={U:g}m²/A、修正系数 K={K:g}（GB 50140 筛查表），Q={K:g}×{S:g}/{U:g}={Q_req:.2f}A；"
+        [f"危险等级 {level}：U={U:g}m²/A、修正系数 K={K:g}（GB 50140 §7.3.2，无消火栓取 1.0），Q={K:g}×{S:g}/{U:g}={Q_req:.2f}A；"
          f"单具 {rating:g}A、实设 {n_prov} 具需配 {n_min} 具，总级别 {Q_prov:g}A；单具下限 {min_single:g}A、最大保护距离限值 {dist_lim:g}m。"
          "正式须按 A/B/C 类火灾分别核算与设置点布置复核。"],
         dict(params),
@@ -138,37 +142,46 @@ def extinguisher_config(params: dict) -> CalcResult:
 
 # ---------------------------------------------------------------- 气体灭火
 _GAS_AGENT = {
-    # agent: (default_specific_volume_m3_kg, default_design_conc_percent, default_min_conc_percent)
-    "HFC227": (0.1269, 8.5, 7.0),
-    "IG541": (0.71, 37.5, 28.1),
+    # agent: (default_design_conc_percent, default_min_conc_percent)
+    "HFC227": (8.5, 7.0),
+    "IG541": (37.5, 28.1),
 }
 
 
 def gas_suppression(params: dict) -> CalcResult:
     reject_unknown(params, {
         "agent", "net_volume_m3", "temperature_C", "design_concentration_percent",
-        "specific_volume_m3_kg", "min_concentration_percent",
+        "min_concentration_percent",
         "cylinder_capacity_kg", "provided_cylinders", "provided_vent_area_m2", "vent_coeff_m2_per_kg",
     })
     agent = params.get("agent", "HFC227")
     if not isinstance(agent, str) or agent.strip().upper() not in _GAS_AGENT:
         raise EngineeringCalcError("param_out_of_range", "agent 须为 HFC227/IG541", {"param": "agent"})
     agent = agent.strip().upper()
-    S_def, c_def, cmin_def = _GAS_AGENT[agent]
+    c_def, cmin_def = _GAS_AGENT[agent]
     V = positive(params, "net_volume_m3")
     T = ranged(params, "temperature_C", -10.0, 50.0) if "temperature_C" in params else 20.0
     C = ranged(params, "design_concentration_percent", 1.0, 99.0) if "design_concentration_percent" in params else c_def
-    S = _opt_positive(params, "specific_volume_m3_kg", S_def)
+    if C >= 100.0:
+        raise EngineeringCalcError("param_out_of_range", "design_concentration_percent 须小于 100", {"param": "design_concentration_percent"})
     Cmin = _opt_positive(params, "min_concentration_percent", cmin_def)
     cap = positive(params, "cylinder_capacity_kg")
     n_prov = _int_param(params, "provided_cylinders", 1, 100000)
     A_vent = non_negative(params, "provided_vent_area_m2") if "provided_vent_area_m2" in params else 0.0
     kvent = ranged(params, "vent_coeff_m2_per_kg", 0.001, 0.05) if "vent_coeff_m2_per_kg" in params else 0.007
 
-    # GB 50370 全淹没气体灭火设计用量筛查式：W=K_T·V·C/(S·(100−C))，K_T=(273+T)/293 温度修正；
+    # GB 50370 全淹没设计用量（剂种分别按条文式，T 为防护区最低环境温度 ℃）：
+    # HFC-227ea 式 3.3.14：S=0.1269+0.000513·T，W=V·C/(S·(100−C))；
+    # IG541 式 3.4.2：S=0.65799+0.00239·T，W=V/S·ln(100/(100−C))。
     # 泄压口面积按喷放量筛查式 Av=kvent·W（kvent 为声明筛查系数，正式按条文泄压面积公式复核）。
-    KT = (273.0 + T) / 293.0
-    W = KT * V * C / (S * (100.0 - C))
+    if agent == "HFC227":
+        S = 0.1269 + 0.000513 * T
+        W = V * C / (S * (100.0 - C))
+        formula_note = f"HFC227 式3.3.14 S=0.1269+0.000513×{T:g}={S:.4f}"
+    else:
+        S = 0.65799 + 0.00239 * T
+        W = V / S * math.log(100.0 / (100.0 - C))
+        formula_note = f"IG541 式3.4.2 S=0.65799+0.00239×{T:g}={S:.4f}"
     n_req = math.ceil(W / cap) if cap > 0 else 0
     A_req = kvent * W
     checks = [
@@ -179,11 +192,11 @@ def gas_suppression(params: dict) -> CalcResult:
     return CalcResult(
         "fire.gas_suppression", "fire", "HFC-227ea/IG541 气体灭火用量与泄压口校核",
         ["GB 50370"],
-        [f"{agent}：防护区净容积 {V:g}m³、温度 {T:g}℃（K_T={KT:.3f}）、设计浓度 {C:g}%（灭火浓度下限 {Cmin:g}%）、比容 S={S:g}m³/kg；"
-         f"设计用量 W={KT:.3f}×{V:g}×{C:g}/({S:g}×{100.0 - C:g})={W:.1f}kg（GB 50370 筛查式）；单瓶 {cap:g}kg 需 {n_req} 瓶，实设 {n_prov} 瓶；"
+        [f"{agent}：防护区净容积 {V:g}m³、温度 {T:g}℃、设计浓度 {C:g}%（灭火浓度下限 {Cmin:g}%）、{formula_note}m³/kg；"
+         f"设计用量 W={W:.1f}kg（GB 50370 对应剂种条文式）；单瓶 {cap:g}kg 需 {n_req} 瓶，实设 {n_prov} 瓶；"
          f"泄压口需 {A_req:.3f}m²（系数 {kvent:g}m²/kg 筛查），实设 {A_vent:g}m²。正式须按喷放时间、泄压面积公式与浸渍时间复核。"],
         dict(params),
-        {"W_kg": W, "n_required": float(n_req), "vent_required_m2": A_req, "KT": KT,
+        {"W_kg": W, "n_required": float(n_req), "vent_required_m2": A_req, "S_m3_kg": S,
          "design_concentration_percent": C, "min_concentration_percent": Cmin},
         checks,
     )
@@ -293,13 +306,16 @@ def industrial_pipe_wall(params: dict) -> CalcResult:
     t_nom = positive(params, "nominal_wall_mm")
     Ptest = positive(params, "provided_hydrotest_pressure_MPa")
 
-    # GB 50316/GB/T 20801 筛查式：t=P·D0/(2[σ]Ej+2P·Y)+C；环向应力 σ=P·Di/(2t)（Di=D0−2t）；
-    # 水压试验压力按 1.5P 下限筛查（正式须按 GB 50316 试验压力公式与许用应力比复核）。
+    # GB 50316/GB/T 20801 筛查式：t=P·D0/(2[σ]Ej+2P·Y)+C；环向应力按扣腐蚀裕量有效壁厚
+    # σ=P·Di/(2·(t_nom−C))（Di=D0−2·t_nom）；水压试验压力按 1.5P 下限筛查（正式须按 GB 50316 试验压力公式复核）。
     t_req = P * D0 / (2.0 * sig * Ej + 2.0 * P * Y) + C
     Di = D0 - 2.0 * t_nom
+    t_eff = t_nom - C
     if Di <= 0:
         raise EngineeringCalcError("param_out_of_range", "nominal_wall_mm 须小于外径一半", {"param": "nominal_wall_mm"})
-    hoop = P * Di / (2.0 * t_nom)
+    if t_eff <= 0:
+        raise EngineeringCalcError("param_out_of_range", "corrosion_allowance_mm 须小于 nominal_wall_mm（有效壁厚须为正）", {"param": "corrosion_allowance_mm"})
+    hoop = P * Di / (2.0 * t_eff)
     Ptest_req = 1.5 * P
     checks = [
         check_ge("公称壁厚下限(mm)", t_nom, t_req, "mm"),
@@ -405,30 +421,25 @@ def rebound_strength(params: dict) -> CalcResult:
     d = non_negative(params, "carbonation_depth_mm") if "carbonation_depth_mm" in params else 0.0
     f_req = positive(params, "required_strength_MPa")
 
-    # JGJ/T 23 筛查：16 测点去 3 高 3 低取中段 10 点；测强筛查曲线
-    # fcu=0.9·Rm^1.05·corr(d)，corr=max(0.6, 1−0.02d) 为碳化修正筛查口径（正式按规范测强曲线与泵送修正）；
-    # 构件推定强度取中段强度均值 −1.645 倍标准差。
+    # JGJ/T 23：16 测点去 3 高 3 低求测区平均回弹值 Rm，再按附录 A 统一测强曲线
+    # fcu,cor=0.0345·Rm^1.94·10^(−0.0176·d)（d 为碳化深度 mm）计算测区换算强度；
+    # 构件推定强度以测区换算强度为口径与要求强度比较。Rm 适用上限 56.0（正式须按泵送修正与测区判定）。
     svals = sorted(clean)
     mid = svals[3:13]
     Rm = sum(mid) / len(mid)
-    corr = max(0.6, 1.0 - 0.02 * d)
-    f_list = [0.9 * (r ** 1.05) * corr for r in mid]
-    f_mean = sum(f_list) / len(f_list)
-    var = sum((x - f_mean) ** 2 for x in f_list) / len(f_list)
-    sd = math.sqrt(var)
-    f_est = f_mean - 1.645 * sd
+    f_est = 0.0345 * (Rm ** 1.94) * (10.0 ** (-0.0176 * d))
     checks = [
         check_ge("构件推定强度(MPa)", f_est, f_req, "MPa"),
-        check_le("平均回弹值上限", Rm, 65.0, "-"),
+        check_le("平均回弹值上限", Rm, 56.0, "-"),
     ]
     return CalcResult(
         "inspection.rebound_strength", "inspection", "回弹法检测混凝土抗压强度推定",
         ["JGJ/T 23"],
-        [f"16 测点去 3 高 3 低，Rm={Rm:.2f}；碳化深度 {d:g}mm 修正系数 {corr:.2f}（筛查口径）；"
-         f"中段强度均值 {f_mean:.2f}MPa、标准差 {sd:.2f}MPa，推定强度 {f_est:.2f}MPa≥要求 {f_req:g}MPa。"
-         "正式须按 JGJ/T 23 正式测强曲线、泵送混凝土修正与测区强度换算值判定。"],
+        [f"16 测点去 3 高 3 低，Rm={Rm:.2f}；碳化深度 {d:g}mm；"
+         f"测区换算强度 fcu=0.0345·Rm^1.94·10^(−0.0176d)={f_est:.2f}MPa≥要求 {f_req:g}MPa（JGJ/T 23 附录 A 统一测强曲线）。"
+         "正式须按泵送混凝土修正、测区强度换算值与构件评定复核。"],
         dict(params),
-        {"Rm": Rm, "f_mean_MPa": f_mean, "f_sd_MPa": sd, "f_est_MPa": f_est, "carbonation_corr": corr},
+        {"Rm": Rm, "f_est_MPa": f_est},
         checks,
     )
 
@@ -443,7 +454,7 @@ def acoustics_reverberation(params: dict) -> CalcResult:
     S = positive(params, "total_surface_m2")
     alpha = ranged(params, "avg_absorption_coeff", 0.01, 1.0)
     T_lim = positive(params, "target_T60_s")
-    Rw_prov = req_finite(params, "provided_partition_Rw_dB")
+    Rw_prov = non_negative(params, "provided_partition_Rw_dB")
     Rw_req = positive(params, "required_partition_Rw_dB")
 
     # GB 50118/GB 55016 筛查：Sabine 公式 T60=0.161V/(ᾱ·S)（V m³、S m²）；分户墙/楼板空气声计权

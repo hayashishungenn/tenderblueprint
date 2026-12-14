@@ -9,6 +9,7 @@ taxonomy/calc 双向联动使用；仅标准库。
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from functools import lru_cache
@@ -25,7 +26,7 @@ def _load_catalog() -> tuple[dict, ...]:
     path = DATA_DIR / _CATALOG_FILE
     doc = json.loads(path.read_text(encoding="utf-8"))
     entries = doc.get("entries") or []
-    return tuple(dict(e) for e in entries)
+    return tuple(copy.deepcopy(e) for e in entries)
 
 
 def _norm(code: str) -> str:
@@ -33,22 +34,23 @@ def _norm(code: str) -> str:
 
 
 def _base_code(code: str) -> str:
-    m = re.match(r"(GB 550\d\d)(-\d{4})?$", _norm(code))
-    return m.group(1) if m else _norm(code)
+    # 大小写不敏感归一：先大写再提取 GB 550xx 基准号
+    m = re.match(r"(GB 550\d\d)(-\d{4})?$", _norm(code).upper())
+    return m.group(1) if m else _norm(code).upper()
 
 
 def list_catalog_entries() -> list[dict]:
-    return [dict(e) for e in _load_catalog()]
+    return [copy.deepcopy(e) for e in _load_catalog()]
 
 
 def get_catalog_entry(code: str) -> dict:
-    """按规范号精确查询（GB 550xx 年份变体归一）；未找到抛 KeyError。"""
+    """按规范号精确查询（GB 550xx 年份变体归一、大小写不敏感）；未找到抛 KeyError。"""
     if not isinstance(code, str) or not code.strip():
         raise KeyError(f"非法规范号: {code!r}")
     want = _base_code(code)
     for e in _load_catalog():
         if _base_code(e["code"]) == want:
-            return dict(e)
+            return copy.deepcopy(e)
     raise KeyError(f"未找到标准/图集条目: {code}")
 
 
@@ -72,7 +74,7 @@ def search_catalog(
             hay = f"{e.get('code','')} {e.get('name','')} {e.get('scope','')}".lower()
             if q not in hay:
                 continue
-        out.append(dict(e))
+        out.append(copy.deepcopy(e))
     return out
 
 
@@ -80,12 +82,12 @@ def recommend_standards_for_taxonomy(gb_code: str) -> list[dict]:
     """按 taxonomy 节点 code 反查关联标准/图集（taxonomy_codes 命中）。"""
     node = get_node(gb_code)  # 未知节点抛 KeyError，保持与 taxonomy 语义一致
     _ = node
-    return [dict(e) for e in _load_catalog() if gb_code in (e.get("taxonomy_codes") or [])]
+    return [copy.deepcopy(e) for e in _load_catalog() if gb_code in (e.get("taxonomy_codes") or [])]
 
 
 def recommend_standards_for_calc(calc_id: str) -> list[dict]:
     """按计算器 id 反查关联标准/图集（calc_ids 命中）。未知 calc_id 返回空列表。"""
-    return [dict(e) for e in _load_catalog() if calc_id in (e.get("calc_ids") or [])]
+    return [copy.deepcopy(e) for e in _load_catalog() if calc_id in (e.get("calc_ids") or [])]
 
 
 __all__ = [

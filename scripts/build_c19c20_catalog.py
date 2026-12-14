@@ -35,7 +35,7 @@ MAND38 = [
     ("GB 55019-2021", "建筑与市政工程无障碍通用规范"),
     ("GB 55020-2021", "建筑给水排水与节水通用规范"),
     ("GB 55021-2021", "既有建筑鉴定与加固通用规范"),
-    ("GB 55022-2021", "既有建筑拆除工程技术标准"),
+    ("GB 55022-2021", "既有建筑维护与改造通用规范"),
     ("GB 55023-2022", "施工脚手架通用规范"),
     ("GB 55024-2022", "建筑电气与智能化通用规范"),
     ("GB 55025-2022", "宿舍、旅馆建筑项目规范"),
@@ -55,8 +55,18 @@ MAND38 = [
 ]
 
 GB_TAX = {
-    "GB 55009-2021": ["plumbing"], "GB 55021-2021": ["structural"],
-    "GB 55036-2022": ["fire", "plumbing"], "GB 55037-2022": ["fire"],
+    "GB 55009-2021": ["IND-POWER-01", "GB50300-05"],
+    "GB 55021-2021": ["GB50300-02", "GB50300-02-01"],
+    "GB 55036-2022": ["GB50300-05-08", "GB50300-05"],
+    "GB 55037-2022": ["GB50300-03", "GB50300-02"],
+}
+# 五条强规的 taxonomy_codes 与 discipline 同步收口（与 taxonomy 节点代码逐一对应）
+MAND_DISC_FIX = {
+    "GB 55009-2021": "power",
+    "GB 55021-2021": "structural",
+    "GB 55022-2021": "architecture",
+    "GB 55036-2022": "fire",
+    "GB 55037-2022": "fire",
 }
 MAND_DISC = [
     ("structure", ["GB50300-02", "GB50300-02-01", "GB50300-02-02", "GB50300-02-03", "GB50300-01"]),
@@ -120,7 +130,7 @@ for code, name in MAND38:
         tax_disc = "structure"
         disc = "structure"
     elif num == 9:
-        disc = "mep"
+        disc = "power"
     elif num == 10:
         disc = "mep"
     elif num in (11, 26, 27, 33):
@@ -137,8 +147,10 @@ for code, name in MAND38:
         disc = "architecture"
     elif num == 20:
         disc = "mep"
-    elif num in (21, 22):
+    elif num == 21:
         disc = "structure"
+    elif num == 22:
+        disc = "architecture"
     elif num == 23:
         disc = "safety"
     elif num == 24:
@@ -163,7 +175,7 @@ for code, name in MAND38:
         disc = "fire"
     elif num == 38:
         disc = "architecture"
-    add(code, name, "mandatory_general", disc, "design", True,
+    add(code, name, "mandatory_general", MAND_DISC_FIX.get(code, disc), "design", True,
         f"全文强制性工程建设规范：{name}", _tax_for(code, disc),
         CALC_BY_MAND.get(code, []))
 
@@ -498,7 +510,7 @@ ATLAS = [
     ("J108", "防火分区构造图集", (["GB50300-03"], "fire"), []),
     ("J109", "无障碍构造图集", (["GB50300-03"], "architecture"), []),
     ("J110", "装配式内装图集", (["GB50300-03"], "prefab"), []),
-    ("J111", "声学构造图集", (["GB50300-03"], "architectural"), ["arch.acoustics_reverberation"]),
+    ("J111", "声学构造图集", (["GB50300-03"], "architecture"), ["arch.acoustics_reverberation"]),
     # G/F/GL 结构平法钢结构人防管廊 24（凑齐 86 总数：16+11+12+12+11=62，须 24）
     ("G101", "混凝土结构施工图平面整体表示方法图集", (["GB50300-02"], "structural"), ["rebar.column_takeoff", "rebar.beam_takeoff", "rebar.slab_takeoff", "structural.rebar_anchorage_lap"]),
     ("G102", "钢结构连接节点图集", (["GB50300-02-03"], "structural"), ["structural.steel_member", "structural.high_strength_bolt"]),

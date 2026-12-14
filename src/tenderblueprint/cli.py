@@ -1021,7 +1021,9 @@ def cmd_calc(args: argparse.Namespace) -> int:
                 print(f"{n['code']} {n['name']} [{n['discipline']}] {n['standard_ref']} {mark}")
         return 0
     if getattr(args, "standards", False):
+        from .engineering.calc.registry import get_calculator as _get_calc
         from .standards.catalog_full import get_catalog_entry, recommend_standards_for_calc, search_catalog
+        # 组合过滤取交集：--mandatory/--id 均在检索结果上进一步收窄，而非互相覆盖
         rows = search_catalog(
             query=args.standard_query,
             kind=args.standard_kind,
@@ -1030,13 +1032,19 @@ def cmd_calc(args: argparse.Namespace) -> int:
         )
         calc_id = getattr(args, "calc_id", None)
         if calc_id:
-            rows = recommend_standards_for_calc(calc_id)
+            try:
+                _get_calc(calc_id)
+            except Exception as exc:
+                raise CalcCliError("unknown_calc", str(exc), {"calc_id": calc_id}) from exc
+            calc_codes = {e["code"] for e in recommend_standards_for_calc(calc_id)}
+            rows = [r for r in rows if r["code"] in calc_codes]
         code = getattr(args, "standard_code", None)
         if code:
             try:
-                rows = [get_catalog_entry(code)]
+                single = get_catalog_entry(code)
             except KeyError as exc:
                 raise CalcCliError("standard_not_found", str(exc), {"code": code}) from exc
+            rows = [r for r in rows if r["code"] == single["code"]]
         payload = {"standards": rows, "count": len(rows)}
         if args.json:
             _print_json(payload)

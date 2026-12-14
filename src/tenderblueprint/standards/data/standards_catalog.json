@@ -2749,14 +2749,15 @@
         "power.gas_pipe_hydraulics"
       ],
       "code": "GB 55009-2021",
-      "discipline": "organization",
+      "discipline": "power",
       "is_mandatory": true,
       "kind": "mandatory_general",
       "name": "燃气工程项目规范",
       "scope": "全文强制性工程建设规范：燃气工程项目规范",
       "stage": "design",
       "taxonomy_codes": [
-        "plumbing"
+        "IND-POWER-01",
+        "GB50300-05"
       ]
     },
     {
@@ -2987,24 +2988,25 @@
         "structural.rc_strengthening_cfrp"
       ],
       "code": "GB 55021-2021",
-      "discipline": "organization",
+      "discipline": "structural",
       "is_mandatory": true,
       "kind": "mandatory_general",
       "name": "既有建筑鉴定与加固通用规范",
       "scope": "全文强制性工程建设规范：既有建筑鉴定与加固通用规范",
       "stage": "design",
       "taxonomy_codes": [
-        "structural"
+        "GB50300-02",
+        "GB50300-02-01"
       ]
     },
     {
       "calc_ids": [],
       "code": "GB 55022-2021",
-      "discipline": "organization",
+      "discipline": "architecture",
       "is_mandatory": true,
       "kind": "mandatory_general",
-      "name": "既有建筑拆除工程技术标准",
-      "scope": "全文强制性工程建设规范：既有建筑拆除工程技术标准",
+      "name": "既有建筑维护与改造通用规范",
+      "scope": "全文强制性工程建设规范：既有建筑维护与改造通用规范",
       "stage": "design",
       "taxonomy_codes": [
         "ORG",
@@ -3291,31 +3293,29 @@
         "fire.gas_suppression"
       ],
       "code": "GB 55036-2022",
-      "discipline": "organization",
+      "discipline": "fire",
       "is_mandatory": true,
       "kind": "mandatory_general",
       "name": "消防设施通用规范",
       "scope": "全文强制性工程建设规范：消防设施通用规范",
       "stage": "design",
       "taxonomy_codes": [
-        "fire",
-        "plumbing",
-        "GB50300-05",
-        "GB50300-05-08"
+        "GB50300-05-08",
+        "GB50300-05"
       ]
     },
     {
       "calc_ids": [],
       "code": "GB 55037-2022",
-      "discipline": "organization",
+      "discipline": "fire",
       "is_mandatory": true,
       "kind": "mandatory_general",
       "name": "建筑防火通用规范",
       "scope": "全文强制性工程建设规范：建筑防火通用规范",
       "stage": "design",
       "taxonomy_codes": [
-        "fire",
-        "GB50300-03"
+        "GB50300-03",
+        "GB50300-02"
       ]
     },
     {
@@ -4579,7 +4579,7 @@
         "arch.acoustics_reverberation"
       ],
       "code": "J111",
-      "discipline": "architectural",
+      "discipline": "architecture",
       "is_mandatory": false,
       "kind": "atlas",
       "name": "声学构造图集",

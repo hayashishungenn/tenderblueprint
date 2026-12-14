@@ -35,6 +35,7 @@ def test_mandatory_38_complete():
     assert "城市轨道交通" in by_code["GB 55033-2022"]["name"]
     assert "城乡历史文化" in by_code["GB 55035-2023"]["name"]
     assert "消防设施" in by_code["GB 55036-2022"]["name"]
+    assert by_code["GB 55022-2021"]["name"] == "既有建筑维护与改造通用规范"
 
 
 def test_catalog_composition():
@@ -97,7 +98,35 @@ def test_catalog_json_wheel_packaged():
     import tenderblueprint.standards.catalog_full as mod
     assert mod.DATA_DIR.joinpath("standards_catalog.json").is_file()
     pyproject = mod.DATA_DIR.parents[3].joinpath("pyproject.toml")
+    if not pyproject.is_file():
+        pytest.skip("wheel 路径不存在，跳过 pyproject 打包断言")
     text = pyproject.read_text(encoding="utf-8")
     assert "src/tenderblueprint/standards/data/*.json" in text
     doc = json.loads(mod.DATA_DIR.joinpath("standards_catalog.json").read_text(encoding="utf-8"))
     assert doc["format"] == "tenderblueprint-standards-catalog-full"
+
+
+def test_all_taxonomy_codes_exist():
+    # 硬断言 (i)：403 条目录所有 taxonomy_codes 均存在于 taxonomy.list_nodes()
+    from tenderblueprint.standards.taxonomy import list_nodes
+    valid = {n.code for n in list_nodes()}
+    illegal = sorted({t for e in list_catalog_entries() for t in e["taxonomy_codes"] if t not in valid})
+    assert illegal == [], f"非法 taxonomy_codes: {illegal}"
+
+
+def test_registry_taxonomy_fully_symmetric():
+    # 硬断言 (ii)：133 个计算器 registry.gb_codes 与 taxonomy.calc_ids 逐节点双向完全对称
+    from tenderblueprint.engineering.calc.registry import list_calculators
+    from tenderblueprint.standards.taxonomy import get_node
+    rows = list_calculators()
+    assert len(rows) == 133
+    reg_ids = {r["calc_id"] for r in rows}
+    for r in rows:
+        for code in r["gb_codes"]:
+            assert r["calc_id"] in get_node(code).calc_ids, f"{r['calc_id']} 未在节点 {code} 反向登记"
+    by_id = {r["calc_id"]: r for r in rows}
+    from tenderblueprint.standards.taxonomy import list_nodes
+    for n in list_nodes():
+        for cid in n.calc_ids:
+            assert cid in reg_ids, f"节点 {n.code} 登记计算器 {cid} 未在 registry 注册"
+            assert n.code in by_id[cid]["gb_codes"], f"节点 {n.code} 与 {cid} 的 gb_codes 非对称"
