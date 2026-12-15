@@ -23,11 +23,12 @@
 
 ## 本机批次（脱敏摘要，2026-12-15 增量复跑）
 
-- 批次 lanes：history 共 3 批（history-probe/history-001/history-003，sources 1078、cards 20）、books 1 批（b1-inventory，sources 18822、cards 0），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
-- 清册候选：1062（由已校验批次 sources 行内存提取，落盘只哈希 `title_key`）。
-- 冻结：candidates 1062 / holdout 1 / excluded 1061；提炼排除口径已发 A/B 两会话（含 holdout_source_id）；留验未命中任何已导入卡证据。
-- 42 类对照：planned 42，units_with_history 6，units_with_books 0，units_cross_supported 0，conflict_pairs 0，candidate_cards 20，verified_cards 0，extra_topic_count 4（B 卡片批次待发布后交叉支持与冲突才可测）。
-- 检索样例：屋面防水卷材命中 5、脚手架 0、混凝土 1（卡片层口径）。
+- 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 1 批（b1-inventory，sources 18822、cards 0），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
+- 清册候选：1578（由已校验批次 sources 行内存提取，落盘只哈希 `title_key`）。
+- 冻结：candidates 1578 / holdout 1 / excluded 1577；提炼排除口径已发 A/B 两会话（含 holdout_source_id）。
+- 留验误伤核查（main 要求）：history-003 的 20 卡 holdout_hit=0、excluded_hit=20，其中 20 中含 6 张类目未命中、14 张进入 42 类；所谓全部命中 excluded 是 freeze 清单把同类其余条目全列排除所致，并非脚本按 excluded 全集误排。脚本实际只按 `holdout_ids` 排除留验族本身（holdout_hit=0 不误伤），近重复 exclusions 仅作清单留痕，不作提炼全集排除。
+- 42 类对照：planned 42，units_with_history 36，units_with_books 0，units_cross_supported 0，conflict_pairs 0，candidate_cards 323，verified_cards 0，extra_topic_count 8（B 卡片批次待发布后交叉支持与冲突才可测；留验样本未用于调参）。
+- 检索样例：屋面防水卷材/脚手架/混凝土各命中 5（卡片层口径，上限 5）。
 - 落盘：`s66-s72/fusion/fusion-summary.json`、`holdout-freeze.json`（仅匿名计数与 source_id）。
 - 缺口：无（gaps 空）；既有清册索引登记格式待适配一项已由批次行提取替代闭环，不外扩其他根。
 
