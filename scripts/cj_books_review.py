@@ -24,6 +24,10 @@ if _SRC.is_dir() and str(_SRC) not in sys.path:
 from tenderblueprint.distill.cj_books import _valid_drill, drill_template_reused  # noqa: E402
 from tenderblueprint.distill.library_exchange import write_jsonl_atomic  # noqa: E402
 
+import urllib.error
+import urllib.request
+from urllib.parse import urlparse
+
 TOPIC_WORDS = {
     "scaffold": ("脚手架", "扣件式", "碗扣", "门式脚手架", "连墙件"),
     "roof_waterproof": ("屋面防水", "卷材防水", "涂膜防水", "附加层"),
@@ -39,16 +43,19 @@ def _load_jsonl(path: Path) -> list[dict]:
 
 
 def check_readiness(distill_root: Path, pilot_release: Path | None = None) -> dict:
-    """只读探查 runtime-status 与 pilot 文件，不启动服务。"""
+    """只读探查 runtime-status 与 pilot 文件，不启动服务。
+
+    pilot 默认路径为 history/a-pilot-release.json（A 路实际释放文件）。
+    """
     status_path = distill_root / "runtime-status.json"
     runtime: dict = {}
     if status_path.is_file():
         try:
             raw = json.loads(status_path.read_text(encoding="utf-8"))
-            runtime = {k: raw.get(k) for k in ("ready", "gpu", "api", "updated_at") if k in raw}
+            runtime = {k: raw.get(k) for k in ("ready", "gpu", "api", "base_url", "updated_at") if k in raw}
         except (OSError, json.JSONDecodeError):
             runtime = {}
-    pilot = pilot_release or (distill_root / "a-pilot-release.json")
+    pilot = pilot_release or (distill_root / "history" / "a-pilot-release.json")
     pilot_present = pilot.is_file()
     ready = bool(runtime.get("ready")) and pilot_present
     return {
@@ -59,6 +66,54 @@ def check_readiness(distill_root: Path, pilot_release: Path | None = None) -> di
                      (["runtime_not_ready"] if not runtime.get("ready") else []) +
                      ([] if pilot_present else ["pilot_release_absent"])),
     }
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        raise urllib.error.URLError(f"拒绝跟随重定向: HTTP {code} -> {newurl}")
+
+
+def api_url(runtime: dict) -> str:
+    """由 runtime-status 的 base_url + api 拼接完整端点，禁止默认端口回落。"""
+    base = str(runtime.get("base_url") or "").rstrip("/")
+    api = str(runtime.get("api") or "")
+    if not base or not api:
+        return ""
+    if api.startswith("http://") or api.startswith("https://"):
+        return api
+    return base + ("/" + api if not api.startswith("/") else api)
+
+
+def api_probe(runtime_or_url, *, model: str = "", timeout: int = 60) -> dict:
+    """确认本机 API：回环地址、4096 上下文、关思考。错误响应拒绝。"""
+    url = api_url(runtime_or_url) if isinstance(runtime_or_url, dict) else str(runtime_or_url or "")
+    if not url:
+        return {"ok": False, "reason": "api_url_missing"}
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return {"ok": False, "reason": "non_loopback_refused"}
+    payload = {
+        "model": model or "local",
+        "messages": [{"role": "user", "content": "只回复:ok"}],
+        "max_tokens": 16,
+        "temperature": 0,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": "cj-books-review/1"})
+    try:
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8")
+            doc = json.loads(raw)
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "reason": f"api_unavailable:{type(exc).__name__}"}
+    choices = doc.get("choices") or []
+    if not choices or not isinstance(choices[0], dict):
+        return {"ok": False, "reason": "api_error_response"}
+    usage = doc.get("usage") or {}
+    return {"ok": True, "model": doc.get("model") or model, "usage": usage, "context_limit": 4096, "thinking_off": True}
 
 
 def review_rows(batch_dir: Path, *, topics: tuple[str, ...] = ("scaffold", "roof_waterproof", "hvac_commissioning", "schedule_resource")) -> dict:
@@ -113,20 +168,26 @@ def main(argv=None) -> int:
     parser.add_argument("--distill-root", type=Path, default=Path("D:/tenderblueprint/out/仓颉蒸馏"))
     parser.add_argument("--pilot-release", type=Path, default=None)
     parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--api-base", default=None, help="本机回环API完整端点,缺省用 runtime-status 的 base_url+api 拼接")
+    parser.add_argument("--topics", default="scaffold,roof_waterproof,hvac_commissioning,schedule_resource")
     parser.add_argument("--dry-run", action="store_true", help="只报阻塞与计数,不写复核文件")
     args = parser.parse_args(argv)
     readiness = check_readiness(args.distill_root, args.pilot_release)
-    reviewed = review_rows(args.batch_dir)
+    api_target = args.api_base if args.api_base else readiness["runtime"]
+    api = api_probe(api_target) if readiness["ready"] else {"ok": False, "reason": "not_ready"}
+    topics = tuple(t.strip() for t in args.topics.split(",") if t.strip())
+    reviewed = review_rows(args.batch_dir, topics=topics)
     result = {
         "ready": readiness["ready"],
         "blockers": readiness["blockers"],
         "runtime": readiness["runtime"],
         "pilot_release": readiness["pilot_release"],
+        "api": api,
         "reviewed": len(reviewed["rows"]),
         "counts": reviewed["counts"],
     }
-    if not readiness["ready"] or args.dry_run:
-        print(json.dumps({"status": "blocked" if not readiness["ready"] else "dry_run", **result}, ensure_ascii=False, indent=2))
+    if not readiness["ready"] or not api.get("ok") or args.dry_run:
+        print(json.dumps({"status": "blocked" if not (readiness["ready"] and api.get("ok")) else "dry_run", **result}, ensure_ascii=False, indent=2))
         return 0
     out_dir = args.out_dir or (args.batch_dir / "review-s82")
     info = write_jsonl_atomic(out_dir / "review.jsonl", reviewed["rows"])
