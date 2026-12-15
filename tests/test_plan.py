@@ -333,8 +333,10 @@ def test_leveling_preserves_prior_moves_with_explicit_intervals(tmp_path) -> Non
     for row in leveling["activities"]:
         daily[row["leveled_start"]] += loads.get(row["id"], 0)
     # 局部搜索先后移动 A、B，只能降至 6 人，仍需如实报告 1 项超限。
+    # S62：peak_max 改为最严重超限比例（6/5=1.2），不再是原始峰值。
     assert daily == [3, 6]
-    assert leveling["leveled"]["peak_max"] == max(daily)
+    assert leveling["leveled"]["peak_max"] == 1.2
+    assert leveling["leveled"]["worst_over_ratio"] == 1.2
     assert leveling["leveled"]["violations"] == 1
 
 
@@ -372,7 +374,9 @@ def test_resource_leveling_reduces_peak_without_changing_duration(tmp_path) -> N
     assert leveling["status"] == "improved"
     assert leveling["baseline"]["violations"] == 1
     assert leveling["leveled"]["violations"] == 0
-    assert leveling["leveled"]["peak_max"] <= 6
+    # S62：无违规时最严重超限比例为 0（兼容字段 peak_max 同步为 0）。
+    assert leveling["leveled"]["peak_max"] == 0
+    assert leveling["leveled"]["worst_over_ratio"] == 0
     assert report["project_duration_workdays"] == 5
     moved = {item["id"]: item for item in leveling["moved_activities"]}
     assert moved["B"]["leveled_start"] == 3
@@ -380,3 +384,105 @@ def test_resource_leveling_reduces_peak_without_changing_duration(tmp_path) -> N
     assert (project / "plans" / "resource-leveling.json").is_file()
     assert load_state(project)["stages"]["planning"]["artifacts"][-1]["artifact_id"] == "resource-leveling"
     assert main(["plan", "--project", str(project), "--level-resources", "--json"]) == 0
+
+
+# --- S62 资源平衡比较口径 ---------------------------------------------------
+
+
+def test_leveling_rejects_move_that_worsens_labor_for_material_gain(tmp_path) -> None:
+    """S62 手算：A→C FS 零时距，B 独立。用工 8/5/14（A/B/C），材料 100/50/0，
+    仅劳动力限额 10，总工期 2 天（A+C 串行）。B 后移使材料峰值 150→100、
+    用工 14→19，必须拒绝（违规数同为 1 时用工超限比例 1.4→1.9 变差）。"""
+    init_project(tmp_path, name="S62跨单位")
+    write_json(
+        tmp_path / "data" / "activities.json",
+        [
+            {"id": "A", "name": "A", "duration_days": 1},
+            {"id": "B", "name": "B", "duration_days": 1},
+            {"id": "C", "name": "C", "duration_days": 1,
+             "predecessors": [{"id": "A", "type": "FS", "lag_days": 0}]},
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "resource_assignments.json",
+        [
+            {"assignment_id": "a-lab", "activity_id": "A", "resource_kind": "labor",
+             "trade": "工种", "quantity": 8, "unit": "人"},
+            {"assignment_id": "b-lab", "activity_id": "B", "resource_kind": "labor",
+             "trade": "工种", "quantity": 5, "unit": "人"},
+            {"assignment_id": "c-lab", "activity_id": "C", "resource_kind": "labor",
+             "trade": "工种", "quantity": 14, "unit": "人"},
+            {"assignment_id": "a-mat", "activity_id": "A", "resource_kind": "material",
+             "trade": "材料", "quantity": 100, "unit": "kg"},
+            {"assignment_id": "b-mat", "activity_id": "B", "resource_kind": "material",
+             "trade": "材料", "quantity": 50, "unit": "kg"},
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "resource_limits.json",
+        [{"limit_id": "lab10", "resource_kind": "labor", "max_quantity": 10, "unit": "人"}],
+    )
+    report = build_plan(tmp_path, level_resources=True)
+    leveling = report["resource_leveling"]
+    assert report["project_duration_workdays"] == 2
+    # 基线：首日 A+B 用工 13、次日 C 用工 14，峰值 14（14/10=1.4）；违规 1 项。
+    assert leveling["baseline"]["violations"] == 1
+    assert leveling["baseline"]["worst_over_ratio"] == 1.4
+    # B 后移会与 C 同日用工 19（19/10=1.9）更差，必须保留原排程。
+    assert leveling["status"] == "no_improvement"
+    assert leveling["moved_activities"] == []
+    assert leveling["leveled"]["violations"] == 1
+    assert leveling["leveled"]["worst_over_ratio"] == 1.4
+
+
+def test_leveling_zero_limit_with_demand_is_violation_without_div_zero(tmp_path) -> None:
+    """S62：零限额且有需求视为违规超限，不除零、JSON 可序列化。"""
+    init_project(tmp_path, name="S62零限额")
+    write_json(
+        tmp_path / "data" / "activities.json",
+        [{"id": "A", "name": "A", "duration_days": 1}],
+    )
+    write_json(
+        tmp_path / "data" / "resource_assignments.json",
+        [{"assignment_id": "a1", "activity_id": "A", "resource_kind": "labor",
+          "trade": "工种", "quantity": 3, "unit": "人"}],
+    )
+    write_json(
+        tmp_path / "data" / "resource_limits.json",
+        [{"limit_id": "zero", "resource_kind": "labor", "max_quantity": 0, "unit": "人"}],
+    )
+    report = build_plan(tmp_path, level_resources=True)
+    leveling = report["resource_leveling"]
+    assert leveling["baseline"]["violations"] == 1
+    assert leveling["baseline"]["worst_over_ratio"] == 1e9
+    # 无时差可平移：保留原排程，报告仍可序列化。
+    assert leveling["status"] == "no_improvement"
+    json.dumps(leveling, ensure_ascii=False)
+
+
+def test_leveling_no_limits_and_no_float_keep_baseline(tmp_path) -> None:
+    """S62：无上限与无时差用例——无违规或无可移动活动时保留基线，不假装改善。"""
+    init_project(tmp_path, name="S62无上限")
+    write_json(
+        tmp_path / "data" / "activities.json",
+        [
+            {"id": "A", "name": "A", "duration_days": 1},
+            {"id": "B", "name": "B", "duration_days": 1,
+             "predecessors": [{"id": "A", "type": "FS", "lag_days": 0}]},
+        ],
+    )
+    write_json(
+        tmp_path / "data" / "resource_assignments.json",
+        [
+            {"assignment_id": "a1", "activity_id": "A", "resource_kind": "labor",
+             "trade": "工种", "quantity": 4, "unit": "人"},
+            {"assignment_id": "b1", "activity_id": "B", "resource_kind": "labor",
+             "trade": "工种", "quantity": 4, "unit": "人"},
+        ],
+    )
+    write_json(tmp_path / "data" / "resource_limits.json", [])
+    report = build_plan(tmp_path, level_resources=True)
+    leveling = report["resource_leveling"]
+    assert leveling["baseline"]["violations"] == 0
+    assert leveling["leveled"]["violations"] == 0
+    assert leveling["moved_activities"] == []

@@ -659,8 +659,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
         if leveling:
             print(
                 f"资源平衡: {leveling['status']}，移动 {len(leveling['moved_activities'])} 项，"
-                f"峰值 {leveling['baseline']['peak_max']:g} → "
-                f"{leveling['leveled']['peak_max']:g}，"
+                f"最严重超限比 {leveling['baseline']['worst_over_ratio']:g} → "
+                f"{leveling['leveled']['worst_over_ratio']:g}，"
                 f"违规 {leveling['baseline']['violations']} → "
                 f"{leveling['leveled']['violations']}"
             )

@@ -26,45 +26,53 @@ KIND_LABELS = {
 }
 
 
-def _peak_max(resource: dict) -> float:
-    # R2.4.24：不同 kinds（人/台/量纲各异）原始峰值不可直接混比；
-    # 改用相对限额的超额比（peak/limit，违规 kind 优先），同 kind
-    # 内比较仍保持原标度。无 limit 信息时退回原始峰值最大值。
-    peaks = resource.get("peaks") or {}
-    limits_map: dict[str, dict] = {}
+def _over_limit_ratios(resource: dict) -> tuple[float, float]:
+    """返回 (最严重超限比例, 总超限比例)，只比较各限额自身 peak/limit。
+
+    禁止直接比较不同单位的原始峰值。零限额且有需求视为超限：
+    最严重比例记为无穷大（JSON 用有限大数替代），总超限比例按
+    超额量/limit 之和计算（limit=0 时按需求量计入分子避免除零）。
+    """
+    worst = 0.0
+    total = 0.0
     for v in resource.get("violations") or []:
-        lid = str(v.get("limit_id") or "")
-        if lid:
-            limits_map[lid] = v
-    ratios: list[float] = []
-    for kind, peak in peaks.items():
-        p = float(peak.get("peak") or 0)
-        # peaks 按 kind 聚合；violations 按 limit 给出 peak/limit。
-        for v in resource.get("violations") or []:
-            if isinstance(peak, dict) and peak.get("kind") == kind:
-                lim = float(v.get("limit") or 0)
-                if lim > 0:
-                    ratios.append(float(v.get("peak") or p) / lim)
-    if ratios:
-        return max(ratios)
-    return max(
-        (float(p.get("peak") or 0) for p in peaks.values() if isinstance(p, dict)),
-        default=0.0,
-    )
+        peak = float(v.get("peak") or 0)
+        limit = float(v.get("limit") or 0)
+        if limit > 0:
+            ratio = peak / limit
+            worst = max(worst, ratio)
+            total += max(0.0, ratio - 1.0)
+        elif peak > 0:
+            # 零限额加需求：最严重超限，避免除零；总超限按需求量 1 计。
+            worst = float("inf")
+            total += 1.0
+    return worst, total
 
 
 def _metrics(resource: dict) -> dict:
+    violations = resource.get("violations") or []
+    worst, total = _over_limit_ratios(resource)
+    # JSON 兼容：无穷大改用有限大数 1e9 表示“最严重”。
+    safe_worst = 1e9 if worst == float("inf") else worst
     return {
-        "violations": len(resource.get("violations") or []),
-        "peak_max": round(_peak_max(resource), 3),
+        "violations": len(violations),
+        "worst_over_ratio": round(safe_worst, 6),
+        "total_over_ratio": round(total, 6),
+        # 兼容旧消费方 peak_max：改为最严重超限比例（不再是原始峰值最大值）。
+        "peak_max": round(safe_worst, 3),
         "peaks": resource.get("peaks") or {},
     }
 
 
 def _better(left: dict, right: dict) -> bool:
-    return (left["violations"], left["peak_max"]) < (
+    return (
+        left["violations"],
+        left["worst_over_ratio"],
+        left["total_over_ratio"],
+    ) < (
         right["violations"],
-        right["peak_max"],
+        right["worst_over_ratio"],
+        right["total_over_ratio"],
     )
 
 
