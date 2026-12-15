@@ -125,3 +125,37 @@ def test_prohibition_and_pending_authorization_are_not_permission():
         result = parse_intent("江苏项目" + text)
         assert not result["formal_authorization"]
         assert result["must_confirm"]
+
+
+def test_s64_single_task_routes_exempt_tender():
+    # 只查标准 / 只做验算：指向对应手册，免招标文件，仅提示条件。
+    std = parse_intent("只查国家标准与图集")
+    assert std["route"] == "standards_query"
+    assert std["missing_inputs"] == []
+    assert route_intent(std)["references"] == ["references/engineering/standards-index.md"]
+    calc = parse_intent("只做脚手架安全验算")
+    assert calc["route"] == "engineering_calc"
+    assert calc["missing_inputs"] == []
+    assert route_intent(calc)["references"] == ["references/engineering/engineering-calculations.md"]
+    rebar = parse_intent("使用本机 Python 计算钢筋用量")
+    assert rebar["route"] == "engineering_calc"
+    assert rebar["private_permission"] == "unknown"
+
+
+def test_s64_private_permission_objects_and_conditions():
+    # 本机工具不算私有资料授权；条件句待确认；限定范围只放行对应对象。
+    assert parse_intent("请用本机 Typst 排版已有底稿")["private_permission"] == "unknown"
+    assert parse_intent("如果可以，使用历史标书")["private_permission"] == "unknown"
+    mixed = parse_intent(
+        "做一份技术标，明确允许复用本机屋面防水历史标书，但不要使用其他专业的历史标书"
+    )
+    assert mixed["private_permission"] == "allowed"
+    assert mixed["private_scope"] == ["屋面防水"]
+    assert parse_intent("禁止使用历史标书")["private_permission"] == "denied"
+
+
+def test_s64_formal_authorization_hypothetical_and_revoked():
+    assert parse_intent("假设我授权正式导出")["formal_authorization"] is False
+    assert parse_intent("是否授权正式导出?")["formal_authorization"] is False
+    assert parse_intent("已撤销正式导出授权")["formal_authorization"] is False
+    assert parse_intent("明确授权正式导出")["formal_authorization"] is True

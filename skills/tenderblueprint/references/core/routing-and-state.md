@@ -23,6 +23,12 @@
 | `review` | 审核、评审、模拟评分 | `core/scoring-review.md` | 只评审已有成果，不重写正文 |
 | `export` | 正式导出、交付发布 | `core/scoring-review.md`、`core/workflow.md` | 无授权/签认时只出草稿并列必须确认项 |
 | `missing_inputs_draft` | 无招标文件的整本/单方案意图 | `core/workflow.md`、`core/tender-analysis.md` | 缺项草稿，禁止伪招标要求 |
+| `standards_query` | 只查国家标准与图集 | `engineering/standards-index.md` | 免招标文件，仅提示查询条件 |
+| `engineering_calc` | 只做脚手架安全验算、计算钢筋用量 | `engineering/engineering-calculations.md` | 免招标文件，仅提示计算参数 |
+
+私有资料权限须明确资料对象、动作与范围：本机工具（Python/Typst）不算授权，
+条件句（如果可以）与疑问句为 `unknown`，限定范围只放行对应对象；授权、签认、
+正式导出分别校验，缺签认仍阻断正式交付。
 
 主文保持短小：只读路由行指向的手册与对应分册，标准适用细则读 `engineering/standards-index.md`。
 

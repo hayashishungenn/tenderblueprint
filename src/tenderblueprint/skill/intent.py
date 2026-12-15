@@ -22,6 +22,9 @@ ROUTES = (
     "review",
     "export",
     "missing_inputs_draft",
+    # S64：单项任务免招标文件——标准查询与工程计算仅提示所需条件。
+    "standards_query",
+    "engineering_calc",
 )
 
 _LOCATION_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
@@ -59,6 +62,9 @@ _ROUTE_REFERENCES = {
     "review": ["references/core/scoring-review.md", "references/authoring/typst-document.md", "references/authoring/typst-visual.md"],
     "export": ["references/core/scoring-review.md", "references/core/workflow.md"],
     "missing_inputs_draft": ["references/core/workflow.md", "references/core/tender-analysis.md"],
+    # S64：只查标准走标准索引，单项验算走计算手册；均免招标文件。
+    "standards_query": ["references/engineering/standards-index.md"],
+    "engineering_calc": ["references/engineering/engineering-calculations.md"],
 }
 
 
@@ -134,6 +140,13 @@ def _detect_modes(text: str) -> list[str]:
 
 
 def _detect_requested_route(text: str) -> str | None:
+    # S64 单项任务优先于整本判定：只查标准/只做计算免招标文件。
+    if _contains(text, "只查国家标准", "只查标准", "查询国家标准", "查一下国家标准", "标准与图集", "国家标准与图集"):
+        return "standards_query"
+    if _contains(text, "计算钢筋用量", "钢筋用量计算", "安全验算", "脚手架验算", "计算书", "验算一下", "做验算"):
+        return "engineering_calc"
+    if _contains(text, "计算钢筋") or ("钢筋用量" in text and _contains(text, "计算", "验算")):
+        return "engineering_calc"
     if _contains(text, "纯模板", "只要模板", "空模板", "先给模板", "模板就行", "要个模板"):
         return "pure_template"
     if _contains(text, "正式导出", "导出交付", "正式交付", "交付发布", "正式发布"):
@@ -172,29 +185,70 @@ def _detect_page_limit(text: str) -> tuple[int | None, int | None]:
 
 
 def _detect_private_permission(text: str, focus: list[str]) -> tuple[str, list[str]]:
+    # S64：私有授权须明确资料对象（历史标书/私有库/本地库），保留否定与
+    # 条件上下文；“本机 Python/Typst”等工具使用不算私有资料授权。
+    # 混合句（允许屋面 + 禁止其他专业）按允许范围 + 否定并存处理：
+    # 允许子句命中且否定子句限定其他对象时，仅允许对应范围。
     clauses = [c for c in _clauses(text) if _contains(c, "本机", "历史", "私有", "本地库")]
+    # 先排除纯工具子句：本机 + 工具名（Python/Typst/字体等）且无资料对象。
+    tool_only = r"(?:Python|Typst|python|typst|字体|渲染|编译|计算器|解释器)"
+    material_obj = r"(?:历史标书|历史|私有库|本地库|私有资料|参考库|标书|做法)"
+    def _has_material(c: str) -> bool:
+        return bool(re.search(material_obj, c))
+    def _is_tool_only(c: str) -> bool:
+        return bool(re.search(tool_only, c)) and not _has_material(c)
+    # 含任一资料对象的子句才进入权限判定；纯工具子句忽略。
+    mat_clauses = [c for c in clauses if _has_material(c) and not _is_tool_only(c)]
+    if not mat_clauses:
+        return "unknown", []
     denied = r"勿|别|禁止|不得|不许|不准|不再|不要|不用|不使用|不允许|不授权|不沿用|不复用|不参考|不读取|不调用|未授权|未获授权|没有授权|无授权|无权|撤销|取消|禁用|拒绝"
-    if any(re.search(denied, c) for c in clauses):
-        return "denied", []
-    use = r"(?:沿用|复用|使用|调用|参考|读取|用|按)(?:本次|已有|之前的)?(?:本机|历史|私有|本地库)"
-    granted = r"(?:本机|历史|私有|本地库).{0,8}(?:允许使用|已授权)"
-    uncertain = r"能否|是否|可否|吗|未经|暂缓|不|无需|避免|尚未|如果|若|需要授权"
-    if not re.search(r"[?？]", text) and any(
-        re.search(use, c) or re.search(granted, c)
-        for c in clauses if not re.search(uncertain, c)
-    ):
+    # 条件/疑问上下文：整句含条件词或问号且无“明确允许”强授权词时不判 allowed。
+    has_question = bool(re.search(r"[?？]", text))
+    has_condition = bool(re.search(r"如果|若|假设|假如|能否|是否|可否|吗|需要授权", text))
+    strong_grant = r"明确允许|明确授权|已授权|允许使用"
+    # 逐子句判定：允许子句（明确对象+用途）与否定子句分别收集。
+    allowed_clauses: list[str] = []
+    denied_clauses: list[str] = []
+    for c in mat_clauses:
+        is_denied = bool(re.search(denied, c))
+        if is_denied:
+            # “不要使用其他专业”类限定否定：只否其他对象，不否本对象允许。
+            denied_clauses.append(c)
+            continue
+        use = r"(?:沿用|复用|使用|调用|参考|读取|用|按)(?:本次|已有|之前的)?(?:本机|历史|私有|本地库)"
+        granted = r"(?:本机|历史|私有|本地库).{0,8}(?:允许使用|已授权)"
+        uncertain = r"能否|是否|可否|吗|未经|暂缓|无需|避免|尚未|如果|若|假设|需要授权"
+        if re.search(r"[?？]|如果|若[^，。；]*$|假设", c):
+            continue
+        if re.search(use, c) or re.search(granted, c):
+            if re.search(uncertain, c) and not re.search(strong_grant, c):
+                continue
+            allowed_clauses.append(c)
+    if has_question and not re.search(strong_grant, text):
+        # 疑问句（是否授权？/使用…？）一律 unknown，除非同句已有明确授权词。
+        return "unknown", []
+    if allowed_clauses:
+        if has_condition and not re.search(strong_grant, text):
+            return "unknown", []
+        # 允许 + 限定否定并存：仍 allowed，范围限允许子句的 focus。
         return "allowed", list(focus)
+    if denied_clauses:
+        return "denied", []
     return "unknown", []
 
 
 def _formal_authorized(text: str) -> bool:
-    """仅明确授权正式交付才置位，签认及询问不构成授权。"""
-    if re.search(r"[?？]|是否|能否|可否|吗|未授权|未获授权|没有授权|未经授权|撤销授权|取消授权", text):
+    """仅明确授权正式交付才置位，签认及询问不构成授权。
+
+    S64：假设（假设我授权）、疑问、撤销、未授权一律 False；
+    “明确授权正式导出”且无否定/条件/撤销子句才为 True。
+    """
+    if re.search(r"[?？]|是否|能否|可否|吗|未授权|未获授权|没有授权|未经授权|撤销授权|取消授权|已撤销", text):
         return False
     clauses = [c for c in _clauses(text) if _contains(c, "导出", "交付", "发布")]
-    if any(re.search(r"未|无授权|无权|没有|禁止|勿|别|不|撤销|取消|暂缓|拒绝|待.*授权|若|如果", c) for c in clauses):
+    if any(re.search(r"假设|假如|如果|若[^，。；]*$|未|无授权|无权|没有|禁止|勿|别|不|撤销|取消|暂缓|拒绝|待.*授权", c) for c in clauses):
         return False
-    return any(re.search(r"授权正式(?:导出|交付|发布)|正式授权(?:导出|交付|发布)", c) for c in clauses)
+    return any(re.search(r"明确授权正式(?:导出|交付|发布)|授权正式(?:导出|交付|发布)|正式授权(?:导出|交付|发布)|已授权正式", c) for c in clauses)
 
 
 def diff_against_hard_constraints(intent: dict, hard: dict | None) -> list[dict]:
@@ -273,6 +327,10 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
     elif requested == "pure_template":
         effective = "pure_template"
         requested_label = requested
+    elif requested in ("standards_query", "engineering_calc"):
+        # S64：单项任务免招标文件，直接生效，仅提示所需查询/参数。
+        effective = requested
+        requested_label = requested
     elif tender_provided or requested in ("review", "export", "modify_continue"):
         effective = requested
         requested_label = requested
@@ -350,6 +408,9 @@ def route_intent(intent: dict) -> dict:
         "review": ["compile_review", "delivery_record"],
         "export": ["compile_review", "delivery_record"],
         "missing_inputs_draft": ["input_registration", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
+        # S64：单项任务步骤短路——标准查询只检索，计算只提示参数后复算。
+        "standards_query": ["standard_check"],
+        "engineering_calc": ["standard_check", "content_and_figures"],
     }
     return {
         "route": route,
