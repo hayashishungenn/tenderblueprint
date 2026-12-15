@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing as mp
 import os
+import sys
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -35,6 +37,10 @@ from .sources import source_id_for_sha256
 
 BATCH_VERSION = "1.0.0"
 DEFAULT_ROOT_ID = "three-root-a"
+# 逐件落盘：检查点每件写盘，单件卡死不丢整批进度（S66 超时保护口径）。
+CHECKPOINT_SAVE_EVERY = 1
+# 单件提取超时（秒）：子进程隔离超时后终止回收，不拖死整批。
+DEFAULT_EXTRACT_TIMEOUT_SECONDS = 120.0
 
 
 def _now() -> str:
@@ -222,31 +228,94 @@ def repair_checkpoint(out_dir: Path) -> dict:
     }
 
 
-def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
-    """在守护线程中提取单件，超时抛 TimeoutError。
+def _slow_extract_for_test(path_str: str, root_str: str) -> dict:
+    """测试专用顶层慢替身：spawn 子进程内自导入后睡眠，必超短超时。
 
-    纯 Python 提取无法被信号/线程强杀，超时后守护线程继续后台运行至自
-    然结束（结果丢弃）；主线程立即登记跳过并继续后续件，不让大部件
-    （数百 MB 的 pptx/pdf 经 python-pptx/pdfplumber 展开后可占数 GB
-    工作集、单核满载数分钟）拖死整批。守护线程在进程退出时被终止。
+    仅供测试模块引用（测试文件顶层函数），生产代码不调用；
+    不使用环境变量开关，避免生产路径被环境误触发。
     """
-    result_q: queue.Queue = queue.Queue(maxsize=1)
+    time.sleep(30)
+    from .extract import extract_structure as _extract
 
-    def _target() -> None:
-        try:
-            result_q.put(("ok", extract_structure(path, root=root_path)))
-        except Exception as exc:  # noqa: BLE001 - 异常回传主线程登记
-            result_q.put(("err", exc))
+    return _extract(path_str, root=root_str)
 
-    worker = threading.Thread(target=_target, daemon=True, name="history-extract")
-    worker.start()
+
+def _extract_worker(conn, path_str: str, root_str: str) -> None:
+    """子进程入口：在隔离进程内提取单件并回传结果（模块级以支持 spawn）。"""
     try:
-        kind, payload = result_q.get(timeout=timeout)
-    except queue.Empty:
-        raise TimeoutError(f"extract timeout {timeout:.0f}s") from None
-    if kind == "err":
-        raise payload
-    return payload
+        from .extract import extract_structure as _extract
+
+        conn.send(("ok", _extract(path_str, root=root_str)))
+    except BaseException as exc:  # noqa: BLE001 - 异常回传主进程登记
+        try:
+            conn.send(("err", exc))
+        except Exception:
+            pass
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
+    """在隔离子进程中提取单件，超时真正终止且不残留后台资源。
+
+    旧守护线程方案无法强杀纯 Python 循环，超时后线程仍占满单核并累积
+    工作集。现每件以 spawn 子进程执行：超时先 terminate、限时未退再
+    kill，并 join 回收，确保大部件（数百 MB 的 pptx/pdf 展开后占数 GB）
+    不拖死整批、不遗留后台 CPU/内存。子进程结果经 Pipe 回传。
+    """
+    ctx = mp.get_context("spawn")
+    parent_conn, child_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(
+        target=_extract_worker,
+        args=(child_conn, str(path), str(root_path)),
+        daemon=True,
+        name="history-extract",
+    )
+    proc.start()
+    try:
+        child_conn.close()
+    except Exception:
+        pass
+    try:
+        if parent_conn.poll(timeout):
+            kind, payload = parent_conn.recv()
+            proc.join(timeout=10)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=5)
+                if proc.is_alive():
+                    proc.kill()
+                    proc.join(timeout=5)
+            if kind == "err":
+                raise payload
+            return payload
+        # 超时：终止子进程并回收，绝不留下继续计算的后台进程/线程。
+        proc.terminate()
+        proc.join(timeout=5)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=5)
+        raise TimeoutError(f"extract timeout {timeout:.0f}s")
+    finally:
+        try:
+            parent_conn.close()
+        except Exception:
+            pass
+        if proc.is_alive():
+            try:
+                proc.terminate()
+                proc.join(timeout=3)
+            except Exception:
+                pass
+            if proc.is_alive():
+                try:
+                    proc.kill()
+                    proc.join(timeout=3)
+                except Exception:
+                    pass
 
 
 def run_batch(
@@ -260,6 +329,7 @@ def run_batch(
     only_exts: tuple[str, ...] | None = None,
     extract_limit_pages: int | None = None,
     holdout_freeze: Path | str | None = None,
+    extract_timeout_seconds: float = DEFAULT_EXTRACT_TIMEOUT_SECONDS,
 ) -> dict:
     """只读扫描 A 根并逐件定状态/提炼，发布一批并返回脱敏汇总。
 
@@ -295,7 +365,7 @@ def run_batch(
 
     def _maybe_save(force: bool = False) -> None:
         nonlocal _since_save
-        if force or _since_save >= 50:
+        if force or _since_save >= CHECKPOINT_SAVE_EVERY:
             _save_checkpoint(checkpoint_path, checkpoint)
             _since_save = 0
 
@@ -376,7 +446,13 @@ def run_batch(
 
         # 可提取格式（pdf/docx/pptx/xlsx/txt 等）：走统一结构提取
         try:
-            extracted = extract_structure(path, root=root_path)
+            extracted = _extract_with_timeout(path, root_path, extract_timeout_seconds)
+        except TimeoutError:
+            summary["extract_timeout"] += 1
+            row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
+                   "status": "unparseable", "reason": f"单件提取超过 {extract_timeout_seconds:.0f}s 已跳过（子进程已终止回收，无后台残留），保留待后续大文件专项处理"}
+            sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
+            continue
         except Exception as exc:  # noqa: BLE001 - 单件失败不阻断整批，显式登记
             row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
                    "status": "unparseable", "reason": f"提取失败（{type(exc).__name__}）"}
@@ -477,6 +553,7 @@ def run_batch(
         "processed": summary.get("processed", 0),
         "resumed": summary.get("resumed", 0),
         "skipped_ext": summary.get("skipped_ext", 0),
+        "extract_timeout": summary.get("extract_timeout", 0),
         "holdout_excluded": summary.get("holdout_excluded", 0),
         "status_counts": {s: summary.get(s, 0) for s in PROCESS_STATUSES},
         "sources_total": len(sources),
@@ -493,8 +570,13 @@ def run_batch(
 
 __all__ = [
     "BATCH_VERSION",
+    "CHECKPOINT_SAVE_EVERY",
+    "DEFAULT_EXTRACT_TIMEOUT_SECONDS",
     "DEFAULT_ROOT_ID",
     "_checkpoint_key",
+    "_extract_with_timeout",
+    "_extract_worker",
+    "_slow_extract_for_test",
     "_is_holdout_excluded",
     "_row_locator_digest",
     "default_private_out",

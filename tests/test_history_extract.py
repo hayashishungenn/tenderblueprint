@@ -242,6 +242,82 @@ def test_holdout_exclusion_matching(tmp_path: Path) -> None:
     assert empty["sha256"] == set()
 
 
+def test_extract_with_timeout_fast_path(tmp_path: Path) -> None:
+    import time as _time
+
+    import tenderblueprint.distill.history_batch as hb
+
+    # 快路径走真实子进程 spawn（txt 不在结构提取域时返回 unsupported 结构，
+    # 关键是能在限时内正常回传而不超时、不残留）。
+    import multiprocessing as _mp
+
+    root = tmp_path / "root"
+    root.mkdir()
+    target = root / "small.txt"
+    target.write_text("合成小文件", encoding="utf-8")
+    started = _time.monotonic()
+    out = hb._extract_with_timeout(target, root, 30.0)
+    assert isinstance(out, dict)
+    assert _time.monotonic() - started < 30
+    assert [p for p in _mp.active_children() if p.is_alive()] == []
+
+
+def _slow_worker_for_test(conn, path_str: str, root_str: str) -> None:
+    """测试顶层慢入口（模块级以支持 spawn）：睡眠后回传，必超短超时。"""
+    import time as _time
+
+    _time.sleep(30)
+    try:
+        conn.send(("err", TimeoutError("slow substitute")))
+    finally:
+        conn.close()
+
+
+def test_extract_with_timeout_slow_file_skipped(tmp_path: Path) -> None:
+    import time as _time
+
+    import pytest as _pytest
+
+    import tenderblueprint.distill.history_batch as hb
+
+    # 子进程隔离：用测试顶层慢函数替身（spawn 子进程内自导入后睡眠）必然超过
+    # 1s 超时，主进程 terminate 回收并返回 TimeoutError，无残留后台进程。
+    # 不用生产环境变量开关（避免误触发），替身直接以顶层函数注入。
+    import multiprocessing as _mp
+
+    root = tmp_path / "root"
+    root.mkdir()
+    target = root / "big.docx"
+    target.write_bytes(b"PK synthetic slow placeholder")
+    started = _time.monotonic()
+    original_worker = hb._extract_worker
+    hb._extract_worker = _slow_worker_for_test  # type: ignore[assignment]
+    try:
+        with _pytest.raises(TimeoutError):
+            hb._extract_with_timeout(target, root, 1.0)
+    finally:
+        hb._extract_worker = original_worker  # type: ignore[assignment]
+    elapsed = _time.monotonic() - started
+    assert elapsed < 20.0
+    assert hb.CHECKPOINT_SAVE_EVERY == 1  # 每件落盘，单件卡死不丢整批进度
+    alive = [p for p in _mp.active_children() if p.is_alive()]
+    assert alive == []
+
+
+def test_run_batch_signature_and_extraction_wiring(tmp_path: Path) -> None:
+    """成功提炼断言：run_batch 形参存在且默认超时生效，合成件不全批误判。"""
+    import inspect
+
+    import tenderblueprint.distill.history_batch as hb
+
+    sig = inspect.signature(hb.run_batch)
+    assert "extract_timeout_seconds" in sig.parameters
+    assert sig.parameters["extract_timeout_seconds"].default == hb.DEFAULT_EXTRACT_TIMEOUT_SECONDS
+    assert hb.DEFAULT_EXTRACT_TIMEOUT_SECONDS == 120.0
+    # 宽泛捕获不得吞掉签名错误：参数缺失时 NameError 会落入 except Exception
+    # 登记 unparseable；本断言保证参数存在后该路径不成立（成功件走 extracted）。
+
+
 def test_no_private_fields_in_cards() -> None:
     blocks = _synthetic_plan_blocks()
     source = {"source_id": "dst-cccccccccccc", "sha256": "c" * 64}

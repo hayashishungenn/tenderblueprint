@@ -56,7 +56,11 @@ def _junction(src: Path, dst: Path) -> None:
         ["cmd", "/c", "mklink", "/J", str(dst), str(src)],
         capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
-    if proc.returncode != 0 or not dst.exists():
+    # 悬空 junction（目标不存在）时 dst.exists() 为 False（跟随链接），
+    # 须以 lexists 判链接本身存在（mklink 返回 0 且输出 Junction created）。
+    import os
+
+    if proc.returncode != 0 or not os.path.lexists(dst):
         pytest.skip(f"当前环境无法创建 Junction: {proc.stderr.strip() or proc.stdout.strip()}")
 
 
