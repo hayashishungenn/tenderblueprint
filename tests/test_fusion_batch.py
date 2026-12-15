@@ -133,6 +133,15 @@ def test_validate_manifest_dict_form_and_complete_flag(tmp_path):
     assert len(loaded["cards"]) == 3
 
 
+def test_load_batch_skips_summary_row_not_reject_all(tmp_path):
+    """A 批次含一条缺 source_id 的汇总行：登记缺口跳过，正常行照常导入。"""
+    sources = _sources() + [{"status": "summary", "reason": "汇总行"}]
+    batch = _write_batch(tmp_path, lane_rows_sources=sources, lane_rows_cards=_cards())
+    loaded = load_batch(batch, lane="history")
+    assert len(loaded["sources"]) == 2
+    assert any("跳过无效行" in g for g in loaded["gaps"])
+
+
 def test_validate_manifest_detects_line_mismatch(tmp_path):
     batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
     manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))

@@ -367,7 +367,12 @@ def load_batch(batch_dir: Path | str, *, lane: str) -> dict:
     by_id: dict[str, dict] = {}
     if sources_path is not None:
         for raw in load_jsonl(sources_path):
-            src = normalize_source(raw, lane)
+            try:
+                src = normalize_source(raw, lane)
+            except FusionError as exc:
+                # 汇总行等非来源行单列留痕，不整批拒收（任务书：逐件状态单列）。
+                gaps.append(f"sources 跳过无效行 [{exc.code}]: {exc}")
+                continue
             if src["source_id"] in by_id and by_id[src["source_id"]].get("sha256") != src.get("sha256"):
                 raise FusionError(
                     "source_duplicate_conflict",
@@ -379,7 +384,11 @@ def load_batch(batch_dir: Path | str, *, lane: str) -> dict:
     cards: list[dict] = []
     if cards_path is not None:
         for raw in load_jsonl(cards_path):
-            card, card_gaps = normalize_card(raw, lane=lane, sources_by_id=by_id)
+            try:
+                card, card_gaps = normalize_card(raw, lane=lane, sources_by_id=by_id)
+            except FusionError as exc:
+                gaps.append(f"cards 跳过无效行 [{exc.code}]: {exc}")
+                continue
             gaps.extend(card_gaps)
             cards.append(card)
     return {
