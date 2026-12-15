@@ -14,7 +14,7 @@
 
 ## B 路：工程书籍（s74-cj-books）
 
-状态：待接收。独占私有输出 `books`，交付 `distill/cj_books*`、`scripts/cj_books*`、`tests/test_cj_books*` 与 `docs/s74-cj-books.md`。16 个留验页跳过、2,257 个隔离页禁止直接用于有效能力，b2-proof 5,959 条建议与 20,717 条疑义保留待核状态。
+状态：已提交 a2d37ee 并推送至 origin/s74-cj-books，等待按 A→B 顺序合入（A 支尚未提交，主树先验收后合并）。B 组脱敏结论为 42 册与 18,822 页对账差值 0、每册 pdf-page 连续 42/42；留验 16 页与隔离 2,257 页按册 stem 与物理页重映射后排除。五路候选 214,675 条（framework 97,180、principle 68,755、case 28,138、counter 13,552、glossary 7,050）；三重验证 verified 0 条、reference 48,740 条、needs_review 165,935 条，Bundle 以空结果交付，不编造可用卡。b2-proof 修订 5,959 条与待核 20,717 条命中 835/897 且全待核不采信。合成 Bundle 经仓颉 2.5.0 原生编译验证通过；`cj_books` 8 例与 `cj_books_run` 2 例及受影响回归通过（main 在 B 工作树只读复跑 10 例全过）。私有批次 b-books-001 已落 `out/仓颉蒸馏/books`，含 manifest、sources、coverage、candidates、verified、evidence、needs-review、overview、PIPELINE_STATE、GLOSSARY 与 .cangjie Bundle。四任务语义验证需本地授权核验，信号层不冒充通过；逐页视觉与专家签认待办。main 独立扫描对账为施工参考 1,787 份、书籍 42 册、pdf-page 标记 18,822，与两路自报一致。
 
 ## 整合与验收
 
