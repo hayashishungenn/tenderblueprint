@@ -257,6 +257,52 @@ def test_evidence_row_validation():
     assert "evidence_review_status_invalid" in errors
 
 
+def test_handoff_linkage_pending_empty_and_mismatch(tmp_path):
+    # S83 分级：pending 不计 verified；空包 actual 通过但无能力；
+    # 未知 capability_id 证据记错配。
+    bundle_dir = _write_bundle(tmp_path / "synthetic")
+    book_root = tmp_path / "synthetic"
+    rows = [
+        {
+            "capability_id": "cap.cj-synthetic.roofing-waterproofing",
+            "source_id": "cj-hist-001",
+            "source_sha256": "a" * 64,
+            "locator": {"line_start": 1, "line_end": 9},
+            "review_status": "pending",
+        },
+        {
+            "capability_id": "cap.cj-synthetic.scaffold-check",
+            "source_id": "cj-hist-002",
+            "source_sha256": "b" * 64,
+            "locator": {"line_start": 1, "line_end": 9},
+            "review_status": "verified",
+        },
+        {
+            "capability_id": "cap.unknown.cap",
+            "source_id": "cj-hist-003",
+            "source_sha256": "c" * 64,
+            "locator": {"line_start": 1, "line_end": 9},
+            "review_status": "verified",
+        },
+    ]
+    (book_root / "evidence.jsonl").write_text(
+        "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n",
+        encoding="utf-8",
+    )
+    report = cj.validate_handoff(bundle_dir, kind="history")
+    assert report["structure_ok"] is True
+    assert report["ok"] is False
+    assert "evidence_unlinked_active" in report["errors"]
+    assert "evidence_unknown_capability" in report["errors"]
+    linkage = report["evidence"]["linkage"]
+    assert linkage["verified_linked_count"] == 1
+    assert linkage["unknown_evidence_ids"] == ["cap.unknown.cap"]
+
+    empty_link = cj.validate_handoff_evidence_linkage([], [])
+    assert empty_link["all_linked"] is False
+    assert empty_link["active_count"] == 0
+
+
 def test_promotion_gate_and_triple_verify_helpers():
     router_cap = {"promotion": {"destination": "router"}}
     assert cj.validate_promotion(router_cap) == []
@@ -301,7 +347,13 @@ def test_scan_counts_are_desensitized(tmp_path):
 def test_bundle_handoff_routing_and_suite(tmp_path):
     bundle_dir = _write_bundle(tmp_path / "synthetic")
     report = cj.validate_handoff(bundle_dir, kind="history")
-    assert report["ok"] is True, report["errors"]
+    # S83：合成夹具第二条 evidence 为 needs_review，结构通过不等于
+    # 实际通过——未关联 verified 的 active 能力必须拦截。
+    assert report["structure_ok"] is True, report["errors"]
+    assert report["ok"] is False
+    assert "evidence_unlinked_active" in report["errors"]
+    assert report["evidence"]["linkage"]["verified_linked_count"] == 1
+    assert report["evidence"]["linkage"]["all_linked"] is False
     assert report["capability_count"] == 2
     assert report["evidence"]["verified_rows"] == 1
 

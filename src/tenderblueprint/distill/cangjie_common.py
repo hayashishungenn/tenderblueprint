@@ -288,19 +288,27 @@ def load_yaml_file(path: Path) -> dict:
         return data if isinstance(data, dict) else {"_root": data}
     except ImportError:
         pass
+    # 中文子进程：强制 UTF-8（-X utf8 + PYTHONUTF8），避免默认代码页
+    # 输出乱码后 json.loads 失败；脚本内 stdout 同步重配为 utf-8。
     snippet = (
         "import sys,json,yaml;"
+        "sys.stdout.reconfigure(encoding='utf-8');"
+        "sys.stderr.reconfigure(encoding='utf-8');"
         "data=yaml.safe_load(open(sys.argv[1],encoding='utf-8'));"
         "print(json.dumps(data,ensure_ascii=False))"
     )
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(
-        _uv_python_args() + ["-c", snippet, str(target)],
+        _uv_python_args() + ["-X", "utf8", "-c", snippet, str(target)],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=300,
         check=False,
+        env=env,
     )
     if proc.returncode != 0:
         raise CangjieError(
@@ -431,6 +439,55 @@ def _check_schema(bundle: dict, cangjie_root: Path | None) -> tuple[bool, list[s
         location = ".".join(str(p) for p in err.path) or "root"
         errors.append(f"schema:{location}:{err.message[:120]}")
     return True, errors
+
+
+def bundle_active_ids(bundle: dict) -> list[str]:
+    """Bundle 的 active capability_id 列表（结构层口径，供证据关联）。"""
+    caps = bundle.get("capabilities") or []
+    ids = []
+    for cap in caps:
+        if isinstance(cap, dict) and cap.get("status") == "active":
+            ids.append(str(cap.get("capability_id") or ""))
+    return [i for i in ids if i]
+
+
+def validate_handoff_evidence_linkage(
+    active_ids: list[str],
+    evidence_rows: list[dict],
+) -> dict:
+    """S83：按 capability_id 关联 verified 证据并逐项检查。
+
+    实际通过口径（与结构预览分开）：每个 active 能力 ID 必须至少
+    有一行 ``review_status=verified`` 且行结构合法的 evidence。
+    pending/reference/needs_review 只作结构信号，不计入通过；
+    evidence 中出现未在 Bundle 声明的 capability_id 记为错配。
+    返回脱敏计数与逐 ID 结论，不回正文。
+    """
+    verified_ids: set[str] = set()
+    declared = set(active_ids)
+    unknown_ids: set[str] = set()
+    malformed_rows = 0
+    for row in evidence_rows:
+        if not isinstance(row, dict):
+            malformed_rows += 1
+            continue
+        cap_id = str(row.get("capability_id") or "")
+        # 结构行错误已有逐行校验汇总；此处只统计 verified 关联。
+        if cap_id and cap_id not in declared:
+            unknown_ids.add(cap_id)
+        if row.get("review_status") == "verified" and cap_id in declared:
+            verified_ids.add(cap_id)
+    matched = sorted(declared & verified_ids)
+    unmatched = sorted(declared - verified_ids)
+    return {
+        "active_count": len(declared),
+        "verified_linked_count": len(matched),
+        "verified_linked_ids": matched,
+        "unlinked_active_ids": unmatched,
+        "unknown_evidence_ids": sorted(unknown_ids),
+        "malformed_rows": malformed_rows,
+        "all_linked": bool(declared) and not unmatched,
+    }
 
 
 def validate_bundle(
@@ -609,7 +666,33 @@ def validate_handoff(
             evidence_report["rel_to_bundle"] = evidence_path.relative_to(bundle_path).as_posix()
         except ValueError:
             evidence_report["rel_to_bundle"] = evidence_path.name
-    report["ok"] = not errors
+    # S83 分级：结构层 ok 只说明 Bundle/卡/evidence 行结构合法；
+    # 实际通过须每个 active 能力都有 verified 且结构合法的证据行，
+    # 并逐项复核三重验证记录口径（verified 须 V1/V2/V3 全真）。
+    try:
+        bundle_data = load_yaml_file(bundle_path / "verified.yaml")
+    except (CangjieError, OSError):
+        bundle_data = {}
+    active_ids = bundle_active_ids(bundle_data)
+    linkage = validate_handoff_evidence_linkage(active_ids, rows if evidence_path else [])
+    linkage["structure_ok"] = not errors
+    # 空包无 active 能力：实际通过指结构合法且声明为空结果；其 evidence
+    # 为参考候选行（未知 capability_id 属正常分列，不计入空包失败）。
+    if not active_ids:
+        linkage["actual_ok"] = bool(linkage["structure_ok"])
+    else:
+        linkage["actual_ok"] = bool(
+            linkage["structure_ok"]
+            and linkage["all_linked"]
+            and not linkage["unknown_evidence_ids"]
+        )
+    evidence_report["linkage"] = linkage
+    if active_ids and not linkage["all_linked"]:
+        errors.append("evidence_unlinked_active")
+    if active_ids and linkage["unknown_evidence_ids"]:
+        errors.append("evidence_unknown_capability")
+    report["ok"] = bool(linkage["actual_ok"])
+    report["structure_ok"] = linkage["structure_ok"]
     report["errors"] = errors
     report["warnings"] = warnings
     report["kind"] = kind
@@ -858,6 +941,7 @@ __all__ = [
     "VERIFY_KEYS",
     "CangjieError",
     "build_eval_suite",
+    "bundle_active_ids",
     "cangjie_doctor",
     "ensure_out_ignored",
     "find_cangjie_root",
@@ -879,6 +963,7 @@ __all__ = [
     "validate_bundle",
     "validate_evidence_row",
     "validate_handoff",
+    "validate_handoff_evidence_linkage",
     "validate_promotion",
     "validate_triple_verify_record",
     "write_json",

@@ -233,9 +233,14 @@ def integration_preview(
         report = validate_handoff(
             Path(bundle_dir), kind=kind, cangjie_root=cangjie_root
         )
+        # S83 分级：structure_ok 为结构预览通过；actual_ok（报告 ok）
+        # 还须每个 active 能力都有 verified 证据关联。两者分列，
+        # 不再以结构通过冒充实际通过。
         preview[kind] = {
             "status": "validated" if report["ok"] else "invalid",
             "ok": report["ok"],
+            "structure_ok": bool(report.get("structure_ok")),
+            "actual_ok": bool(report["ok"]),
             "errors": report["errors"],
             "capability_count": report["capability_count"],
             "active_count": report["active_count"],
@@ -246,6 +251,16 @@ def integration_preview(
         is_empty_ok = bool(report.get("empty_bundle")) and report["ok"]
         if not report["ok"]:
             preview["errors"].extend(f"{kind}:{err}" for err in report["errors"])
+            # 结构预览仍可生成对账（脱敏），但 ready 保持假。
+            try:
+                from .cangjie_common import load_yaml_file
+
+                bundle = load_yaml_file(Path(bundle_dir) / "verified.yaml")
+                caps_by_kind[kind] = [
+                    c for c in (bundle.get("capabilities") or []) if isinstance(c, dict)
+                ]
+            except Exception:  # noqa: BLE001 - 预览失败不阻断分级结论
+                caps_by_kind[kind] = []
         else:
             from .cangjie_common import load_yaml_file
 
@@ -255,12 +270,24 @@ def integration_preview(
             ]
             if is_empty_ok:
                 preview[kind]["status"] = "validated_empty"
+    # ready 只认实际通过（actual_ok）；结构预览通过不置 ready。
     preview["ready"] = (
         preview["history"] is not None
         and preview["books"] is not None
         and preview["history"].get("status") in ("validated", "validated_empty")
         and preview["books"].get("status") in ("validated", "validated_empty")
     )
+    both_loaded = bool(caps_by_kind.get("history")) or bool(caps_by_kind.get("books"))
+    if both_loaded and (
+        (preview["history"] or {}).get("structure_ok")
+        or (preview["books"] or {}).get("structure_ok")
+    ):
+        history_caps = caps_by_kind.get("history", [])
+        book_caps = caps_by_kind.get("books", [])
+        preview["coverage_42"] = coverage_reconciliation(history_caps, book_caps)
+        preview["first_batch"] = first_batch_status(history_caps + book_caps)
+        preview["semantic_groups"] = semantic_groups(history_caps + book_caps)
+        preview["conflicts"] = build_conflict_table(history_caps, book_caps)
     if preview["ready"]:
         history_caps = caps_by_kind.get("history", [])
         book_caps = caps_by_kind.get("books", [])
