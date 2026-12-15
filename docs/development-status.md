@@ -1,5 +1,7 @@
 # 开发状态
 
+2026-12-15 · [S86–S95 基坑专项任务书](requirements/2026-12-15-s86-s95-excavation-taskbook.md) 集成进行中（s86-pit-integration 提交 67afbb2）。S86 契约、S87–S88 support 九项、S91–S92 water 十一项、S93 筛选、S94 索引已合入并登记（156 计算器、safety 59、taxonomy 双向对称、危大 excavation 路由扩展）；S89–S90 ground 十二项首批 cfc85e8 已独立复算六基准但 G1 限值下限/G3 层字段未关闭，整改复核后合入（目标 168）。弹性地基梁内力求解、三维渗流与耦合沉降仍阻断，规范条文逐条核原文、仓外安装与全量回归待集成完成。
+
 2026-12-15 · [S56 技能文件结构分层与代码加固](audit/2026-12-15-skill-structure-cleanup-delivery.md) 完成。统一 `_runtime.py` 消除 CWD 劫持与 uv tool 必败（退出码 2 + 结构化 JSON）；`install.py` 升级清理旧清单残留与深层空目录递归回收；`resources.py`/`capability.py`/`drills.py` 加固；references 四域分层（core 6/engineering 8/authoring 8/disciplines 4），新增工程计算权威手册，26 手册零孤儿；wheel 核验三数据文件入包且无 `.pyc`；本机技能副本 --force 同步。
 
 2026-12-13 · [S33–S48 复审修复](audit/2026-12-13-s33-s48-fixes.md) 本轮 R01–R15 完成。1747 项分组回归，1731 通过、16 跳过、0 失败。仓外安装另跑 2 项均通过。其余跳过涉及符号链接权限、真实 OCR、商业格式环境与样本、长篇压力条件。旧待审补遗须驳回重备，旧组稿须重建并签认。OCR 维持暂停。
