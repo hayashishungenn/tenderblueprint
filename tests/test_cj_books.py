@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.distill.cj_books import (
-    CjBooksError, VERSION, extract_candidates, inventory_snapshot,
+    CjBooksError, VERSION, block_match_keys, extract_candidates, inventory_snapshot,
     page_coverage, proof_index, proof_matches, promotion_gate,
     usable_blocks, verify_candidate,
 )
@@ -63,15 +63,36 @@ def test_extract_five_routes_and_verify_needs_review():
     assert row["V1_source_sufficiency"] is True
 
 
-def test_verified_requires_walkthrough_and_promotion_router():
+def _syn_drill():
+    return {
+        "input": "合成新输入:屋面基层含水率达标,面积10平方米",
+        "expected": "输出涂刷顺序与首遍检查项",
+        "observed": "输出涂刷顺序与首遍检查项",
+        "benefit": "减少漏检,统一检查口径",
+        "baseline": "无卡片时仅凭经验列项",
+    }
+
+
+def test_verified_requires_per_candidate_drill_and_promotion_router():
     cand = {
         "id": "f001-x", "type": "framework", "title": "合成框架",
         "summary": "合成步骤说明", "source_id": "dst-syn", "page_id": "dst-syn#p1",
         "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
         "signals": {"procedure": True}, "missing_conditions": [],
     }
-    row = verify_candidate(cand, walkthrough_ok=True)
+    # 无逐候选演练:不得 verified(封堵总开关,只凭摘要过V3禁止)
+    no_drill = verify_candidate(cand)
+    assert no_drill["decision"] == "needs_review"
+    assert no_drill["V2_executability"] is False
+    assert no_drill["V3_task_utility"] is False
+    # 演练预期≠实际:降级
+    bad = _syn_drill()
+    bad["observed"] = "另一输出"
+    assert verify_candidate(cand, drill=bad)["decision"] == "needs_review"
+    # 完整演练:verified
+    row = verify_candidate(cand, drill=_syn_drill())
     assert row["decision"] == "verified"
+    assert row["V2_executability"] is True and row["V3_task_utility"] is True
     gate = promotion_gate(row)
     assert gate["destination"] == "router"
 
@@ -83,7 +104,7 @@ def test_bundle_and_card_six_sections(tmp_path: Path):
         "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
         "missing_conditions": [],
     }
-    row = verify_candidate(cand, walkthrough_ok=True)
+    row = verify_candidate(cand, drill=_syn_drill())
     bundle = build_bundle([row], {cand["id"]: cand})
     assert bundle["schema_version"] == 1
     assert len(bundle["capabilities"]) == 1
@@ -130,12 +151,42 @@ def test_proof_index_pending_not_adopted():
     assert idx["revision_count"] == 1 and idx["pending_count"] == 1
     assert idx["auto_adopted"] is False
     keys = block_match_keys([
-        {"root_id": "建筑工程细部节点做法与施工工艺图解丛书", "page_no": 1, "ordinal": 1},
-        {"root_id": "b01", "page_no": 1, "ordinal": 2},
+        {"source_id": "dst-syn", "root_id": "建筑工程细部节点做法与施工工艺图解丛书", "page_no": 1, "ordinal": 1},
+        {"source_id": "dst-syn", "root_id": "b01", "page_no": 1, "ordinal": 2},
     ])
     matched = proof_matches(idx, keys)
     assert matched["revision_matched_blocks"] == 1
     assert matched["pending_matched_blocks"] == 1
+
+
+def test_proof_same_page_different_books_not_confused():
+    # 同根同页同序、异册:映射后不得串册(S82跨册混淆封堵)
+    rev_a = [{"source_id": "pdf-book-a", "issue_type": "typo", "locator": {"page": 5, "ordinal": 2}}]
+    book_map = {"pdf-book-a": "md-book-a", "pdf-book-b": "md-book-b"}
+    idx = proof_index(rev_a, [], book_map=book_map)
+    keys_b_only = block_match_keys([
+        {"source_id": "md-book-b", "root_id": "b03", "page_no": 5, "ordinal": 2},
+    ])
+    assert proof_matches(idx, keys_b_only)["revision_matched_blocks"] == 0
+    keys_a = block_match_keys([
+        {"source_id": "md-book-a", "root_id": "b01", "page_no": 5, "ordinal": 2},
+    ])
+    assert proof_matches(idx, keys_a)["revision_matched_blocks"] == 1
+
+
+def test_verify_reused_drill_for_other_candidate_rejected():
+    # 复用他人演练:绑定到错误候选时定位不一致必须降级(伪证封堵)
+    cand = {
+        "id": "f002-y", "type": "framework", "title": "合成框架二",
+        "summary": "异候选摘要", "source_id": "dst-syn2", "page_id": "dst-syn2#p9",
+        "page_no": 9, "block_id": "dst-syn2#p9#b03", "chapter": "合成章",
+        "signals": {"procedure": True}, "missing_conditions": [],
+    }
+    foreign = _syn_drill()
+    foreign["candidate_id"] = "f001-x"
+    row = verify_candidate(cand, drill=foreign)
+    assert row["decision"] == "needs_review"
+    assert "drill_candidate_mismatch" in row["reasons"]
 
 
 def test_page_coverage_continuous_flag():
