@@ -38,10 +38,10 @@
 
 - 可读来源：197/341 → 214/341（`text_layer` 197→214）；构成变化来自 S59 旧版 Office 转换生效（17 件旧版/现代件转可读），S60 新增 ZIP/DWG 通道本轮无新可读件（ZIP 0 件、DWG 无转换器）。
 - `unsupported`：132 → 115（按类型：dwg 113、other 2 件 LOG）。DWG 113 件因本机无 LibreDWG/ODA（探测均为 None）维持 unsupported，原因已显式登记转换提示；LOG 2 件无解析器。
-- 评分表候选：S57 表格命中 0；S60 新判定对同集 1,562 张物理表复核命中 4 张（均为建筑/暖通说明类表格，含评分词根子串）。已按 `needs_review` 保留候选口径，未自动生成语义映射（映射仍待 Agent + req-import）；该 4 张的表头抽样显示为说明书类长文本表头，存在词根误报可能，已如实记录不冒充真实评分表。
-- 补遗候选：S57 0；S60 新逻辑复核命中 1 例（说明书 QA 标题），经 `qa` 语境收窄后正确剔除，复核归零。收窄规则已入源码并回归通过。
-- 排版几何：S57 `unverified`（缺 pdftotext）→ S60 经 pdfplumber 兜底实测 `measured`，`tool` 标注 fallback（见 S60.1）；容差与 fail-closed 口径未变。
-- 图纸：`--convert-dwg` 实跑因无转换器登记不可用（`dwg_conversion_unavailable`），DXF 索引 0 源与 S57 一致；LibreOffice 探测可用（标准路径命中），旧版 Office 转换 17 件生效。Ollama 未运行（回环不可达），扫描 OCR 抽样如实记为未实测。
+- 评分表候选：S57 候选 0；S60 全链路实跑命中 4 张逻辑表 / 92 行结构候选（`scoring_candidates=92`）。列映射结果 92 行全 `incomplete`（`missing_score_column` 92 行、`missing_criterion_column` 23 行，`score_parsed=0`），未自动生成语义（仍待 Agent + req-import）；4 张表头抽样为建筑/暖通说明书类长文本表头，含评分词根子串，存在词根误报可能，如实记录不冒充真实评分表。结构候选 `needs_review` 口径不变。
+- 补遗候选：S57 0；S60 全链路实跑归零（`candidates=0`）。新逻辑复核曾命中 1 例说明书 QA 标题，经 `qa` 语境收窄后正确剔除，收窄规则已入源码并回归通过。
+- 排版几何：S57 `unverified`（缺 pdftotext）→ S60 经 pdfplumber 兜底实测 `measured`（`font_found=True`，`tool` 标注 fallback，见 S60.1）；私有双模式构建 exit 0；容差与 fail-closed 口径未变。
+- 图纸：`--convert-dwg` 实跑登记 113 源全部 `dwg_conversion_unavailable`（`dwg_converted=0`，本机无 LibreDWG/ODA，探测均为 None），实体索引 0；LibreOffice 探测可用（标准路径命中），旧版 Office 转换 17 件生效。ZIP 本轮 0 件（`zip_unpacked` 无派生）。Ollama 未运行（回环不可达），扫描 OCR 抽样如实记为未实测。
 
 私有完整对比报告位于本机 `%LOCALAPPDATA%\TenderBlueprint\real-trial-2026-12-15\` 私有区（不入仓）；本交付记录仅含上述脱敏计数。残余：真实评分表/补遗语义仍需 Agent 抽取与人工复核，DWG 几何索引待本机安装转换器后实测，正式交付仍需人工逐页视觉审核与专家签认。
 
