@@ -233,11 +233,23 @@ def main(argv=None) -> int:
             k, v = part.split(":", 1)
             limits[k.strip()] = int(v)
     summary: dict[str, dict] = {}
+    tested_ids: set[str] = set()
+    # 已测集扫 B 根全部历史批次(而非仅本轮目录),避免跨轮重复取证
+    out_root = args.out_dir.parent
+    if not out_root.is_dir():
+        out_root = args.out_dir
+    for verdict_path in out_root.rglob("verdict.json"):
+        try:
+            tested_ids.add(str(json.loads(verdict_path.read_text(encoding="utf-8")).get("capability_id") or ""))
+        except (OSError, json.JSONDecodeError):
+            continue
+    # 跳过已测条目续选,避免跨轮重复取证同一批候选
     for topic, limit in limits.items():
         pat = re.compile("|".join(re.escape(w) for w in TOPIC_WORDS[topic]))
         picked = [
             c for c in framework
             if not c.get("missing_conditions") and pat.search(str(c.get("summary") or ""))
+            and str(c.get("id")) not in tested_ids
         ][:limit]
         confirmed = 0
         reasons = Counter()
