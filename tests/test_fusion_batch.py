@@ -283,6 +283,25 @@ def test_detect_aux_layers_only_manifest_declared(tmp_path):
     assert detect_aux_layers(batch, manifest={"files": declared})["revision"] == ["revisions.jsonl"]
 
 
+def test_detect_aux_layers_via_manifest_explicit_declaration(tmp_path):
+    """B 可用 manifest.aux_layers 显式声明层归属，文件名不受约定限制。"""
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    (batch / "layer-a.jsonl").write_text("", encoding="utf-8", newline="\n")
+    (batch / "layer-b.jsonl").write_text("", encoding="utf-8", newline="\n")
+    manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))
+    manifest["aux_layers"] = {"revision": "layer-a.jsonl", "pending": ["layer-b.jsonl"]}
+    found = detect_aux_layers(batch, manifest=manifest)
+    assert found["revision"] == ["layer-a.jsonl"]
+    assert found["pending"] == ["layer-b.jsonl"]
+    # 列表形态
+    manifest2 = {"files": manifest["files"], "aux_layers": [
+        {"kind": "revision", "path": "layer-a.jsonl"},
+        {"kind": "pending", "path": "layer-b.jsonl"},
+    ]}
+    found2 = detect_aux_layers(batch, manifest=manifest2)
+    assert found2 == {"revision": ["layer-a.jsonl"], "pending": ["layer-b.jsonl"]}
+
+
 def test_aux_layer_gates_distillation_only_and_no_body_text():
     rev = aux_layer_gate("revision")
     pend = aux_layer_gate("pending")
@@ -321,6 +340,64 @@ def test_normalize_aux_pending_never_body_text():
     assert out["withheld_fields"]["text"] == "疑似错字待人工核"
     assert out["withheld_fields"]["corrected_text"] == "猜测的更正"
     assert "不进正文" in out["reason"]
+
+
+def test_normalize_aux_maps_b_proof_fragments_by_gate():
+    """B 校对层实际字段（original_fragment/suggested_fragment/detail）按闸门归入。"""
+    rev = {
+        "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+        "locator": {"page": 12, "block_id": "dst-bbbb0002#p12#b01"},
+        "issue_type": "formula_unit", "code": "formula_unit_fullwidth",
+        "detail": "公式中出现全角数字", "original_fragment": "１２", "suggested_fragment": "12",
+    }
+    out = normalize_aux_row(rev, kind="revision")
+    assert out["distillation_payload"]["original_fragment"] == "１２"
+    assert out["distillation_payload"]["suggested_fragment"] == "12"
+    assert "detail" in out["withheld_fields"]  # 说明性字段不进蒸馏载荷
+    assert out["body_text_allowed"] is False
+    pend = {
+        "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+        "locator": {"page": 12}, "issue_type": "typo", "code": "typo_unknown_char",
+        "detail": "发现替换符", "original_fragment": "�", "suggested_fragment": "猜测",
+    }
+    out_p = normalize_aux_row(pend, kind="pending")
+    assert "distillation_payload" not in out_p  # 待核层零正文、零蒸馏载荷
+    assert out_p["withheld_fields"]["original_fragment"] == "�"
+    assert out_p["withheld_fields"]["suggested_fragment"] == "猜测"
+    assert out_p["withheld_fields"]["detail"] == "发现替换符"
+
+
+def test_load_batch_aux_only_batch_needs_include_aux(tmp_path):
+    """仅含校对两层（无 sources/cards）的已发布批次：include_aux 才载入，否则显式报错。"""
+    batch = tmp_path / "batch-proof"
+    batch.mkdir()
+    rev_lines = [json.dumps({"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+                             "locator": {"page": 12}, "original_fragment": "原", "suggested_fragment": "正"},
+                            ensure_ascii=False)]
+    pen_lines = [json.dumps({"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+                             "locator": {"page": 12}, "detail": "待核"}, ensure_ascii=False)]
+    (batch / "revision.jsonl").write_text("\n".join(rev_lines) + "\n", encoding="utf-8", newline="\n")
+    (batch / "pending.jsonl").write_text("\n".join(pen_lines) + "\n", encoding="utf-8", newline="\n")
+
+    def _ent(rel: str, lines: list[str]):
+        data = (batch / rel).read_bytes()
+        return {"sha256": hashlib.sha256(data).hexdigest(), "rows": len(lines)}
+
+    manifest = {
+        "batch_id": "fusion-test-proof", "status": "published",
+        "files": {"revision.jsonl": _ent("revision.jsonl", rev_lines),
+                  "pending.jsonl": _ent("pending.jsonl", pen_lines)},
+    }
+    (batch / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+    loaded = load_batch(batch, lane="books", include_aux=True)
+    assert loaded["sources"] == [] and loaded["cards"] == []
+    assert len(loaded["aux"]["layers"]["revision"]) == 1
+    assert len(loaded["aux"]["layers"]["pending"]) == 1
+    assert "distillation_payload" not in loaded["aux"]["layers"]["pending"][0]
+    with pytest.raises(FusionError) as exc:
+        load_batch(batch, lane="books")
+    assert exc.value.code == "batch_file_missing"
 
 
 def test_load_aux_layers_reads_declared_files(tmp_path):

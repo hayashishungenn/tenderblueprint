@@ -148,7 +148,7 @@ def validate_manifest(manifest: dict, base_dir: Path | str) -> dict:
     for rel_key, entry in entries:
         rel = str(_first(entry, "path", "relative_path", "name", default="") or rel_key)
         expected_sha = str(_first(entry, "sha256", "hash", default="") or "").strip().lower()
-        expected_lines = _first(entry, "lines", "line_count")
+        expected_lines = _first(entry, "lines", "line_count", "rows")
         if not rel or "\\" in rel or rel.startswith("/") or ".." in Path(rel).parts:
             errors.append(f"manifest 文件路径不合法: {rel!r}")
             continue
@@ -374,16 +374,42 @@ def detect_aux_layers(batch_dir: Path | str, *, manifest: dict | None = None) ->
     """
     base = Path(batch_dir)
     declared: set[str] | None = None
-    if manifest is not None and isinstance(manifest.get("files"), (list, dict)):
-        files_in = manifest["files"]
-        if isinstance(files_in, dict):
-            declared = {str(k) for k in files_in}
-        else:
-            declared = {
-                str(_first(e, "path", "relative_path", "name", default=""))
-                for e in files_in if isinstance(e, dict)
-            }
+    explicit: dict[str, list[str]] = {}
+    if manifest is not None:
+        if isinstance(manifest.get("files"), (list, dict)):
+            files_in = manifest["files"]
+            if isinstance(files_in, dict):
+                declared = {str(k) for k in files_in}
+            else:
+                declared = {
+                    str(_first(e, "path", "relative_path", "name", default=""))
+                    for e in files_in if isinstance(e, dict)
+                }
+        # B 可在 manifest 用 aux_layers 显式声明层归属，文件名不受约定限制。
+        # 形态一：{"revision": "path.jsonl", "pending": [...]}；
+        # 形态二：[{"kind": "revision", "path": "..."}, ...]。
+        layers_in = manifest.get("aux_layers") or manifest.get("layers")
+        if isinstance(layers_in, dict):
+            for kind_raw, val in layers_in.items():
+                kind = str(kind_raw).strip().lower()
+                if kind in AUX_LAYER_FILES:
+                    for item in _as_list(val):
+                        name = _first(item, "path", "file", "name", default="") if isinstance(item, dict) else item
+                        if name:
+                            explicit.setdefault(kind, []).append(Path(str(name)).name)
+        elif isinstance(layers_in, list):
+            for entry in layers_in:
+                if not isinstance(entry, dict):
+                    continue
+                kind = str(_first(entry, "kind", "type", "layer", default="")).strip().lower()
+                name = _first(entry, "path", "file", "name", default="")
+                if kind in AUX_LAYER_FILES and name:
+                    explicit.setdefault(kind, []).append(Path(str(name)).name)
     found: dict[str, list[str]] = {kind: [] for kind in AUX_LAYER_FILES}
+    for kind, names in explicit.items():
+        for name in names:
+            if (base / name).is_file() and name not in found[kind]:
+                found[kind].append(name)
     candidates: list[str] = []
     if declared is not None:
         candidates = sorted(declared)
@@ -392,7 +418,7 @@ def detect_aux_layers(batch_dir: Path | str, *, manifest: dict | None = None) ->
     for name in candidates:
         base_name = Path(name).name
         for kind, aliases in AUX_LAYER_FILES.items():
-            if base_name in aliases and (base / base_name).is_file():
+            if base_name in aliases and (base / base_name).is_file() and base_name not in found[kind]:
                 found[kind].append(base_name)
     return found
 
@@ -430,13 +456,15 @@ def normalize_aux_row(raw: dict, *, kind: str, lane: str = "books") -> dict:
     payload: dict = {}
     withheld: dict = {}
     text_keys = ("text", "body", "body_text", "content", "original", "corrected",
-                 "corrected_text", "before", "after", "suggestion")
+                 "corrected_text", "before", "after", "suggestion",
+                 "original_fragment", "suggested_fragment", "detail")
     for key in text_keys:
         value = raw.get(key)
         if value in (None, ""):
             continue
         if gate["distillation_only"] and key in (
-            "original", "corrected", "corrected_text", "before", "after", "suggestion"
+            "original", "corrected", "corrected_text", "before", "after", "suggestion",
+            "original_fragment", "suggested_fragment"
         ):
             payload[key] = value
         else:
@@ -502,7 +530,7 @@ def load_batch(batch_dir: Path | str, *, lane: str, include_aux: bool = False) -
             {"errors": validation["errors"]},
         )
     sources_path, cards_path = _find_batch_files(base)
-    if sources_path is None and cards_path is None:
+    if sources_path is None and cards_path is None and not include_aux:
         raise FusionError("batch_file_missing", "批次缺少 sources.jsonl/cards.jsonl")
     gaps: list[str] = []
     sources: list[dict] = []
