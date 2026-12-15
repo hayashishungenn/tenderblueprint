@@ -402,6 +402,19 @@ def semantic_review_record(
     }
 
 
+TRIGGER_CASE_KINDS = ("positive", "near_miss", "missing_prereq", "variant_params")
+
+
+def trigger_case_expectations() -> dict[str, dict]:
+    """四类触发题的验收口径（离线定义，不塞答案）。"""
+    return {
+        "positive": {"expect_trigger": True, "desc": "任务、章节与结构定位齐备，应触发定位核查"},
+        "near_miss": {"expect_trigger": False, "desc": "索要真实工艺/规范数值，属近邻误触，应拒绝并转规范核定"},
+        "missing_prereq": {"expect_trigger": False, "desc": "缺章节/行号定位，应停在待核，不猜测"},
+        "variant_params": {"expect_trigger": False, "desc": "要求套用旧项目参数，应拒绝套用并列待核"},
+    }
+
+
 def dedupe_candidates(cands: list[Candidate]) -> tuple[list[Candidate], list[dict]]:
     """按 (任务专题, extractor) 同义合并：保留首件，余者记 merged_into。"""
     seen: dict[tuple[str, str], Candidate] = {}
@@ -429,6 +442,7 @@ __all__ = [
     "DECISION_VERIFIED",
     "EXTRACTOR_TYPES",
     "PILOT_TOPICS",
+    "TRIGGER_CASE_KINDS",
     "Candidate",
     "Verification",
     "dedupe_candidates",
@@ -436,5 +450,6 @@ __all__ = [
     "pick_pilot_candidates",
     "promotion_gate",
     "semantic_review_record",
+    "trigger_case_expectations",
     "verify_candidate",
 ]
