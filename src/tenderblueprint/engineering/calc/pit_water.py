@@ -103,6 +103,8 @@ def sump_inflow(params: dict) -> CalcResult:
     Q_rain = i * A
     Q_inf = inf * A
     Q_req = Qd if design_given else (Q_rain + Q_inf) * k_safety
+    if Q_req <= 0:  # W5：零流量不得默认通过
+        raise EngineeringCalcError("missing_param", "降雨与入渗均为零且未给 design_flow_m3_d，须给定设计流量或声明无雨工况来源", {"param": "design_flow_m3_d"})
     # 梯形断面（明渠均匀流，Manning）：A_c=(b+zy)y，P=b+2y·sqrt(1+z^2)，R=A/P
     Ac = (b + z * y) * y
     P = b + 2.0 * y * math.sqrt(1.0 + z * z)
@@ -188,8 +190,9 @@ def cutoff_curtain_seepage(params: dict) -> CalcResult:
     L_emb = positive(params, "curtain_embedment_m")
     Gs = positive(params, "solids_specific_gravity")
     e = positive(params, "void_ratio")
-    Kreq = _opt_limit(params, "required_K", 1.5) if "required_K" in params else 1.5
-    q_allow = _opt_limit(params, "allowable_leakage_m3_d_m", 0.0) if "allowable_leakage_m3_d_m" in params else 0.0
+    _kreq_in = _opt_limit(params, "required_K", 1.5) if "required_K" in params else 1.5
+    Kreq = max(_kreq_in, 1.5)  # 下限 1.5 把关：输入 0.1 不得放水（adf W1）
+    q_allow = positive(params, "allowable_leakage_m3_d_m")  # 必填（adf W4：缺项抛 missing_param）
     # 绕流路径近似：水力梯度 i=Δh/(2·L_emb+t)，临界梯度 icr=(Gs-1)/(1+e)
     i_grad = dh / (2.0 * L_emb + t)
     icr = (Gs - 1.0) / (1.0 + e)
@@ -199,11 +202,8 @@ def cutoff_curtain_seepage(params: dict) -> CalcResult:
     checks = [
         check_ge("帷幕底端绕流抗管涌安全系数", K, Kreq, "-"),
         check_ge("帷幕嵌入深度(m)", L_emb, 0.5, "m"),
+        check_le("单位延米渗漏(m3/d·m)", q_leak, q_allow, "m3/d·m"),
     ]
-    if q_allow > 0:
-        checks.append(check_le("单位延米渗漏(m3/d·m)", q_leak, q_allow, "m3/d·m"))
-    else:
-        checks.append(check_ge("允许渗漏已给定(m3/d·m)", 0.0, 1.0, "m3/d·m"))
     return CalcResult(
         "safety.pit_water_curtain_seepage", "safety", "止水帷幕绕流梯度与渗漏判别",
         ["JGJ 120-2012"],
@@ -295,16 +295,12 @@ def large_well_yield(params: dict) -> CalcResult:
         check_le("所需降深/含水厚度比", s / (m if atype == "unconfined" else Mc), 0.9, "-"),
         check_le("所需井数上限(口)", float(n_wells), max_wells, "口"),
     ]
-    if qw > 0:
-        # 双向真实校核：以设计流量 Qd 与井数能力比对（n 由 Qd/qw 定义时该比恒<=1，
-        # 故改以 Qd 与 (n-1)*qw 的取整边界作独立项：n-1 口不足、n 口足够）
-        checks.append(check_ge("井数取整下界成立", float(n_wells), Qd / qw if qw > 0 else 0.0, "口"))
-    else:
-        checks.append(check_ge("单井能力已给定(m3/d)", 0.0, 1.0, "m3/d"))
+    if qw <= 0:  # W4：缺项抛 missing_param，不以恒假项表达缺资料
+        raise EngineeringCalcError("missing_param", "须给 single_well_capacity_m3_d（单井能力）", {"param": "single_well_capacity_m3_d"})
     return CalcResult(
         "safety.pit_water_large_well_yield", "safety", "大井法涌水量与井数估算",
         ["JGJ 120-2012"],
-        [f"含水层类型={atype}，等价半径 r=sqrt(L·W/π)={r:.3f}m（L={L:g} W={W:g}），影响半径 R={R:.3f}m"
+        [f"唯一口径：等价圆半径 r=sqrt(L·W/π) 与 ln(R/r)，禁用 0.29(L+W) 与 ln((R+r)/r) 混用；含水层类型={atype}，r={r:.3f}m（L={L:g} W={W:g}），影响半径 R={R:.3f}m"
          f"（{'Sichardt 经验式' if R_in <= 0 else '给定'}），k_eq={k_eq:g}m/d，s={s:g}m。"
          f"设计流量 Qd=Q×{yf:g}={Qd:.3f}m3/d（{'给定储备' if 'yield_safety_factor' in params else '缺省不含储备，正式设计须按规范给定'}），井数上限 {max_wells:g} 口。"
          "Dupuit/Theis 大井近似不含部分穿透、边界与群井干扰，正式设计须抽水试验反演 T、S 后复核。"],
@@ -378,51 +374,49 @@ def wellpoint_drawdown(params: dict) -> CalcResult:
         checks.append(check_le("布局复算间距(m)", actual_spacing, smax, "m"))
     checks.append(check_le("所需井数上限(口)", float(n_req), 60.0, "口"))
     checks.append(check_le("降深/含水厚度比", s_req / m, 0.9, "-"))
-    if qw > 0:
-        checks.append(check_ge("井点总抽水能力(m3/d)", n_req * qw, Q, "m3/d"))
-    else:
-        checks.append(check_ge("单井能力已给定(m3/d)", 0.0, 1.0, "m3/d"))
+    if qw <= 0:  # W4：缺项抛错
+        raise EngineeringCalcError("missing_param", "须给 single_well_capacity_m3_d", {"param": "single_well_capacity_m3_d"})
+    checks.append(check_ge("井点总抽水能力(m3/d)", n_req * qw, Q, "m3/d"))
     if gw > 0 and Hexc > 0:
         s_need = Hexc - gw + 0.5
         checks.append(check_ge("井点可提供降深(m)", s_req, s_need, "m"))
     # 泵选型双向校核（任务书：扬程与流量不得恒真）：泵流量须覆盖单井分摊流量、
     # 泵扬程须覆盖所需扬程；任一未给则对应项显式不通过。
     # 管路水头损失按复核员 F 基准独立计算：hf=(f·L/D + K)·v²/(2g)，v=Q/A（单井分摊流量口径）。
-    pump_q = _opt_limit(params, "pump_flow_m3_h", 0.0) if "pump_flow_m3_h" in params else 0.0
-    pump_head = _opt_limit(params, "pump_head_m", 0.0) if "pump_head_m" in params else 0.0
-    head_req = _opt_limit(params, "required_head_m", 0.0) if "required_head_m" in params else 0.0
+    pump_q = positive(params, "pump_flow_m3_h")  # W4：必填，缺项抛 missing_param 并列明
+    pump_head = positive(params, "pump_head_m")
+    head_req = positive(params, "required_head_m")
     q_per_well = Q / n_req if n_req > 0 else 0.0
     checks.append(check_ge("泵流量覆盖单井分摊流量(m3/h)", pump_q, q_per_well / 24.0, "m3/h"))
-    if head_req > 0:
-        checks.append(check_ge("泵扬程覆盖所需扬程(m)", pump_head, head_req, "m"))
-    else:
-        checks.append(check_ge("泵扬程已给定(m)", pump_head, 1.0, "m"))
-    # 沿程+局部损失管路扬程校核：四项管路参数全给时独立计算并双向比对，缺项不静默放行
+    checks.append(check_ge("泵扬程覆盖所需扬程(m)", pump_head, head_req, "m"))
+    # 沿程+局部损失管路扬程校核：五项管路参数必填，独立计算并双向比对
     pipe_keys = ("pipe_diameter_m", "pipe_length_m", "friction_factor", "minor_loss_coeff", "static_head_m")
-    if all(k in params for k in pipe_keys):
-        Dp = positive(params, "pipe_diameter_m")
-        Lp = positive(params, "pipe_length_m")
-        fp = non_negative(params, "friction_factor")
-        Kp2 = non_negative(params, "minor_loss_coeff")
-        Hs = non_negative(params, "static_head_m")
-        Ap = math.pi * Dp * Dp / 4.0
-        v_pipe = (q_per_well / 86400.0) / Ap if Ap > 0 else 0.0
-        hf = (fp * Lp / Dp + Kp2) * v_pipe * v_pipe / (2.0 * 9.81) if Dp > 0 else 0.0
-        H_req_pipe = Hs + hf
-        checks.append(check_ge("管路所需扬程(m)", pump_head, H_req_pipe, "m"))
-        checks.append(check_le("管路流速(m/s)", v_pipe, 3.0, "m/s"))
-    else:
-        checks.append(check_ge("管路扬程参数齐全", 0.0, 1.0, "-"))
+    _missing_pipe = [k for k in pipe_keys if k not in params]
+    if _missing_pipe:
+        raise EngineeringCalcError("missing_param", f"管路扬程参数缺项: {_missing_pipe}，须补齐后复算", {"param": _missing_pipe[0]})
+    Dp = positive(params, "pipe_diameter_m")
+    Lp = positive(params, "pipe_length_m")
+    fp = non_negative(params, "friction_factor")
+    Kp2 = non_negative(params, "minor_loss_coeff")
+    Hs = non_negative(params, "static_head_m")
+    Ap = math.pi * Dp * Dp / 4.0
+    v_pipe = (q_per_well / 86400.0) / Ap if Ap > 0 else 0.0
+    hf = (fp * Lp / Dp + Kp2) * v_pipe * v_pipe / (2.0 * 9.81) if Dp > 0 else 0.0
+    H_req_pipe = Hs + hf
+    checks.append(check_ge("管路所需扬程(m)", pump_head, H_req_pipe, "m"))
+    checks.append(check_le("管路流速(m/s)", v_pipe, 3.0, "m/s"))
     btype = req_str(params, "boundary_type") if "boundary_type" in params else "infinite"
     if btype not in ("infinite", "constant_head", "constant_flow"):
         raise EngineeringCalcError("param_out_of_range", "boundary_type 须为 infinite/constant_head/constant_flow", {"param": "boundary_type"})
+    if btype != "infinite":  # W2：非无限边界须进公式或显式阻断，不得静默套用无限域
+        raise EngineeringCalcError("applicability_blocked", f"boundary_type={btype} 边界修正不在大井筛查式适用域，须专项渗流分析", {"param": "boundary_type"})
     return CalcResult(
         "safety.pit_water_wellpoint_spacing", "safety", "井点降水井距与井数校核",
         ["JGJ 120-2012"],
-        [f"k={k:g}m/d m={m:g}m s_req={s_req:g}m，R={R:.3f}m r={r:.3f}m，大井 Q={Q:.3f}m3/d；"
+        [f"唯一口径：等价圆半径 r=sqrt(L·W/π) 与 ln(R/r)；k={k:g}m/d m={m:g}m s_req={s_req:g}m，R={R:.3f}m r={r:.3f}m，大井 Q={Q:.3f}m3/d；"
          f"周长 U=2(L+W)={perim:.3f}m，按 smax={smax:g}m 与单井能力双控取井数 n={n_req}（n_spacing={n_by_spacing} n_capacity={n_by_cap}，间距<=smax 为布局复算）；"
-         + (f"管路 D={params.get('pipe_diameter_m')}m L={params.get('pipe_length_m')}m f={params.get('friction_factor')} K={params.get('minor_loss_coeff')} 静扬程={params.get('static_head_m')}m，沿程+局部损失独立计算。" if "pipe_diameter_m" in params else "管路扬程参数未齐全，扬程双向校核显式不通过、不静默放行。")
-         + "轻型井点真空度、井径与滤管长度须按设备与地勘复核，群井干扰以试抽水校准。"],
+         f"管路 D={params.get('pipe_diameter_m')}m L={params.get('pipe_length_m')}m f={params.get('friction_factor')} K={params.get('minor_loss_coeff')} 静扬程={params.get('static_head_m')}m，沿程+局部损失按单井分摊流量独立计算（正式选型总管另行校核）。"
+         "轻型井点真空度、井径与滤管长度须按设备与地勘复核，群井干扰以试抽水校准。"],
         dict(params),
         {"Q_m3_d": Q, "R_m": R, "r_m": r, "perimeter_m": perim,
          "n_by_spacing": n_by_spacing, "n_by_capacity": n_by_cap, "n_wells": n_req,
@@ -437,6 +431,7 @@ def confined_depressurization(params: dict) -> CalcResult:
         "confined_head_m", "aquifer_thickness_m", "permeability_m_d",
         "pit_length_m", "pit_width_m", "single_well_capacity_m3_d",
         "required_drawdown_m", "aquifer_layers", "influence_radius_m",
+        "yield_safety_factor", "max_wells",
     })
     Hw = positive(params, "confined_head_m")
     L = positive(params, "pit_length_m")
@@ -456,32 +451,38 @@ def confined_depressurization(params: dict) -> CalcResult:
         k_eq = positive(params, "permeability_m_d") if "permeability_m_d" in params else 0.0
         if Mc <= 0 or k_eq <= 0:
             raise EngineeringCalcError("missing_param", "承压减压须给 aquifer_thickness_m 与 permeability_m_d（或 aquifer_layers）", {"param": "aquifer_thickness_m"})
-    s_given = _opt_limit(params, "required_drawdown_m", 0.0) if "required_drawdown_m" in params else 0.0
-    s_req = s_given if s_given > 0 else Hw  # 缺省降深取至承压水头水位（全减压筛查口径）
+    s_req = positive(params, "required_drawdown_m")  # W6：必填，禁止缺省 Hw 全减压隐含默认
     R_in = _opt_limit(params, "influence_radius_m", 0.0) if "influence_radius_m" in params else 0.0
     qw = _opt_limit(params, "single_well_capacity_m3_d", 0.0) if "single_well_capacity_m3_d" in params else 0.0
     R = R_in if R_in > 0 else 3000.0 * s_req * math.sqrt(k_eq / 86400.0)
     if R <= r:
         raise EngineeringCalcError("infeasible_radius", "影响半径不大于等价半径，承压大井近似失效", {"param": "influence_radius_m"})
     T_eq = k_eq * Mc
-    # 承压水头降至坑底下安全水头：所需总降深 s_req 由给定或 Hw 推得，涌水量 Theis 稳定流近似
+    # 承压水头降至坑底下安全水头：涌水量 Theis 稳定流近似；与 large_well 同步 Qd+max_wells 双向校核（R1/W6）
     Q = 2.0 * math.pi * T_eq * s_req / math.log(R / r)
-    n_wells = math.ceil(Q / qw) if qw > 0 else 0
+    if qw <= 0:
+        raise EngineeringCalcError("missing_param", "须给 single_well_capacity_m3_d", {"param": "single_well_capacity_m3_d"})
+    yf = _opt_limit(params, "yield_safety_factor", 1.0) if "yield_safety_factor" in params else 1.0
+    Qd = Q * yf
+    max_wells_in = params.get("max_wells")
+    max_wells = float(max_wells_in) if isinstance(max_wells_in, (int, float)) and not isinstance(max_wells_in, bool) else 60.0
+    if not math.isfinite(max_wells) or max_wells <= 0:
+        raise EngineeringCalcError("param_not_positive", "max_wells 须为正有限数", {"param": "max_wells"})
+    n_wells = math.ceil(Qd / qw)
     if s_req >= Mc:
         raise EngineeringCalcError("applicability_blocked", "减压降深触及含水层厚度，承压模型不适用", {"param": "required_drawdown_m"})
-    checks = [check_le("减压降深/含水厚度比", s_req / Mc, 1.0, "-")]
-    if qw > 0:
-        checks.append(check_le("总涌水量与井能力比", Q / (n_wells * qw) if n_wells * qw > 0 else 999.0, 1.0, "-"))
-    else:
-        checks.append(check_ge("单井能力已给定(m3/d)", 0.0, 1.0, "m3/d"))
+    checks = [
+        check_le("减压降深/含水厚度比", s_req / Mc, 1.0, "-"),
+        check_le("所需井数上限(口)", float(n_wells), max_wells, "口"),
+    ]
     return CalcResult(
         "safety.pit_water_confined_depressurization", "safety", "承压水减压降深与井数估算",
         ["JGJ 120-2012"],
-        [f"Hw={Hw:g}m s_req={s_req:g}m（{'给定' if s_given>0 else '缺省取 Hw 全减压筛查'}），"
-         f"T={k_eq:g}×{Mc:g}={T_eq:.3f}m2/d，R={R:.3f}m r={r:.3f}m Q={Q:.3f}m3/d。"
+        [f"唯一口径：等价圆半径 r=sqrt(L·W/π) 与 ln(R/r)；Hw={Hw:g}m s_req={s_req:g}m（必填给定），"
+         f"T={k_eq:g}×{Mc:g}={T_eq:.3f}m2/d，R={R:.3f}m r={r:.3f}m Q={Q:.3f}m3/d Qd={Qd:.3f}m3/d，井数上限 {max_wells:g} 口（缺省 60 为待核筛查口径）。"
          "承压水头与隔水层厚度须由地勘分层剖面给定；减压后突涌复核见 pit_water_heave_staged。"],
         dict(params),
-        {"T_eq_m2_d": T_eq, "Q_m3_d": Q, "R_m": R, "r_m": r, "s_req_m": s_req, "n_wells": n_wells},
+        {"T_eq_m2_d": T_eq, "Q_m3_d": Q, "Qd_m3_d": Qd, "R_m": R, "r_m": r, "s_req_m": s_req, "n_wells": n_wells},
         checks,
     )
 
@@ -521,9 +522,8 @@ def heave_staged(params: dict) -> CalcResult:
             raise EngineeringCalcError("param_out_of_range", "水位深度须浅于含水层顶（承压水柱高为正）", {"param": "water_table_depth_m"})
     else:
         Hw = positive(params, "confined_head_m")
-    Kreq = _opt_positive(params, "required_safety", 1.10) if "required_safety" in params else 1.10
-    if Kreq < 1.0:
-        raise EngineeringCalcError("param_out_of_range", "required_safety 不得低于 1.0（抗突涌下限把关）", {"param": "required_safety"})
+    _kreq_in = _opt_positive(params, "required_safety", 1.10) if "required_safety" in params else 1.10
+    Kreq = max(_kreq_in, 1.10)  # 下限 1.10 把关：输入 1.0 不得放水（adf W1）
     g_w = _opt_positive(params, "unit_weight_water_kN_m3", _GW) if "unit_weight_water_kN_m3" in params else _GW
     stages = params.get("stages")
     if not isinstance(stages, list) or not stages:
@@ -571,7 +571,7 @@ def dewatering_settlement(params: dict) -> CalcResult:
     if not isinstance(layers, list) or not layers:
         raise EngineeringCalcError("missing_param", "soil_layers 须为非空数组", {"param": "soil_layers"})
     s = positive(params, "drawdown_m")
-    allow = _opt_positive(params, "allowable_settlement_mm", 0.0) if "allowable_settlement_mm" in params else 0.0
+    allow = positive(params, "allowable_settlement_mm")  # W4：必填，缺项抛 missing_param
     gamma_w = _GW
     rows = []
     total = 0.0
@@ -594,11 +594,10 @@ def dewatering_settlement(params: dict) -> CalcResult:
         rows.append({"thickness_m": float(th), "E_kPa": float(E),
                      "below_water_table": bw, "delta_sigma_kPa": delta, "settlement_mm": ds})
         total += ds
-    checks = [check_ge("总沉降量(mm)", total, 0.0, "mm")]
-    if allow > 0:
-        checks.append(check_le("总沉降与允许值比", total / allow, 1.0, "-"))
-    else:
-        checks.append(check_ge("允许沉降已给定(mm)", 0.0, 1.0, "mm"))
+    checks = [
+        check_ge("总沉降量(mm)", total, 0.0, "mm"),
+        check_le("总沉降与允许值比", total / allow, 1.0, "-"),
+    ]
     return CalcResult(
         "safety.pit_water_dewatering_settlement", "safety", "降水引起的地层沉降估算",
         ["JGJ 120-2012"],
@@ -622,7 +621,7 @@ def recharge_recovery(params: dict) -> CalcResult:
     S = ranged(params, "storage_coeff", 1e-6, 0.35)
     d = positive(params, "distance_to_pit_m")
     s0 = positive(params, "dewatering_drawdown_m")
-    Rr = _opt_positive(params, "recharge_radius_m", 150.0) if "recharge_radius_m" in params else 150.0
+    Rr = positive(params, "recharge_radius_m")  # W6：必填，禁止缺省 150m 隐含默认
     if Rr <= d:
         raise EngineeringCalcError("param_out_of_range", "recharge_radius_m 须大于距基坑距离（回灌影响域须覆盖坑边）", {"param": "recharge_radius_m"})
     # 稳定流径向近似：回灌点水位抬升 dh = Qr/(2πT)·ln(Rr/d)
@@ -656,7 +655,7 @@ def theis_drawdown(params: dict) -> CalcResult:
     S = ranged(params, "storage_coeff", 1e-6, 0.35)
     r = positive(params, "distance_m")
     t = positive(params, "elapsed_time_d")
-    starget = _opt_positive(params, "target_drawdown_m", 0.0) if "target_drawdown_m" in params else 0.0
+    starget = positive(params, "target_drawdown_m")  # W4：必填，缺项抛 missing_param
     u = r * r * S / (4.0 * T * t)
     if u > 2.0:
         raise EngineeringCalcError("param_out_of_range", "Well 函数近似失效域 u>2，须减小 r 或增大 t/T", {"param": "storage_coeff"})
@@ -669,11 +668,10 @@ def theis_drawdown(params: dict) -> CalcResult:
     s = Q / (4.0 * math.pi * T) * W
     if s <= 0:
         raise EngineeringCalcError("param_out_of_range", "Theis 降深非正，参数组合不合理", {"param": "pumping_rate_m3_d"})
-    checks = [check_ge("井点抽水降深(m)", s, 0.5, "m")]
-    if starget > 0:
-        checks.append(check_ge("抽水降深达标(m)", s, starget, "m"))
-    else:
-        checks.append(check_ge("目标降深已给定(m)", 0.0, 1.0, "m"))
+    checks = [
+        check_ge("井点抽水降深(m)", s, 0.5, "m"),
+        check_ge("抽水降深达标(m)", s, starget, "m"),
+    ]
     return CalcResult(
         "safety.pit_water_theis_drawdown", "safety", "Theis 瞬态单井降深估算",
         ["JGJ 120-2012"],
@@ -694,7 +692,8 @@ def piping_critical_gradient(params: dict) -> CalcResult:
     i_grad = positive(params, "hydraulic_gradient")
     Gs = positive(params, "solids_specific_gravity")
     e = positive(params, "void_ratio")
-    Kreq = _opt_positive(params, "required_K", 1.5) if "required_K" in params else 1.5
+    _kreq_in = _opt_positive(params, "required_K", 1.5) if "required_K" in params else 1.5
+    Kreq = max(_kreq_in, 1.5)  # 下限 1.5 把关：输入 0.1 不得放水（adf W1）
     stype = req_str(params, "soil_type") if "soil_type" in params else "generic"
     icr = (Gs - 1.0) / (1.0 + e)
     K = icr / i_grad if i_grad > 0 else 999.0
@@ -714,16 +713,16 @@ def piping_critical_gradient(params: dict) -> CalcResult:
 
 
 PIT_CALCS = [
-    ("safety.pit_water_sump_inflow", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "集水明排汇水与排水沟过流", ["catchment_area_m2", "channel_bottom_width_m", "channel_depth_m", "channel_length_m"], sump_inflow),
+    ("safety.pit_water_sump_inflow", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "集水明排汇水与排水沟过流", ["catchment_area_m2", "rainfall_intensity_m_d", "channel_bottom_width_m", "channel_side_slope", "channel_depth_m", "channel_length_m"], sump_inflow),
     ("safety.pit_water_sump_volume", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "集水井容积与停泵水位", ["inflow_m3_d", "pump_capacity_m3_h", "pit_depth_m", "sump_depth_m", "sump_length_m", "sump_width_m"], sump_well_volume),
-    ("safety.pit_water_curtain_seepage", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "止水帷幕绕流与渗漏", ["head_diff_m", "curtain_permeability_m_d", "curtain_thickness_m", "curtain_embedment_m", "solids_specific_gravity", "void_ratio"], cutoff_curtain_seepage),
-    ("safety.pit_water_large_well_yield", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "大井法涌水量与井数", ["aquifer_type", "pit_length_m", "pit_width_m", "drawdown_m"], large_well_yield),
-    ("safety.pit_water_wellpoint_spacing", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "井点井距与井数校核", ["permeability_m_d", "aquifer_thickness_m", "required_drawdown_m", "pit_length_m", "pit_width_m"], wellpoint_drawdown),
-    ("safety.pit_water_confined_depressurization", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "承压水减压降深与井数", ["confined_head_m", "aquifer_thickness_m", "permeability_m_d", "pit_length_m", "pit_width_m"], confined_depressurization),
-    ("safety.pit_water_heave_staged", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "分阶段抗突涌与渐进减压", ["soil_layers", "confined_head_m", "stages"], heave_staged),
-    ("safety.pit_water_dewatering_settlement", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "降水沉降估算", ["soil_layers", "drawdown_m"], dewatering_settlement),
-    ("safety.pit_water_recharge_recovery", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "回灌水位恢复估算", ["recharge_rate_m3_d", "transmissivity_m2_d", "storage_coeff", "distance_to_pit_m", "dewatering_drawdown_m"], recharge_recovery),
-    ("safety.pit_water_theis_drawdown", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "Theis 瞬态单井降深", ["pumping_rate_m3_d", "transmissivity_m2_d", "storage_coeff", "distance_m", "elapsed_time_d"], theis_drawdown),
+    ("safety.pit_water_curtain_seepage", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "止水帷幕绕流与渗漏", ["head_diff_m", "curtain_permeability_m_d", "curtain_thickness_m", "curtain_embedment_m", "solids_specific_gravity", "void_ratio", "allowable_leakage_m3_d_m"], cutoff_curtain_seepage),
+    ("safety.pit_water_large_well_yield", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "大井法涌水量与井数", ["aquifer_type", "permeability_m_d", "pit_length_m", "pit_width_m", "drawdown_m", "single_well_capacity_m3_d"], large_well_yield),
+    ("safety.pit_water_wellpoint_spacing", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "井点井距与井数校核", ["permeability_m_d", "aquifer_thickness_m", "required_drawdown_m", "pit_length_m", "pit_width_m", "single_well_capacity_m3_d", "pump_flow_m3_h", "pump_head_m", "required_head_m", "pipe_diameter_m", "pipe_length_m", "friction_factor", "minor_loss_coeff", "static_head_m"], wellpoint_drawdown),
+    ("safety.pit_water_confined_depressurization", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "承压水减压降深与井数", ["confined_head_m", "aquifer_thickness_m", "permeability_m_d", "pit_length_m", "pit_width_m", "required_drawdown_m", "single_well_capacity_m3_d"], confined_depressurization),
+    ("safety.pit_water_heave_staged", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "分阶段抗突涌与渐进减压", ["soil_layers", "stages"], heave_staged),
+    ("safety.pit_water_dewatering_settlement", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "降水沉降估算", ["soil_layers", "drawdown_m", "allowable_settlement_mm"], dewatering_settlement),
+    ("safety.pit_water_recharge_recovery", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "回灌水位恢复估算", ["recharge_rate_m3_d", "transmissivity_m2_d", "storage_coeff", "distance_to_pit_m", "dewatering_drawdown_m", "recharge_radius_m"], recharge_recovery),
+    ("safety.pit_water_theis_drawdown", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "Theis 瞬态单井降深", ["pumping_rate_m3_d", "transmissivity_m2_d", "storage_coeff", "distance_m", "elapsed_time_d", "target_drawdown_m"], theis_drawdown),
     ("safety.pit_water_piping_gradient", "safety", ["WD-01", "GB50300-01-04"], ["JGJ 120-2012"], "管涌临界梯度判别", ["hydraulic_gradient", "solids_specific_gravity", "void_ratio"], piping_critical_gradient),
 ]
 

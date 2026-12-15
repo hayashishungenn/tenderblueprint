@@ -2,7 +2,7 @@
 
 模块：`src/tenderblueprint/engineering/calc/pit_water.py`，导出 `PIT_CALCS`（11 项，七元组契约）。注册与 taxonomy 双向登记归 I 路（S95），本分支仅交付模块、领域测试与本手册。全部为筛查级计算，不构成正式设计或安全签认。
 
-统一口径：SI 单位、深度自地面向下为正；流量 m3/d、导水系数 T=k·b（m2/d）不得混填；承压水头以含水层顶为基准面（水柱高 = 含水层顶深 − 水位深），不沿用旧 Hw+dw 叠加式；分层参数须逐层给出，阶段土柱按厚度加权平均重度等效（assumptions 声明）。
+统一口径：SI 单位、深度自地面向下为正；流量 m3/d、导水系数 T=k·b（m2/d）不得混填；承压水头以含水层顶为基准面（水柱高 = 含水层顶深 − 水位深），不沿用旧 Hw+dw 叠加式；分层参数须逐层给出，阶段土柱按厚度加权平均重度等效（assumptions 声明）。大井法唯一口径为等价圆半径 r=√(L·W/π) 与 ln(R/r)，调用方禁用 0.29(L+W) 与 ln((R+r)/r) 混用；影响半径未给定时用 Sichardt 经验式（条文待核）。条件必填：large_well 潜水支须给 saturated_thickness_m（或 aquifer_layers）、承压支须给 confined_thickness_m；heave 水柱高三选一（confined_head_height_m，或 water_table_depth_m+aquifer_top_depth_m，或兼容 confined_head_m）；wellpoint boundary_type 非 infinite 时显式阻断。required 清单与函数必填已逐项对齐（wellpoint 十四项、curtain 含 allowable_leakage、settlement 含 allowable、theis 含 target、recharge 含 radius 均为必填抛 missing_param）。
 
 ## 计算项清单
 
@@ -27,11 +27,11 @@
 ## 独立手算基准对账（复核员 A-G）
 
 - A 潜水 Dupuit：H0=8、hw=3.5、k=15、R=80、r=√(600/π)=13.8198 → Q=1388.817 m3/d，与实现一致。
-- B 承压 Thiem：k=20、b=5、s=2.5、R=100、r=15 → Q=828.0 m3/d；实现以等价半径复算对账。
+- B 承压 Thiem：k=20、b=5、s=2.5、R=100 → Q=2πkb·s/ln(R/r)；r=15 时 828.0、r=√(600/π)=13.8198 时 793.704，实现以等价圆半径复算（唯一口径见上）。
 - C 抗突涌：σ=66.25 kPa；水位深 3.0（水柱 6.5）K=1.0390 不通过，水位深 5.0（水柱 4.5）K=1.5007 通过，Hw_allow=6.1394 m，与实现逐项一致。
 - D 排水沟矩形：b=0.4、y=0.3、n=0.015、S=0.002 → Rh=0.12、V=0.7253 m/s、Qcap=7520 m3/d。
 - E 管涌：γsat=19.5、γw=9.81 → icr=0.9878；i=5/11 时 K=2.173 通过，i=1.25 时 K=0.7902 不通过（实现以 Gs/e 等价口径对账）。
-- F 泵扬程：Q=60 m3/h、D=0.1、L=50、f=0.025、K=5 → v=2.122 m/s、hf=4.017 m、静扬程 9 m 总需 13.017 m；实现以管路五项独立计算并双向比对。
+- F 泵扬程：Q=60 m3/h、D=0.1、L=50、f=0.025、K=5 → v=2.122 m/s、hf=4.017 m、静扬程 9 m 总需 13.017 m（总管口径）；模块按单井分摊流量 q_per_well=Q/n 计算管路损失并双向比对，正式选型总管另行校核，数值不同但公式同源。
 - G 井数：Q=1388.8、Qd=Q×1.15=1597.1、qw=180 → n=9（8 口 1440 不足）；缺省不含储备时 n=8 并在 assumptions 声明。
 
 ## 经验半径口径声明（与 adf5ddcc 锚点对照）

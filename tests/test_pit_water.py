@@ -134,8 +134,58 @@ def test_curtain_pass():
 def test_curtain_fail_high_head():
     r = _run('safety.pit_water_curtain_seepage',
              {'head_diff_m': 10, 'curtain_permeability_m_d': 0.01, 'curtain_thickness_m': 0.6,
-              'curtain_embedment_m': 1.0, 'solids_specific_gravity': 2.6, 'void_ratio': 1.2})
+              'curtain_embedment_m': 1.0, 'solids_specific_gravity': 2.6, 'void_ratio': 1.2,
+              'allowable_leakage_m3_d_m': 0.05})
     assert r.passed is False
+
+
+def test_limit_consumption_minimum_w1():
+    # W1：required_K=0.1 不得放水（下限 1.5 把关，K<1.5 时 passed=False）
+    r1 = _run('safety.pit_water_piping_gradient',
+              {'hydraulic_gradient': 2.0, 'solids_specific_gravity': 2.65, 'void_ratio': 0.8,
+               'required_K': 0.1})
+    assert r1.passed is False  # K=0.458
+    r2 = _run('safety.pit_water_curtain_seepage',
+              {'head_diff_m': 5, 'curtain_permeability_m_d': 0.001, 'curtain_thickness_m': 0.8,
+               'curtain_embedment_m': 1.0, 'solids_specific_gravity': 2.65, 'void_ratio': 0.8,
+               'required_K': 0.1, 'allowable_leakage_m3_d_m': 1.0})
+    assert r2.passed is False  # K=0.513
+    # heave required_safety=1.0 取 max(1.0,1.10)=1.10，K=1.033 不通过
+    r3 = _run('safety.pit_water_heave_staged',
+              {'soil_layers': [{'thickness_m': 4, 'unit_weight_kN_m3': 19}],
+               'confined_head_m': 7.5, 'required_safety': 1.0,
+               'stages': [{'remaining_cover_m': 4.0}]})
+    # sigma=76 Pw=73.575 K=1.033 < 1.10
+    assert r3.passed is False
+
+
+def test_boundary_blocked_w2():
+    # W2：constant_head 边界不得静默套用无限域公式，显式阻断
+    base = {'permeability_m_d': 5, 'aquifer_thickness_m': 8, 'required_drawdown_m': 3,
+            'pit_length_m': 30, 'pit_width_m': 20, 'single_well_capacity_m3_d': 100,
+            'pump_flow_m3_h': 5, 'pump_head_m': 25, 'required_head_m': 12,
+            'pipe_diameter_m': 0.1, 'pipe_length_m': 50, 'friction_factor': 0.025,
+            'minor_loss_coeff': 5, 'static_head_m': 9, 'boundary_type': 'constant_head'}
+    with pytest.raises(EngineeringCalcError):
+        _run('safety.pit_water_wellpoint_spacing', base)
+
+
+def test_sump_zero_flow_w5():
+    # W5：降雨与入渗为零且未给 design_flow 时抛 missing_param
+    with pytest.raises(EngineeringCalcError):
+        _run('safety.pit_water_sump_inflow',
+             {'catchment_area_m2': 100, 'rainfall_intensity_m_d': 0, 'channel_bottom_width_m': 0.6,
+              'channel_side_slope': 0.0, 'channel_depth_m': 0.5, 'channel_length_m': 10})
+
+
+def test_confined_small_capacity_r1():
+    # R1：qw 小值时井数上限独立失败（qw=10 需 >60 口）
+    r = _run('safety.pit_water_confined_depressurization',
+             {'confined_head_m': 8, 'aquifer_thickness_m': 8, 'permeability_m_d': 15,
+              'pit_length_m': 30, 'pit_width_m': 30, 'required_drawdown_m': 5,
+              'single_well_capacity_m3_d': 10})
+    assert r.passed is False
+    assert r.results['n_wells'] > 60
 
 
 def test_curtain_invalid_missing():
@@ -194,10 +244,11 @@ def test_large_well_invalid_drawdown():
 
 
 def test_large_well_missing_capacity_fails_check():
-    r = _run('safety.pit_water_large_well_yield',
+    # W4：缺单井能力抛 missing_param（不再以恒假项表达缺资料）
+    with pytest.raises(EngineeringCalcError):
+        _run('safety.pit_water_large_well_yield',
              {'aquifer_type': 'unconfined', 'permeability_m_d': 8, 'saturated_thickness_m': 10,
               'drawdown_m': 4, 'pit_length_m': 40, 'pit_width_m': 20})
-    assert r.passed is False  # 缺单井能力显式不通过，不静默放行
 
 
 # ---- S91-5 井点间距 ----
@@ -231,7 +282,10 @@ def test_wellpoint_fail_small_spacing_limit():
 def test_wellpoint_drawdown_ratio_fail():
     r = _run('safety.pit_water_wellpoint_spacing',
              {'permeability_m_d': 5, 'aquifer_thickness_m': 3, 'required_drawdown_m': 2.9,
-              'pit_length_m': 30, 'pit_width_m': 20, 'single_well_capacity_m3_d': 100})
+              'pit_length_m': 30, 'pit_width_m': 20, 'single_well_capacity_m3_d': 100,
+              'pump_flow_m3_h': 5, 'pump_head_m': 25, 'required_head_m': 12,
+              'pipe_diameter_m': 0.1, 'pipe_length_m': 50, 'friction_factor': 0.025,
+              'minor_loss_coeff': 5, 'static_head_m': 9})
     assert r.passed is False
 
 
@@ -249,10 +303,15 @@ def test_confined_depression_pass():
 
 
 def test_confined_depression_missing_fails():
-    r = _run('safety.pit_water_confined_depressurization',
+    # W4/W6：缺单井能力、缺 required_drawdown 均抛 missing_param
+    with pytest.raises(EngineeringCalcError):
+        _run('safety.pit_water_confined_depressurization',
              {'confined_head_m': 8, 'aquifer_thickness_m': 8, 'permeability_m_d': 15,
               'pit_length_m': 30, 'pit_width_m': 30, 'required_drawdown_m': 5})
-    assert r.passed is False
+    with pytest.raises(EngineeringCalcError):
+        _run('safety.pit_water_confined_depressurization',
+             {'confined_head_m': 8, 'aquifer_thickness_m': 8, 'permeability_m_d': 15,
+              'pit_length_m': 30, 'pit_width_m': 30, 'single_well_capacity_m3_d': 600})
     with pytest.raises(EngineeringCalcError):
         _run('safety.pit_water_confined_depressurization', {'confined_head_m': 8})
 
@@ -435,11 +494,11 @@ def test_reviewer_C_heave_unified_datum():
                'required_safety': 1.10, 'stages': [{'remaining_cover_m': 3.5}]})
     assert r2.results['K_final'] == _approx(r2.results['K_final'], 1.50068)
     assert r2.passed is True
-    # Kreq<1.0 拒绝（下限把关）
-    with pytest.raises(EngineeringCalcError):
-        _run('safety.pit_water_heave_staged',
-             {'soil_layers': layers, 'confined_head_m': 6.5, 'required_safety': 0.5,
-              'stages': [{'remaining_cover_m': 3.5}]})
+    # W1：required_safety 取 max(输入, 1.10)，0.5 输入下 K=1.039 < 1.10 不通过（不再抛错）
+    r_low = _run('safety.pit_water_heave_staged',
+                 {'soil_layers': layers, 'confined_head_m': 6.5, 'required_safety': 0.5,
+                  'stages': [{'remaining_cover_m': 3.5}]})
+    assert r_low.passed is False
 
 
 def test_reviewer_D_channel_manning():
