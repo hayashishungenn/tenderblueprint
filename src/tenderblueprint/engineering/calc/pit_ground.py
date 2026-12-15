@@ -68,6 +68,13 @@ def _get_opt_pos(params, name, default):
     return v
 
 
+def _get_capped_req(params, name, floor):
+    """防放水封底（与 pit_support 同口径）：有效限值 = max(输入, 筛查下限 floor)，
+    输入更小值不得降低下限；下限为筛查默认非条文值，须在假设声明。"""
+    v = _get_opt_pos(params, name, floor)
+    return max(v, float(floor))
+
+
 def _get_opt_nonneg(params, name, default=0.0):
     if name not in params or params[name] is None:
         return float(default)
@@ -98,8 +105,23 @@ class _Layer:
     friction_deg: float
 
 
+def _layer_field(item, *names):
+    """层字段统一口径：首选 unit_weight_kN_m3 / saturated_unit_weight_kN_m3；
+    gamma_kN_m3 / gamma_sat_kN_m3 仅作兼容别名（手册声明映射，不得同给二义）。"""
+    present = [n for n in names if item.get(n) is not None]
+    if len(present) > 1:
+        raise EngineeringCalcError("invalid_param", f"层字段同给互为别名的多个键 {present}，量纲二义须只给其一", {"param": names[0]})
+    if not present:
+        return None
+    return item[present[0]], present[0]
+
+
 def _parse_layers(raw, ctx="layers"):
-    """有序层表：每层 thickness_m>0，累计层界自 0 单调递增（深度向下正）。"""
+    """有序层表：每层 thickness_m>0，累计层界自 0 单调递增（深度向下正）。
+
+    字段统一（S86 契约）：unit_weight_kN_m3（天然）、saturated_unit_weight_kN_m3（饱和）；
+    gamma_kN_m3/gamma_sat_kN_m3 为兼容别名（映射见 docs/engineering/pit/ground.md），同给拒绝。
+    """
     if not isinstance(raw, list) or not raw:
         raise EngineeringCalcError("invalid_param", f"{ctx} 必须为非空数组", {"param": ctx})
     layers = []
@@ -111,21 +133,24 @@ def _parse_layers(raw, ctx="layers"):
         thick = _finite(item.get("thickness_m"), "thickness_m", c)
         if thick <= 0:
             raise EngineeringCalcError("param_not_positive", f"{c}thickness_m 必须为正，实际 {thick}", {"param": "thickness_m"})
-        gamma = _finite(item.get("gamma_kN_m3"), "gamma_kN_m3", c)
+        _gv = _layer_field(item, "unit_weight_kN_m3", "gamma_kN_m3")
+        if _gv is None:
+            raise EngineeringCalcError("missing_param", f"{c}缺 unit_weight_kN_m3（或别名 gamma_kN_m3）", {"param": "unit_weight_kN_m3"})
+        gamma, _gname = _finite(_gv[0], _gv[1], c), _gv[1]
         if gamma <= 0:
-            raise EngineeringCalcError("param_not_positive", f"{c}gamma_kN_m3 必须为正，实际 {gamma}", {"param": "gamma_kN_m3"})
+            raise EngineeringCalcError("param_not_positive", f"{c}{_gname} 必须为正，实际 {gamma}", {"param": _gname})
         phi = _finite(item.get("friction_deg"), "friction_deg", c)
         if not (0.0 <= phi <= 60.0):
             raise EngineeringCalcError("param_out_of_range", f"{c}friction_deg={phi} 超出 [0,60]", {"param": "friction_deg"})
         coh = _finite(item.get("cohesion_kPa"), "cohesion_kPa", c)
         if coh < 0:
             raise EngineeringCalcError("param_negative", f"{c}cohesion_kPa 不得为负，实际 {coh}", {"param": "cohesion_kPa"})
-        # gamma_sat 或 gamma_sub 至少给其一折算水下重度；缺省以天然重度代饱和重度并声明
-        gs = item.get("gamma_sat_kN_m3")
-        if gs is not None:
-            gs = _finite(gs, "gamma_sat_kN_m3", c)
+        # 饱和重度统一字段 saturated_unit_weight_kN_m3（别名 gamma_sat_kN_m3），或直接给水下重度 gamma_submerged_kN_m3
+        _sv = _layer_field(item, "saturated_unit_weight_kN_m3", "gamma_sat_kN_m3")
+        if _sv is not None:
+            gs, _sname = _finite(_sv[0], _sv[1], c), _sv[1]
             if gs <= 0:
-                raise EngineeringCalcError("param_not_positive", f"{c}gamma_sat_kN_m3 必须为正", {"param": "gamma_sat_kN_m3"})
+                raise EngineeringCalcError("param_not_positive", f"{c}{_sname} 必须为正", {"param": _sname})
             gamma_sub = gs - GAMMA_W
         elif item.get("gamma_submerged_kN_m3") is not None:
             gamma_sub = _finite(item.get("gamma_submerged_kN_m3"), "gamma_submerged_kN_m3", c)
@@ -137,8 +162,8 @@ def _parse_layers(raw, ctx="layers"):
             if gamma_sub <= 0:
                 raise EngineeringCalcError(
                     "param_out_of_range",
-                    f"{c} 未给 gamma_sat_kN_m3 且天然重度 {gamma} 不大于 γw，水下重度非正；须补饱和重度或水下重度",
-                    {"param": "gamma_sat_kN_m3"})
+                    f"{c} 未给 saturated_unit_weight_kN_m3 且天然重度 {gamma} 不大于 γw，水下重度非正；须补饱和重度或水下重度",
+                    {"param": "saturated_unit_weight_kN_m3"})
         bot = top + thick
         layers.append(_Layer(i, top, bot, thick, gamma, gamma_sub, coh, phi))
         top = bot
@@ -597,7 +622,7 @@ def slope_planar(params: dict) -> CalcResult:
     if H > total + 1e-9:
         raise EngineeringCalcError("param_out_of_range", "slope_height_m 超过层表总厚", {"param": "slope_height_m"})
     ratio = _get_pos(params, "slope_ratio_hv")
-    kreq = _get_opt_pos(params, "required_safety", 1.25)
+    kreq = _get_capped_req(params, "required_safety", 1.25)
     # 孔隙水压力比 ru 独立入参；与既有 gwf 同乘折减口径明确二分：
     # 给 ru 或有水位时走孔压口径（u 由 ru·γ·z 或 γw·过水深给出，与 c/φ 无折减）；
     # 仅 gwf 且无水位无 ru 时走折减口径并声明（非条文口径，两口径不得静默混用）。
@@ -715,7 +740,7 @@ def slope_foldline(params: dict) -> CalcResult:
     })
     layers, total, water_depth, q, mode = _profile(params)
     _check_water_against_bed(params, total)
-    kreq = _get_opt_pos(params, "required_safety", 1.25)
+    kreq = _get_capped_req(params, "required_safety", 1.25)
     raw = params.get("slip_polyline")
     if raw is None:
         raise EngineeringCalcError("missing_param", "缺少必填参数: slip_polyline", {"param": "slip_polyline"})
@@ -819,7 +844,7 @@ def slope_circular(params: dict) -> CalcResult:
     H = _get_pos(params, "slope_height_m")
     if H > total + 1e-9:
         raise EngineeringCalcError("param_out_of_range", "slope_height_m 超过层表总厚", {"param": "slope_height_m"})
-    kreq = _get_opt_pos(params, "required_safety", 1.25)
+    kreq = _get_capped_req(params, "required_safety", 1.25)
     gwf = _get_opt_nonneg(params, "groundwater_factor", 1.0) if "groundwater_factor" in params else 1.0
     # 搜索域声明：圆心网格 cx∈[-0.5H,1.5H]、cy∈[0.2H,2.0H]（深度坐标，cy 自地表向下为正的圆心深度偏移）
     # 网格步长由 search_step_deg 控制极角采样密度（条分），圆心网格密度固定声明于假设
@@ -905,7 +930,7 @@ def pit_heave(params: dict) -> CalcResult:
         if not (0.0 <= phi_b <= 60.0):
             raise EngineeringCalcError("param_out_of_range", "friction_bearing_deg 超出 [0,60]", {"param": "friction_bearing_deg"})
     q = _get_opt_nonneg(params, "surcharge_kPa", 0.0)
-    kreq = _get_opt_pos(params, "required_safety", 1.60)
+    kreq = _get_capped_req(params, "required_safety", 1.60)
     Kp = _kp(phi_b)
     if phi_b <= 0:
         Nq, Nc = 1.0, 5.14
@@ -949,8 +974,8 @@ def gravity_stability(params: dict) -> CalcResult:
     c_base = _get_opt_nonneg(params, "base_cohesion_kPa", 0.0)
     fak = _get_pos(params, "foundation_capacity_kPa") if "foundation_capacity_kPa" in params else None
     toe = _get_opt_nonneg(params, "toe_embed_depth_m", 0.0)
-    krev = _get_opt_pos(params, "required_overturn", 1.30)
-    kslide = _get_opt_pos(params, "required_sliding", 1.20)
+    krev = _get_capped_req(params, "required_overturn", 1.30)
+    kslide = _get_capped_req(params, "required_sliding", 1.20)
     layers, total, water_depth, q, mode = _profile(params)
     _check_water_against_bed(params, total)
     if H > total + 1e-9:
@@ -1076,9 +1101,8 @@ def cement_soil_wall(params: dict) -> CalcResult:
     ]
     if not ratio_pending:
         checks.append(check_ge("墙宽高比 B/H", b_ratio, ratio_req, "-"))
-    else:
-        # 待核项不得计入 passed：追加失败项使 passed=False（宽度判据缺失阻断结论）
-        checks.append(check_ge("墙宽高比待核(缺 required_width_ratio)", 0.0, 1.0, "-"))
+    # 待核（缺判据）不以恒假 check 冒充校核失败：仅以 width_ratio_pending 标志 + 假设声明，
+    # 宽度比结论须补 required_width_ratio 后重算（passed 仅为已设校核项结果，见手册）。
     assumptions = [
         f"水泥土重力墙筛查：墙宽 {B:g}m、开挖深 {H:g}m，宽高比 {b_ratio:.4f}；墙后分层土压积分（q={q:g}kPa）。",
         "未给 required_width_ratio/min_width_ratio 宽度比判据时仅输出宽高比数值、宽度比校核标待核，不以经验宽深比冒充通过；"
@@ -1114,7 +1138,7 @@ def soil_nail_composite(params: dict) -> CalcResult:
     fbar = _get_pos(params, "bar_strength_MPa")
     tau = _get_pos(params, "bond_strength_kPa")
     T_design = _get_pos(params, "nail_axial_design_kN")
-    kreq = _get_opt_pos(params, "required_safety", 1.25)
+    kreq = _get_capped_req(params, "required_safety", 1.25)
     Leff = None
     if "bond_length_m" in params and params["bond_length_m"] is not None:
         Leff = _finite(params["bond_length_m"], "bond_length_m")
@@ -1194,7 +1218,7 @@ def rock_anchor_shotcrete(params: dict) -> CalcResult:
     km = _get_opt_pos(params, "rock_mass_factor", 1.0)
     if km > 1.0 + 1e-9:
         raise EngineeringCalcError("param_out_of_range", "rock_mass_factor 应 ≤1（岩体折减）", {"param": "rock_mass_factor"})
-    kreq = _get_opt_pos(params, "required_safety", 1.50)
+    kreq = _get_capped_req(params, "required_safety", 1.50)
     spacing = _get_pos(params, "spacing_m") if "spacing_m" in params else None
     tau_allow = _finite(params["allowable_bond_kPa"], "allowable_bond_kPa") if params.get("allowable_bond_kPa") is not None else None
     # 岩石锚固抗拔（浆体—岩体界面）：Tu = π d Lb τ_r · km
@@ -1243,7 +1267,7 @@ def prestressed_anchor(params: dict) -> CalcResult:
     Tdesign = _get_pos(params, "design_tensile_kN")
     A_str = _get_pos(params, "strand_area_mm2")
     f_str = _get_pos(params, "strand_strength_MPa")
-    kreq = _get_opt_pos(params, "required_safety", 1.50)
+    kreq = _get_capped_req(params, "required_safety", 1.50)
     Lfree = _finite(params["free_length_m"], "free_length_m") if params.get("free_length_m") is not None else None
     if Lfree is not None:
         if Lfree < 0:
@@ -1272,9 +1296,8 @@ def prestressed_anchor(params: dict) -> CalcResult:
         lock_ratio = lv / Tdesign if Tdesign > 0 else 999.0
         checks.append(check_le("锁定力与设计拉力比", lock_ratio, 1.0, "-"))
     else:
-        # 关键工况待核闭锁：锁定力缺失时 passed=False（与变形接口/水泥土墙口径统一）
-        checks.append(check_ge("锁定力校核待核(缺 locking_load_kN)", 0.0, 1.0, "-"))
-        assumptions.append("未给 locking_load_kN：锁定力为预应力体系关键工况，校核标待核且 passed=False，不以缺省锁定力冒充通过；须补入参重算。")
+        # 关键工况待核闭锁：锁定力缺失抛错（与变形接口 unverified 口径统一），不恒假冒充；须补入参重算
+        raise EngineeringCalcError("missing_param", "锁定力为预应力体系关键工况，未给 locking_load_kN 标待核阻断，须补入参重算", {"param": "locking_load_kN"})
     return CalcResult(
         "safety.pit_ground_prestressed_anchor", "safety", "预应力锚杆锚索抗拔与锁定校核",
         ["JGJ 120-2012", "GB 50340-2016"],
@@ -1364,7 +1387,8 @@ def manual_dug_pile(params: dict) -> CalcResult:
     depth_pending = thr is None
     over_threshold = None
     if capacity_pending:
-        checks.append(check_ge("分层承载校核待核(缺shaft_layers/existing_capacity)", 0.0, 1.0, "-"))
+        # 承载待核抛错闭锁（关键项），不恒假冒充；截面结论须补承载入参后重算
+        raise EngineeringCalcError("missing_param", "承载校核关键项缺失（须给 shaft_layers+end_bearing 或已核实 existing_capacity），标待核阻断", {"param": "shaft_layers"})
     assumptions = [
         f"人工挖孔桩筛查：桩长 {L:g}m、桩径 {d:g}mm，纯混凝土截面σ=N/A={sigma:.4f}MPa（未折减配筋）；桩身与地基承载分开校核，qs/qp 表值待核。",
     ]

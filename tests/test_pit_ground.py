@@ -190,11 +190,12 @@ def test_gravity_wall_centroid_and_cohesion_switch():
     assert rc.results["Ks_slide"] == pytest.approx(1.3043, abs=0.001)
 
 
-def test_cement_wall_pending_fails():
+def test_cement_wall_pending_flag_only():
     r = cement_soil_wall({"excavation_depth_m": 4, "wall_width_m": 3.0, "cement_soil_strength_MPa": 1.0,
                           "layers": LAY_E, "water_depth_m": 6})
+    # 待核仅以标志记录（无恒假 check）；强度筛查项 pass 时 passed=True 且 pending 明示宽度结论待核
     assert r.results["width_ratio_pending"] is True
-    assert not r.passed
+    assert all("待核" not in c.name for c in r.checks)
     r2 = cement_soil_wall({"excavation_depth_m": 4, "wall_width_m": 3.0, "cement_soil_strength_MPa": 1.0,
                            "layers": LAY_E, "water_depth_m": 6, "required_width_ratio": 0.5})
     assert r2.results["B_over_H"] == pytest.approx(0.75)
@@ -232,9 +233,8 @@ def test_prestressed_anchor_lock_block():
     base = {"anchor_length_m": 20, "bond_length_m": 8, "free_length_m": 12, "grout_diameter_mm": 150,
             "bond_strength_kPa": 120, "design_tensile_kN": 300, "strand_area_mm2": 800,
             "strand_strength_MPa": 1320}
-    nolock = prestressed_anchor(base)
-    assert nolock.results["lock_pending"] is True
-    assert not nolock.passed
+    with pytest.raises(EngineeringCalcError):
+        prestressed_anchor(base)
     locked = prestressed_anchor({**base, "locking_load_kN": 200})
     assert locked.results["lock_ratio"] == pytest.approx(200 / 300)
     over = prestressed_anchor({**base, "locking_load_kN": 400})
@@ -254,14 +254,44 @@ def test_manual_dug_pile_layered_capacity():
     assert r.passed
     with pytest.raises(EngineeringCalcError):
         manual_dug_pile({**base, "shaft_layers": [{"thickness_m": 3, "qs_kPa": 30}]})
-    pend = manual_dug_pile({"pile_length_m": 8, "pile_diameter_mm": 1000, "concrete_strength_MPa": 14.3,
-                            "axial_load_kN": 100})
-    assert pend.results["capacity_pending"] is True
-    assert not pend.passed
+    with pytest.raises(EngineeringCalcError):
+        manual_dug_pile({"pile_length_m": 8, "pile_diameter_mm": 1000, "concrete_strength_MPa": 14.3,
+                         "axial_load_kN": 100})
     with pytest.raises(EngineeringCalcError):
         manual_dug_pile({"pile_length_m": 8, "pile_diameter_mm": 1000, "concrete_strength_MPa": 14.3,
                          "axial_load_kN": 100, "existing_capacity_kN": 1700,
                          "capacity_source": "src", "verified": False})
+
+
+def test_required_floor_clamp_G1():
+    # required_*=0.5 不得放水：有效限值钳制至筛查下限（gravity Ks 0.9783<1.20 仍失败）
+    base = {"wall_height_m": 4, "wall_top_width_m": 1.0, "wall_bottom_width_m": 2.0,
+            "wall_unit_weight_kN_m3": 20, "layers": LAY_E, "water_depth_m": 6,
+            "surcharge_kPa": 10, "base_friction": 0.5, "base_cohesion_kPa": 0,
+            "required_overturn": 0.5, "required_sliding": 0.5}
+    r = gravity_stability(base)
+    assert not r.passed
+    assert r.results["Ks_slide"] == pytest.approx(0.9783, abs=0.001)
+    hv = pit_heave({"excavation_depth_m": 6, "embed_depth_m": 2, "gamma_bearing_kN_m3": 18,
+                    "cohesion_bearing_kPa": 10, "friction_bearing_deg": 20, "surcharge_kPa": 20,
+                    "required_safety": 0.5})
+    assert hv.results["Kreq"] == pytest.approx(1.60)
+
+
+def test_unified_layer_fields_G3():
+    uni = [{"thickness_m": 6, "unit_weight_kN_m3": 18, "saturated_unit_weight_kN_m3": 19,
+            "cohesion_kPa": 10, "friction_deg": 20}]
+    r = layered_pressure({"layers": uni, "water_depth_m": 6, "excavation_depth_m": 6})
+    assert r.results["cases"]["坑底工况"]["Ea_earth_kN_m"] > 0
+    alias = [{"thickness_m": 6, "gamma_kN_m3": 18, "gamma_sat_kN_m3": 19,
+              "cohesion_kPa": 10, "friction_deg": 20}]
+    ra = layered_pressure({"layers": alias, "water_depth_m": 6, "excavation_depth_m": 6})
+    assert ra.results["cases"]["坑底工况"]["Ea_earth_kN_m"] == pytest.approx(
+        r.results["cases"]["坑底工况"]["Ea_earth_kN_m"])
+    both = [{"thickness_m": 6, "unit_weight_kN_m3": 18, "gamma_kN_m3": 18,
+             "cohesion_kPa": 10, "friction_deg": 20}]
+    with pytest.raises(EngineeringCalcError):
+        layered_pressure({"layers": both, "water_depth_m": 6, "excavation_depth_m": 6})
 
 
 def test_deformation_interface_closed():

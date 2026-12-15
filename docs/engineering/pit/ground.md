@@ -6,10 +6,10 @@
 
 ## 口径（全模块统一）
 
-- 深度自地表向下为正（m）；高程不混填。分层输入有序层表 `[{thickness_m, gamma_kN_m3, cohesion_kPa, friction_deg, gamma_sat_kN_m3|gamma_submerged_kN_m3}]`，层界自 0 累计单调递增，逐层取 Ka/c/γ；水位 `water_depth_m` 为地表下水位埋深，超层表总厚或超工况深度阻断不外推。
+- 深度自地表向下为正（m）；高程不混填。分层输入有序层表统一字段 `[{thickness_m, unit_weight_kN_m3, cohesion_kPa, friction_deg, saturated_unit_weight_kN_m3|gamma_submerged_kN_m3}]`（S86 契约，与 pit_support 同名）；兼容别名映射 `gamma_kN_m3→unit_weight_kN_m3`、`gamma_sat_kN_m3→saturated_unit_weight_kN_m3`（同给二义拒绝，手册声明映射，禁止静默双轨）。层界自 0 累计单调递增，逐层取 Ka/c/γ；水位 `water_depth_m` 为地表下水位埋深，超层表总厚或超工况深度阻断不外推。
 - γw=9.81 kN/m³（全部水压/折算同值，假设明示）。未给 `gamma_sat_kN_m3` 时以天然重度代饱和重度并声明，γ′ 非正阻断。
 - 水土口径 `water_soil_mode`：`split` 分算（Ka·σv′ 与 γw·h_water 分开列示，超载 q 仅进 σ′ 一次，禁止 σv·Ka+全水压重复计压）；`combined` 合算（Ka·σv，静水压不单列）。拉裂深度以上负压截零（`layer_trace.tension_crack_m`），不得全高积分。
-- 限值/安全系数全部入参；筛查默认值在 `assumptions` 明示为筛查默认非条文；待核项计入 `passed=False`（追加失败 check 或 raise），不得以待核冒充通过。本模块全部输出为筛查/比选级，不构成正式设计、安全签认或施工图。
+- 限值/安全系数全部入参且防放水封底：有效限值 = max(输入, 筛查下限)（slope/土钉 1.25、隆起 1.60、重力抗倾覆 1.30/抗滑移 1.20、岩锚/预应力 1.50、挖孔桩承载 1.0），输入 0.5 等更小值不得降低下限（adf G1 复现锁定）。筛查默认值在 `assumptions` 明示为筛查默认非条文。关键待核（锁定力、承载、变形核实）抛错阻断；非恒假：cement 宽度判据缺失仅 `width_ratio_pending` 标志而不以恒假 check 冒充失败（G2）。本模块全部输出为筛查/比选级，不构成正式设计、安全签认或施工图。
 
 ## 计算项与适用域
 
