@@ -40,9 +40,46 @@ LONG_TEXT = (
 )
 
 MARGIN_PT = 2.5 * 72.0 / 2.54
+
+
+def _bbox_backend_available() -> bool:
+    """词框后端可用性（S60.1）：pdftotext -bbox 或 pdfplumber 任一可用即可测。
+
+    pdftotext 可用性须实测 -bbox 词框冒烟，而非仅 shutil.which ——
+    Xpdf 无 -bbox 输出时 which 非空但词框不可用，须走 pdfplumber 兜底。
+    """
+    import importlib.util
+
+    if importlib.util.find_spec("pdfplumber") is not None:
+        return True
+    if shutil.which("pdftotext") is None:
+        return False
+    # 无 pdfplumber 时仅在 pdftotext -bbox 实测可用时才认为后端可用
+    try:
+        import subprocess as _sp
+        import tempfile as _tf
+
+        from tenderblueprint.cli import _minimal_smoke_pdf
+
+        with _tf.TemporaryDirectory(prefix="tb-bbox-avail-") as _tmp:
+            _pdf = Path(_tmp) / "smoke.pdf"
+            _pdf.write_bytes(_minimal_smoke_pdf())
+            _proc = _sp.run(
+                [shutil.which("pdftotext"), "-bbox", str(_pdf), "-"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
+        return _proc.returncode == 0 and "<word" in (_proc.stdout or "")
+    except Exception:
+        return False
+
+
 NEEDS_TYPST_PDFTEXT = pytest.mark.skipif(
-    shutil.which("typst") is None or shutil.which("pdftotext") is None,
-    reason="需要 typst 与 pdftotext(Poppler) 做 PDF 几何复核",
+    shutil.which("typst") is None or not _bbox_backend_available(),
+    reason="需要 typst 与 pdftotext -bbox 或 pdfplumber 词框后端做 PDF 几何复核",
 )
 
 

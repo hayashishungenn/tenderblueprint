@@ -140,9 +140,13 @@ def test_unsupported_dwg_is_recorded(tmp_path) -> None:
     (project / "input" / "drawing.dwg").write_bytes(b"AC1032 unknown binary")
     summary = index_inputs(project)
     assert summary["unparseable"]
-    assert summary["unparseable"][0]["type"] == "other"
+    # S60.3：DWG 登记为自身类型 dwg（不再归 other），默认仍 unsupported；
+    # 几何索引须 --drawings --convert-dwg（需本机转换器）。
+    assert summary["unparseable"][0]["type"] == "dwg"
+    assert summary["unparseable"][0]["status"] == "unsupported"
     sources = json.loads((project / "data" / "sources.json").read_text(encoding="utf-8"))
     assert sources[0]["status"] == "unparseable"
+    assert sources[0]["type"] == "dwg"
 
 
 @needs_typst

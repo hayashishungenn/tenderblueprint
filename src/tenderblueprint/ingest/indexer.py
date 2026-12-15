@@ -50,6 +50,8 @@ TYPE_BY_SUFFIX = {
     ".markdown": "markdown",
     ".dxf": "dxf",
     ".ifc": "ifc",
+    ".dwg": "dwg",
+    ".zip": "zip",
     **{s: "image" for s in IMAGE_SUFFIXES},
 }
 
@@ -94,9 +96,19 @@ def detect_type(path: Path) -> str:
             return "pptx"
         if any(name.startswith("xl/") for name in names):
             return "xlsx"
-        return "other"
+        # S60.3：非 OOXML 的普通 zip 登记为 zip（.zip 后缀或任意 zip 容器），
+        # 供 --unpack-zip 安全解包；OOXML 已在上文按内容判别。
+        if suffix == ".zip":
+            return "zip"
+        return "zip"
     if suffix == ".dwg":
-        return "other"  # DWG 明确不支持，登记为其他并要求导出
+        # S60.3：DWG 登记为自身类型，默认不支持解析（unsupported）；
+        # --convert-dwg 时经 drawings 管线转换索引，许可门禁不变。
+        return "dwg"
+    if suffix == ".zip":
+        # S60.3：普通 zip（非 OOXML 容器）登记为 zip 类型；
+        # --unpack-zip 时安全解包后派生成员参与正常管线。
+        return "zip"
     return TYPE_BY_SUFFIX.get(suffix, "other")
 
 
@@ -492,6 +504,36 @@ def _extract_other(path: Path) -> dict:
     }
 
 
+def _extract_zip_member(path: Path) -> dict:
+    """zip 派生成员不支持的类型登记（成员本身不递归解包）。"""
+    return _extract_other(path)
+
+
+def _extract_dwg_placeholder(path: Path, *, convert_dwg: bool = False) -> dict:
+    """DWG 默认不支持解析；--convert-dwg 时由 drawings 管线转换索引。
+
+    索引层只登记 unsupported 与转换提示，转换在 drawings 阶段完成；
+    此处不静默假装已读，许可门禁在 dwg_adapter 内。
+    """
+    note = (
+        "DWG 不直接解析；可用 ingest --drawings --convert-dwg "
+        "经用户自备转换器（LibreDWG/ODA）转 DXF 后做几何索引"
+        if convert_dwg
+        else "DWG 不直接解析；如需几何索引可用 ingest --drawings --convert-dwg（需本机转换器）"
+    )
+    return {"parser": "none", "status": "unsupported", "text_chars": 0, "notes": [note]}
+
+
+def _extract_zip_placeholder(path: Path, *, unpack_zip: bool = False) -> dict:
+    """普通 zip 默认只登记盘点；--unpack-zip 时成员在索引后解包派生。"""
+    note = (
+        "ZIP 压缩包已登记；成员已安全解包至 analysis/unpacked/ 后派生登记"
+        if unpack_zip
+        else "ZIP 压缩包仅登记盘点；可用 ingest --unpack-zip 安全解包后参与解析"
+    )
+    return {"parser": "none", "status": "unsupported", "text_chars": 0, "notes": [note]}
+
+
 def _extract_legacy_converted(
     path: Path, out_dir: Path, converted_dir: Path, root: Path
 ) -> dict:
@@ -577,6 +619,8 @@ def index_inputs(
     ocr_base_url: str | None = None,
     ocr_transport: object | None = None,
     convert_legacy: bool = False,
+    unpack_zip: bool = False,
+    convert_dwg: bool = False,
 ) -> dict:
     """索引 ``input/`` 并提取文本层。
 
@@ -586,6 +630,10 @@ def index_inputs(
     ``convert_legacy`` 为真时，旧版 ``.doc``/``.ppt``/``.xls`` 经本机
     LibreOffice 隔离转换到 ``analysis/converted/`` 后复用现代提取器；
     未装 LibreOffice 或转换失败时维持 ``unsupported`` 并记录原因。
+    ``unpack_zip`` 为真时，普通 ``.zip`` 经安全解包到
+    ``analysis/unpacked/`` 后派生成员登记参与正常管线（不递归嵌套）；
+    ``convert_dwg`` 为真时 DWG 在索引层登记转换提示，实际转换与
+    几何索引由 ``--drawings`` 管线完成（许可门禁在 dwg_adapter）。
     """
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="ingest"):
@@ -677,6 +725,10 @@ def index_inputs(
                     extracted = _extract_legacy_converted(
                         path, out_dir, root / "analysis" / "converted", root
                     )
+                elif file_type == "dwg":
+                    extracted = _extract_dwg_placeholder(path, convert_dwg=convert_dwg)
+                elif file_type == "zip":
+                    extracted = _extract_zip_placeholder(path, unpack_zip=unpack_zip)
                 else:
                     extracted = _extract_other(path)
             except Exception as exc:  # noqa: BLE001 - 单文件失败隔离登记
@@ -705,6 +757,13 @@ def index_inputs(
                 record["converted_from"] = extracted["converted_from"]
                 record["converted_path"] = extracted.get("converted_path")
                 record["converter"] = extracted.get("converter")
+            if extracted.get("origin"):
+                record["origin"] = extracted["origin"]
+                record["parent_source_id"] = extracted.get("parent_source_id")
+                record["parent_path"] = extracted.get("parent_path")
+                record["archive_member"] = extracted.get("archive_member")
+            if extracted.get("member_sha256"):
+                record["member_sha256"] = extracted["member_sha256"]
             if isinstance(extracted.get("page_count"), int):
                 record["page_count"] = extracted["page_count"]
             existing_item = existing.get(rel)
@@ -752,9 +811,159 @@ def index_inputs(
                     }
                 )
 
+        # S60.3 第二阶段：显式 --unpack-zip 时解包派生成员并正常管线登记。
+        zip_report: dict | None = None
+        if unpack_zip:
+            from .archive import unpack_zip_archives
+
+            zip_files = [
+                p for p in files if detect_type(p) == "zip"
+            ]
+            if zip_files:
+                zip_report = unpack_zip_archives(root, zip_files)
+                # 父 zip source_id 索引（按文件名定位）
+                parent_by_name: dict[str, dict] = {}
+                for entry in index_entries:
+                    if str(entry.get("type") or "").lower() == "zip":
+                        parent_by_name[Path(str(entry.get("path") or "")).name] = entry
+                for archive_res in zip_report.get("archives", []):
+                    parent_name = str(archive_res.get("archive") or "")
+                    parent_entry = parent_by_name.get(parent_name) or {}
+                    parent_sid = str(parent_entry.get("source_id") or "")
+                    parent_rel = str(parent_entry.get("path") or "")
+                    for member in archive_res.get("unpacked", []):
+                        member_path = Path(str(member.get("path") or ""))
+                        if not member_path.is_file():
+                            continue
+                        try:
+                            member_rel = member_path.resolve().relative_to(root).as_posix()
+                        except ValueError:
+                            continue
+                        if member_rel in seen_paths:
+                            continue
+                        seen_paths.add(member_rel)
+                        msid = source_id_for(member_rel)
+                        mtype = detect_type(member_path)
+                        mdigest = sha256_file(member_path)
+                        mout_dir = root / "analysis" / "text" / msid
+                        mwork_dir = root / "build" / "ocr" / msid
+                        try:
+                            if mtype == "pdf":
+                                mextracted = _extract_pdf(
+                                    member_path, mout_dir, mwork_dir,
+                                    ocr=do_ocr, ocr_lang=ocr_lang,
+                                    ocr_backend=ocr_backend, ocr_model=ocr_model,
+                                    ocr_base_url=ocr_base_url, ocr_transport=ocr_transport,
+                                )
+                            elif mtype == "docx":
+                                mextracted = _extract_docx(member_path, mout_dir)
+                            elif mtype == "pptx":
+                                mextracted = _extract_pptx(member_path, mout_dir)
+                            elif mtype == "xlsx":
+                                mextracted = _extract_xlsx(member_path, mout_dir)
+                            elif mtype == "dxf":
+                                mextracted = _extract_dxf(member_path, mout_dir)
+                            elif mtype in ("txt", "markdown", "csv"):
+                                mextracted = _extract_text(member_path, mout_dir)
+                            elif mtype == "image":
+                                mextracted = _extract_image(
+                                    member_path, mout_dir, ocr=do_ocr,
+                                    ocr_lang=ocr_lang, ocr_backend=ocr_backend,
+                                    ocr_model=ocr_model, ocr_base_url=ocr_base_url,
+                                    ocr_transport=ocr_transport,
+                                )
+                            elif (
+                                convert_legacy and mtype == "other"
+                                and member_path.suffix.lower() in LEGACY_OFFICE_MAP
+                            ):
+                                mextracted = _extract_legacy_converted(
+                                    member_path, mout_dir,
+                                    root / "analysis" / "converted", root,
+                                )
+                            elif mtype == "dwg":
+                                mextracted = _extract_dwg_placeholder(
+                                    member_path, convert_dwg=convert_dwg
+                                )
+                            elif mtype == "zip":
+                                mextracted = _extract_zip_member(member_path)
+                            else:
+                                mextracted = _extract_other(member_path)
+                        except Exception as exc:  # noqa: BLE001 - 成员失败隔离
+                            mextracted = {
+                                "status": "unparseable", "parser": "unknown",
+                                "text_chars": 0, "notes": [f"解析失败: {exc}"],
+                            }
+                        mextracted["origin"] = "unpacked_zip"
+                        mextracted["parent_source_id"] = parent_sid
+                        mextracted["parent_path"] = parent_rel
+                        mextracted["archive_member"] = str(member.get("member") or "")
+                        try:
+                            mextracted["member_sha256"] = sha256_file(member_path)
+                        except OSError:
+                            mextracted["member_sha256"] = mdigest
+                        mstatus = (
+                            "registered"
+                            if mextracted["status"] in ("text_layer", "parsed", "binary_only", "mixed", "scanned_or_no_text", "empty", "ocr_text", "mixed_ocr")
+                            else "unparseable"
+                        )
+                        mrecord = {
+                            "source_id": msid,
+                            "path": member_rel,
+                            "type": mtype,
+                            "sha256": mdigest,
+                            "status": mstatus,
+                            "extraction_method": mextracted.get("parser"),
+                            "notes": "; ".join(mextracted.get("notes", []))[:500],
+                            "origin": "unpacked_zip",
+                            "parent_source_id": parent_sid,
+                            "parent_path": parent_rel,
+                            "archive_member": str(member.get("member") or ""),
+                            "member_sha256": mextracted.get("member_sha256", ""),
+                        }
+                        if mextracted.get("converted_from"):
+                            mrecord["converted_from"] = mextracted["converted_from"]
+                            mrecord["converted_path"] = mextracted.get("converted_path")
+                            mrecord["converter"] = mextracted.get("converter")
+                        if isinstance(mextracted.get("page_count"), int):
+                            mrecord["page_count"] = mextracted["page_count"]
+                        existing_item = existing.get(member_rel)
+                        if existing_item and existing_item.get("source_id") == msid:
+                            base = dict(existing_item)
+                            base.update(mrecord)
+                            mrecord = base
+                        existing[member_rel] = mrecord
+                        state_inputs[msid] = {
+                            "source_id": msid, "path": member_rel,
+                            "sha256": mdigest, "type": mtype,
+                            "registered_at": utc_now(),
+                        }
+                        mentry = {
+                            "source_id": msid, "path": member_rel, "type": mtype,
+                            "sha256": mdigest, "bytes": member_path.stat().st_size,
+                            "source_status": mstatus, **mextracted,
+                        }
+                        index_entries.append(mentry)
+                        by_type[mtype] = by_type.get(mtype, 0) + 1
+                        by_status[mextracted["status"]] = by_status.get(mextracted["status"], 0) + 1
+                        total_chars += int(mextracted.get("text_chars") or 0)
+                        mpage_ocr = len(mextracted.get("ocr_pages") or [])
+                        total_ocr_pages += mpage_ocr
+                        total_ocr_items += mpage_ocr
+                        if mextracted["status"] in ("unparseable", "parser_missing", "unsupported", "encrypted"):
+                            unparseable.append(
+                                {"path": member_rel, "type": mtype,
+                                 "status": mextracted["status"],
+                                 "notes": mextracted.get("notes", [])}
+                            )
+
         # 已登记但本次不存在的源文件标记 missing
+        # S60.3：unpacked 派生路径不在 input/ 遍历范围内，存在即保留。
         for rel, item in existing.items():
             if rel not in seen_paths:
+                if str(item.get("origin") or "") == "unpacked_zip":
+                    unpacked_path = root / rel
+                    if unpacked_path.is_file():
+                        continue
                 item["status"] = "missing"
                 item.setdefault("notes", "")
                 item["notes"] = (item["notes"] + "; 输入文件未找到").strip("; ")
@@ -791,6 +1000,15 @@ def index_inputs(
             "ocr_engine": ocr_engine,
             "unparseable": unparseable,
             "sources": index_entries,
+            "zip_unpacked": (
+                {
+                    "archives": zip_report.get("summary", {}).get("archives", 0),
+                    "unpacked_files": zip_report.get("summary", {}).get("unpacked_files", 0),
+                    "blocked_entries": zip_report.get("summary", {}).get("blocked_entries", 0),
+                }
+                if zip_report is not None
+                else None
+            ),
         }
         atomic_write_json(root / "analysis" / "index.json", summary)
         return summary

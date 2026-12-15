@@ -531,16 +531,35 @@ def _empty_detail(source_id: str, rel_path: str, status: str) -> dict:
     }
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def extract_drawings(
     project_dir: Path,
     sources: list[str] | None = None,
     write_report: bool = True,
+    *,
+    convert_dwg: bool = False,
+    dwg_converter: str | Path | None = None,
+    dwg_tool: str = "auto",
+    dwg_commercial_license_confirmed: bool = False,
 ) -> dict:
     """抽取项目 DXF 的几何索引，返回报告并（可选）写入 analysis/drawings/。
 
     sources 为 source_id 或相对路径（如 input/plan.dxf）过滤列表；
     None 表示全部符合条件的 DXF 源。返回值含完整实体明细；
     写入的 analysis/drawings/index.json 为汇总与每源摘要（不含实体明细）。
+
+    ``convert_dwg`` 为真时（S60.3），对索引中 ``type == "dwg"`` 的来源
+    经 ``interchange.dwg_adapter`` 转换到 ``analysis/converted/dwg/``
+    后按既有 DXF 管线索引；无可用转换器时显式登记
+    ``dwg_conversion_unavailable`` 不崩溃。转换许可门禁与
+    ``measurement_allowed=false`` 不变。
     """
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="extract-drawings"):
@@ -606,18 +625,141 @@ def extract_drawings(
 
         report_sources: list[dict] = []
         errors: list[dict] = []
+        dwg_unavailable_count = 0
+        dwg_converted_count = 0
+
+        # S60.3 DWG 前置转换：convert_dwg 时把 dwg 来源转 DXF 并合入待索引列表，
+        # 转换产物按源 SHA-256 缓存至 analysis/converted/dwg/，绝不写 input/。
+        entries_to_index: list[dict] = []
+        if convert_dwg:
+            from ..interchange.dwg_adapter import DwgAdapterError, convert_dwg_to_dxf
+
+            for entry in index_sources:
+                if not isinstance(entry, dict):
+                    continue
+                if str(entry.get("type") or "").lower() != "dwg":
+                    continue
+                dwg_sid = str(entry.get("source_id") or "")
+                dwg_rel = str(entry.get("path") or "")
+                if wanted is not None and dwg_sid not in wanted and dwg_rel not in wanted:
+                    continue
+                dwg_abs = root / dwg_rel
+                try:
+                    dwg_abs.resolve().relative_to(root)
+                except ValueError:
+                    entries_to_index.append(entry)
+                    continue
+                if not dwg_abs.is_file():
+                    entries_to_index.append(entry)
+                    continue
+                try:
+                    dwg_sha = _sha256_file(dwg_abs)
+                except OSError:
+                    entries_to_index.append(entry)
+                    continue
+                cache_dir = root / "analysis" / "converted" / "dwg" / dwg_sha[:16]
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                cached_dxf = cache_dir / (dwg_abs.stem + ".dxf")
+                conv: dict | None = None
+                conv_error: str | None = None
+                conv_code: str | None = None
+                if cached_dxf.is_file() and cached_dxf.stat().st_size > 0:
+                    conv = {
+                        "dxf_path": str(cached_dxf),
+                        "tool": {"name": "cached", "kind": "cache"},
+                        "cached": True,
+                    }
+                else:
+                    try:
+                        conv = convert_dwg_to_dxf(
+                            dwg_abs,
+                            cache_dir,
+                            tool=dwg_tool,
+                            tool_path=dwg_converter,
+                            commercial_license_confirmed=dwg_commercial_license_confirmed,
+                        )
+                    except DwgAdapterError as exc:
+                        conv_error = str(exc)
+                        conv_code = exc.code
+                    except Exception as exc:
+                        conv_error = str(exc)
+                        conv_code = "conversion_failed"
+                if conv is None or not Path(str(conv.get("dxf_path") or "")).is_file():
+                    dwg_unavailable_count += 1
+                    unavail_detail = _empty_detail(dwg_sid, dwg_rel, "error")
+                    unavail_detail["dwg_conversion_unavailable"] = True
+                    unavail_detail["converted_from_source_id"] = dwg_sid
+                    unavail_detail["scale"] = dict(_SCALE_UNVERIFIED)
+                    unavail_detail["notes"] = [
+                        "dwg_conversion_unavailable: "
+                        + (f"{conv_code}: {conv_error}" if conv_error else "转换器未生成 DXF")
+                        + "；measurement_allowed=false"
+                    ]
+                    unavail_detail["errors"] = [
+                        {
+                            "source_id": dwg_sid,
+                            "path": dwg_rel,
+                            "code": "dwg_conversion_unavailable",
+                            "message": unavail_detail["notes"][0],
+                        }
+                    ]
+                    errors.append(dict(unavail_detail["errors"][0]))
+                    report_sources.append(unavail_detail)
+                    continue
+                dwg_converted_count += 1
+                try:
+                    conv_rel = Path(str(conv["dxf_path"])).resolve().relative_to(root).as_posix()
+                except ValueError:
+                    conv_rel = str(conv.get("dxf_path") or "")
+                synthetic = {
+                    **entry,
+                    "type": "dxf",
+                    "path": conv_rel,
+                    "source_id": dwg_sid,
+                    "source_status": "registered",
+                    "status": "parsed",
+                    "converted_from_source_id": dwg_sid,
+                    "converted_from_path": dwg_rel,
+                    "converter": (conv.get("tool") or {}).get("name") if isinstance(conv, dict) else None,
+                    "measurement_allowed": False,
+                    "_dwg_conv": conv,
+                }
+                entries_to_index.append(synthetic)
 
         for entry in index_sources:
             if not isinstance(entry, dict):
                 continue
             if str(entry.get("type") or "").lower() != "dxf":
                 continue
+            entries_to_index.append(entry)
+        # 按 path+source_id 去重（dwg 合成项 path 为转换后 dxf，与原 dxf 不冲突）
+        _seen_keys: set[tuple[str, str]] = set()
+        _deduped: list[dict] = []
+        for _e in entries_to_index:
+            _k = (str(_e.get("source_id") or ""), str(_e.get("path") or ""))
+            if _k in _seen_keys:
+                continue
+            _seen_keys.add(_k)
+            _deduped.append(_e)
+        entries_to_index = _deduped
+
+        for entry in entries_to_index:
             source_id = str(entry.get("source_id") or "")
             rel_path = str(entry.get("path") or "")
             if wanted is not None and source_id not in wanted and rel_path not in wanted:
-                continue
+                # DWG 合成项 path 为转换后路径，wanted 按原 dwg 路径过滤时
+                # 经 converted_from_path 交叉命中
+                if str(entry.get("converted_from_path") or "") not in wanted:
+                    continue
 
             detail = _empty_detail(source_id, rel_path, "ok")
+            # S60.3：DWG 转换溯源字段（合成 DXF 项）
+            if entry.get("converted_from_source_id"):
+                detail["converted_from_source_id"] = entry["converted_from_source_id"]
+                detail["converted_from_path"] = entry.get("converted_from_path")
+                detail["converter"] = entry.get("converter")
+                detail["measurement_allowed"] = False
+                detail["scale"] = dict(_SCALE_UNVERIFIED)
 
             def record_error(code: str, message: str, **extra) -> None:
                 item = {
@@ -871,6 +1013,9 @@ def extract_drawings(
                 sum((d.get("unsupported_types") or {}).values()) for d in report_sources
             ),
             "errors": len(errors),
+            # S60.3 DWG 转换汇总（未开启 convert_dwg 时为 0）
+            "dwg_converted": dwg_converted_count if convert_dwg else 0,
+            "dwg_conversion_unavailable": dwg_unavailable_count if convert_dwg else 0,
         }
         report = {
             "status": "ok" if not errors else "partial",

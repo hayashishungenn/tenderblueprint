@@ -65,8 +65,8 @@ NEEDS_BENCHMARK_FONTS = pytest.mark.skipif(
     reason="需要示例配置字体（SimSun/SimHei/Source Han Sans 或 CI 适配的 Noto CJK）",
 )
 NEEDS_PDFTOTEXT = pytest.mark.skipif(
-    shutil.which("pdftotext") is None,
-    reason="需要 pdftotext(Poppler) 做 PDF 排版几何复核",
+    shutil.which("pdftotext") is None and importlib.util.find_spec("pdfplumber") is None,
+    reason="需要 pdftotext -bbox 或 pdfplumber 词框后端做 PDF 排版几何复核（S60.1）",
 )
 
 

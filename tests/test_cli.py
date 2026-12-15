@@ -131,7 +131,15 @@ def test_doctor_pdftotext_xpdf_bbox_warn(tmp_path) -> None:
     assert check["bbox_words"] == []
     assert "未产生词框" in check["detail"]
     assert "docs/compatibility.md" in check["detail"]
-    assert "排版词框检查不可用" in check["detail"]
+    # S60.1：Xpdf 无词框时 pdfplumber 兜底可用则 detail 标注 fallback；
+    # 兜底不可用时仍须明示排版词框检查不可用。
+    import importlib.util
+
+    if importlib.util.find_spec("pdfplumber") is not None:
+        assert "fallback=pdfplumber" in check["detail"]
+        assert check.get("fallback") == "pdfplumber"
+    else:
+        assert "排版词框检查不可用" in check["detail"]
 
 
 def test_minimal_smoke_pdf_pypdf_reads_one_page() -> None:
@@ -152,7 +160,14 @@ def test_doctor_pdftotext_missing_warn(tmp_path, monkeypatch) -> None:
     assert check["status"] == "warn"
     assert check["version"] is None
     assert check["word_count"] == 0
-    assert "排版词框检查不可用" in check["detail"]
+    # S60.1：pdftotext 缺失但 pdfplumber 可用时 detail 须标注兜底路径；
+    # 双后端均缺失才断言不可用（fail-closed 口径不变）。
+    import importlib.util
+
+    if importlib.util.find_spec("pdfplumber") is not None:
+        assert "fallback=pdfplumber" in check["detail"]
+    else:
+        assert "排版词框检查不可用" in check["detail"]
 
 
 

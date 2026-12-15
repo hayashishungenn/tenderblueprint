@@ -48,6 +48,32 @@ SCORING_KEYWORDS = (
     "评审因素",
     "评分标准",
     "扣分",
+    # S60.2：真实招标常见评分表列头/横幅（中英双语、权重与满分口径）
+    "评审内容",
+    "评审标准",
+    "评审办法",
+    "评价因素",
+    "评价指标",
+    "打分标准",
+    "权重",
+    "最高分",
+    "满分",
+    "评分细则",
+    "技术标",
+    "商务标",
+    "评分办法",
+    "评审要素",
+    "考核内容",
+)
+
+# 英文评分词根（大小写无关、词边界匹配，避免普通英文子串误报）。
+_EN_SCORING_RE = re.compile(
+    r"\b(score|scores|scoring|weight|weights|criteria|criterion|points|evaluation|evaluations|rated|rating)\b",
+    re.IGNORECASE,
+)
+# 数据行分值模式：数字 + 分/%/pts（组合判定用，单独出现不构成评分表）。
+_SCORE_VALUE_CELL_RE = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:分|%|pts?\b|points?\b)", re.IGNORECASE
 )
 
 _TABLE_SETTINGS = {
@@ -128,9 +154,58 @@ def _header_key(texts: list[str]) -> str:
     return "\x1f".join(_normalize_text(t) for t in texts)
 
 
-def _is_scoring_header(header_text: list[str]) -> bool:
-    joined = " ".join(header_text)
-    return any(keyword in joined for keyword in SCORING_KEYWORDS)
+def _header_has_scoring_keyword(header_text: list[str]) -> bool:
+    joined = " ".join(_normalize_text(t) for t in header_text)
+    if any(keyword in joined for keyword in SCORING_KEYWORDS):
+        return True
+    # 英文词根按词边界匹配（避免普通英文子串误报，如 "scoreboard" 普通语境仍可疑但需人工复核）
+    return bool(_EN_SCORING_RE.search(joined))
+
+
+def _score_value_row_count(rows: list[list[dict]] | None) -> int:
+    """数据行中含分值模式（数字+分/%/pts）单元格的行数（组合判定用）。"""
+    if not rows:
+        return 0
+    count = 0
+    for row in rows:
+        if any(
+            _SCORE_VALUE_CELL_RE.search(_normalize_text(cell.get("text", "")))
+            for cell in row
+        ):
+            count += 1
+    return count
+
+
+def _is_scoring_header(
+    header_text: list[str], rows: list[list[dict]] | None = None
+) -> bool:
+    """评分表头判定（S60.2 增强，向后兼容）。
+
+    先查规范化表头关键词；未命中再结合横幅标题行/次行表头与数据行
+    分值模式组合判定：横幅行为首行仅一个非空单元格且横跨多列（或全部
+    文本集中一格）含评分词，或前两行任一行含评分词且至少两行数据含
+    分值模式。普通设备参数表（无评分词、分值模式仅偶发）不误报。
+    ``rows`` 为物理表全部行（含表头行）；缺省时仅按表头判定。
+    """
+    if _header_has_scoring_keyword(header_text):
+        return True
+    if not rows:
+        return False
+    # 横幅标题行：首行单个非空横幅含评分词（合并标题行场景）
+    if rows:
+        first_row = rows[0]
+        non_empty = [c for c in first_row if _normalize_text(c.get("text", ""))]
+        if len(non_empty) == 1 and _header_has_scoring_keyword(
+            [non_empty[0].get("text", "")]
+        ):
+            return True
+    # 次行表头（最多前 2 行）命中评分词 + 至少两行数据含分值模式
+    for idx in range(min(2, len(rows))):
+        row_texts = [_normalize_text(c.get("text", "")) for c in rows[idx]]
+        if _header_has_scoring_keyword(row_texts):
+            if _score_value_row_count(rows[2:]) >= 2:
+                return True
+    return False
 
 
 _PURE_NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)$")
@@ -353,7 +428,7 @@ def _build_physical_table(
     header_rows = list(range(header_count)) if rows else []
     header_text = _normalized_header_text(rows, header_rows, column_count)
     header_row_texts = [_row_texts(rows[idx]) for idx in header_rows]
-    scoring = _is_scoring_header(header_text)
+    scoring = _is_scoring_header(header_text, rows)
     confidence = "high" if strategy == "lines" else "low"
 
     bbox_for_hash = table_bbox

@@ -17,6 +17,7 @@ T09 `requirements/addendum.py` 校验。
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from ..workflow.state import (
@@ -45,6 +46,40 @@ ADDENDUM_KEYWORDS = (
     "变更公告",
     "招标文件澄清",
     "补遗书",
+    # S60.2 扩充：真实招标答疑/澄清/变更类常见用语（子串匹配，中文无词边界）
+    "答疑纪要",
+    "澄清函",
+    "技术澄清",
+    "招标补充",
+    "变更通知",
+    "更正公告",
+    "问题回复",
+    "答疑文件",
+    "澄清文件",
+    "补充文件",
+    "修改函",
+    "更正通知",
+)
+# 英文关键词（词边界正则，防止子串误报；matched_terms 记录规范化小写词形）。
+# 短词 qa/q&a 须带答疑语境（标题/编号/冒号引导），避免说明书 QA 误报；
+# rfi 保留词边界（招标 RFI 高频且误报面窄）。
+ADDENDUM_EN_KEYWORDS = (
+    "addendum",
+    "addenda",
+    "clarification",
+    "amendment",
+    "corrigendum",
+    "rfi",
+    "minutes",
+)
+_EN_KEYWORD_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(t) for t in ADDENDUM_EN_KEYWORDS) + r")\b",
+    re.IGNORECASE,
+)
+# q&a / qa 语境模式：标题行、编号或冒号引导（非正文孤立缩写）。
+_EN_QA_RE = re.compile(
+    r"(?:^|\n)\s*(?:q\s*&\s*a|qa)\b(?:\s*[:：#\-—(]|[\s:：]\s*(?:答疑|澄清|问题|回复|清单|汇总))",
+    re.IGNORECASE,
 )
 # 兼容别名
 ADDENDUM_TERMS = ADDENDUM_KEYWORDS
@@ -57,10 +92,12 @@ NOT_IMPLEMENTED = [
 ]
 
 # 处理type：有文本层/可经索引文本定位的源。md 为 markdown 的兼容写法。
+# S60.2：纳入 xlsx（答疑汇总表常见形态，经索引 workbook 摘要扫描）。
 ELIGIBLE_TYPES = {
     "pdf",
     "docx",
     "pptx",
+    "xlsx",
     "txt",
     "markdown",
     "md",
@@ -69,7 +106,8 @@ ELIGIBLE_TYPES = {
 }
 
 # 首段文本扫描上限（字符）：分页源取第一段有文本页，单文件源取文档开头。
-FIRST_TEXT_CHARS = 4000
+# S60.2：4000 -> 8000，覆盖长封面/目录后再出现正文标题的真实文件。
+FIRST_TEXT_CHARS = 8000
 # first_page_excerpt 上限（字符），禁止超长。
 EXCERPT_CHARS = 500
 
@@ -87,8 +125,132 @@ _CONVENTIONAL_TEXT = {
     "md": ("source.txt", "document.txt"),
     "csv": ("source.txt", "document.txt"),
     "image": ("image.ocr.txt", "source.txt"),
+    "xlsx": ("sheet-head.txt", "source.txt", "document.txt"),
     "pdf": (),
 }
+
+
+def _en_keyword_hits(text: str) -> list[str]:
+    """英文补遗关键词命中（词边界，小写规范化，去重保序）。
+
+    ``qa``/``q&a`` 须带答疑语境模式（见 ``_EN_QA_RE``），避免说明书中
+    孤立 QA 标题误报；命中时规范化记为 ``q&a``。
+    """
+    hits: list[str] = []
+    for match in _EN_KEYWORD_RE.finditer(text or ""):
+        word = match.group(0).lower()
+        if word not in hits:
+            hits.append(word)
+    if _EN_QA_RE.search(text or "") and "q&a" not in hits:
+        hits.append("q&a")
+    return hits
+
+
+def _xlsx_sheet_head_text(
+    root: Path, source_id: str, entry: dict
+) -> tuple[str, str]:
+    """读取 xlsx 首表表头文本（S60.2 sheet_head 通道）。
+
+    优先索引 entry 内已登记的 sheets 名称与 workbook 摘要；
+    其次约定 sheet-head.txt；最后解析工作簿前 3 行单元格文本拼串。
+    仅读项目内已索引路径，解析失败返回空串不抛异常。
+    返回 (文本, text_path 相对路径或空)。
+    """
+    # 1) 约定头文本文件（索引器/后续管线写入时优先）
+    sid_dir = root / "analysis" / "text" / source_id
+    for filename in ("sheet-head.txt", "source.txt"):
+        candidate = sid_dir / filename
+        if candidate.is_file():
+            try:
+                text = candidate.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                text = ""
+            if text.strip():
+                return text, candidate.relative_to(root).as_posix()
+    # 2) 索引 workbook 摘要：sheets 名称拼接（至少覆盖表名命中）
+    sheets = entry.get("sheets")
+    names: list[str] = []
+    if isinstance(sheets, list):
+        for item in sheets:
+            if isinstance(item, dict) and item.get("name"):
+                names.append(str(item["name"]))
+            elif isinstance(item, str):
+                names.append(item)
+    # 名称与表头正文合并：表名命中与首行表头命中均走 sheet_head 通道，
+    # 避免仅表名拼接时漏掉正文型答疑表头。
+    head_text = ""
+    head_path = ""
+    raw_path_early = entry.get("path")
+    if isinstance(raw_path_early, str) and raw_path_early.strip():
+        try:
+            resolved_early, _rel_early = _resolve_text_path(root, raw_path_early)
+        except Exception:
+            resolved_early = None
+        if resolved_early is not None and resolved_early.is_file():
+            try:
+                import openpyxl as _op
+
+                _wb = _op.load_workbook(
+                    str(resolved_early), read_only=True, data_only=True
+                )
+                try:
+                    if _wb.worksheets:
+                        _sheet = _wb.worksheets[0]
+                        _lines: list[str] = [str(_sheet.title)]
+                        for _ri, _row in enumerate(_sheet.iter_rows(values_only=True)):
+                            if _ri >= 3:
+                                break
+                            _lines.append(
+                                "\t".join("" if v is None else str(v) for v in _row)
+                            )
+                        head_text = "\n".join(_lines)
+                finally:
+                    try:
+                        _wb.close()
+                    except Exception:
+                        pass
+            except Exception:
+                head_text = ""
+    combined = "\n".join([n for n in names if n] + ([head_text] if head_text else []))
+    if combined.strip():
+        return combined, head_path
+    # 3) 直接解析工作簿前 3 行（仅首表，限量读取）
+    raw_path = entry.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return "", ""
+    try:
+        resolved, _rel = _resolve_text_path(root, raw_path)
+    except Exception:
+        resolved = None
+    if resolved is None or not resolved.is_file():
+        return "", ""
+    try:
+        import openpyxl
+
+        workbook = openpyxl.load_workbook(
+            str(resolved), read_only=True, data_only=True
+        )
+    except Exception:
+        return "", ""
+    try:
+        if not workbook.worksheets:
+            return "", ""
+        sheet = workbook.worksheets[0]
+        lines: list[str] = [str(sheet.title)]
+        for row_idx, row in enumerate(sheet.iter_rows(values_only=True)):
+            if row_idx >= 3:
+                break
+            lines.append(
+                "\t".join("" if v is None else str(v) for v in row)
+            )
+        return "\n".join(lines), ""
+    except Exception:
+        return "", ""
+    finally:
+        try:
+            workbook.close()
+        except Exception:
+            pass
 
 
 class AddendumExtractError(RuntimeError):
@@ -439,21 +601,57 @@ def extract_addendum_candidates(
             errors.extend(source_errors)
 
             filename_terms = [t for t in ADDENDUM_KEYWORDS if t in rel_path]
+            filename_en = _en_keyword_hits(rel_path)
             first_text = segments[0]["text"] if segments else ""
             scan_text = first_text[:FIRST_TEXT_CHARS]
             text_terms = [t for t in ADDENDUM_KEYWORDS if t in scan_text]
-            matched_set = set(filename_terms) | set(text_terms)
-            if not matched_set:
+            text_en = _en_keyword_hits(scan_text)
+            # S60.2：xlsx 首表表头通道（sheet_head），与普通文本段独立定位。
+            sheet_head_text = ""
+            sheet_head_path = ""
+            sheet_terms: list[str] = []
+            sheet_en: list[str] = []
+            if type_name == "xlsx" and not segments:
+                sheet_head_text, sheet_head_path = _xlsx_sheet_head_text(
+                    root, source_id, entry
+                )
+                if sheet_head_text:
+                    head_scan = sheet_head_text[:FIRST_TEXT_CHARS]
+                    sheet_terms = [
+                        t for t in ADDENDUM_KEYWORDS if t in head_scan
+                    ]
+                    sheet_en = _en_keyword_hits(head_scan)
+            matched_set = (
+                set(filename_terms)
+                | set(text_terms)
+                | set(sheet_terms)
+            )
+            matched_en = list(
+                dict.fromkeys(filename_en + text_en + sheet_en)
+            )
+            if not matched_set and not matched_en:
                 continue
             matched_terms = [t for t in ADDENDUM_KEYWORDS if t in matched_set]
+            matched_terms = matched_terms + [
+                t for t in matched_en if t not in matched_terms
+            ]
 
             match_locations: list[str] = []
-            if filename_terms:
+            if filename_terms or filename_en:
                 match_locations.append("filename")
-            if text_terms:
+            if text_terms or text_en:
                 match_locations.append("text")
+            if sheet_terms or sheet_en:
+                match_locations.append("sheet_head")
+            # match_channel（S60.2）：以首个命中通道定位，供人工复核。
+            if filename_terms or filename_en:
+                match_channel = "filename"
+            elif sheet_terms or sheet_en:
+                match_channel = "sheet_head"
+            else:
+                match_channel = "text_head"
 
-            has_text = bool(segments)
+            has_text = bool(segments) or bool(sheet_head_text)
             text_chars = _coerce_positive_int(entry.get("text_chars"))
             if text_chars is None:
                 text_chars = sum(len(s["text"]) for s in segments)
@@ -469,11 +667,21 @@ def extract_addendum_candidates(
                     "text_chars": text_chars,
                     "matched_terms": matched_terms,
                     "match_locations": match_locations,
+                    "match_channel": match_channel,
                     "evidence_pages": [
                         {"page": s["page"], "text_path": s["text_path"]}
                         for s in segments
-                    ],
-                    "first_page_excerpt": first_text.strip()[:EXCERPT_CHARS]
+                    ]
+                    + (
+                        [{"page": 1, "text_path": sheet_head_path}]
+                        if sheet_head_path and not segments
+                        else []
+                    ),
+                    "first_page_excerpt": (
+                        first_text.strip()[:EXCERPT_CHARS]
+                        if first_text.strip()
+                        else sheet_head_text.strip()[:EXCERPT_CHARS]
+                    )
                     if has_text
                     else "",
                     "ocr_pages": ocr_pages,

@@ -133,13 +133,37 @@ def _minimal_smoke_pdf() -> bytes:
     return bytes(out)
 
 
+def _pdfplumber_fallback_state() -> tuple[bool, str]:
+    """探测 pdfplumber 词框兜底可用性（S60.1），返回 (可用, 说明)。"""
+    try:
+        import pdfplumber
+
+        return True, f"pdfplumber {getattr(pdfplumber, '__version__', 'unknown')}"
+    except Exception as exc:
+        return False, f"pdfplumber 不可用（{exc}）"
+
+
 def _pdftotext_check() -> dict:
     exe = shutil.which("pdftotext")
     if not exe:
+        fb_ok, fb_text = _pdfplumber_fallback_state()
+        if fb_ok:
+            return _check(
+                "optional:pdftotext:bbox",
+                "warn",
+                f"未安装 pdftotext（{PDFTEXT_BBOX_GUIDANCE}）；"
+                f"fallback=pdfplumber（{fb_text}），排版词框检查可用（兜底路径）",
+                required=False,
+                version=None,
+                path=None,
+                bbox_words=[],
+                word_count=0,
+                fallback="pdfplumber",
+            )
         return _check(
             "optional:pdftotext:bbox",
             "warn",
-            f"未安装 pdftotext，{PDFTEXT_BBOX_GUIDANCE}；排版词框检查不可用",
+            f"未安装 pdftotext，{PDFTEXT_BBOX_GUIDANCE}；排版词框检查不可用（{fb_text}）",
             required=False,
             version=None,
             path=None,
@@ -174,15 +198,19 @@ def _pdftotext_check() -> dict:
                 timeout=30,
             )
     except Exception as exc:
+        fb_ok, fb_text = _pdfplumber_fallback_state()
+        extra = {"fallback": "pdfplumber"} if fb_ok else {}
+        fb_note = f"；fallback=pdfplumber（{fb_text}），排版词框检查可用（兜底路径）" if fb_ok else f"；{fb_text}，排版词框检查不可用"
         return _check(
             "optional:pdftotext:bbox",
             "warn",
-            f"{version_text}；pdftotext -bbox 无法执行（{exc}），{PDFTEXT_BBOX_GUIDANCE}",
+            f"{version_text}；pdftotext -bbox 无法执行（{exc}），{PDFTEXT_BBOX_GUIDANCE}{fb_note}",
             required=False,
             version=version,
             path=exe,
             bbox_words=[],
             word_count=0,
+            **extra,
         )
     stdout = proc.stdout or ""
     words = [
@@ -198,16 +226,20 @@ def _pdftotext_check() -> dict:
     if proc.returncode != 0 or "<word" not in stdout or not words:
         err = (proc.stderr or "").strip().splitlines()
         err_text = f"；{err[0].strip()}" if err else ""
+        fb_ok, fb_text = _pdfplumber_fallback_state()
+        extra = {"fallback": "pdfplumber"} if fb_ok else {}
+        fb_note = f"；fallback=pdfplumber（{fb_text}），排版词框检查可用（兜底路径）" if fb_ok else "；排版词框检查不可用"
         return _check(
             "optional:pdftotext:bbox",
             "warn",
-            f"{version_text}；pdftotext -bbox 未产生词框（退出码 {proc.returncode}{err_text}），{PDFTEXT_BBOX_GUIDANCE}；排版词框检查不可用",
+            f"{version_text}；pdftotext -bbox 未产生词框（退出码 {proc.returncode}{err_text}），{PDFTEXT_BBOX_GUIDANCE}{fb_note}",
             required=False,
             version=version,
             path=exe,
             bbox_words=words,
             word_count=len(words),
             returncode=proc.returncode,
+            **extra,
         )
     texts = " ".join(w["text"] for w in words)
     return _check(
@@ -454,6 +486,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         ocr_base_url=getattr(args, "ocr_base_url", None),
         ocr_dpi=getattr(args, "ocr_dpi", 200),
         convert_legacy=bool(getattr(args, "convert_legacy", False)),
+        unpack_zip=bool(getattr(args, "unpack_zip", False)),
+        convert_dwg=bool(getattr(args, "convert_dwg", False)),
     )
     tables_summary = None
     if getattr(args, "tables", False):
@@ -466,7 +500,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         summary["tables"] = tables_summary
     drawings_summary = None
     if getattr(args, "drawings", False):
-        drawings_report = extract_drawings(Path(args.project))
+        drawings_report = extract_drawings(
+            Path(args.project),
+            convert_dwg=bool(getattr(args, "convert_dwg", False)),
+            dwg_converter=getattr(args, "dwg_converter", None),
+        )
         drawings_summary = drawings_report["summary"]
         summary["drawings"] = drawings_summary
     if args.json:
@@ -498,7 +536,19 @@ def cmd_ingest(args: argparse.Namespace) -> int:
                 f"unsupported {drawings_summary['unsupported_entities']} 个，"
                 f"错误 {drawings_summary['errors']} 个"
             )
+            if drawings_summary.get("dwg_converted") or drawings_summary.get("dwg_conversion_unavailable"):
+                print(
+                    f"DWG 转换 {drawings_summary.get('dwg_converted', 0)} 个，无转换器跳过"
+                    f" {drawings_summary.get('dwg_conversion_unavailable', 0)} 个"
+                )
             print("图纸报告: analysis/drawings/index.json")
+        if summary.get("zip_unpacked"):
+            _zu = summary["zip_unpacked"]
+            print(
+                f"ZIP 解包 {_zu.get('archives', 0)} 包，派生 {_zu.get('unpacked_files', 0)} 件，"
+                f"阻断条目 {_zu.get('blocked_entries', 0)} 个"
+            )
+            print("解包报告: analysis/unpacked/archive-report.json")
     return 0
 
 
@@ -1371,6 +1421,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--convert-legacy",
         action="store_true",
         help="将旧版 .doc/.ppt/.xls 经本机 LibreOffice 隔离转换到 analysis/converted/ 后解析（需本机 soffice，缺失时降级为 unsupported）",
+    )
+    ingest.add_argument(
+        "--unpack-zip",
+        action="store_true",
+        help="安全解包 input/ 中的 .zip 到 analysis/unpacked/ 并派生成员参与解析（Zip-Slip/Zip-Bomb 防护，嵌套 zip 不递归）",
+    )
+    ingest.add_argument(
+        "--convert-dwg",
+        action="store_true",
+        help="配合 --drawings 将 .dwg 经本机转换器（LibreDWG/ODA）转 DXF 后做几何索引（需本机转换器，缺失时显式登记不可用）",
+    )
+    ingest.add_argument(
+        "--dwg-converter",
+        default=None,
+        help="DWG 转换器可执行文件路径（配合 --convert-dwg；未指定时在 PATH 中探测 dwg2dxf/ODAFileConverter）",
     )
     ingest.set_defaults(func=cmd_ingest)
 

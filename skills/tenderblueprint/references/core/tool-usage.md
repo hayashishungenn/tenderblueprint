@@ -85,6 +85,8 @@ uv tool install --force dist/tenderblueprint-*.whl
 | Typst 编译 PDF | 系统 `typst` 可执行文件 + 中文字体 | 系统安装，doctor 检查 |
 | OCR（`ingest --ocr`） | 系统 `tesseract`（含 `chi_sim` 语言包），或本机回环 Ollama PaddleOCR-VL；PDF 渲染优先 `pypdfium2`（extra `render`），回退 `pdftoppm` | 系统安装 / 本机常驻服务，doctor 检查（`optional:ocr:tesseract`、`optional:ocr:pypdfium2`、`optional:ocr:pdftoppm`、`optional:ocr:paddle_ollama`） |
 | 旧版 Office 转换（`ingest --convert-legacy`） | 本机 LibreOffice Headless（`soffice`）：环境变量 `TENDERBLUEPRINT_SOFFICE_BIN` → PATH → Windows 标准路径；零新增强制依赖，不自动下载 | 系统安装，doctor 检查（`optional:legacy_office:soffice`，缺失报 warn） |
+| DWG→DXF 转换（`ingest --drawings --convert-dwg`） | 本机 LibreDWG `dwg2dxf`（GPL，用户自备）或 ODAFileConverter（商业，用户自备且须显式确认授权）；`--dwg-converter <路径>` 指定 | 系统安装，许可门禁在 `interchange/dwg_adapter.py`；无转换器显式登记 `dwg_conversion_unavailable` |
+| ZIP 安全解包（`ingest --unpack-zip`） | 标准库 `zipfile`（零新增依赖） | 内置；单文件 100MB/单包 500MB/1000 件/100:1 上限，嵌套 zip 只登记不展开 |
 
 开发依赖（pytest 等，extra `dev`）只供仓库贡献者使用，不在用户项目中安装。依赖首次安装属于外部安装，须先取得用户授权并说明来源（见 workflow 停机条件）。
 
@@ -98,7 +100,7 @@ uv tool install --force dist/tenderblueprint-*.whl
 | `init --project` | 初始化项目目录与状态 | 项目目录骨架、`project-state.json`、`data/samples/` 合成样例 |
 | `status --project` | 查看项目状态与阶段 | stdout 摘要 |
 | `validate --project` | 校验登记、引用完整性、输入哈希 | stdout 结果；不通过退出码 1 |
-| `ingest --project` | 索引 `input/` 并提取文本层 | `analysis/index.json`；`--tables` 另写 `analysis/tables/`，`--drawings` 另写 `analysis/drawings/`，`--convert-legacy` 另写 `analysis/converted/`（旧版 `.doc`/`.ppt`/`.xls` 隔离转换产物） |
+| `ingest --project` | 索引 `input/` 并提取文本层 | `analysis/index.json`；`--tables` 另写 `analysis/tables/`，`--drawings` 另写 `analysis/drawings/`，`--convert-legacy` 另写 `analysis/converted/`（旧版 `.doc`/`.ppt`/`.xls` 隔离转换产物），`--unpack-zip` 另写 `analysis/unpacked/archive-report.json`（ZIP 安全解包派生），`--convert-dwg`（配合 `--drawings`）另写 `analysis/converted/dwg/`（DWG 转 DXF 几何索引） |
 | `req-import --project --file` | 校验 Agent 产出的要求候选并可入库 | `analysis/requirement-import.json`；`--commit` 后写 `data/requirements.json` 等登记 |
 | `style-import --project --source --mode` | 历史 DOCX/PPTX 样式映射为 Typst profile | `data/style_profiles/` 或 `data/visual_profiles/` |
 | `analyze --project` | 响应矩阵与覆盖诊断 | `analysis/response-matrix.json` / `.csv`、`analysis/coverage.json` |
@@ -118,6 +120,8 @@ uv tool install --force dist/tenderblueprint-*.whl
 `ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。加 `--ocr` 后可选 `--ocr-backend auto|paddle_ollama|tesseract`（默认 `auto`：优先本机回环 Ollama PaddleOCR-VL，不可用时回退 Tesseract）、`--ocr-model`（默认 PaddleOCR-VL 或环境变量 `TENDERBLUEPRINT_OCR_MODEL`）、`--ocr-base-url`（默认 `http://127.0.0.1:11434`，仅回环，环境变量 `TENDERBLUEPRINT_OLLAMA_BASE_URL`）、`--ocr-dpi`（72..600，默认 200）。本地回环安全边界：非回环地址（如 `http://example.com:11434`）被强制拒绝，不跟随重定向，严禁外发真实资料；Ollama 未运行或模型缺失时显式报错并按 `auto` 回退，不假装已识别。双模式文案中 `ingest --ocr --ocr-backend paddle_ollama` 即走 Paddle 链路。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：`document` 为文字型 A4，`visual` 为图文 16:9。
 
 旧版二进制 Office（`.doc`/`.ppt`/`.xls`）默认登记为 `other`/`unsupported`；加 `--convert-legacy` 后经本机 LibreOffice Headless（`soffice`）隔离转换到 `analysis/converted/<源SHA-256前16位>/`（每次调用用独立临时 `-env:UserInstallation` 环境与显式超时，不碰用户已打开的 LibreOffice），成功后复用 DOCX/PPTX/XLSX 提取器并在源记录写入 `converted_from`、`converted_path`（项目相对路径）、`converter="libreoffice"`；`.xls` 转换后的工作表结构（含公式与缓存值）可继续经 `extract_sheets`/`derive --module sheets` 抽取（其索引项保留转换溯源字段）。未安装 LibreOffice、超时或转换失败时维持 `unsupported` 并记录具体原因，`input/` 原文件只读不改动；`doctor` 以 `optional:legacy_office:soffice` 报告（缺失为 warn）。
+
+DWG 图纸默认登记为 `dwg`/`unsupported`（不假装可读）；加 `--drawings --convert-dwg` 后经本机转换器（`--dwg-converter` 指定路径，或 PATH 中 `dwg2dxf`/ODAFileConverter）转 DXF 到 `analysis/converted/dwg/<源SHA-256前16位>/` 并做几何索引（图层/块/实体，`measurement_allowed=false`、比例未标定不变；报告记录 `converted_from_source_id`/`converter`）。ODA 商业授权须显式确认，未确认恒 `blocked_no_license`；无可用转换器显式登记 `dwg_conversion_unavailable` 跳过计数，不崩溃、不静默丢弃。ZIP 标包默认只登记盘点（`type=zip`）；加 `--unpack-zip` 后安全解包到 `analysis/unpacked/<压缩包SHA-256前16位>/`（Zip-Slip/符号链接拒绝、单文件 100MB/单包 500MB/1000 件/100:1 上限、GBK 文件名还原、嵌套 zip 只登记 `nested_archive_skipped` 不递归），派生成员以 `origin="unpacked_zip"`/`parent_source_id`/`archive_member` 登记并参与正常文本/表格/图纸管线，被拒条目写入 `analysis/unpacked/archive-report.json` 的 `blocked_entries`。排版词框检查在 Poppler `pdftotext -bbox` 缺失时自动走 `pdfplumber` 兜底（`doctor` 的 `optional:pdftotext:bbox` 标注 `fallback=pdfplumber`），双后端均缺失仍 `unverified`（容差不放宽）。
 
 ## 4. 失败状态与退出码
 

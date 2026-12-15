@@ -50,11 +50,27 @@ NOT_IMPLEMENTED = (
 )
 
 # 角色 -> 别名（按别名长度优先匹配，长别名先于短别名参与判定）
+# S60.2 扩充：覆盖真实招标中英文列头；英文别名小写化存储，匹配时
+# 表头先规范化（去空白/括号单位/小写），输出 header_text 仍保留原文。
 ROLE_ALIASES: dict[str, tuple[str, ...]] = {
-    "item_code": ("序号", "编号", "项号"),
-    "criterion": ("评分项", "评审因素", "评审项目", "项目", "内容"),
-    "score": ("分值", "分数", "满分", "权重"),
-    "rule": ("评分标准", "评审标准", "评分细则", "评分办法", "标准"),
+    "item_code": ("序号", "编号", "项号", "no.", "item no", "itemno", "no"),
+    "criterion": (
+        "评分项", "评审因素", "评审项目", "评审内容", "评审要素", "评价指标",
+        "评价因素", "考核内容", "技术要求", "评分内容", "评审项目内容",
+        "项目", "内容", "item", "criteria", "criterion", "evaluation item",
+        "evaluation criteria", "subject", "element",
+    ),
+    "score": (
+        "分值", "分数", "满分", "最高分", "权重", "分值权重", "得分",
+        "score", "max score", "maxscore", "points", "weight", "weights",
+        "marks", "mark",
+    ),
+    "rule": (
+        "评分标准", "评审标准", "评分细则", "评分办法", "评审办法",
+        "打分标准", "评价标准", "评分说明", "标准说明", "标准",
+        "standard", "criteria description", "scoring criteria",
+        "description", "remark", "remarks", "note",
+    ),
 }
 TOTAL_ALIASES = ("合计", "小计", "总分")
 
@@ -71,11 +87,22 @@ class ScoringTableError(RuntimeError):
         self.details = details or {}
 
 
+# 表头单位括号：分值（分）/权重(%) / Score (pts) 等括号内单位先剥离再匹配。
+_UNIT_PAREN_RE = re.compile(r"\([^)]*\)|（[^）]*）|\[[^\]]*\]|（[^）]*）")
+
+
 def _normalize_header(text: object) -> str:
-    """表头规范化：NFKC、去空白/分隔符小写化，便于别名包含匹配。"""
+    """表头规范化：NFKC、剥离括号单位、去空白/分隔符并小写化，便于别名包含匹配。
+
+    输出 header_text 仍保留原表头文本（见 map_scoring_table），本函数
+    仅供角色判定。括号内单位如（分）/(%)/(pts) 先整体去除，
+    避免「分值（分）」被误判为含「分」单字而非别名命中。
+    """
     if text is None:
         return ""
     value = unicodedata.normalize("NFKC", str(text))
+    value = _UNIT_PAREN_RE.sub("", value)
+    value = value.lower()
     return "".join(value.split()).replace("/", "").replace("／", "")
 
 
@@ -89,10 +116,17 @@ def _role_for_header(header: str) -> tuple[str | None, str | None]:
     token = _normalize_header(header)
     if not token:
         return None, None
+
+    def _alias_norm(alias: str) -> str:
+        return "".join(alias.split()).lower()
+
+    def _aliases_for(role: str) -> list[tuple[str, str]]:
+        return [(alias, _alias_norm(alias)) for alias in ROLE_ALIASES[role]]
+
     _has_role_alias = any(
-        alias in token
+        alias_norm in token
         for role in _ROLE_PRIORITY
-        for alias in ROLE_ALIASES[role]
+        for _alias, alias_norm in _aliases_for(role)
     )
     if not _has_role_alias:
         for alias in TOTAL_ALIASES:
@@ -102,10 +136,10 @@ def _role_for_header(header: str) -> tuple[str | None, str | None]:
     best_alias: str | None = None
     best_score = -1
     for role in _ROLE_PRIORITY:
-        for alias in ROLE_ALIASES[role]:
-            if alias not in token:
+        for alias, alias_norm in _aliases_for(role):
+            if alias_norm not in token:
                 continue
-            score = len(alias) * 10 + (5 if token == alias else 0)
+            score = len(alias_norm) * 10 + (5 if token == alias_norm else 0)
             if score > best_score:
                 best_role, best_alias, best_score = role, alias, score
     return best_role, best_alias

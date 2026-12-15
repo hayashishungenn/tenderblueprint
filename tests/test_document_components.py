@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 from pathlib import Path
@@ -124,7 +125,7 @@ def make_s19_project(tmp_path: Path) -> Path:
     return tmp_path
 
 
-@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="排版几何需 pdftotext -bbox（本机缺失时 typography_unverified 阻断）")
+@pytest.mark.skipif(shutil.which("pdftotext") is None and importlib.util.find_spec("pdfplumber") is None, reason="排版几何需 pdftotext -bbox 或 pdfplumber 兜底（S60.1；双后端缺失时 typography_unverified 阻断）")
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 def test_long_table_repeated_header_and_figure_caption_kept(tmp_path) -> None:
     """S19：长表续页重复列标题与题行；图片与图题、来源同页不分离。"""

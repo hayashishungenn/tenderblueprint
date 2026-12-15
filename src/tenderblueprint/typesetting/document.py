@@ -1069,9 +1069,61 @@ _PAGE_BBOX_RE = re.compile(
 )
 
 
+def _pdfplumber_bbox_pages(pdf_path: Path) -> tuple[list[list[dict]], list[tuple[float, float]], str | None]:
+    """pdfplumber 词框兜底（S60.1）：与 Poppler -bbox 同构的词框/页尺寸。
+
+    仅在 pdftotext 缺失或 -bbox 无词框时由 _bbox_pages 调用；
+    pdfplumber 未安装、打开失败或无词框时返回 ([], [], None)，
+    上层维持 unverified（fail-closed）。坐标口径与 pdftotext -bbox
+    一致：xMin=x0、yMin=top、xMax=x1、yMax=bottom（自页面左上原点）。
+    """
+    try:
+        import pdfplumber
+    except Exception:
+        return [], [], None
+    version = getattr(pdfplumber, "__version__", None) or "unknown"
+    pages: list[list[dict]] = []
+    sizes: list[tuple[float, float]] = []
+    try:
+        with pdfplumber.open(str(pdf_path)) as pdf:
+            for page in pdf.pages:
+                sizes.append((float(page.width), float(page.height)))
+                words: list[dict] = []
+                try:
+                    extracted = page.extract_words(
+                        use_text_flow=True, keep_blank_chars=False
+                    )
+                except TypeError:
+                    extracted = page.extract_words()
+                for item in extracted or []:
+                    text = str(item.get("text") or "")
+                    words.append(
+                        {
+                            "xMin": float(item["x0"]),
+                            "yMin": float(item["top"]),
+                            "xMax": float(item["x1"]),
+                            "yMax": float(item["bottom"]),
+                            "text": text,
+                            "order": len(words),
+                        }
+                    )
+                pages.append(words)
+    except Exception:
+        return [], [], None
+    if not any(pages):
+        return [], [], None
+    return pages, sizes, f"pdfplumber {version} (fallback)"
+
+
+_PDFPLUMBER_BBOX_CALLABLE = _pdfplumber_bbox_pages
+
+
 def _bbox_pages(pdf_path: Path) -> tuple[list[list[dict]], list[tuple[float, float]], str | None]:
     exe = shutil.which("pdftotext")
     if not exe:
+        pages, sizes, fb_version = _PDFPLUMBER_BBOX_CALLABLE(pdf_path)
+        if pages:
+            return pages, sizes, fb_version
         return [], [], None
     version = None
     try:
@@ -1097,8 +1149,14 @@ def _bbox_pages(pdf_path: Path) -> tuple[list[list[dict]], list[tuple[float, flo
             timeout=120,
         )
     except Exception:
+        pages, sizes, fb_version = _PDFPLUMBER_BBOX_CALLABLE(pdf_path)
+        if pages:
+            return pages, sizes, (f"{fb_version}; pdftotext={version}" if version else fb_version)
         return [], [], version
     if proc.returncode != 0 or "<word" not in (proc.stdout or ""):
+        pages, sizes, fb_version = _PDFPLUMBER_BBOX_CALLABLE(pdf_path)
+        if pages:
+            return pages, sizes, (f"{fb_version}; pdftotext={version}" if version else fb_version)
         return [], [], version
     pages: list[list[dict]] = []
     sizes: list[tuple[float, float]] = []
@@ -1526,26 +1584,30 @@ def _measure_typography(
     _typography_verdict 判 failed。工具缺失或无样本返回 unverified。
     """
     pages, sizes, version = _bbox_pages(pdf_path)
+    _is_fallback = bool(version) and "fallback" in str(version)
     tool = (
-        f"pypdf visitor_text + pdftotext -bbox ({version})"
+        f"pypdf visitor_text + {version}"
+        if _is_fallback and version
+        else f"pypdf visitor_text + pdftotext -bbox ({version})"
         if version
         else "pypdf visitor_text + pdftotext -bbox"
     )
     if not pages:
-        missing = (
-            "pdftotext 工具缺失"
-            if shutil.which("pdftotext") is None
-            else "PDF 无文本框"
-        )
+        if _is_fallback:
+            _detail = f"pdfplumber 词框兜底无输出（{version}）"
+        elif shutil.which("pdftotext") is None:
+            _detail = "pdftotext 工具缺失且 pdfplumber 词框兜底无输出"
+        else:
+            _detail = "PDF 无文本框"
         return {
             "status": "unverified",
-            "tool": tool if shutil.which("pdftotext") else None,
+            "tool": tool if (shutil.which("pdftotext") or _is_fallback) else None,
             "measured": {},
             "samples": {},
             "blocks": [],
             "font_found": None,
             "problems": [
-                f"无法用 pdftotext -bbox 读取 PDF 词框（{missing}），排版几何未验证"
+                f"无法读取 PDF 词框（{_detail}），排版几何未验证"
             ],
         }
     try:
