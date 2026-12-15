@@ -1,4 +1,4 @@
-"""工程计算注册表（C4-1/C6–C20 + S86–S95 集成）：156 个计算器统一注册与分发（子领域模块缺失时动态跳过，不影响既有项）。"""
+"""工程计算注册表（C4-1/C6–C20 + S86–S95 集成）：168 个计算器统一注册与分发（子领域模块缺失时动态跳过，不影响既有项）。"""
 from __future__ import annotations
 
 from . import automation, electrical, hvac, pit_integration, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, specialty_civil_ext, specialty_ext, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
