@@ -2,6 +2,17 @@
 
 任务书：`docs/requirements/2026-12-15-s66-s72-private-engineering-library-taskbook.md` B 组。基线分支 `s68-books`，由 main Claude 会话统一合并。真实路径、页图、OCR 原文只在本机私有区由脚本处理；仓内只含脱敏计数与结论。
 
+## 优先级调整（2026-12-15 最新指令，覆盖下方 OCR 续跑计划）
+
+按最新指令，**所有 OCR 冻结**：不启动、不恢复任何识别进程，既有 254 页落库与 2,003 页待续检查点原样保留（复核：s38 review 11,479 / isolated 2,257、s51 attempts 590 / pages 2,257 未变）。S68–S69 当前交付改为**已有书籍文本校对层**：
+
+- 只消费已有文字上下文（s28 原生文字层 blocks + s38 review 页已识别文本），不渲染页图、不调模型、不碰 OCR 队列与检查点。
+- 逐册逐章核对五类问题：错漏字、重复、断句、公式/单位、表格错位；按页码 + 块 ID + 章节保留依据（locator 不含真实路径/文件名/原文整段）。
+- 结果分两层：**明确错误入修订层**（`revision.jsonl`，可给出最小必要片段与建议）、**歧义入待核层**（`pending.jsonl`，原文不动、无建议）。两层独立发布，供既定蒸馏流程（book_cards / library_exchange）消费，不改动任何原文。
+- 留验 16 页仍冻结零接触，L0 缺人工稿维持 `unavailable`。
+
+已发布校对批次 `b2-proof`（私有目录 `s66-s72/books/b2-proof`）：42 册 2,785 章，修订层 19,330 条、待核层 17,467 条，manifest `status=published`、回读 `verified`。脱敏计数见下方"校对批次"节。已通知 C（8ccc7ac6）与 main（585c8750）新会话对接。
+
 ## 范围与守卫
 
 - 四根 b01–b04 以本机 `reference-library-books.json` 配置为准（启动时逐根确认存在且 enabled），禁止扩大到其他根。
@@ -26,9 +37,11 @@
 | 文件 | 作用 |
 |---|---|
 | `src/tenderblueprint/distill/library_exchange.py` | sources/cards JSONL 契约、留验排除、幂等去重、原子发布 manifest、回读校验、逐页互斥计数 |
-| `scripts/library_retry_drive.py` | 真实分区重识别驱动：复用 s51 分区纯函数与 s38 识别口径，单写入者/低负载/断点续跑/两轮上限，只写 s51 独立库 |
+| `src/tenderblueprint/distill/library_proof.py` | 文本校对纯函数：五类校对（错漏字/重复/断句/公式单位/表格错位），修订层/待核层分层，片段上限与 locator 脱敏，契约校验 |
+| `scripts/library_retry_drive.py` | 真实分区重识别驱动（**OCR 冻结，暂停使用**）：复用 s51 分区纯函数与 s38 识别口径，单写入者/低负载/断点续跑/两轮上限，只写 s51 独立库 |
 | `scripts/library_publish.py` | 首批来源批次发布：清册 + s38 终态 -> `sources.jsonl`，留验标 blocked |
-| `tests/test_library_exchange.py`（8 例）、`tests/test_library_retry_drive.py`（3 例） | 合成校验、留验排除、幂等、发布回读、防篡改、尺寸守卫、待核区跳过 |
+| `scripts/library_proof_publish.py` | 校对批次发布（当前主链路）：只读清册 blocks + s38 review 文本，逐册逐章校对，原子发布 revision/pending/chapters + manifest，回读校验 |
+| `tests/test_library_exchange.py`（8 例）、`tests/test_library_retry_drive.py`（3 例）、`tests/test_library_proof.py`（11 例） | 合成校验、留验排除、幂等、发布回读、防篡改、尺寸守卫、待核区跳过；校对五类、分层、原文保护、locator 脱敏 |
 
 ## 真实批次执行记录
 
@@ -46,9 +59,27 @@
 - sources 18,822 行（ready 16,534 / blocked 2,288；留验 16 行 blocked=held_out），cards 0 行（逐册提炼未开始，不臆造）。
 - manifest `status=published`，回读 `verify_batch=verified`。`gaps`：`cards_not_yet_extracted`、`cer_unavailable_no_human_reference`、`isolated_pages_pending_region_retry`、`blind_holdout_frozen_by_C_pending`。
 
-## 阻塞与续跑
+## 校对批次（当前主交付）
 
-阻塞：本机可用内存低于守卫下限，剩余隔离页分区重识别暂停。内存恢复后由本分支单进程续跑（同一命令，断点跳过已登记区）：
+私有目录 `s66-s72/books/b2-proof`（`manifest.json` + `revision.jsonl` + `pending.jsonl` + `chapters.jsonl`），只校对已有文本，原文与 OCR 检查点零改动：
+
+| 层 | 行数 | 说明 |
+|---|---|---|
+| 修订层 `revision.jsonl` | 19,330 | 明确错误，含最小必要片段与建议；`status=pending` 待复核 |
+| 待核层 `pending.jsonl` | 17,467 | 歧义项，无建议、原文不动 |
+| 章节表 `chapters.jsonl` | 2,785 | 每章块数、修订/待核计数 |
+
+按问题类（脱敏计数）：错漏字 14,521、断句 16,880、重复 4,976、公式/单位 28、表格错位 392。按码：连续重复标点 14,009、行末缺终止标点（待核）16,269、整块重复 1,743、句级重复 3,233、全角数字 28（公式类部分）、缺字 512、表格缺分隔行 344、表格列错位（待核）48、单位形近误写（待核）28、断句断裂 1。按根：b01 1,317、b02 4,959、b03 23,371、b04 7,150。
+
+修订层/待核层判定码固定（`library_proof.REVISABLE_CODES` / `PENDING_CODES`），OCR 噪声断句、缺字、单位形近、表格列宽不一致均保守归待核，不臆造修订。每条发现带 `page_no`、`locator{page,block_id,ordinal,chapter}`、`root_id`、`source_id`，locator 无真实路径/文件名/整段原文，片段上限 24 字。
+
+`manifest.gaps`：`ocr_frozen_checkpoint_preserved`、`held_out_16_pages_untouched`、`human_visual_signoff_pending`、`revision_layer_needs_review_before_distill`。回读校验通过（哈希/行数/逐行契约全过）。
+
+复跑命令：`uv run python scripts/library_proof_publish.py --batch b2-proof`（先 `--dry-run` 只看脱敏计数）。
+
+## 阻塞与续跑（OCR 已冻结，保留供解冻后参考）
+
+历史状态（非当前指令）：此前因可用内存低于守卫下限，剩余隔离页分区重识别暂停。**按最新指令本段命令禁止执行，OCR 保持冻结**，仅记录原续跑方式备查：
 
 ```powershell
 uv run --extra render --with pillow --with psutil python scripts/library_retry_drive.py --limit 40
