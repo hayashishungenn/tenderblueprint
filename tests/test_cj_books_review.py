@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from scripts.cj_books_review import check_readiness, review_rows
+from scripts.cj_books_review import api_probe, api_url, check_readiness, review_rows
 
 
 def _batch(tmp_path: Path, rows, drills):
@@ -38,12 +38,24 @@ def test_readiness_ready_when_both_present(tmp_path: Path):
     root = tmp_path / "distill"
     root.mkdir()
     (root / "runtime-status.json").write_text(
-        json.dumps({"ready": True, "gpu": "合成GPU", "api": "http://127.0.0.1:11434"}), encoding="utf-8"
+        json.dumps({
+            "ready": True, "gpu": "合成GPU",
+            "base_url": "http://127.0.0.1:11439", "api": "/v1/chat/completions",
+        }), encoding="utf-8"
     )
-    (root / "a-pilot-release.json").write_text("{}", encoding="utf-8")
+    (root / "history").mkdir(exist_ok=True)
+    (root / "history" / "a-pilot-release.json").write_text("{}", encoding="utf-8")
     ready = check_readiness(root)
     assert ready["ready"] is True
     assert ready["blockers"] == []
+
+
+def test_api_url_joins_base_and_path():
+    runtime = {"base_url": "http://127.0.0.1:11439/", "api": "/v1/chat/completions"}
+    assert api_url(runtime) == "http://127.0.0.1:11439/v1/chat/completions"
+    assert api_url({}) == ""
+    assert api_probe({})["reason"] == "api_url_missing"
+    assert api_probe("http://example.com/v1/chat/completions")["reason"] == "non_loopback_refused"
 
 
 def test_template_drill_downgraded(tmp_path: Path):
