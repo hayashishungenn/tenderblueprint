@@ -17,10 +17,15 @@
 ## S65 跨环境验收
 
 - 仓外中文空格路径、仅 BIN/仅 PATH/uv tool/无运行时/同版旧运行时：以临时目录与隔离环境验证；独立解释器经选定运行时转发。真实 Harness（Codex/Claude Code/OpenCode/ZCode/Antigravity/Gemini CLI）逐项版本、发现目录、运行时、实际命令与退出码见 `docs/harness-compatibility.md`，缺安装/权限/额度记具体阻塞，不向外部模型发送真实工程资料。
-- 测试默认关闭真实 OCR、外部上传与付费调用；全量回归 `uv run pytest -m "not real_ocr"`、能力台账检查、wheel 仓外安装与双模式 Typst 草稿冒烟结果见下。
+- 测试默认关闭真实 OCR、外部上传与付费调用；全量回归 `uv run pytest -m "not real_ocr"` 两次：首次总计约 2400 项、2 失败（OCR 语言注入经 auto 发往本地服务、wheel 构建当日网络不可达拉取 hatchling），修复入口统一语言校验后定向复跑通过（提交 `1da3ac1`）；wheel 失败为环境网络阻塞，非代码回归，已在隔离 venv 用缓存依赖完成构建与安装验证（`dist/tenderblueprint-0.1.0-py3-none-any.whl`，20 命令含 `calc`）。能力台账检查 PASS。
+
+## S61.4 本机共享同步（已完成）
+
+- 仓库：`calc` 已注册（20 命令），`doctor` 带 `build_id`，`probe` 报实际命令。
+- 隔离环境：仓外 venv 安装同版 wheel，`--help` 列 20 命令、`calc --list` 正常。
+- 实际 PATH：`uv tool install --force` 同步 `~/.local/bin/tenderblueprint`（uv tool 环境，原仅核心依赖无额外可选包，保留 `pypdf`/`jsonschema` 于同版），同步后 `calc --list` 正常、`doctor build_id` 为 `a8b0617a6cc747f9`；Skill 同步至 `~/.agents/skills/tenderblueprint`（`--force`，旧脚本备份于同目录 `.tenderblueprint-backups/`，Junction 端 `.claude` 未做卸载试验）。回退依据：旧 wheel 可由 `git checkout a30593d -- dist` 前版本重建或以备份目录恢复脚本后重装。
 
 ## 未验项
 
-- 本机共享 CLI 同步（S61.4）：隔离验证同版 wheel 与 Skill 配套安装后，按已有授权同步 `~/.local/bin` 运行时，保留可选依赖、用户修改与回退依据；涉及未授权删除/覆盖用户修改时仅暂停该操作。仓库、隔离环境与实际 PATH 结果分别记录。
 - 真实项目、专家签认、逐页视觉审核未做；人工项 pending 不冒充通过。
-- S66–S72 三支合并：A（s66-history）、B（s68-books）跑批中，C（s70-fusion）已提交 `0b5d3df`；三支就绪后按 A/B/C 顺序合并到最新 main，处理冲突并核对最终提交均为 `origin/main` 祖先。
+- S66–S72 三支合并：B（s68-books）已提交 `66f0e7f` 并续批，C（s70-fusion）已提交 `0b5d3df`，A（s66-history）批处理中（830 件检查点，待小编批收口首提交）；三支就绪后按 A/B/C 顺序合并到最新 main，处理冲突并核对最终提交均为 `origin/main` 祖先。
