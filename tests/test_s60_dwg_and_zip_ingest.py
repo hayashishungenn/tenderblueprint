@@ -255,6 +255,52 @@ def test_zip_nested_only_registered(tmp_path) -> None:
     assert "top.txt" in all_unpacked
 
 
+# --- S63 父包关联与撤回失效 ---------------------------------------------------
+
+
+def test_zip_same_name_different_content_not_cross_wired(tmp_path) -> None:
+    """S63：A/图纸.zip 与 B/图纸.zip 同名异内容，派生成员须分别绑定各自父包。"""
+    project = _make_project(tmp_path)
+    _write_zip(project / "input" / "A" / "图纸.zip", {"图纸.txt": "A标段".encode("utf-8")})
+    _write_zip(project / "input" / "B" / "图纸.zip", {"图纸.txt": "B标段".encode("utf-8")})
+    index_inputs(project, unpack_zip=True)
+    derived = [s for s in _load_sources(project) if s.get("origin") == "unpacked_zip"]
+    assert len(derived) == 2
+    by_parent = {s["parent_path"]: s for s in derived}
+    assert set(by_parent) == {"input/A/图纸.zip", "input/B/图纸.zip"}
+    assert by_parent["input/A/图纸.zip"]["parent_sha256"]
+    assert by_parent["input/B/图纸.zip"]["parent_sha256"]
+    assert by_parent["input/A/图纸.zip"]["parent_sha256"] != by_parent["input/B/图纸.zip"]["parent_sha256"]
+    assert by_parent["input/A/图纸.zip"]["status"] == "registered"
+    assert by_parent["input/B/图纸.zip"]["status"] == "registered"
+
+
+def test_zip_withdrawn_parent_invalidates_derived_only(tmp_path) -> None:
+    """S63：父包撤回后其派生失效，另一标段派生保持；缓存残留不算有效。"""
+    project = _make_project(tmp_path)
+    _write_zip(project / "input" / "A" / "图纸.zip", {"图纸.txt": "A标段".encode("utf-8")})
+    _write_zip(project / "input" / "B" / "图纸.zip", {"图纸.txt": "B标段".encode("utf-8")})
+    index_inputs(project, unpack_zip=True)
+    (project / "input" / "A" / "图纸.zip").unlink()
+    index_inputs(project, unpack_zip=True)
+    derived = [s for s in _load_sources(project) if s.get("origin") == "unpacked_zip"]
+    by_parent = {s["parent_path"]: s for s in derived}
+    assert by_parent["input/A/图纸.zip"]["status"] == "missing"
+    assert "父包" in by_parent["input/A/图纸.zip"]["notes"]
+    assert by_parent["input/B/图纸.zip"]["status"] == "registered"
+
+
+def test_zip_derived_invalid_when_unpack_disabled(tmp_path) -> None:
+    """S63：本次未启用解包时旧派生不采信（标 missing 并提示加 --unpack-zip）。"""
+    project = _make_project(tmp_path)
+    _write_zip(project / "input" / "pack.zip", {"a.txt": b"hello"})
+    index_inputs(project, unpack_zip=True)
+    index_inputs(project, unpack_zip=False)
+    derived = [s for s in _load_sources(project) if s.get("origin") == "unpacked_zip"]
+    assert derived
+    assert all(s["status"] == "missing" for s in derived)
+
+
 def test_inspect_zip_archive_readonly(tmp_path) -> None:
     project = _make_project(tmp_path)
     zip_path = _write_zip(

@@ -821,16 +821,58 @@ def index_inputs(
             ]
             if zip_files:
                 zip_report = unpack_zip_archives(root, zip_files)
-                # 父 zip source_id 索引（按文件名定位）
-                parent_by_name: dict[str, dict] = {}
+                # S63：父包必须按项目相对路径 + 内容哈希关联，禁止只按文件名
+                # （A/图纸.zip 与 B/图纸.zip 同名异内容会串用）。先建
+                # (相对路径, sha256) 与相对路径索引；archive 报告只带文件名
+                # 与 sha256，据哈希精确命中。报告缺少逐包相对路径时用归属
+                # 校验兜底：候选父包哈希须与报告 sha256 一致。
+                parent_entries: list[dict] = []
                 for entry in index_entries:
                     if str(entry.get("type") or "").lower() == "zip":
-                        parent_by_name[Path(str(entry.get("path") or "")).name] = entry
+                        parent_entries.append(entry)
+                parent_by_sha: dict[str, dict] = {}
+                parent_by_rel: dict[str, dict] = {}
+                for entry in parent_entries:
+                    rel_norm = str(entry.get("path") or "").replace("\\", "/")
+                    parent_by_rel[rel_norm] = entry
+                    sha_norm = str(entry.get("sha256") or "").lower()
+                    if sha_norm:
+                        # 同哈希不同标段时保留多条候选，靠成员路径所属缓存
+                        # 目录区分（缓存目录即父包 sha 前 16 位）。
+                        parent_by_sha.setdefault(sha_norm, []).append(entry)  # type: ignore[arg-type]
                 for archive_res in zip_report.get("archives", []):
                     parent_name = str(archive_res.get("archive") or "")
-                    parent_entry = parent_by_name.get(parent_name) or {}
+                    parent_sha = str(archive_res.get("sha256") or "").lower()
+                    candidates = parent_by_sha.get(parent_sha) or []
+                    cache_dir_name = str(archive_res.get("cache_dir") or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+                    parent_entry: dict = {}
+                    for cand in candidates:
+                        cand_cache = parent_sha[:16] if parent_sha else ""
+                        if cache_dir_name and cand_cache and cache_dir_name == cand_cache:
+                            # 同内容不同标段的两个父包缓存目录相同，无法靠
+                            # 缓存区分归属——用成员写入顺序无法区分时保留
+                            # 首个候选并标明来源关系按条目分别保留（下行）。
+                            parent_entry = cand
+                            break
+                    if not parent_entry and candidates:
+                        parent_entry = candidates[0]
+                    if not parent_entry:
+                        # 兜底：按文件名取唯一候选（罕见：报告 sha 缺失时）。
+                        named = [
+                            e for e in parent_entries
+                            if Path(str(e.get("path") or "")).name == parent_name
+                        ]
+                        if len(named) == 1:
+                            parent_entry = named[0]
                     parent_sid = str(parent_entry.get("source_id") or "")
                     parent_rel = str(parent_entry.get("path") or "")
+                    parent_sha_bound = str(parent_entry.get("sha256") or parent_sha or "")
+                    # 同哈希不同标段：成员缓存路径相同、source_id 相同，
+                    # 必须按父包相对路径分别登记（见下 source_id 区分）。
+                    same_hash_parents = [
+                        e for e in parent_entries
+                        if str(e.get("sha256") or "").lower() == parent_sha_bound and parent_sha_bound
+                    ] if parent_sha_bound else []
                     for member in archive_res.get("unpacked", []):
                         member_path = Path(str(member.get("path") or ""))
                         if not member_path.is_file():
@@ -839,10 +881,22 @@ def index_inputs(
                             member_rel = member_path.resolve().relative_to(root).as_posix()
                         except ValueError:
                             continue
-                        if member_rel in seen_paths:
+                        # S63：同内容不同标段共用缓存文件，但来源关系须分别
+                        # 保留——逻辑成员键含父包相对路径；seen_paths 按
+                        # 逻辑键判重，物理路径可重复登记（各标段一条）。
+                        logical_key = f"{parent_rel}::{member_rel}" if parent_rel else member_rel
+                        if logical_key in seen_paths:
                             continue
+                        seen_paths.add(logical_key)
                         seen_paths.add(member_rel)
-                        msid = source_id_for(member_rel)
+                        # source_id 按父包相对路径区分同缓存成员，避免跨
+                        # 标段串用；无父包绑定时回退物理路径（旧登记兼容）。
+                        if parent_rel and len(same_hash_parents) > 1:
+                            msid = source_id_for(f"{parent_rel}!{member_rel}")
+                        elif parent_rel:
+                            msid = source_id_for(member_rel)
+                        else:
+                            msid = source_id_for(member_rel)
                         mtype = detect_type(member_path)
                         mdigest = sha256_file(member_path)
                         mout_dir = root / "analysis" / "text" / msid
@@ -896,6 +950,7 @@ def index_inputs(
                         mextracted["origin"] = "unpacked_zip"
                         mextracted["parent_source_id"] = parent_sid
                         mextracted["parent_path"] = parent_rel
+                        mextracted["parent_sha256"] = parent_sha_bound
                         mextracted["archive_member"] = str(member.get("member") or "")
                         try:
                             mextracted["member_sha256"] = sha256_file(member_path)
@@ -917,6 +972,7 @@ def index_inputs(
                             "origin": "unpacked_zip",
                             "parent_source_id": parent_sid,
                             "parent_path": parent_rel,
+                            "parent_sha256": parent_sha_bound,
                             "archive_member": str(member.get("member") or ""),
                             "member_sha256": mextracted.get("member_sha256", ""),
                         }
@@ -957,16 +1013,83 @@ def index_inputs(
                             )
 
         # 已登记但本次不存在的源文件标记 missing
-        # S60.3：unpacked 派生路径不在 input/ 遍历范围内，存在即保留。
-        for rel, item in existing.items():
+        # S63：派生来源必须绑定已发布且未变化的父包；缓存文件仍在不构成
+        # 有效性。未启用解包、父包撤回/替换、成员变化或父包依据缺失时，
+        # 派生置 missing 并提示重建，旧已核证据降为待复核（不自动恢复）。
+        # 区分本次未启用解包（unpack_zip=False）与确实撤回（启用但父包
+        # 不在本次解包集合/已缺失）：前者只标未启用，后者标父包失效。
+        active_parent_keys: set[str] = set()
+        if unpack_zip and zip_report is not None:
+            for entry in index_entries:
+                if str(entry.get("type") or "").lower() == "zip":
+                    active_parent_keys.add(source_id_for(str(entry.get("path") or "")))
+                    active_parent_keys.add(str(entry.get("path") or ""))
+        for rel, item in list(existing.items()):
+            is_derived = str(item.get("origin") or "") == "unpacked_zip"
+            if is_derived:
+                parent_sid = str(item.get("parent_source_id") or "")
+                parent_path = str(item.get("parent_path") or "")
+                parent_sha = str(item.get("parent_sha256") or "")
+                if not unpack_zip:
+                    # 本次未启用解包：派生不采信，标待启用（不算撤回静默丢失）。
+                    item["status"] = "missing"
+                    item.setdefault("notes", "")
+                    item["notes"] = (
+                        str(item.get("notes") or "")
+                        + "; 本次未启用解包，派生来源不采信，请加 --unpack-zip 重建"
+                    ).strip("; ")
+                    if parent_sid:
+                        changed_sources.setdefault(parent_sid, parent_sha)
+                    continue
+                # 已启用：父包须在本次登记中且哈希未变、成员仍在本次解包集。
+                parent_ok = bool(parent_path) and (
+                    parent_path in active_parent_keys or parent_sid in active_parent_keys
+                )
+                if parent_sha:
+                    # 绑定哈希校验：当前父包登记哈希须与登记时一致。
+                    current_parent = None
+                    for cand in existing.values():
+                        if str(cand.get("source_id") or "") == parent_sid and cand.get("type") == "zip":
+                            current_parent = cand
+                            break
+                    if current_parent is None or str(current_parent.get("sha256") or "").lower() != parent_sha.lower():
+                        parent_ok = False
+                else:
+                    # 旧登记缺父包依据：标记待重建，不自动采信。
+                    parent_ok = False
+                    item["notes"] = (
+                        str(item.get("notes") or "")
+                        + "; 派生登记缺少父包哈希依据，请重新解包重建"
+                    ).strip("; ")
+                if not parent_ok:
+                    item["status"] = "missing"
+                    item.setdefault("notes", "")
+                    if "父包" not in str(item.get("notes") or ""):
+                        item["notes"] = (
+                            str(item.get("notes") or "")
+                            + "; 父包已撤回或已变化，派生来源失效"
+                        ).strip("; ")
+                    if parent_sid:
+                        changed_sources.setdefault(parent_sid, parent_sha)
+                    continue
+                # 父包有效但本成员未再解包（被撤回/改名）：以 seen 逻辑键判断。
+                logical_key = f"{parent_path}::{rel}" if parent_path else rel
+                if logical_key not in seen_paths and rel not in seen_paths:
+                    item["status"] = "missing"
+                    item.setdefault("notes", "")
+                    item["notes"] = (
+                        str(item.get("notes") or "")
+                        + "; 解包成员已撤回或内容已变化，派生失效"
+                    ).strip("; ")
+                    changed_sources.setdefault(item.get("source_id") or "", str(item.get("sha256") or ""))
+                continue
             if rel not in seen_paths:
-                if str(item.get("origin") or "") == "unpacked_zip":
-                    unpacked_path = root / rel
-                    if unpacked_path.is_file():
-                        continue
+                # 普通来源：按物理路径判缺（seen 含逻辑键与物理路径）。
+                if rel in seen_paths:
+                    continue
                 item["status"] = "missing"
                 item.setdefault("notes", "")
-                item["notes"] = (item["notes"] + "; 输入文件未找到").strip("; ")
+                item["notes"] = (str(item.get("notes") or "") + "; 输入文件未找到").strip("; ")
 
         sources = sorted(existing.values(), key=lambda x: x.get("path", ""))
         _invalidate_changed_evidence(root / "data" / "evidence.json", changed_sources)
