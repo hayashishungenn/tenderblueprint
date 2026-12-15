@@ -31,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -150,6 +151,72 @@ def _safe_rel(raw: object) -> Path | None:
     if not parts or any(part in ("..", "") for part in parts):
         return None
     return Path(*parts)
+
+
+# S61.1：共享安装时多 Harness 入口可由末级 Junction/符号链接指向同一
+# 实体目录（如 ~/.claude/skills/tenderblueprint -> ~/.agents/skills/
+# tenderblueprint）。uninstall 必须在 resolve 前按词法路径识别末级链接，
+# 单端卸载只解除该链接本身，绝不跟随它删除实体文件；实体目录入口仍按
+# 清单与哈希逐文件删除并保留用户修改。祖先重定向有歧义时拒绝越界操作。
+def _lexical_abs(path: Path) -> Path:
+    """不跟随任何链接的绝对词法路径（仍展开 ``..`` 与 ``.``）。"""
+    raw = path.expanduser()
+    if not raw.is_absolute():
+        raw = Path.cwd() / raw
+    parts: list[str] = []
+    for part in raw.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+            continue
+        parts.append(part)
+    return Path(*parts) if parts else Path(raw.anchor or ".")
+
+
+def _is_reparse_point(path: Path) -> bool:
+    """判断路径本身是否为重解析点（Junction/符号链接），不跟随其指向。"""
+    try:
+        st = path.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    # Windows Junction 在 Python 中 is_symlink() 为 False，以重解析属性识别。
+    return bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
+def _ancestor_link_ambiguous(path: Path) -> bool:
+    """祖先目录含无法确定归属的重定向时返回 True，用于拒绝越界操作。
+
+    逐级向上检查到盘根：任一祖先是重解析点即视为歧义。末级链接本身
+    不计入（单端卸载只解除它）。
+    """
+    current = path.parent
+    while True:
+        if _is_reparse_point(current):
+            return True
+        if current.parent == current:
+            return False
+        current = current.parent
+
+
+def _path_within(child: Path, parent: Path) -> bool:
+    try:
+        child.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def _remove_link_only(link: Path) -> bool:
+    """仅解除链接本身（unlink），绝不删除其指向的实体。失败返回 False。"""
+    try:
+        link.unlink()
+    except OSError:
+        return False
+    return not _lexists(link)
 
 
 def _resolved_within(base: Path, candidate: Path) -> bool:
@@ -610,7 +677,46 @@ def install(
 
 
 def uninstall(target: Path, dry_run: bool = False) -> int:
-    target = target.expanduser().resolve()
+    # S61.1：先以词法绝对路径识别末级 Junction/符号链接，再决定分支。
+    # 单端卸载（目标本身是链接到共享实体的入口）只解除该链接；
+    # 祖先重定向歧义时拒绝跟随删除，只能按实体目录语义处理。
+    lexical_target = _lexical_abs(target)
+    target_is_link = _lexists(lexical_target) and _is_reparse_point(lexical_target)
+    if target_is_link:
+        resolved_target = lexical_target.resolve()
+        ambiguous = _ancestor_link_ambiguous(lexical_target)
+        plan = {
+            "action": "uninstall",
+            "dry_run": dry_run,
+            "target": str(lexical_target),
+            "resolved_target": str(resolved_target),
+            "link_only": not ambiguous,
+            "link_path": str(lexical_target),
+            "link_target": str(resolved_target),
+            "ancestor_link_ambiguous": ambiguous,
+            "removed": 0,
+        }
+        if ambiguous:
+            print(
+                f"卸载目标祖先目录含重定向，拒绝越界操作: {lexical_target}",
+                file=sys.stderr,
+            )
+            plan["error"] = "ancestor_link_ambiguous"
+            _print_json(plan)
+            return 1
+        if dry_run:
+            _print_json(plan)
+            return 0
+        if not _remove_link_only(lexical_target):
+            print(f"解除末级链接失败，保留原样: {lexical_target}", file=sys.stderr)
+            plan["error"] = "link_remove_failed"
+            _print_json(plan)
+            return 1
+        plan["removed"] = 1
+        plan["action"] = "uninstalled"
+        _print_json(plan)
+        return 0
+    target = lexical_target.resolve()
     manifest_path = target / MANIFEST
 
     base_plan = _empty_plan_lists()

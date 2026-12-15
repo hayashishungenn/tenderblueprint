@@ -45,6 +45,21 @@ def _symlink(src: Path, dst: Path, *, is_dir: bool = False) -> None:
         pytest.skip("当前环境无法创建符号链接（Windows 需开发者模式/提权）")
 
 
+def _junction(src: Path, dst: Path) -> None:
+    """创建 Windows Junction（无需提权）；非 Windows 或失败则跳过用例。"""
+    import subprocess
+    import sys
+
+    if sys.platform != "win32":
+        pytest.skip("Junction 仅 Windows 可用")
+    proc = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(dst), str(src)],
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+    )
+    if proc.returncode != 0 or not dst.exists():
+        pytest.skip(f"当前环境无法创建 Junction: {proc.stderr.strip() or proc.stdout.strip()}")
+
+
 def test_dry_run_does_not_write(tmp_path, capsys) -> None:
     target = tmp_path / "skills"
     assert install(target, dry_run=True, force=False) == 0
@@ -603,3 +618,82 @@ def test_uninstall_reclaims_deep_empty_dirs(tmp_path) -> None:
     assert not (target / "SKILL.md").exists()
     assert not (target / "references" / "core").exists()
     assert not (target / "references").exists()
+
+
+# --- S61.1 共享卸载隔离 -----------------------------------------------------
+
+
+def _make_shared_entity(root: Path) -> Path:
+    """临时共享实体目录与清单（仅临时环境，禁止对真实 Harness 做卸载试验）。"""
+    entity = root / "shared"
+    entity.mkdir(parents=True)
+    (entity / "SKILL.md").write_text("shared skill\n", encoding="utf-8")
+    (entity / "note.txt").write_text("original note\n", encoding="utf-8")
+    files = [
+        {"path": "SKILL.md", "sha256": _sha256_text("shared skill\n")},
+        {"path": "note.txt", "sha256": _sha256_text("original note\n")},
+    ]
+    (entity / MANIFEST).write_text(
+        json.dumps({"version": 1, "target": str(entity), "files": files}, indent=2),
+        encoding="utf-8",
+    )
+    return entity
+
+
+def test_shared_uninstall_via_junction_keeps_entity(tmp_path, capsys) -> None:
+    # S61.1：从 Junction 端卸载仅解除该链接，实体文件与哈希不变。
+    entity = _make_shared_entity(tmp_path)
+    before = {
+        name: hashlib.sha256((entity / name).read_bytes()).hexdigest()
+        for name in ("SKILL.md", "note.txt")
+    }
+    link_end = tmp_path / "link-end"
+    _junction(entity, link_end)
+
+    assert uninstall(link_end, dry_run=True) == 0
+    plan = _json_stdout(capsys)
+    assert plan["link_only"] is True
+    assert plan["ancestor_link_ambiguous"] is False
+    assert link_end.exists()
+    assert (entity / "SKILL.md").exists()
+
+    assert uninstall(link_end, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert report["action"] == "uninstalled"
+    assert report["link_only"] is True
+    assert report["removed"] == 1
+    assert not link_end.exists()
+    for name, digest in before.items():
+        assert (entity / name).exists()
+        assert hashlib.sha256((entity / name).read_bytes()).hexdigest() == digest
+
+
+def test_shared_uninstall_entity_end_honors_manifest_and_modified(tmp_path, capsys) -> None:
+    # S61.1：实体端卸载仍按清单与哈希删除，用户修改的文件保留并报告。
+    source = _make_minimal_skill(tmp_path / "src")
+    entity = tmp_path / "shared"
+    assert install(entity, dry_run=False, force=False, skill_dir=source) == 0
+    capsys.readouterr()
+    (entity / "references" / "note.md").write_text("user edited note\n", encoding="utf-8")
+
+    assert uninstall(entity, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert "SKILL.md" in report["delete"]
+    kept = {entry["path"]: entry for entry in report["keep"]}
+    assert kept["references/note.md"]["reason"] == "modified"
+    assert not (entity / "SKILL.md").exists()
+    assert (entity / "references" / "note.md").read_text(encoding="utf-8") == "user edited note\n"
+    assert (entity / MANIFEST).exists()
+
+
+def test_shared_uninstall_dangling_junction_only_unlinks(tmp_path, capsys) -> None:
+    # S61.1：断链 Junction 卸载只解除链接本身，不创建缺失指向、不删实体。
+    missing_target = tmp_path / "missing-target"
+    dangling = tmp_path / "dangling-end"
+    _junction(missing_target, dangling)
+
+    assert uninstall(dangling, dry_run=False) == 0
+    report = _json_stdout(capsys)
+    assert report["link_only"] is True
+    assert not dangling.exists()
+    assert not missing_target.exists()
