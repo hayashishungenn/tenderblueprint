@@ -314,6 +314,12 @@ def main(argv=None) -> int:
             "pending.jsonl": {k: pen_info[k] for k in ("rows", "bytes", "sha256")},
             "chapters.jsonl": {k: ch_info[k] for k in ("rows", "bytes", "sha256")},
         },
+        # 供 C 组融合发现：aux_layers 显式声明层归属（字典形态，文件名不受约定限制）；
+        # chapters.jsonl 为覆盖表，不作 aux 层声明。
+        "aux_layers": {
+            "revision": "revision.jsonl",
+            "pending": "pending.jsonl",
+        },
         "gaps": [
             "ocr_frozen_checkpoint_preserved",
             "held_out_16_pages_untouched",
