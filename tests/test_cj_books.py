@@ -98,6 +98,30 @@ def test_empty_bundle_no_fabricated_capabilities():
     assert bundle["capabilities"] == []
 
 
+def test_empty_bundle_yaml_is_array_not_null(tmp_path: Path):
+    md_root = tmp_path / "books-md"
+    book = md_root / "b01" / "book0.md"
+    book.parent.mkdir(parents=True, exist_ok=True)
+    book.write_text(
+        "<!-- pdf-page: 1 -->\n# 第一章 合成章\n必须按顺序检查，先基层处理，然后验收。\n",
+        encoding="utf-8",
+    )
+    from scripts.cj_books_run import run_pipeline
+
+    out = tmp_path / "out"
+    result = run_pipeline(markdown_root=md_root, out_root=out, batch="syn-empty", base=tmp_path / "empty-base")
+    assert result["bundle_capabilities"] == 0
+    text = (out / "syn-empty" / ".cangjie" / "capabilities" / "verified.yaml").read_text(encoding="utf-8")
+    assert "capabilities: []" in text
+    assert "\ncapabilities:\n" not in text
+    try:
+        import yaml
+    except ImportError:
+        return
+    loaded = yaml.safe_load(text)
+    assert loaded["capabilities"] == []
+
+
 def test_proof_index_pending_not_adopted():
     from tenderblueprint.distill.cj_books import block_match_keys
     rev = [{"source_id": "dst-syn", "root_id": "b01", "issue_type": "typo", "locator": {"page": 1, "ordinal": 1, "block_id": "dst-syn#p1#b01"}}]
