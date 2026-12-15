@@ -28,7 +28,7 @@
 
 | 口径 | 首跑（上游仅清册阶段） | 增量复跑（当前终值） |
 |---|---|---|
-| 批次 | history-probe + b1-inventory，均仅清册 cards=0 | history 4 批（cards 323）+ books b1-inventory（cards 0）+ b2-proof（校对修订层 19330/待核层 17467 行，无 sources/cards） |
+| 批次 | history-probe + b1-inventory，均仅清册 cards=0 | history 4 批（cards 323）+ books b1-inventory（cards 0）+ b2-proof（校对修订层 5959/待核层 20717 行（s69-proof/2 复跑值），无 sources/cards） |
 | candidates / holdout / excluded | 72 / 1 / 71 | 1578 / 1 / 1577 |
 | 42 类 | units_with_history 0、candidate 0、conflict 0、verified 0 | units_with_history 36、candidate 323、conflict 0、verified 0 |
 | gaps | 1（双批仅清册 + 清册登记路径待适配） | 空（[]） |
@@ -37,9 +37,12 @@
 
 增量验证（2026-12-15，含 B 校对批次 b2-proof）：候选复现 1578 与冻结一致，留验零漂移（holdout/excluded 集合不变）；b2-proof 两层在冻结留验下 holdout_hit=0、excluded_hit 仅清单留痕；42 类计数与冻结口径一致（planned 42、history 36、candidate 323、verified 0、conflict 0）；待核层载荷行 0、`body_text_allowed` 恒假行数 0。脱敏落盘 `fusion/incremental-verify.json` 经扫描无绝对路径与私有片段键。
 
+
+> 对账备注（2026-12-15）：B 报告 b2-proof 修订19330/待核17467 与本地 manifest 实际（5959/20717，s69-proof/2，mtime 15:10:46）不一致，C 组已按 manifest 行数增量并请 B 对账确认最终版；闸门验证不受计数影响。
+
 ## 本机批次（脱敏摘要，2026-12-15 增量复跑）
 
-- 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 2 批（b1-inventory sources 18822/cards 0 + b2-proof 校对批 aux 修订 19330/待核 17467 行），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；b2-proof manifest 用 `rows` 行数键且无 sources/cards，仅含 revision/pending/chapters，loader 支持 rows 键与 aux-only 批次；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
+- 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 2 批（b1-inventory sources 18822/cards 0 + b2-proof 校对批 aux 修订 5959/待核 20717 行），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；b2-proof manifest 用 `rows` 行数键且无 sources/cards，仅含 revision/pending/chapters，loader 支持 rows 键与 aux-only 批次；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
 - 清册候选：1578（由已校验批次 sources 行内存提取，落盘只哈希 `title_key`）。
 - 冻结：candidates 1578 / holdout 1 / excluded 1577；提炼排除口径已发 A/B 两会话（含 holdout_source_id）。
 - 留验误伤核查（main 要求）：history-003 的 20 卡 holdout_hit=0、excluded_hit=20，其中 20 中含 6 张类目未命中、14 张进入 42 类；所谓全部命中 excluded 是 freeze 清单把同类其余条目全列排除所致，并非脚本按 excluded 全集误排。脚本实际只按 `holdout_ids` 排除留验族本身（holdout_hit=0 不误伤），近重复 exclusions 仅作清单留痕，不作提炼全集排除。
