@@ -10,7 +10,7 @@
 
 ## A 路：施工参考（s73-cj-history）
 
-状态：待接收。独占私有输出 `history`，交付 `distill/cj_history*`、`scripts/cj_history*`、`tests/test_cj_history*` 与 `docs/s73-cj-history.md`。main 收到后按交接包契约复核脱敏代码与测试，清册数字与独立扫描对账一致后合入。
+状态：首批实跑完成，待本支提交后由 main 合入。A 组脱敏统计为施工参考 1,787 份处理完毕，可用正文 1,739 份、纯图 46 份、排除 2 份；完全重复 65 份只提炼规范件并保留出处。五路候选 39,530 条，其中结构类能力卡 9 个验证通过，已用仓颉 2.5.0 原生 compile 编译成功；其余按同专题合并与待核分流，无文本模型语义支持的候选进 needs-review，未冒充通过。私有输出位于主工作树 `out/仓颉蒸馏/history`，断点 `PIPELINE_STATE.md` 已落盘，压力测试与交接文档补齐后提交本支。main 合入时以共享校验复核清册数字、Bundle 与 evidence，并跑本路合成测试，数字不一致退回改卡或降级，不直接采信自报数。独占交付为 `distill/cj_history*`、`scripts/cj_history*`、`tests/test_cj_history*` 与 `docs/s73-cj-history.md`。
 
 ## B 路：工程书籍（s74-cj-books）
 
