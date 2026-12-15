@@ -42,29 +42,56 @@ def _load_jsonl(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
-def check_readiness(distill_root: Path, pilot_release: Path | None = None) -> dict:
-    """只读探查 runtime-status 与 pilot 文件，不启动服务。
+def check_readiness(
+    distill_root: Path,
+    pilot_release: Path | None = None,
+    *,
+    round_id: str = "r1929",
+    role: str = "B",
+    runtime_file: Path | None = None,
+) -> dict:
+    """按轮次参数读 runtime 文件,不硬编码轮次,不等对方释放(防死锁)。
 
-    pilot 默认路径为 history/a-pilot-release.json（A 路实际释放文件）。
+    先后由 runtime.order 决定:B 在 order 首位时本路直接实跑,不等
+    A 的 release 文件;A 释放文件仅作对方完成标记。runtime 文件由
+    --round-id 选择 runtime-<round>.json,不回退旧状态文件。
     """
-    status_path = distill_root / "runtime-status.json"
+    status_path = runtime_file or (distill_root / f"runtime-{round_id}.json")
     runtime: dict = {}
     if status_path.is_file():
         try:
             raw = json.loads(status_path.read_text(encoding="utf-8"))
-            runtime = {k: raw.get(k) for k in ("ready", "gpu", "api", "base_url", "updated_at") if k in raw}
+            runtime = {k: raw.get(k) for k in ("ready", "gpu", "api", "base_url", "model", "context", "concurrency", "order", "updated_at", "checked_at") if k in raw}
         except (OSError, json.JSONDecodeError):
             runtime = {}
-    pilot = pilot_release or (distill_root / "history" / "a-pilot-release.json")
+    order = runtime.get("order")
+    first = ""
+    if isinstance(order, (list, tuple)) and order:
+        first = str(order[0] or "").strip()
+    elif isinstance(order, str) and order.strip():
+        text = order.strip()
+        # 支持 r1929 实际格式「B先A后」及逗号列表「B,A」两种写法
+        if text.startswith("B") and "A" in text:
+            first = "B"
+        elif text.startswith("A") and "B" in text:
+            first = "A"
+        else:
+            first = text.split(",")[0].strip()
+    my_turn = (first == role) if first else True
+    pilot = pilot_release or (distill_root / f"a-release-{round_id}.json")
     pilot_present = pilot.is_file()
-    ready = bool(runtime.get("ready")) and pilot_present
+    ready = bool(runtime.get("ready")) and my_turn
+    blockers: list[str] = []
+    if not runtime.get("ready"):
+        blockers.append("runtime_not_ready")
+    if not my_turn:
+        blockers.append("not_my_turn")
     return {
         "runtime": runtime,
         "pilot_release": pilot_present,
         "ready": ready,
-        "blockers": ([] if ready else
-                     (["runtime_not_ready"] if not runtime.get("ready") else []) +
-                     ([] if pilot_present else ["pilot_release_absent"])),
+        "my_turn": my_turn,
+        "blockers": blockers,
     }
 
 

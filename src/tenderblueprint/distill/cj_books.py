@@ -387,6 +387,59 @@ def _has_complete_locator(candidate: dict) -> bool:
     return bool(candidate.get("source_id") and candidate.get("page_id") and candidate.get("page_no") and candidate.get("block_id"))
 
 
+# 确定字段严格比对(r1929):数字、单位、约束、否定、条件五类不得语义放行。
+_DETERMINISTIC_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+_DETERMINISTIC_UNIT_RE = re.compile(r"(mm|cm|m|km|㎡|m2|MPa|kPa|kN|kg|小时|分钟|天|日|%)")
+_CONSTRAINT_RE = re.compile(r"(≤|≥|不小于|不大于|不超过|至少|至多|<|>)")
+_NEGATION_RE = re.compile(r"(不得|禁止|严禁|不应|不可|不能)")
+_CONDITION_RE = re.compile(r"(当|若|仅当|只有|除非|条件)")
+
+
+def _deterministic_fields(text: str) -> dict:
+    # 否定词逐字严比:不应/严禁/不得约束强度不同,禁止归一(r1929纠正)。
+    return {
+        "numbers": _DETERMINISTIC_NUM_RE.findall(text or ""),
+        "units": _DETERMINISTIC_UNIT_RE.findall(text or ""),
+        "constraints": _CONSTRAINT_RE.findall(text or ""),
+        "negations": _NEGATION_RE.findall(text or ""),
+        "conditions": _CONDITION_RE.findall(text or ""),
+    }
+
+
+def _outputs_equivalent(drill: dict) -> tuple[bool, str]:
+    """预期与实际判等(r1929):确定字段严比 + 结构化要点与独立评审双通过。
+
+    逐字一致直接通过;否则要求 drill.equivalence.points 列明必备要点,
+    且 expected/observed 均含全部要点,并且 judge 已单独判 yes。
+    仅 judge.match=yes 或相似度不得单独放行。
+    """
+    expected = str(drill.get("expected") or "").strip()
+    observed = str(drill.get("observed") or "").strip()
+    if expected == observed:
+        # 逐字等值短路不得绕过要点下限:正文空壳(如仅“通过”)不算数。
+        if len(expected) < 8 or len(observed) < 8:
+            return False, "drill_output_too_short"
+        return True, ""
+    ef, of = _deterministic_fields(expected), _deterministic_fields(observed)
+    for key in ("numbers", "units", "constraints", "negations", "conditions"):
+        if ef[key] != of[key]:
+            return False, f"drill_deterministic_mismatch:{key}"
+    # 要点只认规划段预定(防事后迎合);equivalence 事后补位已封堵。
+    plan_points = ((drill.get("plan") or {}).get("points") or []) if isinstance(drill.get("plan"), dict) else []
+    points = [str(p).strip() for p in plan_points if isinstance(p, str) and len(str(p).strip()) >= 2]
+    if len(points) < 2:
+        return False, "drill_equivalence_points_missing"
+    if not points:
+        return False, "drill_equivalence_points_missing"
+    for point in points:
+        if point not in expected or point not in observed:
+            return False, "drill_equivalence_point_missing"
+    judge = drill.get("judge") or {}
+    if str(judge.get("match") or "").strip().lower() != "yes":
+        return False, "drill_judge_not_passed"
+    return True, ""
+
+
 def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
     """逐候选演练必须可核验：新输入、预期、实际、增益四项齐全且预期=实际。
 
@@ -398,32 +451,56 @@ def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
     """
     if not isinstance(drill, dict):
         return False, "drill_missing"
+    # r1929硬门:候选绑定必填,为空或不一致即拒(复用/匿名演练伪证封堵)。
     bound = str(drill.get("candidate_id") or "")
-    if bound and candidate is not None and bound != str(candidate.get("id") or ""):
-        return False, "drill_candidate_mismatch"
+    if candidate is not None:
+        if not bound:
+            return False, "drill_candidate_unbound"
+        if bound != str(candidate.get("id") or ""):
+            return False, "drill_candidate_mismatch"
     for key in ("input", "expected", "observed", "benefit"):
         if not str(drill.get(key) or "").strip():
             return False, f"drill_{key}_missing"
-    if str(drill["expected"]).strip() != str(drill["observed"]).strip():
-        return False, "drill_expected_observed_mismatch"
-    if "baseline" not in drill:
+    eq_ok, eq_reason = _outputs_equivalent(drill)
+    if not eq_ok:
+        return False, eq_reason
+    if not str(drill.get("baseline") or "").strip():
         return False, "drill_baseline_missing"
-    # 分离评审(S82续):expected/observed/baseline/benefit 必须分调用独立产生,
-    # 自填自评(四项同一次调用自证)判无效;评审记录须带独立评审标记。
-    plan = drill.get("plan") or {}
-    execution = drill.get("execution") or {}
-    if isinstance(plan, dict) and isinstance(execution, dict) and plan and execution:
-        for part, label in ((plan, "plan"), (execution, "execution")):
-            call_id = str(part.get("call_id") or "")
-            if not call_id:
-                return False, f"drill_{label}_call_missing"
-        if str(plan.get("call_id")) == str(execution.get("call_id")):
-            return False, "drill_same_call_self_eval"
-        judge = drill.get("judge") or {}
-        if not isinstance(judge, dict) or not str(judge.get("call_id") or ""):
-            return False, "drill_judge_missing"
-        if str(judge.get("call_id")) in (str(plan.get("call_id")), str(execution.get("call_id"))):
-            return False, "drill_same_call_self_eval"
+    # 分离评审(r1929):规划/执行/基线/独立评审四段须实有且调用ID互不相同,
+    # 空段、缺段、复用ID、自填自评一律拒,不再以空值绕过。
+    plan = drill.get("plan")
+    execution = drill.get("execution")
+    judge = drill.get("judge")
+    baseline_call = drill.get("baseline_call")
+    parts = (("plan", plan), ("execution", execution), ("judge", judge), ("baseline_call", baseline_call))
+    call_ids: dict[str, str] = {}
+    actors: dict[str, str] = {}
+    for label, part in parts:
+        if not isinstance(part, dict):
+            return False, f"drill_{label}_missing"
+        call_id = str(part.get("call_id") or "").strip()
+        if not call_id:
+            return False, f"drill_{label}_call_missing"
+        # 四段须绑定实际响应(防空壳ID):每段须有落盘响应体并重算摘要比对。
+        resp_hash = str(part.get("response_hash") or "").strip()
+        resp_text = str(part.get("response_text") or "")
+        if not resp_hash or not resp_text.strip():
+            return False, f"drill_{label}_response_unbound"
+        actual = hashlib.sha256(resp_text.encode("utf-8")).hexdigest()[:16]
+        if actual != resp_hash:
+            return False, f"drill_{label}_response_hash_mismatch"
+        # 主体互异:每段 actor 须在场,评审主体不得与执行主体相同(防自填自评)。
+        actor = str(part.get("actor") or "").strip()
+        if not actor:
+            return False, f"drill_{label}_actor_missing"
+        actors[label] = actor
+        call_ids[label] = call_id
+    if len(set(call_ids.values())) != 4:
+        return False, "drill_call_id_reused"
+    if actors.get("judge") == actors.get("execution"):
+        return False, "drill_judge_same_actor"
+    if str(judge.get("match") or "").strip().lower() != "yes":
+        return False, "drill_judge_not_passed"
     if not str(drill.get("reviewer") or "").strip():
         return False, "drill_unreviewed"
     if not str(drill.get("reviewed_at") or "").strip():

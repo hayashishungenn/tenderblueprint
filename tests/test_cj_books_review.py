@@ -31,20 +31,19 @@ def test_readiness_blocked_without_runtime_or_pilot(tmp_path: Path):
     ready = check_readiness(root)
     assert ready["ready"] is False
     assert "runtime_not_ready" in ready["blockers"]
-    assert "pilot_release_absent" in ready["blockers"]
+    # B先行:不等待对方释放文件,故不再出现 pilot_release_absent 死锁项
+    assert "pilot_release_absent" not in ready["blockers"]
 
 
 def test_readiness_ready_when_both_present(tmp_path: Path):
     root = tmp_path / "distill"
     root.mkdir()
-    (root / "runtime-status.json").write_text(
+    (root / "runtime-r1929.json").write_text(
         json.dumps({
-            "ready": True, "gpu": "合成GPU",
+            "ready": True, "gpu": "合成GPU", "order": "B先A后",
             "base_url": "http://127.0.0.1:11439", "api": "/v1/chat/completions",
         }), encoding="utf-8"
     )
-    (root / "history").mkdir(exist_ok=True)
-    (root / "history" / "a-pilot-release.json").write_text("{}", encoding="utf-8")
     ready = check_readiness(root)
     assert ready["ready"] is True
     assert ready["blockers"] == []
@@ -80,6 +79,10 @@ def test_complete_drill_confirmed(tmp_path: Path):
         "expected": "逐项输出步距、连墙件与检查项",
         "observed": "逐项输出步距、连墙件与检查项",
         "benefit": "减少漏检统一口径", "baseline": "无卡片凭经验易漏连墙件",
+        "plan": {"call_id": "plan-01", "response_hash": "780917e99fea6b51", "response_text": "plan-text", "actor": "planner"},
+        "execution": {"call_id": "exec-01", "response_hash": "47f4a745dde721cd", "response_text": "exec-text", "actor": "executor"},
+        "baseline_call": {"call_id": "base-01", "response_hash": "63110a632c1cbea4", "response_text": "base-text", "actor": "baseline"},
+        "judge": {"call_id": "judge-01", "match": "yes", "response_hash": "8d51b287e41a867b", "response_text": "judge-text", "actor": "judge"},
         "reviewer": "合成复核人", "reviewed_at": "2026-12-15T00:00:00+08:00",
         "source_support": {"source_id": "dst-syn", "block_id": "dst-syn#p1#b01"},
     }

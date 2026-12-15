@@ -65,11 +65,16 @@ def test_extract_five_routes_and_verify_needs_review():
 
 def _syn_drill():
     return {
+        "candidate_id": "f001-x",
         "input": "合成新输入:屋面基层含水率达标,面积10平方米",
         "expected": "输出涂刷顺序与首遍检查项",
         "observed": "输出涂刷顺序与首遍检查项",
         "benefit": "减少漏检,统一检查口径",
         "baseline": "无卡片时仅凭经验列项",
+        "plan": {"call_id": "plan-01", "response_hash": "780917e99fea6b51", "response_text": "plan-text", "actor": "planner"},
+        "execution": {"call_id": "exec-01", "response_hash": "47f4a745dde721cd", "response_text": "exec-text", "actor": "executor"},
+        "baseline_call": {"call_id": "base-01", "response_hash": "63110a632c1cbea4", "response_text": "base-text", "actor": "baseline"},
+        "judge": {"call_id": "judge-01", "match": "yes", "response_hash": "8d51b287e41a867b", "response_text": "judge-text", "actor": "judge"},
         "reviewer": "合成复核人",
         "reviewed_at": "2026-12-15T00:00:00+08:00",
         "source_support": {"source_id": "dst-syn", "block_id": "dst-syn#p1#b01"},
@@ -201,6 +206,7 @@ def test_unreviewed_and_template_drills_never_verified():
         "signals": {"procedure": True}, "missing_conditions": [],
     }
     base = _syn_drill()
+    base["candidate_id"] = "f003-z"
     base["source_support"] = {"source_id": "dst-syn", "block_id": "dst-syn#p2#b01"}
     no_rev = dict(base)
     no_rev.pop("reviewer")
@@ -218,6 +224,95 @@ def test_unreviewed_and_template_drills_never_verified():
     row3 = verify_candidate(cand, drill=wrong_support)
     assert row3["decision"] == "needs_review"
     assert "drill_source_mismatch" in row3["reasons"]
+
+
+def test_r1929_separation_hard_gates():
+    cand = {
+        "id": "f001-x", "type": "framework", "title": "合成框架",
+        "summary": "合成步骤说明", "source_id": "dst-syn", "page_id": "dst-syn#p1",
+        "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
+        "signals": {"procedure": True}, "missing_conditions": [],
+    }
+    # 缺任一段:降级
+    for key in ("plan", "execution", "baseline_call", "judge"):
+        d = _syn_drill()
+        d.pop(key)
+        row = verify_candidate(cand, drill=d)
+        assert row["decision"] == "needs_review", key
+    # 调用ID复用:降级
+    d = _syn_drill()
+    d["execution"] = {"call_id": "plan-01"}
+    assert verify_candidate(cand, drill=d)["decision"] == "needs_review"
+    # candidate_id为空:降级（绕过封堵）
+    d = _syn_drill()
+    d["candidate_id"] = ""
+    row = verify_candidate(cand, drill=d)
+    assert row["decision"] == "needs_review"
+    assert "drill_candidate_unbound" in row["reasons"]
+    # baseline为空串:降级
+    d = _syn_drill()
+    d["baseline"] = " "
+    assert verify_candidate(cand, drill=d)["decision"] == "needs_review"
+    # judge未通过:降级
+    d = _syn_drill()
+    d["judge"] = {"call_id": "judge-01", "match": "no"}
+    assert verify_candidate(cand, drill=d)["decision"] == "needs_review"
+
+
+def test_r1929_equivalence_double_gate():
+    cand = {
+        "id": "f001-x", "type": "framework", "title": "合成框架",
+        "summary": "合成步骤说明", "source_id": "dst-syn", "page_id": "dst-syn#p1",
+        "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
+        "signals": {"procedure": True}, "missing_conditions": [],
+    }
+    # 同义正例:要点由规划段预定且双含+评审yes -> verified(否定词须同字)
+    d = _syn_drill()
+    d["expected"] = "先涂刷后检查,连墙件不得漏项"
+    d["observed"] = "按顺序涂刷并复查,连墙件不得漏项"
+    d["plan"] = {"call_id": "plan-01", "response_hash": "780917e99fea6b51", "response_text": "plan-text", "actor": "planner", "points": ["连墙件", "涂刷"]}
+    assert verify_candidate(cand, drill=d)["decision"] == "verified"
+    # 否定强度变化(不得->禁止)严比拒,不归一
+    d_neg = _syn_drill()
+    d_neg["expected"] = "连墙件不得漏项"
+    d_neg["observed"] = "连墙件禁止漏项"
+    assert verify_candidate(cand, drill=d_neg)["decision"] == "needs_review"
+    # 空壳ID(无响应绑定)拒
+    d_shell = _syn_drill()
+    d_shell["plan"] = {"call_id": "plan-01"}
+    assert verify_candidate(cand, drill=d_shell)["decision"] == "needs_review"
+    # 错哈希(响应体与摘要不符)拒
+    d_badhash = _syn_drill()
+    d_badhash["execution"] = {"call_id": "exec-01", "response_hash": "0000000000000000", "response_text": "exec-text", "actor": "executor"}
+    row_bh = verify_candidate(cand, drill=d_badhash)
+    assert row_bh["decision"] == "needs_review"
+    assert "response_hash_mismatch" in row_bh["reasons"][0]
+    # 短输出空壳(逐字等值但过短)拒
+    d_short = _syn_drill()
+    d_short["expected"] = "通过"
+    d_short["observed"] = "通过"
+    assert verify_candidate(cand, drill=d_short)["decision"] == "needs_review"
+    # 数值变化:严比拒
+    d2 = _syn_drill()
+    d2["expected"] = "步距1.5米"
+    d2["observed"] = "步距1.8米"
+    assert verify_candidate(cand, drill=d2)["decision"] == "needs_review"
+    # 否定变化:严比拒
+    d3 = _syn_drill()
+    d3["expected"] = "连墙件不得漏项"
+    d3["observed"] = "连墙件可以漏项"
+    assert verify_candidate(cand, drill=d3)["decision"] == "needs_review"
+    # 要点遗漏:拒
+    d4 = _syn_drill()
+    d4["expected"] = "包含要点甲与要点乙"
+    d4["observed"] = "仅包含要点甲"
+    d4["equivalence"] = {"points": ["要点甲", "要点乙"]}
+    assert verify_candidate(cand, drill=d4)["decision"] == "needs_review"
+    # 仅match=yes无要点:拒（禁止仅凭match）
+    d5 = _syn_drill()
+    d5["expected"] = "预期表述一"
+    d5["observed"] = "实际表述二"
+    assert verify_candidate(cand, drill=d5)["decision"] == "needs_review"
 
 
 def test_page_coverage_continuous_flag():
