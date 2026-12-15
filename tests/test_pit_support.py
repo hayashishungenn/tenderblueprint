@@ -291,11 +291,13 @@ def test_anchor_blocking_cases():
     # 自由段未穿滑裂面 -> not_applicable 阻断
     p = _anchor_base(); p["free_length_m"] = 10
     _raises(anchor, p, "not_applicable")
-    # 缺抗拔承载力：不输出抗拔通过，仅轴力校核 + 待核假设
+    # 缺抗拔承载力：不输出抗拔通过，仅轴力校核 + 待核假设 + 机读 pending_items
     p = _anchor_base()
     r = anchor(p)
     assert any("抗拔承载力待核" in a for a in r.assumptions)
     assert all("抗拔" not in c.name for c in r.checks)
+    assert r.results["pending_items"] == ["bonded_pullout_capacity", "lock_off_force"]
+    assert r.passed is True  # 仅指已给校核项（轴力/穿面），待核项以 pending_items 声明
     # 给了抗拔且不满足 -> 失败
     p = _anchor_base(); p["bonded_pullout_capacity_kN"] = 500
     assert anchor(p).passed is False
@@ -407,9 +409,11 @@ def test_column_lattice_handcalc():
     p = _lattice_base(); p["base_eccentricity_mm"] = 100; p["base_moment_capacity_kNm"] = 100
     assert column(p).results["base_moment_kNm"] == pytest.approx(200.0, rel=1e-9)
     assert column(p).passed is False
-    # 缺项时明示待核且不伪造通过项
+    # 缺项时明示待核且不伪造通过项；pending_items 机读标记与 passed 语义分离
     assert any("缀板/缀条抗剪待核" in a for a in r.assumptions)
     assert any("柱脚偏心待核" in a for a in r.assumptions)
+    assert r.results["pending_items"] == ["batten_shear", "base_eccentricity"]
+    assert r.passed is True  # 仅指已给校核项，不得在端到端中读作缀板/柱脚已校核
 
 
 def test_column_rc_solid_and_bad_inputs():
