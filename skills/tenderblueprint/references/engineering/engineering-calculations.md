@@ -60,3 +60,5 @@ tenderblueprint calc --standards [--standard-query <关键词>] [--standard-kind
 - 规范版本、条文效力与适用范围未核实者，计算书中对应依据标待核，正文不得写为已核实结论（见 `standards-index.md` 第 5、13 节）。
 - SVG 简图为计算模型示意（几何关系/受力简图），无比例或尺寸待核时必须在图注中明示，不得冒充施工详图。
 - 基坑待核语义保留意见：`pit_ground_cement_soil_wall` 宽度比待核时 `passed=True` 仅代表强度筛查项通过；调用方（含 `pit_integration_sieving`）须显式检查 `width_ratio_pending`，不得以 `passed` 推断宽度比通过，待核时标待核淘汰或降级。
+- passed 语义全挂声明：passed 仅代表已给校核项通过；凡 `pending_items`/`width_ratio_pending`/`contract_ready=false`/`lock_pending` 等机读待核标志非空，S93 筛选与端到端不得以 passed 推断整项通过，须显式检查并标待核淘汰或降级。
+- 基坑专项缺口逐项保留：弹性地基梁内力求解、三维渗流、降水耦合沉降、群井叠加、部分穿透、定水头/定流量边界修正、圆弧浅层漏检专项例、隆起分母分层复核、条文逐条核原文；均标未实现/待核/需专项，禁止自动判定安全或正式签认。
