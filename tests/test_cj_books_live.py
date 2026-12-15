@@ -41,3 +41,18 @@ def test_run_one_saves_all_stages_and_resumes(tmp_path: Path, monkeypatch):
     again = live.run_one(cand, "脚手架原文片段", "scaffold", endpoint="http://127.0.0.1:9/x", model="m", item_dir=item_dir)
     assert again["verdict"] == "verified"
     assert calls == []
+    # 越轮中止:owner/epoch 不符时不打API且已落盘段保留
+    turn_path = tmp_path / "turn.json"
+    turn_path.write_text(json.dumps({"owner": "A", "epoch": 2}), encoding="utf-8")
+    calls.clear()
+    try:
+        live.run_one(
+            cand, "脚手架原文片段", "scaffold",
+            endpoint="http://127.0.0.1:9/x", model="m",
+            item_dir=tmp_path / "scaffold" / "f002-live",
+            force=True, turn_path=turn_path, owner="B", epoch=2,
+        )
+        raise AssertionError("应抛 TurnLostError")
+    except live.TurnLostError:
+        pass
+    assert calls == []
