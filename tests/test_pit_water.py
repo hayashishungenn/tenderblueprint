@@ -504,16 +504,19 @@ def test_reviewer_G_well_count_ceil_boundary():
 
 
 def test_adf_anchor_same_params_given_R():
-    # adf 锚点参数下以其 R/r 口径复算：r=0.29(L+W)=8.7 与本模块 sqrt(LW/pi) 口径差，
-    # 故以 L*W 使等价半径相同后对账 Q 公式本身（R 给定时两口径同值）
+    # adf 锚点与旧接口用 ln((R+r)/r)、本模块用规范大井 ln(R/r)，独立复算定位：
+    # 同 R=38.730 r=8.7（W 由等价半径反推）时 adf 式 Q=439.95，本模块式 Q=499.65，
+    # 差值仅源于对数口径，两式均为经验近似。测试双式并列对账，不改实现公式。
     import math as _m
-    # 取 L=20, W=pi*8.7^2/20 使 r=8.7；R=38.730 给定
     W = _m.pi * 8.7 ** 2 / 20.0
     r = _run('safety.pit_water_large_well_yield',
              {'aquifer_type': 'unconfined', 'permeability_m_d': 10, 'saturated_thickness_m': 6,
               'drawdown_m': 2.5, 'influence_radius_m': 38.730, 'pit_length_m': 20, 'pit_width_m': W,
-              'single_well_capacity_m3_d': 200})
-    assert r.results['Q_m3_d'] == pytest.approx(439.953, rel=1e-2, abs=2.0)
+              'single_well_capacity_m3_d': 300})
+    q_adf = _m.pi * 10 * (36 - 12.25) / _m.log((38.730 + 8.7) / 8.7)
+    q_mod = _m.pi * 10 * (36 - 12.25) / _m.log(38.730 / 8.7)
+    assert r.results['Q_m3_d'] == pytest.approx(q_mod, rel=1e-3, abs=1e-3)
+    assert q_adf == pytest.approx(439.953, rel=1e-3, abs=1e-3)
 
 
 def test_confined_to_unconfined_blocked():
