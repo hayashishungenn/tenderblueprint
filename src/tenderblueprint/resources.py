@@ -25,6 +25,16 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 SOURCE_ROOT = PACKAGE_ROOT.parents[1] if len(PACKAGE_ROOT.parents) > 1 else PACKAGE_ROOT
 
 _VERSION_RE = re.compile(r'^\s+version:\s*"?([^"\s]+)"?', re.MULTILINE)
+_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*\r?\n", re.DOTALL)
+
+
+def _frontmatter_version(text: str) -> str | None:
+    """仅在 SKILL.md 开头 YAML frontmatter 区块内解析 version，避免误匹配正文。"""
+    block = _FRONTMATTER_RE.match(text)
+    if block is None:
+        return None
+    match = _VERSION_RE.search(block.group(1))
+    return match.group(1) if match else None
 
 
 def _validate_name(name: object) -> str:
@@ -70,14 +80,14 @@ def skill_root(verify_version: bool = True) -> Path:
         if skill_md.is_file():
             if verify_version:
                 text = skill_md.read_text(encoding="utf-8")
-                match = _VERSION_RE.search(text)
-                if match is None:
+                version = _frontmatter_version(text)
+                if version is None:
                     raise RuntimeError(
                         f"SKILL.md 缺少版本字段，无法校验版本: {skill_md}"
                     )
-                if match.group(1) != __version__:
+                if version != __version__:
                     raise RuntimeError(
-                        f"Skill 版本 {match.group(1)} 与运行时版本 {__version__} "
+                        f"Skill 版本 {version} 与运行时版本 {__version__} "
                         f"不一致: {skill_md}；请重新安装同版本 Skill 与运行时"
                     )
             return candidate

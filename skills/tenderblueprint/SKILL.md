@@ -1,11 +1,11 @@
 ---
 name: tenderblueprint
-description: 工程技术标编制与评审：解析招标与评分标准、建立证据链、编制施工组织与专项方案、施工平面与进度劳动力计划、生成 Typst 文字型 A4 及 16:9 图文 PDF、模拟评分整改。用户提到技术标、标书、施工组织设计、投标文件、读标、废标、平面布置、进度计划、劳动力、专项方案、模拟评标、暗标、标书排版时使用。
+description: 工程技术标编制与评审：解析招标与评分标准、建立证据链、编制施工组织与专项方案、施工平面与进度劳动力计划、工程计算与安全验算（脚手架/模板/基坑/塔吊/临电/机电/结构/钢筋算量）、国家标准与图集查询、生成 Typst 文字型 A4 及 16:9 图文 PDF、模拟评分整改。用户提到技术标、标书、施工组织设计、投标文件、读标、废标、平面布置、进度计划、劳动力、专项方案、工程计算、安全验算、标准图集、模拟评标、暗标、标书排版时使用。
 license: MIT
 metadata:
   version: "0.1.0"
   typst_version: "0.15.1"
-  updated: "2026-12-13"
+  updated: "2026-12-15"
 ---
 
 # TenderBlueprint（标书蓝图）
@@ -24,39 +24,41 @@ metadata:
 
 | 任务 | 先读 | 工具入口 | 主要产物 |
 |---|---|---|---|
-| 完整技术标（文字型 / 图文型 / 双模式） | `references/workflow.md`、`references/reference-library.md` | 先查 doctor 与 derive 能力，再按 tool-usage 选命令 | PDF、可编辑 Typst 源、响应矩阵、内部评分、问题清单、未核实事项 |
-| 新项目按标组稿（读标后选历史模块成稿） | `references/content-authoring.md` §6、`references/reference-library.md` §9、`docs/composition-entry.md` | Python API `distill.compose.compose`（不注册 CLI，勿虚构子命令）；示例 `examples/compose-sample/build_example.py` | 文字型/图册型 Typst 源、`internal/coverage.json`/`pending.json`/`gaps.json`、42 类覆盖报告；强制缺口不标完整响应 |
-| 书籍卡片按招标调用（S31） | `references/book-cards.md`、`docs/book-skill.md` | Python API `distill.book_skill`（无新 CLI，勿虚构子命令） | 同源 A4/16:9 草稿、私有包、证据/缺口/冲突内部表 |
-| 只做招标解析（读标、评分、废标风险） | `references/tender-analysis.md`、`references/evidence-model.md` | ingest、req-import、analyze | 要求登记、响应矩阵、覆盖诊断、冲突与待澄清清单 |
-| 只做施工平面 | `references/workflow.md`（扁平手册落盘后读对应平面手册） | draw 的平面输出与几何检查 | 平面图、几何检查报告；未标定只出概念方案 |
-| 只做进度计划 | `references/workflow.md` | plan、draw；derive 查 rcpsp / crashing 支持域 | 计划、关键路径、横道与网络图 |
-| 只做劳动力与资源 | `references/workflow.md` | plan 资源汇总；derive 查 rcpsp 支持域 | 资源计划、峰值、直方图数据 |
-| 只做专项方案章节 | `references/tender-analysis.md` 与对应专业手册（落盘后按需） | analyze 核对评分响应，再走 build | 分章底稿与章节源文件，证据可追溯 |
-| 只做模拟评分 / 评审 | `references/scoring-review.md` | score、review、anonymity | 评分报告、评审任务、问题清单（P0–P3） |
-| 只做排版（已有底稿或内容块） | `references/typst-document.md`、`references/typst-visual.md`、`references/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
-| 修改已有底稿 / 中断续作 | `references/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
+| 完整技术标（文字型 / 图文型 / 双模式） | `references/core/workflow.md`、`references/authoring/reference-library.md` | 先查 doctor 与 derive 能力，再按 tool-usage 选命令 | PDF、可编辑 Typst 源、响应矩阵、内部评分、问题清单、未核实事项 |
+| 新项目按标组稿（读标后选历史模块成稿） | `references/authoring/content-authoring.md` §6、`references/authoring/reference-library.md` §9 | Python API `distill.compose.compose`（不注册 CLI，勿虚构子命令） | 文字型/图册型 Typst 源、`internal/coverage.json`/`pending.json`/`gaps.json`、42 类覆盖报告；强制缺口不标完整响应 |
+| 书籍卡片按招标调用（S31） | `references/authoring/book-cards.md` | Python API `distill.book_skill`（无新 CLI，勿虚构子命令） | 同源 A4/16:9 草稿、私有包、证据/缺口/冲突内部表 |
+| 只做招标解析（读标、评分、废标风险） | `references/core/tender-analysis.md`、`references/core/evidence-model.md` | ingest、req-import、analyze | 要求登记、响应矩阵、覆盖诊断、冲突与待澄清清单 |
+| 只做施工平面 | `references/engineering/site-layout.md` | draw 的平面输出与几何检查 | 平面图、几何检查报告；未标定只出概念方案 |
+| 只做进度计划 | `references/engineering/flow-construction.md` | plan、draw；derive 查 rcpsp / crashing 支持域 | 计划、关键路径、横道与网络图 |
+| 只做劳动力与资源 | `references/engineering/labor-resources.md` | plan 资源汇总；derive 查 rcpsp 支持域 | 资源计划、峰值、直方图数据 |
+| 只做专项方案章节 | `references/core/tender-analysis.md` 与 `references/disciplines/index.md` 及对应专业分册 | analyze 核对评分响应，再走 build | 分章底稿与章节源文件，证据可追溯 |
+| 工程计算与安全验算（`calc`） | `references/engineering/engineering-calculations.md` | `calc --list/--id/--batch`，出计算书/SVG 简图 | 133 计算器逐项校核、计算书（JSON/Markdown/Typst/SVG）与边界声明 |
+| 国家标准与图集查询 | `references/engineering/standards-index.md` §14、`references/engineering/engineering-calculations.md` §4 | `calc --standards/--taxonomy` | 403 条目录命中、94 节点分类、按计算器反查标准 |
+| 只做模拟评分 / 评审 | `references/core/scoring-review.md` | score、review、anonymity | 评分报告、评审任务、问题清单（P0–P3） |
+| 只做排版（已有底稿或内容块） | `references/authoring/typst-document.md`、`references/authoring/typst-visual.md`、`references/authoring/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
+| 修改已有底稿 / 中断续作 | `references/core/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
 
-规范与专业工艺手册已落盘：`references/standards-index.md`（由 S44 维护现行版本与适用性，本 Skill 只读取不改写）、`references/discipline-index.md`、`references/disciplines/`（building/hvac-mechanical/renovation）及施工组织、流水、平面、劳动力、工程图册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
+规范与专业工艺手册：`references/engineering/standards-index.md`（现行版本与适用性以该文件选用判定为准）、`references/disciplines/index.md`、`references/disciplines/`（building/hvac-mechanical/renovation）及施工组织、流水、平面、劳动力、工程图册与工程计算手册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
 
 ### 一句话调用（S48）
 
-用户只给一句话时，先用包内 `tenderblueprint.skill.parse_intent` 解析（项目类型、所在地、输入件、编制类型、输出模式、重点、篇幅、私有权限），再用 `route_intent` 路由；细则见 `references/s48-routing-and-state.md`。脚本 `scripts/s48_entry.py` 只转发参数，核心在可安装包，当前无同名 CLI 子命令，不得虚构。
+用户只给一句话时，先用包内 `tenderblueprint.skill.parse_intent` 解析（项目类型、所在地、输入件、编制类型、输出模式、重点、篇幅、私有权限），再用 `route_intent` 路由；细则见 `references/core/s48-routing-and-state.md`。脚本 `scripts/s48_entry.py` 只转发参数，核心在可安装包，当前无同名 CLI 子命令，不得虚构。
 
 | 路由 | 触发 | 先读 |
 |---|---|---|
-| `pure_template` | 纯模板/只要模板 | `references/s48-routing-and-state.md` §2、`references/typst-document.md` |
-| `single_plan` | 只做单方案/单章/进度/平面 | `references/s48-routing-and-state.md`、`references/discipline-index.md` |
-| `whole_bid` | 技术标/施工组织设计/整本 | `references/s48-routing-and-state.md`、`references/workflow.md` |
-| `modify_continue` | 修改已有/续编/接着做 | `references/s48-routing-and-state.md` §4（断点比较后局部失效） |
-| `review` | 审核/评审/模拟评分 | `references/scoring-review.md` |
-| `export` | 正式导出/交付发布 | `references/scoring-review.md`（无授权与签认只出草稿） |
-| `missing_inputs_draft` | 无招标文件的编制意图 | `references/s48-routing-and-state.md` §1（缺项草稿，禁止伪招标要求） |
+| `pure_template` | 纯模板/只要模板 | `references/core/s48-routing-and-state.md` §2、`references/authoring/typst-document.md` |
+| `single_plan` | 只做单方案/单章/进度/平面 | `references/core/s48-routing-and-state.md`、`references/disciplines/index.md` |
+| `whole_bid` | 技术标/施工组织设计/整本 | `references/core/s48-routing-and-state.md`、`references/core/workflow.md` |
+| `modify_continue` | 修改已有/续编/接着做 | `references/core/s48-routing-and-state.md` §4（断点比较后局部失效） |
+| `review` | 审核/评审/模拟评分 | `references/core/scoring-review.md` |
+| `export` | 正式导出/交付发布 | `references/core/scoring-review.md`（无授权与签认只出草稿） |
+| `missing_inputs_draft` | 无招标文件的编制意图 | `references/core/s48-routing-and-state.md` §1（缺项草稿，禁止伪招标要求） |
 
 未提供招标文件时只走纯模板或缺项草稿，`pseudo_requirements_generated` 恒假。用户偏好与招标硬约束冲突时输出差异并以硬约束为准。默认本机草稿，关闭外部上传与不必要模型加载；私有库只读探测，缺库仍可用纯模板，撤销模块拒用，演示入口必须显式标记。
 
 ## 工具解析（先查能力，禁止虚构命令）
 
-调用任何工具前按顺序确认，权威说明在 `references/tool-usage.md`：
+调用任何工具前按顺序确认，权威说明在 `references/core/tool-usage.md`：
 
 1. 定位运行时：优先 PATH 上的 `tenderblueprint` 命令；Skill 目录的 `scripts/run_tenderblueprint.py` 是等价薄调用器。找不到时按 tool-usage 的安装后定位一节处理并报告 `runtime_unavailable`，禁止假定当前目录是源码仓库。
 2. 运行 `tenderblueprint doctor --json`，确认版本、Python、Typst、字体与可选依赖；详细以子命令 `--help` 为准。
@@ -80,18 +82,18 @@ metadata:
 
 ## 执行顺序
 
-完整任务的缺省顺序（每步输入、输出、完成条件见 `references/workflow.md`）：
+完整任务的缺省顺序（每步输入、输出、完成条件见 `references/core/workflow.md`）：
 
 1. 环境检查与资料索引：登记每个输入文件的哈希与类型，扫描件、无文本层、加密与损坏文件显式列出。
 2. 招标解析：要求候选经结构与摘录校验后入库；评分总分、封顶、互斥关系核对。
 3. 图纸与清单：数量、单位、图号可追溯，量差与版本冲突单列。
 4. 事实与冲突台账：每个结论标 confirmed / inferred / assumed / conflicting。
-5. 历史原文融合：按 `references/reference-library.md` 对照招标条款选择用户授权的本机段落。保留适用原句，合并互补段落，项目参数按本次资料核验，缺项列待核。
+5. 历史原文融合：按 `references/authoring/reference-library.md` 对照招标条款选择用户授权的本机段落。保留适用原句，合并互补段落，项目参数按本次资料核验，缺项列待核。
 6. 目录策划与章节 brief：评分点、证据、图表、页数预算逐项对应。
 7. 方案与计算：施工组织、进度、资源、平面由程序计算，假设注明来源。
 8. 编制与图表：分章写正文，图表绑定数据源与编号。
 9. 编译：文字型 A4 或图文 16:9 由 Typst 直接生成 PDF，保留可编辑源文件。
-10. 评审、模拟评分、整改、复评：按 `references/scoring-review.md` 执行，问题闭环后才交付。
+10. 评审、模拟评分、整改、复评：按 `references/core/scoring-review.md` 执行，问题闭环后才交付。
 
 单项任务声明跳过的步骤与影响，不补跑无关阶段。
 
@@ -118,23 +120,12 @@ metadata:
 
 ## 参考文件（按需加载）
 
-| 文件 | 用途 |
-|---|---|
-| `references/workflow.md` | 授权模型、阶段输入输出、停机条件、恢复与 derive |
-| `references/tool-usage.md` | 实际入口、依赖、安装后定位、失败状态、产物 |
-| `references/reference-library.md` | 历史参考库调用入口、授权范围与隐私边界 |
-| `references/tender-analysis.md` | 招标分类、响应矩阵、冲突处理 |
-| `references/content-authoring.md` §6 + `docs/composition-entry.md` | S26 按标组稿入口、请求契约、缺口处理与 42 类覆盖（未注册 CLI，以 Python API 为准） |
-| `references/evidence-model.md` | 实体、ID、状态枚举、引用与版本规则 |
-| `references/typst-document.md` | 文字型排版规则与缺陷检查 |
-| `references/typst-visual.md` | 图文型版式、尺寸与逐页评审 |
-| `references/page-types.md` | 双模式页型规范（12 类）、组件映射、版式缺口与未实现规格 |
-| `references/scoring-review.md` | 评分汇总、整改分级、交付闸门 |
-| `references/infographic.md` | 信息图场景路由与当前限制 |
-| `references/spatial-modeling.md` | 可选三维能力的边界与契约 |
-| `references/s48-routing-and-state.md` | S48 一句话解析、六路由、包内资源/私有库探测、分步状态与恢复、六类交接演练（Python API `tenderblueprint.skill`，无同名 CLI） |
-| `references/standards-index.md` | 标准索引（S44 维护，现行版本/适用性以该文件与 S44 核查为准） |
-| `references/discipline-index.md` 及 `references/disciplines/` | 专业分册索引（房建/机电暖通/改造），按路由按需读取 |
+本 Skill 共 26 份参考手册，按 4 个功能域分层，零孤儿。按任务路由只读对应分册即可，不必预读全部。`disciplines/index.md` 为专业路由总索引，其余分册经它索引。
+
+- 核心域（6 份）：`references/core/workflow.md`（授权模型、阶段输入输出、停机、恢复与 derive）、`references/core/tool-usage.md`（20 命令入口、依赖、定位、失败状态、产物）、`references/core/s48-routing-and-state.md`（S48 七路由、资源探测、分步状态与六类演练）、`references/core/tender-analysis.md`（招标分类与响应矩阵）、`references/core/evidence-model.md`（实体与状态枚举）、`references/core/scoring-review.md`（评分汇总与交付闸门）。
+- 工程域（8 份）：`references/engineering/engineering-calculations.md`（133 计算器、74 型钢、403 图集/94 分类、筛查边界）、`references/engineering/standards-index.md`（S44 选用判定与全集目录）、`references/engineering/construction-organization.md`（施工组织部署）、`references/engineering/flow-construction.md`（流水与进度方法）、`references/engineering/work-package-planning.md`（工作包计划）、`references/engineering/labor-resources.md`（劳动力资源）、`references/engineering/site-layout.md`（施工平面布置）、`references/engineering/engineering-graphics.md`（工程图与资产检查）。
+- 创作域（8 份）：`references/authoring/reference-library.md`（历史库入口与 42 单元映射）、`references/authoring/content-authoring.md`（双模式链路与 S26 组稿契约）、`references/authoring/book-cards.md`（书籍卡片调用边界）、`references/authoring/typst-document.md`（文字型 5 profile/20 组件/T04）、`references/authoring/typst-visual.md`（图文 31 版式/5 主题/S24）、`references/authoring/page-types.md`（12 页型与组件映射）、`references/authoring/infographic.md`（信息图路由）、`references/authoring/spatial-modeling.md`（Phase 13–15 可选三维边界）。
+- 专业域（4 份）：`references/disciplines/index.md`（21 国标大类三态对齐 133 计算器）、`references/disciplines/building.md`（房建 B-01～B-17）、`references/disciplines/hvac-mechanical.md`（机电暖通 HV-01～HV-15）、`references/disciplines/renovation.md`（改造 R-01～R-14）。
 
 ## 交付前自检
 

@@ -52,16 +52,16 @@
 | PDF 视觉缺陷预筛（T26） | `quality/defects.py`（Python API，无新增 CLI，ADR-0040） | 空白页、边缘墨迹、文本越界、极小字号、重复页；`scope=machine_prescreen_only`，不写 visual-review；重叠/叠印/字体替换/图片文字/PDF-A 未实现 |
 | MSPDI XML 最小切片（T13） | `interchange/mspdi.py`（Python API，无新增 CLI，ADR-0027） | FS/SS/FF/SF、整数工作日导入导出；MPP/XER、日历、实际/基线日期未实现，未以真实 MS Project 复验 |
 | CI 与安全门（T10） | `.github/workflows/ci.yml`、`scripts/ci/check_licenses.py` | 三平台矩阵（ubuntu/windows/macos × Python 3.11/3.14）；main run 48621255828 六组矩阵 + Windows compile/wheel + security 9/9 通过，真实编译证据在 Windows + Noto |
-| 本地历史参考库（S02） | `src/tenderblueprint/reflib/`、`skills/tenderblueprint/scripts/reflib.py`、`references/reference-library.md` | 多根私有配置、只读增量索引、脱敏 list/select、真实路径仅本机 show；真实索引/文件名/摘录不入 Git；旧 .doc/ZIP/云占位按状态登记 |
-| 主 Skill 与安装契约（S03） | `skills/tenderblueprint/SKILL.md`、`references/tool-usage.md`、`scripts/run_tenderblueprint.py`、`resources.resource_root`/`skill_root` | 123 行路由式主 Skill；安装后仓外定位运行时；wheel 资源一致；升级/卸载保留用户修改 |
-| 规范与专业知识手册（S04） | `references/standards-index.md`、`discipline-index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`labor-resources.md`、`site-layout.md`、`disciplines/*.md` | 规范来源索引与专业路由；暖通 HV-01～HV-10、房建/改造工作包、劳动力/平面；规范号/数值未核实标待核实，不复制全文 |
+| 本地历史参考库（S02） | `src/tenderblueprint/reflib/`、`skills/tenderblueprint/scripts/reflib.py`、`references/authoring/reference-library.md` | 多根私有配置、只读增量索引、脱敏 list/select、真实路径仅本机 show；真实索引/文件名/摘录不入 Git；旧 .doc/ZIP/云占位按状态登记 |
+| 主 Skill 与安装契约（S03） | `skills/tenderblueprint/SKILL.md`、`references/core/tool-usage.md`、`scripts/run_tenderblueprint.py`、`resources.resource_root`/`skill_root` | 123 行路由式主 Skill；安装后仓外定位运行时；wheel 资源一致；升级/卸载保留用户修改 |
+| 规范与专业知识手册（S04） | `references/engineering/standards-index.md`、`disciplines/index.md`、`construction-organization.md`、`flow-construction.md`、`engineering-graphics.md`、`labor-resources.md`、`site-layout.md`、`disciplines/*.md` | 规范来源索引与专业路由；暖通 HV-01～HV-10、房建/改造工作包、劳动力/平面；规范号/数值未核实标待核实，不复制全文 |
 | 工作包流水资源计划（S05） | `planning/work_packages.py`、`examples/flow-hvac/`、`examples/flow-building-renovation/` | BoQ/作业面/班组/生产率/日历→WBS、流水、交接、劳动力四件套；手算与 blocked/infeasible/unknown 负例；多日历×RCPSP 显式拒绝 |
-| 数据驱动双模式正文（S06） | `scripts/e2e/run_content_slice.py`、`examples/flow-*/content-brief.json`、`references/content-authoring.md` | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日/峰值随动；synthetic/draft，不冒充正式交付 |
+| 数据驱动双模式正文（S06） | `scripts/e2e/run_content_slice.py`、`examples/flow-*/content-brief.json`、`references/authoring/content-authoring.md` | flow-hvac A4 13 页/16:9 12 页；变参 b A4 14 页、完成日/峰值随动；synthetic/draft，不冒充正式交付 |
 | 同源数据链路与延期演练（S18） | `planning/data_link.py`（Python API）、`examples/flow-equipment-delay/` | 分区/工作包/活动/资源/图表/评分项统一映射（`data/ids.json`），正文/表格/进度/平面同源；设备到货推迟 2 工作日由总时差吸收（总工期 8 日不变）并逐项更新堆场占用、峰值与交接；缺尺寸平面只示意待核，旧日期/失效引用/未映射评分/未声明假设 fail-closed（`tests/test_data_link.py`） |
 | 独立样本验证与反例（S20） | `examples/flow-building-general/`、`examples/*/s20-golden.json`、`tests/test_s20_acceptance.py`、`docs/s20-acceptance.md` | 总包/改造/机电三套合成案例基线+变体双模式 12 份草稿；金标准强制/否决/评分逐项追溯（评分无证据显式列示）；总包资格商务核对表走人员真实路径、机电补遗 replace/delete 真实校验、改造暗标 bid_mode 强制；一致性注入定位字段与页、补遗/证据驳回/来源删除/PDF 改动后旧结论哈希失效、暗标多位置植入排查、正式导出 fail-closed 且原目录完整 |
 | 交接验收记录（S21） | `docs/s21-acceptance.md`、`scripts/docs/check_capabilities.py` | 机械验收记录（非新增代码能力）：全量 778 passed, 8 skipped；能力清单检查 PASS（19 命令）；wheel（`tenderblueprint-0.1.0-py3-none-any.whl`，sha256 `21759479…93cb`）离线构建 + 仓外全新 venv 离线安装冒烟通过（`--help`/`doctor`/`init`/`validate`/`derive --list`，包内 schemas/templates/skills 可定位）；三案例×基线/变体 12 份草稿重新生成并逐份复核页数/manifest/sha256；分值型条款试点、OCR、人工签认、私有历史独立样本比对仍为待办（见 `docs/s21-acceptance.md`） |
 | 机器预筛与交付门禁（S07） | `review/machine-prescreen.json`、`quality/defects.py`、`evaluation/review.py`、`quality/export.py`（ADR-0042） | 预筛绑定 PDF SHA；error/unavailable 阻断、warning/unknown 待核；机器通过不设 reviewed；正式导出仍要求逐页视觉审核与角色签审 |
-| 双模式页型规范（S19） | `skills/tenderblueprint/references/page-types.md`、`templates/document/components.typ`、`templates/visual/layouts.typ` | 12 类页型与三模式区分、20 组件与 31 版式映射、缺口清单；已实现长表续页、图题同页、图册目录页码、评审问题版式（合成编译验证）；标题孤行自动绑定、评分索引自动生成、A3 未实现，人工视觉签认待签认 |
+| 双模式页型规范（S19） | `skills/tenderblueprint/references/authoring/page-types.md`、`templates/document/components.typ`、`templates/visual/layouts.typ` | 12 类页型与三模式区分、20 组件与 31 版式映射、缺口清单；已实现长表续页、图题同页、图册目录页码、评审问题版式（合成编译验证）；标题孤行自动绑定、评分索引自动生成、A3 未实现，人工视觉签认待签认 |
 | 缓存清理与来源失效基线（S22a） | `workflow/state.py`、`requirements/matrix.py`、两个 E2E 物化脚本（Python API，无新增 CLI） | 缓存根模型、证据来源删除/不可用 → `evidence_complete=false`、强制覆盖 0、稳定码 `evidence_source_missing`；S22d/S22e 已进一步收紧豁免与发布原子性并补反例；`data_link.py` 无 source_id 追溯结构，未改 |
 | 发布与守卫加固（S22d） | `workflow/state.py`、三个 E2E 脚本 | 同父目录备份交换发布，失败恢复旧版并保留暂存；`cache_roots` 只认固定缓存根；旧缓存须通过 project-state schema 校验；`./input`/`INPUT`/`x/../input`/空路径拒绝；原始词法路径逐组件链接检查；`tests/test_cleanup_guard.py` 29 例、`tests/test_s22a_baseline.py` 17 例 |
 | 矩阵与提取器加固（S22e） | `requirements/matrix.py`、`distill/` 提取器、`ingest/sheets.py` | 矩阵成功后临时文件 + `os.replace`，坏输入保留上一版；评分项来源失效进 blockers；来源文件哈希核对 warning；256 MiB 上限、合并区限幅、XLSX 只读流式、PDF `extract_failed`/图片失败 flag、`source=` 直调全匹配校验；`tests/test_s22e_regressions.py` 8 例 |
@@ -79,7 +79,7 @@
 | 书籍清册与页路由（S28） | `distill/books.py`、`scripts/book_ingest.py` | 四根清册 42 件/18,822 页、页状态合计、路由 18,093 页、48 页抽样；`tests/test_book_routing.py` 20 例（19 passed, 1 skipped） |
 | 本地书籍 OCR（S29） | `distill/book_ocr.py`、`scripts/book_ocr_ingest.py` | Ollama 回环、PaddleOCR-VL、200/300 dpi、分块、缓存、断点、重试、质量报告；4/4 真实调试页成功；`tests/test_book_ocr.py` 20 例；48 页 K02 仅 3/48 覆盖 |
 | 书籍方法卡（S30） | `distill/book_cards.py` | 五类内容、证据分层、适用/排除/缺条件、冲突/规范待核、晋级、卡转模块；四主题合成卡 candidate；`tests/test_book_cards.py` 21 例 |
-| 书籍卡片按招标调用（S31） | `distill/book_skill.py`、`references/book-cards.md` | 按招标定位/筛选/绑定、A4/16:9 同源、证据/缺口/冲突、私有包资产白名单/回退；首例 A4 3 页/16:9 9 页；`tests/test_book_skill.py` 15 例 |
+| 书籍卡片按招标调用（S31） | `distill/book_skill.py`、`references/authoring/book-cards.md` | 按招标定位/筛选/绑定、A4/16:9 同源、证据/缺口/冲突、私有包资产白名单/回退；首例 A4 3 页/16:9 9 页；`tests/test_book_skill.py` 15 例 |
 | 书籍验收运行器（S32） | `scripts/e2e/run_book_acceptance.py`、`tests/test_book_acceptance.py`、`docs/book-acceptance.md` | K01/K04/K07/K08 passed；K02/K03/K05/K06 pending；真实 42/18,822 清册与 main 复验记录 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
@@ -91,7 +91,7 @@
 | 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
 | OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
 | 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI、T21 多日历、T22 RCPSP、T23 赶工、T24 XER 自往返、T25 AOA 正时距可用；班次/时区、RCPSP 与多日历联合、MPP、真实 MS Project/P6 复验、资源日历未实现 |
-| 排版深度 | 20 组件与 31 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；S19 已实现长表续页题行与重复表头、图题同页、图册目录页码（按 page-index 复核）与评审问题版式（见 `references/page-types.md`）；图表资产、标题孤行自动绑定、A3 等多尺寸未实现 |
+| 排版深度 | 20 组件与 31 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；S19 已实现长表续页题行与重复表头、图题同页、图册目录页码（按 page-index 复核）与评审问题版式（见 `references/authoring/page-types.md`）；图表资产、标题孤行自动绑定、A3 等多尺寸未实现 |
 | 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 结构性检查、T26 机器预筛（空白页/边缘墨迹/文本越界/极小字/重复页）；重叠/叠印/字体替换、图片内文字与 Logo 排查、PDF/A 未实现 |
 | 工程绘图 | CeTZ 基础图元与 AntV 12 类样例（PoC）；暗标、窄版与 16:9 的 AntV 长文本验证未完成，不宣称生产适配器 |
 | 真实案例 | 合成案例双模式贯通（12 页 A4 + 10 页图册）；T08 合成机电暖通基准 A4 14 页、16:9 12 页（合成数据，未获真实授权）；真实授权工程章节与真实项目签认未完成 |

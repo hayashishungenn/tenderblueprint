@@ -42,7 +42,15 @@ from .state import (
     three_way_diff,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+def _detect_repo_root() -> Path | None:
+    """校验源码仓布局后返回仓库根；仓外 wheel 环境返回 None。"""
+    candidate = Path(__file__).resolve().parents[3]
+    if (candidate / "pyproject.toml").is_file() and (candidate / "skills" / "tenderblueprint" / "SKILL.md").is_file():
+        return candidate
+    return None
+
+
+REPO_ROOT = _detect_repo_root()
 
 
 def _write_json(path: Path, data: object) -> None:
@@ -236,6 +244,8 @@ def fresh_install_drill(workdir: Path, *, install_timeout: int = 600, build_time
     """uv build → 仓外临时 venv 安装 wheel → 断开源码生成三类草稿。"""
     workdir = _new_run(workdir)
     details: dict = {"synthetic": True}
+    if REPO_ROOT is None:
+        return {"status": "blocked", "reason": "source_repo_not_found", "details": details}
     uv = shutil.which("uv")
     if uv is None:
         return {"status": "blocked", "reason": "uv_not_found", "details": details}
@@ -277,7 +287,7 @@ def fresh_install_drill(workdir: Path, *, install_timeout: int = 600, build_time
     details["imported_from"] = imported.get("file")
     if check["returncode"] != 0 or "site-packages" not in str(imported.get("file") or ""):
         return {"status": "failed", "reason": "import_not_from_installed_wheel", "details": details}
-    if str(REPO_ROOT) in str(imported.get("file") or ""):
+    if REPO_ROOT is not None and str(REPO_ROOT) in str(imported.get("file") or ""):
         return {"status": "failed", "reason": "import_from_source_tree", "details": details}
 
     runner = write_venv_runner(workdir)
@@ -414,6 +424,8 @@ def private_reuse_drill(workdir: Path) -> dict:
     from .capability import SkillEntryError
 
     workdir = _new_run(workdir)
+    if REPO_ROOT is None:
+        return {"status": "blocked", "reason": "source_repo_not_found", "details": {"synthetic": True}}
     source_ws = REPO_ROOT / "examples" / "distill-roof" / "expected"
     workspace = workdir / "workspace-original"
     shutil.copytree(source_ws, workspace)

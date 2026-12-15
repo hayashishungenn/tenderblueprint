@@ -52,13 +52,13 @@ _MATERIAL_WORDS = (
 )
 
 _ROUTE_REFERENCES = {
-    "pure_template": ["references/typst-document.md", "references/typst-visual.md", "references/page-types.md"],
-    "single_plan": ["references/tender-analysis.md", "references/discipline-index.md", "references/content-authoring.md"],
-    "whole_bid": ["references/workflow.md", "references/content-authoring.md", "references/reference-library.md"],
-    "modify_continue": ["references/workflow.md", "references/evidence-model.md"],
-    "review": ["references/scoring-review.md", "references/typst-document.md", "references/typst-visual.md"],
-    "export": ["references/scoring-review.md", "references/workflow.md"],
-    "missing_inputs_draft": ["references/workflow.md", "references/tender-analysis.md"],
+    "pure_template": ["references/authoring/typst-document.md", "references/authoring/typst-visual.md", "references/authoring/page-types.md"],
+    "single_plan": ["references/core/tender-analysis.md", "references/disciplines/index.md", "references/authoring/content-authoring.md"],
+    "whole_bid": ["references/core/workflow.md", "references/authoring/content-authoring.md", "references/authoring/reference-library.md"],
+    "modify_continue": ["references/core/workflow.md", "references/core/evidence-model.md"],
+    "review": ["references/core/scoring-review.md", "references/authoring/typst-document.md", "references/authoring/typst-visual.md"],
+    "export": ["references/core/scoring-review.md", "references/core/workflow.md"],
+    "missing_inputs_draft": ["references/core/workflow.md", "references/core/tender-analysis.md"],
 }
 
 

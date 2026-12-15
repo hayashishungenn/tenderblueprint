@@ -104,12 +104,11 @@ def test_thin_entry_script_parse_route_probe(capsys):
 def test_skill_md_s48_routing_and_manual_status():
     text = (REPO_ROOT / "skills" / "tenderblueprint" / "SKILL.md").read_text(encoding="utf-8")
     assert "一句话调用（S48）" in text
-    assert "references/s48-routing-and-state.md" in text
+    assert "references/core/s48-routing-and-state.md" in text
     assert "tenderblueprint.skill" in text
-    assert "手册已落盘" in text
     assert "后续批次落盘内容" not in text
     ref = (
-        REPO_ROOT / "skills" / "tenderblueprint" / "references" / "s48-routing-and-state.md"
+        REPO_ROOT / "skills" / "tenderblueprint" / "references" / "core" / "s48-routing-and-state.md"
     ).read_text(encoding="utf-8")
     assert "guard_entry" in ref
     assert "forbidden_reverse_construction" in ref

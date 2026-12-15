@@ -189,8 +189,8 @@ def test_install_collect_matches_skill_root_files() -> None:
     actual = {path.as_posix() for path in collect()}
     assert actual == expected
     assert "scripts/run_tenderblueprint.py" in actual
-    assert "references/tool-usage.md" in actual
-    assert "references/reference-library.md" in actual
+    assert "references/core/tool-usage.md" in actual
+    assert "references/authoring/reference-library.md" in actual
 
 
 # --- 安装后运行器定位（run_tenderblueprint.py） ----------------------------
@@ -214,9 +214,15 @@ def test_wrapper_env_bin_takes_priority(tmp_path, monkeypatch) -> None:
 
 def test_wrapper_missing_runtime_returns_2(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("TENDERBLUEPRINT_BIN", str(tmp_path / "no-such-bin"))
-    wrapper = _load_wrapper(skill_root() / "scripts" / "run_tenderblueprint.py")
-    monkeypatch.setattr(wrapper.shutil, "which", lambda name, path=None: None)
+    monkeypatch.delenv("TENDERBLUEPRINT_SRC", raising=False)
+    monkeypatch.delenv("UV_TOOL_DIR", raising=False)
+    import _runtime as _rt  # noqa: E402 - 与 wrapper 共用同一模块对象
+
+    monkeypatch.setattr(_rt.shutil, "which", lambda name, path=None: None)
+    monkeypatch.setattr(_rt, "_uv_tool_site_packages", lambda: [])
+    monkeypatch.setattr(_rt, "ensure_package_importable", lambda module="tenderblueprint": False)
     monkeypatch.setitem(sys.modules, "tenderblueprint.cli", None)
+    wrapper = _load_wrapper(skill_root() / "scripts" / "run_tenderblueprint.py")
     assert wrapper.locate_runtime() is None
     assert wrapper.main(["doctor"]) == 2
     assert "未找到 TenderBlueprint 运行时" in capsys.readouterr().err

@@ -28,7 +28,7 @@ python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
 
 三条都能输出即证明运行时与 Skill 均已正确定位；任一失败按第 4 节状态处理。
 
-## 1.2 S48 包内入口（Python API，无同名 CLI）
+## 1.1 S48 包内入口（Python API，无同名 CLI）
 
 一句话调用、分步状态与能力探测的核心位于可安装包 `tenderblueprint.skill`，Skill 脚本只转发参数：
 
@@ -38,12 +38,12 @@ python <已安装Skill目录>/scripts/s48_entry.py probe
 python <已安装Skill目录>/scripts/s48_entry.py probe --private-library <本机私有库根>
 ```
 
-- `parse_intent` / `route_intent`：解析字段与六路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列 S48，禁止虚构以 `skill` 为名的子命令。
-- `probe_capabilities`：经 `tenderblueprint.resources` 定位 templates/schemas/skills（包内优先、源码回退），只读探测本机私有库，恒报低负载默认（无 OCR/GPU/本地模型/外部上传/静默下载）；缺库时纯模板仍可用。演示入口须 `explicit_demo=True`，真实入口拒绝候选模块反向构造要求。
-- 分步状态（输入登记→有效要求→标准核查→素材选择→目录与篇幅→正文与图表→编译复核→交付记录）与局部失效、三方冲突见 `references/s48-routing-and-state.md`。
-- 仓库验收脚本 `scripts/s48_handover_drill.py`（源码根目录）只转发参数，六类交接演练逻辑在 `tenderblueprint.skill.drills`。
+- `parse_intent` / `route_intent`：解析字段与七路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出/缺项草稿），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列 S48，禁止虚构以 `skill` 为名的子命令。
+- `probe_capabilities`：经 `tenderblueprint.resources` 定位 templates/schemas/skills（包内优先、源码回退），显式报告 Skill 版本与运行时版本一致性（`skill_root.consistent`），只读探测本机私有库，恒报低负载默认（无 OCR/GPU/本地模型/外部上传/静默下载）；缺库时纯模板仍可用。演示入口须 `explicit_demo=True`，真实入口拒绝候选模块反向构造要求。
+- 分步状态（输入登记→有效要求→标准核查→素材选择→目录与篇幅→正文与图表→编译复核→交付记录）与局部失效、三方冲突见 `references/core/s48-routing-and-state.md`。
+- 仓库验收脚本 `scripts/s48_handover_drill.py`（源码根目录）只转发参数，六类交接演练逻辑在 `tenderblueprint.skill.drills`；仓外 wheel 环境下演练因缺源码仓返回 `blocked`，不伪造通过。
 
-## 1.1 Harness 安装位置（2026-12-11 实测）
+## 1.2 Harness 安装位置（2026-12-11 实测）
 
 所有 Harness 共用同一份 Skill 副本与同一运行时，禁止分别维护核心实现。实测版本、命令与限制详见仓库 `docs/harness-compatibility.md`。
 
@@ -75,6 +75,12 @@ uv tool install --force dist/tenderblueprint-*.whl
 | 几何校验（平面净距等） | `shapely` | extra `geometry` |
 | PDF 页面渲染检查 | `pypdfium2` | extra `render` |
 | DOCX/PPTX/XLSX/DXF 读取 | `python-docx`、`python-pptx`、`openpyxl`、`ezdxf` | extra `ingest` |
+| IFC 读取/三角化/平面 SVG（Phase 13） | `ifcopenshell`、`trimesh` | extra `bim`（LGPL-3.0，不进 `all`） |
+| BIM 协同碰撞/差异/合并/5D 选择器（Phase 14） | `ifcclash`、`ifcdiff` 等 + `python-fcl`、`deepdiff` | extra `bim-coordination`（不进 `all`） |
+| STEP 精确几何（Phase 13） | `cadquery-ocp-novtk`（OCCT 绑定） | extra `cad` |
+| MPP 只读读取（Phase 12） | `mpxj`、`JPype1` | extra `mpp`（LGPL，仅可选） |
+| 点云读写/配准（Phase 15） | `laspy`、`lazrs`、`open3d` | extra `pointcloud` |
+| 全部可选开放格式能力（不含 `bim`/`cad`/`mpp`/`pointcloud`/`render`） | shapely、ingest 全家桶、pdfplumber、ortools | extra `all`（`bim`/`bim-coordination`/`cad`/`mpp`/`pointcloud`/`render` 须按需显式安装） |
 | RCPSP 资源受限排程（derive `rcpsp`） | `ortools` | extra `solver` |
 | Typst 编译 PDF | 系统 `typst` 可执行文件 + 中文字体 | 系统安装，doctor 检查 |
 | OCR（`ingest --ocr`） | 系统 `tesseract`（含 `chi_sim` 语言包） | 系统安装，doctor 检查 |
@@ -106,7 +112,7 @@ uv tool install --force dist/tenderblueprint-*.whl
 | `review --project` | 评审任务、视觉审核回填、整改状态 | `review/review-plan.json`；回填经 `--mark-page` / `--issue-id` 子模式 |
 | `anonymity --project` | 排查 PDF 身份信息 | 报告，路径见 JSON 输出 |
 | `export --project` | 交付闸门与发布清单 | `deliverables/public/manifest.json`；`--draft` 时为草稿隔离目录清单 |
-| `calc --list/--sections/--taxonomy/--id --input` | 七大专业工程计算（33 计算器）、国标型钢库与国标分类 | stdout JSON/文本；`--out-json/--out-md/--out-typ` 写计算书文件（UTF-8） |
+| `calc --list/--sections/--taxonomy/--standards/--hazardous/--id --input` | 17 专业工程计算（133 计算器：安全 36 含危大判定器、结构 43 含 YJK/PKPM/TSSD/核心筒/钢结构/组合/隔震/22G101 钢筋算量、暖通 9、给排水 8、电气 7、动力 5、建筑/自控/市政各 4、消防 3、幕墙/新能源/装配式各 2、人防/工业/检测/机电抗震各 1）、403 条全行业标准图集、94 节点国标分类树、74 种型钢库；分组与边界见 `references/engineering/engineering-calculations.md` | stdout JSON/文本；`--batch` 批量与 `--out-json/--out-md/--out-typ/--out-svg` 写计算书/SVG 简图文件（UTF-8） |
 
 `ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：`document` 为文字型 A4，`visual` 为图文 16:9。
 

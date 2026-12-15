@@ -1,6 +1,6 @@
 """本地历史参考库（S02）：私有配置、只读增量索引、脱敏检索。
 
-调用约定见 ``skills/tenderblueprint/references/reference-library.md``。
+调用约定见 ``skills/tenderblueprint/references/authoring/reference-library.md``。
 本包不写主 CLI；薄脚本入口为 ``skills/tenderblueprint/scripts/reflib.py``。
 """
 

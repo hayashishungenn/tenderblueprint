@@ -83,10 +83,10 @@ def main() -> int:
         declared = CN_NUMERALS.get(token, int(token) if token.isdigit() else -1)
         check_count("AGENTS CLI 命令数", declared, actual, errors)
 
-    # Skills-first：SKILL.md 只保留路由，完整命令清单在 references/tool-usage.md。
+    # Skills-first：SKILL.md 只保留路由，完整命令清单在 references/core/tool-usage.md。
     # 两处合并检查，避免把命令表重新塞回主 Skill。
     skill = read("skills/tenderblueprint/SKILL.md")
-    tool_usage = read("skills/tenderblueprint/references/tool-usage.md")
+    tool_usage = read("skills/tenderblueprint/references/core/tool-usage.md")
     listed = []
     for text in (skill, tool_usage):
         for m in re.finditer(r"(?:uv run )?tenderblueprint[ 	]+([a-z][a-z-]*)", text):
@@ -117,6 +117,24 @@ def main() -> int:
     if absent:
         print(f"  未登记: {', '.join(absent)}")
         errors.append(f"capability-registry 未登记: {absent}")
+
+    # S56：计算器数量口径（133）与 20 命令一致性（含 tool-usage 与 engineering-calculations）。
+    try:
+        sys.path.insert(0, str(ROOT / "src"))
+        from tenderblueprint.engineering.calc.registry import list_calculators
+
+        calc_count = len(list_calculators())
+    except Exception as exc:  # noqa: BLE001
+        calc_count = -1
+        print(f"[FAIL] 计算器清单读取失败: {exc}")
+        errors.append(f"计算器清单读取失败: {exc}")
+    if calc_count >= 0:
+        ok = calc_count == 133 and "133" in tool_usage
+        print(f"[{'PASS' if ok else 'FAIL'}] 计算器数量口径: 注册表 {calc_count}，tool-usage 声称 133")
+        if calc_count != 133:
+            errors.append(f"计算器数量漂移: 注册表 {calc_count} != 133")
+        if "133" not in tool_usage:
+            errors.append("tool-usage.md 未登记 133 计算器口径")
 
     if errors:
         print("\n不一致:")

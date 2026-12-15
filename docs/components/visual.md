@@ -10,7 +10,7 @@
 | 依赖可选工具 | 字体、外部成图（SVG/PNG/JPEG 由制图工具产出）等可选依赖；缺图/缺字体按第 5 节处理 |
 | 计划实现 | 无此能力（如述标备注、自动裁切焦点封装），不得冒充 |
 
-页型编号 PT-01～PT-12 见 `skills/tenderblueprint/references/page-types.md`；先定页型与评审问题再选版式，不按版式反向凑内容。
+页型编号 PT-01～PT-12 见 `skills/tenderblueprint/references/authoring/page-types.md`；先定页型与评审问题再选版式，不按版式反向凑内容。
 
 ## 1. 两种入口的差异（build --mode visual vs 手工 album/main.typ）
 
@@ -352,7 +352,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 
 | 编号 | 项 | 现状 | 建议转交 |
 |---|---|---|---|
-| R-V1 | `skills/tenderblueprint/references/typst-visual.md` §2/§7 仍称 PoC 6 种版式 | 与现行 31 版式不符（§9 S24 段已追加） | 文档维护 |
+| R-V1 | `skills/tenderblueprint/references/authoring/typst-visual.md` §2/§7 仍称 PoC 6 种版式 | 与现行 31 版式不符（§9 S24 段已追加） | 文档维护 |
 | R-V2 | V05 非字符串 value 取 `.text` 推导字号 | content 传入行为未定，须传字符串 | 模板维护（收紧类型） |
 | R-V3 | V13 尾行「循环推进：计划→…」写死 | 与步骤语义无绑定 | 模板维护 |
 | R-V4 | V16 与 V15 实现同构，仅间距差 | 命名暗示宽表专属能力未实现 | 模板维护/文档标注（本册已注） |

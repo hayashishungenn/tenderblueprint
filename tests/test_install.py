@@ -51,14 +51,14 @@ def test_dry_run_does_not_write(tmp_path, capsys) -> None:
     assert not target.exists()
     plan = _json_stdout(capsys)
     assert "SKILL.md" in plan["install"]
-    assert "references/workflow.md" in plan["install"]
+    assert "references/core/workflow.md" in plan["install"]
 
 
 def test_install_and_uninstall(tmp_path) -> None:
     target = tmp_path / "skills"
     assert install(target, dry_run=False, force=False) == 0
     assert (target / "SKILL.md").is_file()
-    assert (target / "references" / "workflow.md").is_file()
+    assert (target / "references" / "core" / "workflow.md").is_file()
     manifest = _load_manifest(target)
     assert manifest["files"]
     # manifest 每个条目的 sha256 必须与安装后的实际文件一致。
@@ -125,11 +125,11 @@ def test_uninstall_keeps_modified_file_and_reports(tmp_path, capsys) -> None:
     report = _json_stdout(capsys)
     # 被用户改过的文件保留并报告 modified，未改的删除。
     assert (target / "SKILL.md").read_text(encoding="utf-8") == "user edited"
-    assert not (target / "references" / "workflow.md").exists()
+    assert not (target / "references" / "core" / "workflow.md").exists()
     kept = {entry["path"]: entry for entry in report["keep"]}
     assert kept["SKILL.md"]["reason"] == "modified"
     assert kept["SKILL.md"]["expected_sha256"] != kept["SKILL.md"]["actual_sha256"]
-    assert "references/workflow.md" in report["delete"]
+    assert "references/core/workflow.md" in report["delete"]
     # 保留了修改文件，清单改写为仅剩保留条目；恢复原内容后可再次卸载干净。
     retained = _load_manifest(target)
     assert [entry["path"] for entry in retained["files"]] == ["SKILL.md"]
@@ -143,11 +143,11 @@ def test_uninstall_reports_missing_file(tmp_path, capsys) -> None:
     target = tmp_path / "skills"
     assert install(target, dry_run=False, force=False) == 0
     capsys.readouterr()
-    (target / "references" / "workflow.md").unlink()
+    (target / "references" / "core" / "workflow.md").unlink()
 
     assert uninstall(target, dry_run=False) == 0
     report = _json_stdout(capsys)
-    assert "references/workflow.md" in report["missing"]
+    assert "references/core/workflow.md" in report["missing"]
     assert not (target / "SKILL.md").exists()
     assert not (target / MANIFEST).exists()
 
@@ -158,7 +158,7 @@ def test_uninstall_dry_run_reports_delete_and_keep_without_writing(
     target = tmp_path / "skills"
     assert install(target, dry_run=False, force=False) == 0
     capsys.readouterr()
-    edited = target / "references" / "workflow.md"
+    edited = target / "references" / "core" / "workflow.md"
     edited.write_text("user edited workflow", encoding="utf-8")
     manifest_before = (target / MANIFEST).read_bytes()
 
@@ -166,7 +166,7 @@ def test_uninstall_dry_run_reports_delete_and_keep_without_writing(
     plan = _json_stdout(capsys)
     assert "SKILL.md" in plan["delete"]
     kept = {entry["path"]: entry for entry in plan["keep"]}
-    assert kept["references/workflow.md"]["reason"] == "modified"
+    assert kept["references/core/workflow.md"]["reason"] == "modified"
     # dry-run 不写任何东西。
     assert edited.read_text(encoding="utf-8") == "user edited workflow"
     assert (target / MANIFEST).read_bytes() == manifest_before
@@ -358,7 +358,7 @@ def test_uninstall_keeps_unrelated_nested_file_and_dirs(tmp_path) -> None:
     keep.write_text("keep", encoding="utf-8")
 
     assert uninstall(target, dry_run=False) == 0
-    assert not (target / "references" / "workflow.md").exists()
+    assert not (target / "references" / "core" / "workflow.md").exists()
     assert keep.read_text(encoding="utf-8") == "keep"
     # references 目录因仍含用户文件而保留。
     assert (target / "references").is_dir()
@@ -387,7 +387,7 @@ def test_safe_rel_rejects_windows_drive_unc_and_mixed_separators(raw) -> None:
 
 
 @pytest.mark.parametrize(
-    "raw", ["SKILL.md", "references/workflow.md", "references/sub/page.md"]
+    "raw", ["SKILL.md", "references/core/workflow.md", "references/sub/page.md"]
 )
 def test_safe_rel_accepts_portable_relative_paths(raw) -> None:
     assert _safe_rel(raw) == Path(raw)
@@ -465,7 +465,7 @@ def test_uninstall_dangling_symlink_entry_kept_and_outside_untouched(
     assert kept["SKILL.md"]["actual_sha256"] is None
     assert link.is_symlink()
     assert not missing_outside.exists()
-    assert not (target / "references" / "workflow.md").exists()
+    assert not (target / "references" / "core" / "workflow.md").exists()
     retained = _load_manifest(target)
     assert [entry["path"] for entry in retained["files"]] == ["SKILL.md"]
 
@@ -486,11 +486,11 @@ def test_uninstall_parent_symlink_escape_never_deletes_outside(tmp_path, capsys)
     target = tmp_path / "skills"
     assert install(target, dry_run=False, force=False) == 0
     capsys.readouterr()
-    workflow_bytes = (target / "references" / "workflow.md").read_bytes()
+    workflow_bytes = (target / "references" / "core" / "workflow.md").read_bytes()
     outside_container = tmp_path / "outside-refs"
     (target / "references").rename(outside_container)
     _symlink(outside_container, target / "references", is_dir=True)
-    outside_workflow = outside_container / "workflow.md"
+    outside_workflow = outside_container / "core" / "workflow.md"
     assert outside_workflow.read_bytes() == workflow_bytes
 
     assert uninstall(target, dry_run=False) == 0
@@ -499,7 +499,7 @@ def test_uninstall_parent_symlink_escape_never_deletes_outside(tmp_path, capsys)
     assert (target / "references").is_symlink()
     assert not (target / "SKILL.md").exists()
     invalid = {entry["path"]: entry for entry in report["invalid"]}
-    assert invalid["references/workflow.md"]["reason"] == "path_escapes_target"
+    assert invalid["references/core/workflow.md"]["reason"] == "path_escapes_target"
 
 
 # --- S03：源定位与安装后运行器 -------------------------------------------
@@ -569,3 +569,37 @@ def test_installed_wrapper_locates_runtime_and_runs_derive(tmp_path, capfd) -> N
     assert wrapper.locate_runtime() is not None
     assert wrapper.main(["derive", "--list", "--json"]) == 0
     assert '"boq"' in capfd.readouterr().out
+
+
+def test_force_upgrade_prunes_stale_unchanged_keeps_modified(tmp_path, capsys) -> None:
+    # S56：--force 升级清理旧清单中已移除的残留文件；未改删除（先备份），已改保留。
+    source_v1 = _make_minimal_skill(tmp_path / "v1")
+    (source_v1 / "references" / "old.md").write_text("old v1\n", encoding="utf-8")
+    (source_v1 / "references" / "keep.md").write_text("keep v1\n", encoding="utf-8")
+    target = tmp_path / "harness" / "skills"
+    assert install(target, dry_run=False, force=False, skill_dir=source_v1) == 0
+    capsys.readouterr()
+    (target / "references" / "keep.md").write_text("user edited keep\n", encoding="utf-8")
+
+    source_v2 = _make_minimal_skill(tmp_path / "v2")
+    assert install(target, dry_run=False, force=True, skill_dir=source_v2) == 0
+    report = _json_stdout(capsys)
+    assert "references/old.md" in report["prune_delete"]
+    assert report["prune_keep"]
+    kept_paths = {entry["path"]: entry["reason"] for entry in report["prune_keep"]}
+    assert kept_paths.get("references/keep.md") == "modified"
+    assert not (target / "references" / "old.md").exists()
+    assert (target / "references" / "keep.md").read_text(encoding="utf-8") == "user edited keep\n"
+    # 已删除残留有备份。
+    backups = [Path(p) for p in report["backups"]]
+    assert any(p.name == "old.md" for p in backups)
+
+
+def test_uninstall_reclaims_deep_empty_dirs(tmp_path) -> None:
+    # S56：uninstall 向上递归回收深层空子目录（references/core/ 等分层目录删空后不留空壳）。
+    target = tmp_path / "skills"
+    assert install(target, dry_run=False, force=False) == 0
+    assert uninstall(target, dry_run=False) == 0
+    assert not (target / "SKILL.md").exists()
+    assert not (target / "references" / "core").exists()
+    assert not (target / "references").exists()

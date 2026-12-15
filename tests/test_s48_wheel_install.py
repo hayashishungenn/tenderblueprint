@@ -50,13 +50,19 @@ def test_wheel_contains_skill_core_and_resources(tmp_path):
         "tenderblueprint/skill/region.py",
         "tenderblueprint/skill/drills.py",
         "tenderblueprint/skills/tenderblueprint/SKILL.md",
-        "tenderblueprint/skills/tenderblueprint/references/s48-routing-and-state.md",
+        "tenderblueprint/skills/tenderblueprint/references/core/s48-routing-and-state.md",
+        "tenderblueprint/skills/tenderblueprint/references/engineering/engineering-calculations.md",
+        "tenderblueprint/skills/tenderblueprint/scripts/_runtime.py",
         "tenderblueprint/skills/tenderblueprint/scripts/s48_entry.py",
         "tenderblueprint/templates/document/base.typ",
         "tenderblueprint/templates/visual/base.typ",
+        "tenderblueprint/engineering/data/steel_sections.json",
+        "tenderblueprint/engineering/data/construction_materials.json",
+        "tenderblueprint/standards/data/standards_catalog.json",
     ):
         assert expected in names, f"wheel 缺少 {expected}"
     assert any(n.startswith("tenderblueprint/schemas/") and n.endswith(".json") for n in names)
+    assert not any("__pycache__" in n or n.endswith(".pyc") for n in names), "wheel 不得含 __pycache__/.pyc"
 
 
 @pytest.mark.skipif(

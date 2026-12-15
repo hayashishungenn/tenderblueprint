@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """TenderBlueprint 本地参考库薄调用脚本（S02）。
 
-独立可运行：不依赖当前工作目录是否为源码仓库。先尝试已安装的
-``tenderblueprint`` 包；失败时按脚本相对位置回退到源码树 ``src/``，
-也可用环境变量 ``TENDERBLUEPRINT_SRC`` 指定运行时源码目录。
+独立可运行：不依赖当前工作目录是否为源码仓库。运行时定位见同目录
+``_runtime.py``（``TENDERBLUEPRINT_BIN`` -> PATH -> 已安装包
+-> uv tool site-packages -> ``TENDERBLUEPRINT_SRC``），严禁探测当前
+工作目录下的 ``src/``。运行时定位延迟到 ``main()`` 内、UTF-8 配置之后
+执行，模块顶层不触发导入失败。
 
 命令：init-config / scan / list / show / select
-完整契约见 ``skills/tenderblueprint/references/reference-library.md``。
+完整契约见 ``references/authoring/reference-library.md``。
 真实路径与文件名只在操作者本机显式 ``show`` 时输出；list/select 默认脱敏。
 """
 
@@ -14,83 +16,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
-
-def _ensure_runtime() -> None:
-    try:
-        import tenderblueprint.reflib  # noqa: F401
-
-        return
-    except ImportError:
-        pass
-    candidates: list[Path] = []
-    env_src = os.environ.get("TENDERBLUEPRINT_SRC")
-    if env_src:
-        candidates.append(Path(env_src).expanduser())
-    here = Path(__file__).resolve()
-    # 开发树布局：<repo>/skills/tenderblueprint/scripts/reflib.py -> <repo>/src
-    if len(here.parents) > 3:
-        candidates.append(here.parents[3] / "src")
-    candidates.append(Path.cwd() / "src")
-    # uv tool 安装：可执行文件在 PATH，但包在独立工具环境内；从常见位置补充。
-    tool_roots: list[Path] = []
-    env_tool = os.environ.get("UV_TOOL_DIR")
-    if env_tool:
-        tool_roots.append(Path(env_tool).expanduser())
-    local_app = os.environ.get("LOCALAPPDATA")
-    if local_app:
-        tool_roots.append(Path(local_app) / "uv" / "tools")
-    app_data = os.environ.get("APPDATA")
-    if app_data:
-        tool_roots.append(Path(app_data) / "uv" / "tools")
-    tool_roots.append(Path.home() / ".local" / "share" / "uv" / "tools")
-    for root in tool_roots:
-        for site in list(root.glob("tenderblueprint/Lib/site-packages")) + list(
-            root.glob("tenderblueprint/lib/python*/site-packages")
-        ):
-            candidates.append(site)
-    for cand in candidates:
-        if (cand / "tenderblueprint" / "reflib").is_dir():
-            sys.path.insert(0, str(cand))
-            try:
-                import tenderblueprint.reflib  # noqa: F401
-
-                return
-            except ImportError:
-                continue
-    print(
-        json.dumps(
-            {
-                "error": "runtime_not_found",
-                "message": (
-                    "未找到 tenderblueprint 运行时：请安装本项目（pip/wheel）"
-                    "或设置 TENDERBLUEPRINT_SRC 指向含 tenderblueprint/reflib 的 src 目录"
-                ),
-            },
-            ensure_ascii=False,
-        ),
-        file=sys.stderr,
-    )
-    raise SystemExit(3)
-
-
-_ensure_runtime()
-
-from tenderblueprint.reflib import (  # noqa: E402
-    ReflibError,
-    example_config,
-    get_sample,
-    index_path_for,
-    list_samples,
-    load_config,
-    load_index,
-    save_config,
-    scan_library,
-    select_samples,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _runtime import configure_stdio_utf8, emit_runtime_error, ensure_package_importable  # noqa: E402
 
 
 def _emit(data: object, as_json: bool, human_lines: list[str] | None = None) -> None:
@@ -103,17 +33,27 @@ def _emit(data: object, as_json: bool, human_lines: list[str] | None = None) -> 
         print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
-def _load(config_arg: str | None):
-    return load_config(Path(config_arg) if config_arg else None)
-
-
 def main(argv: list[str] | None = None) -> int:
-    # Windows 控制台/CI 默认代码页可能不是 UTF-8，中文 JSON 会 UnicodeEncodeError。
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8")
-        except Exception:
-            pass
+    configure_stdio_utf8()
+    if not ensure_package_importable("tenderblueprint.reflib"):
+        emit_runtime_error()
+        return 2
+    from tenderblueprint.reflib import (
+        ReflibError,
+        example_config,
+        get_sample,
+        index_path_for,
+        list_samples,
+        load_config,
+        load_index,
+        save_config,
+        scan_library,
+        select_samples,
+    )
+
+    def _load(config_arg: str | None):
+        return load_config(Path(config_arg) if config_arg else None)
+
     parser = argparse.ArgumentParser(prog="reflib", description="TenderBlueprint 本地参考库（只读扫描/脱敏检索）")
     sub = parser.add_subparsers(dest="command", required=True)
 

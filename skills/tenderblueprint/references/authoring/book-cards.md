@@ -1,8 +1,6 @@
 # 书籍卡片调用（S31，简短路由）
 
-契约全文见 `docs/book-skill.md`。本册只给路由与边界，不重复契约细
-则；无新 CLI，入口是纯 Python API `tenderblueprint.distill.book_skill`，
-禁止虚构子命令。
+本册内化调用边界（自仓内 `docs/book-skill.md`），仓外可独立使用，不硬依赖仓外文件。无新 CLI，入口是纯 Python API `tenderblueprint.distill.book_skill`，禁止虚构子命令。核心契约：请求须含 `req_id`/原文/章/评分关联/部位/材料体系/适用条件/项目事实；`plan_book_skill(request, cards_or_package)` 只筛已审核 `reusable` 卡，`write_book_skill_project(plan, out_dir)` 同源生成 A4/16:9；私有包经 `load_cards_from_source(package_path, expected_kind="private")` 加载，包缺失/类型不符只报缺口；建包 `build_book_package`（只收已审核卡）/`rollback_book_package`/`validate_book_assets`。
 
 ## 路由
 

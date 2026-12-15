@@ -235,7 +235,68 @@ def _empty_plan_lists() -> dict[str, list]:
         "backups": [],
         "conflicts": [],
         "files": [],
+        "prune_delete": [],
+        "prune_keep": [],
     }
+
+
+def _configure_stdio_utf8() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+def _read_old_manifest(target: Path) -> dict[str, str]:
+    """读取旧安装清单的 path->sha256 映射；损坏或缺失返回空映射。"""
+    path = target / MANIFEST
+    if path.is_symlink() or not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+        return {}
+    out: dict[str, str] = {}
+    for item in data["files"]:
+        if not isinstance(item, dict):
+            continue
+        rel_raw = item.get("path")
+        sha_raw = item.get("sha256")
+        if not isinstance(rel_raw, str) or not isinstance(sha_raw, str):
+            continue
+        if not _SHA256_RE.fullmatch(sha_raw):
+            continue
+        rel = _safe_rel(rel_raw)
+        if rel is None or rel == Path(MANIFEST):
+            continue
+        out[_posix(rel)] = sha_raw.lower()
+    return out
+
+
+def _cleanup_empty_dirs(target: Path, start_dirs: set[Path]) -> None:
+    """向上递归清理空目录直至 target（不含 target），不跟随符号链接。
+
+    按深度从深到浅逐层尝试：父目录在子目录删除后才可能变空，
+    因此不以 seen 跳过父目录（父目录可能是另一条链的起点）。
+    """
+    queue = sorted(start_dirs, key=lambda p: len(p.parts), reverse=True)
+    for start in queue:
+        current = start
+        while current != target:
+            if current.is_symlink():
+                break
+            if not _resolved_within(target, current):
+                break
+            try:
+                current.rmdir()
+            except OSError:
+                break
+            if current.parent == current:
+                break
+            current = current.parent
 
 
 def install(
@@ -310,10 +371,52 @@ def install(
     if manifest_exists:
         conflicts.append(Path(MANIFEST))
 
+    # --force 升级时清理旧清单中已不在新清单内的残留文件（目录整理/重命名产生）：
+    # 哈希一致者备份后删除，被用户修改者保留并提示。不带 --force 时不清理，
+    # 缺文件/符号链接/非普通文件一律保留并报告缺失或保留原因。
+    old_manifest = _read_old_manifest(target)
+    new_paths = {_posix(rel) for rel in files}
+    prune_delete: list[Path] = []
+    prune_keep: list[dict[str, object]] = []
+    prune_missing: list[str] = []
+    if old_manifest:
+        for posix_rel, expected_sha in sorted(old_manifest.items()):
+            if posix_rel in new_paths:
+                continue
+            rel = Path(*PurePosixPath(posix_rel).parts)
+            dst = target / rel
+            entry: dict[str, object] = {
+                "path": posix_rel,
+                "expected_sha256": expected_sha,
+            }
+            if not _parent_resolved_within(target, dst):
+                prune_keep.append({**entry, "reason": "path_escapes_target"})
+                continue
+            if dst.is_symlink():
+                prune_keep.append({**entry, "reason": "symlink", "actual_sha256": None})
+                continue
+            if not _resolved_within(target, dst):
+                prune_keep.append({**entry, "reason": "path_escapes_target"})
+                continue
+            if not _lexists(dst):
+                prune_missing.append(posix_rel)
+                continue
+            if not dst.is_file():
+                prune_keep.append({**entry, "reason": "not_a_file", "actual_sha256": None})
+                continue
+            actual_sha = sha256(dst)
+            if actual_sha == expected_sha:
+                if force:
+                    prune_delete.append(rel)
+                else:
+                    prune_keep.append({**entry, "reason": "stale_unchanged_no_force", "actual_sha256": actual_sha})
+            else:
+                prune_keep.append({**entry, "reason": "modified", "actual_sha256": actual_sha})
+
     # --force 覆盖前的备份目录（计划阶段只计算，不创建）。
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     backup_dir = target / BACKUP_ROOT / stamp
-    need_backup = bool(force and (overwrite or manifest_exists))
+    need_backup = bool(force and (overwrite or manifest_exists or prune_delete))
     if need_backup:
         suffix = 2
         base_dir = backup_dir
@@ -322,6 +425,7 @@ def install(
             suffix += 1
     planned_backups = (
         [str(backup_dir / rel) for rel in overwrite]
+        + [str(backup_dir / rel) for rel in prune_delete]
         + ([str(backup_dir / MANIFEST)] if manifest_exists else [])
         if need_backup
         else []
@@ -341,10 +445,12 @@ def install(
         "replace_symlinks": [_posix(rel) for rel in replace_links],
         "unsafe": [_posix(rel) for rel in unsafe],
         "conflicts": [_posix(rel) for rel in conflicts],
-        "keep": [],
-        "delete": [],
-        "missing": [],
+        "keep": prune_keep,
+        "delete": [_posix(rel) for rel in prune_delete],
+        "missing": prune_missing,
         "invalid": [],
+        "prune_delete": [_posix(rel) for rel in prune_delete],
+        "prune_keep": prune_keep,
         "backups": planned_backups,
         "backup_dir": str(backup_dir) if need_backup else None,
     }
@@ -371,6 +477,7 @@ def install(
     created: list[Path] = []
     backups_made: dict[Path, Path] = {}
     links_replaced: dict[Path, tuple[str, bool]] = {}
+    prune_deleted: list[Path] = []
     overwrite_set = set(overwrite)
     try:
         target.mkdir(parents=True, exist_ok=True)
@@ -392,6 +499,20 @@ def install(
                 created.append(dst)
             if dst.is_symlink() or sha256(dst) != source_hashes[rel]:
                 raise OSError(f"安装后哈希校验失败: {_posix(rel)}")
+
+        # --force 升级清理：备份后删除旧清单残留文件，删除前复验哈希与链接状态。
+        for rel in prune_delete:
+            dst = target / rel
+            if dst.is_symlink() or not dst.is_file():
+                continue
+            backup_path = backup_dir / rel
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dst, backup_path)
+            backups_made[rel] = backup_path
+            dst.unlink()
+            prune_deleted.append(rel)
+        if prune_deleted:
+            _cleanup_empty_dirs(target, {(target / rel).parent for rel in prune_deleted})
 
         if manifest_exists:
             if manifest_path.is_symlink():
@@ -438,12 +559,22 @@ def install(
                 dst.symlink_to(link_target, target_is_directory=was_dir)
             except OSError:
                 pass
+        for rel in prune_deleted:
+            backup_path = backups_made.get(rel)
+            if backup_path is not None:
+                try:
+                    dst = target / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(backup_path, dst)
+                except OSError:
+                    pass
         _print_json(
             {
                 "action": "install_failed",
                 "target": str(target),
                 "error": str(exc),
                 "rolled_back": True,
+                "prune_delete": [_posix(rel) for rel in prune_deleted],
                 "backups": [str(p) for p in backups_made.values()],
             }
         )
@@ -459,11 +590,21 @@ def install(
         "overwrite": plan["overwrite"],
         "identical": plan["identical"],
         "replace_symlinks": plan["replace_symlinks"],
-        "keep": [],
-        "delete": [],
+        "keep": prune_keep,
+        "delete": [_posix(rel) for rel in prune_deleted],
+        "prune_delete": [_posix(rel) for rel in prune_deleted],
+        "prune_keep": prune_keep,
+        "missing": prune_missing,
         "backups": [str(p) for p in backups_made.values()],
         "backup_dir": str(backup_dir) if backups_made else None,
     }
+    if prune_keep:
+        print(
+            "升级时发现旧版残留文件已被用户修改，已保留（未删除）：",
+            file=sys.stderr,
+        )
+        for entry in prune_keep:
+            print(f"  - {entry.get('path')}（{entry.get('reason')}）", file=sys.stderr)
     _print_json(result)
     return 0
 
@@ -627,16 +768,9 @@ def uninstall(target: Path, dry_run: bool = False) -> int:
         manifest_path.unlink()
 
     # 只清理因删除而变空的内部目录，绝不删目标目录本身，也不跟随符号链接。
+    # 向上递归至 target（不含 target），确保分层子目录删空后不留空壳。
     candidate_dirs = {(target / rel).parent for rel in to_delete}
-    for directory in sorted(candidate_dirs, key=lambda p: len(p.parts), reverse=True):
-        if directory == target or directory.is_symlink():
-            continue
-        if not _resolved_within(target, directory):
-            continue
-        try:
-            directory.rmdir()
-        except OSError:
-            pass
+    _cleanup_empty_dirs(target, candidate_dirs)
 
     _print_json(
         {
@@ -651,6 +785,7 @@ def uninstall(target: Path, dry_run: bool = False) -> int:
 
 
 def main() -> int:
+    _configure_stdio_utf8()
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("install", "uninstall"):

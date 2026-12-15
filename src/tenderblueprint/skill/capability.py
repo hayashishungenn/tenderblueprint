@@ -32,6 +32,44 @@ class SkillEntryError(RuntimeError):
         self.details = details or {}
 
 
+def _skill_version_status(sroot: Path) -> dict:
+    """显式暴露 Skill 版本与运行时版本一致性，不再静默忽略漂移。"""
+    from .. import __version__ as runtime_version
+    from ..resources import _frontmatter_version
+
+    skill_md = sroot / "SKILL.md"
+    try:
+        text = skill_md.read_text(encoding="utf-8")
+    except OSError as exc:
+        return {
+            "available": False,
+            "path": str(sroot),
+            "skill_version": None,
+            "runtime_version": runtime_version,
+            "consistent": False,
+            "detail": f"SKILL.md 读取失败: {exc}",
+        }
+    version = _frontmatter_version(text)
+    if version is None:
+        return {
+            "available": True,
+            "path": str(sroot),
+            "skill_version": None,
+            "runtime_version": runtime_version,
+            "consistent": False,
+            "detail": "SKILL.md frontmatter 缺少 version 字段",
+        }
+    consistent = version == runtime_version
+    return {
+        "available": True,
+        "path": str(sroot),
+        "skill_version": version,
+        "runtime_version": runtime_version,
+        "consistent": consistent,
+        "detail": "" if consistent else f"Skill 版本 {version} 与运行时版本 {runtime_version} 不一致",
+    }
+
+
 def locate_resources() -> dict:
     result: dict = {}
     for name in ("templates", "schemas", "skills"):
@@ -45,9 +83,14 @@ def locate_resources() -> dict:
         result[name] = {"available": True, "path": str(root), "origin": origin}
     try:
         sroot = skill_root(verify_version=False)
-        result["skill_root"] = {"available": True, "path": str(sroot)}
+        result["skill_root"] = _skill_version_status(sroot)
     except (FileNotFoundError, RuntimeError) as exc:
-        result["skill_root"] = {"available": False, "path": None, "detail": str(exc)}
+        result["skill_root"] = {
+            "available": False, "path": None, "detail": str(exc),
+            "skill_version": None,
+            "runtime_version": None,
+            "consistent": False,
+        }
     return result
 
 
@@ -130,6 +173,9 @@ def probe_capabilities(private_library: Path | str | None = None) -> dict:
         missing.append(f"private_library:{private['status']}")
     if typst is None:
         missing.append("external:typst")
+    skill_root_info = resources.get("skill_root") or {}
+    if not skill_root_info.get("consistent"):
+        missing.append("skill_version_mismatch")
     return {
         "format": FORMAT_NAME,
         "resources": resources,

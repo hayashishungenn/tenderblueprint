@@ -50,4 +50,4 @@
 
 ## 7. 当前状态
 
-**未实现任何模型读取、建模、碰撞、渲染或导出能力。** 本文件只定义目标契约；Phase 13/14/15 启用前，回答中必须说明 `not_implemented`，不得用二维示意冒充三维模型成果。
+开放格式可选切片已实现：Phase 13（extra `bim`/`cad`：IFC/STEP 源登记、层级、Pset/Qto、网格、SVG 投影与 2D/3D 一致性）、Phase 14（extra `bim-coordination`：多专业碰撞/允许接触、净高、量算映射、版本差异、轻量 SVG）、Phase 15（extra `pointcloud`：LAS/LAZ/PLY/PCD 点云读取、配准、缺口诊断）、Phase 12（extra `mpp`：MPP 只读）。上述能力均为可选 extra，不进核心默认依赖，缺依赖时显式报 `backend_missing` 并提示对应 extra 名称。商业原生写回（Word/PowerPoint/AutoCAD/MS Project/P6/Revit/Navisworks 打开验收）、ODA 分发、真实 IFC/DWG/点云样本验收仍阻塞，不得宣称未验证兼容；二维示意不得冒充三维模型成果。

@@ -1,6 +1,6 @@
 # 本地历史参考库接口契约（S02）
 
-本文件是 TenderBlueprint 本地参考库（历史标书/施工组织设计等本机资料）的接口契约，供主 Skill 路由（S03）与各业务手册调用。实现位于 `src/tenderblueprint/reflib/`，薄脚本位于 `skills/tenderblueprint/scripts/reflib.py`。本契约只定义配置、扫描、索引、选择与隐私边界，不含任何真实路径、文件名或摘录。
+本文件是 TenderBlueprint 本地参考库（历史标书/施工组织设计等本机资料）的接口契约，供主 Skill 路由与各业务手册调用。实现位于运行时包 `tenderblueprint.reflib`，薄脚本位于同 Skill `scripts/reflib.py`；仓内路径 `src/tenderblueprint/reflib/`（仅源码仓）为同一实现的源码位置。本契约只定义配置、扫描、索引、选择、42 单元与国标分类映射及隐私边界，不含任何真实路径、文件名或摘录。
 
 ## 1. 定位与边界
 
@@ -51,11 +51,11 @@
 
 ## 3. 命令与 API
 
-薄脚本独立可运行，不依赖当前目录是否为源码仓：先用已安装包，找不到按脚本相对位置回退源码树 `src/`，亦可用 `TENDERBLUEPRINT_SRC` 指定。
+薄脚本独立可运行，不依赖当前目录是否为源码仓：运行时定位见同目录 `_runtime.py`（`TENDERBLUEPRINT_BIN` -> PATH -> 已安装包 -> uv tool site-packages -> `TENDERBLUEPRINT_SRC`），严禁探测当前工作目录下的源码树。
 
 ```bash
 # 生成私有配置模板（已存在不覆盖，加 --force 覆盖）
-python skills/tenderblueprint/scripts/reflib.py init-config
+python <已安装Skill目录>/scripts/reflib.py init-config
 
 # 只读扫描并增量更新私有索引（--full 强制全量重哈希）
 python skills/tenderblueprint/scripts/reflib.py scan [--full] [--json]
@@ -111,7 +111,7 @@ Python API（`tenderblueprint.reflib`）：`load_config`、`save_config`、`scan
 
 | code | 含义 | 退出码（脚本） |
 |---|---|---|
-| `runtime_not_found` | 找不到 tenderblueprint 运行时（未安装且无源码树回退） | 3 |
+| `runtime_not_found` | 找不到 tenderblueprint 运行时（未安装且无可用定位） | 2 |
 | `config_missing` / `config_invalid` / `config_unreadable` | 私有配置缺失/非法/不可读（先 `init-config`） | 2 |
 | `reference_root_unavailable` | 全部启用根不存在或不可达（单根缺失时其余根照常扫描，摘要登记） | 2 |
 | `index_missing` / `index_invalid` | 索引不存在或版本不支持（先 `scan`） | 2 |
@@ -131,9 +131,7 @@ Python API（`tenderblueprint.reflib`）：`load_config`、`save_config`、`scan
 自足内容包；新项目组稿不直连三个资料根，只读工作区或内容包：
 
 - **组稿入口**：`tenderblueprint.distill.compose.compose(request, out_dir)`
-  （纯 Python API，未注册 CLI；示例
-  `examples/compose-sample/build_example.py`）。请求结构见
-  `docs/composition-entry.md`：读标产出的要求清单（`req_id`/原文/页码/
+  （纯 Python API，未注册 CLI）。请求结构见同目录 `content-authoring.md` 第 6 节内化契约：读标产出的要求清单（`req_id`/原文/页码/
   强制/评分关联/所需图表/响应深度）、适用条件、项目事实参数、模式
   （`document`/`visual`/`both`）、指定章名与顺序及页限。
 - **选材口径**：条件筛选只用 `reusable` 且正文非空模块；内容包来源

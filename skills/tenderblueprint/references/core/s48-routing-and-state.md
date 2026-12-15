@@ -16,15 +16,15 @@
 
 | 路由 | 触发示例 | 必读手册（按需） | 说明 |
 |---|---|---|---|
-| `pure_template` | 纯模板、只要模板 | `typst-document.md`、`typst-visual.md`、`page-types.md` | 无招标依据，只生成模板占位结构 |
-| `single_plan` | 只做某一方案/单章/进度/平面 | `tender-analysis.md`、`discipline-index.md`、对应分册 | 单项成果仍走完整分步状态 |
-| `whole_bid` | 技术标、施工组织设计、整本 | `workflow.md`、`content-authoring.md`、`reference-library.md` | 双模式时两套输出同源 |
-| `modify_continue` | 修改已有、续编、接着做 | `workflow.md`、`evidence-model.md` | 先断点比较再局部失效 |
-| `review` | 审核、评审、模拟评分 | `scoring-review.md` | 只评审已有成果，不重写正文 |
-| `export` | 正式导出、交付发布 | `scoring-review.md`、`workflow.md` | 无授权/签认时只出草稿并列必须确认项 |
-| `missing_inputs_draft` | 无招标文件的整本/单方案意图 | `workflow.md`、`tender-analysis.md` | 缺项草稿，禁止伪招标要求 |
+| `pure_template` | 纯模板、只要模板 | `authoring/typst-document.md`、`authoring/typst-visual.md`、`authoring/page-types.md` | 无招标依据，只生成模板占位结构 |
+| `single_plan` | 只做某一方案/单章/进度/平面 | `core/tender-analysis.md`、`disciplines/index.md`、对应分册 | 单项成果仍走完整分步状态 |
+| `whole_bid` | 技术标、施工组织设计、整本 | `core/workflow.md`、`authoring/content-authoring.md`、`authoring/reference-library.md` | 双模式时两套输出同源 |
+| `modify_continue` | 修改已有、续编、接着做 | `core/workflow.md`、`core/evidence-model.md` | 先断点比较再局部失效 |
+| `review` | 审核、评审、模拟评分 | `core/scoring-review.md` | 只评审已有成果，不重写正文 |
+| `export` | 正式导出、交付发布 | `core/scoring-review.md`、`core/workflow.md` | 无授权/签认时只出草稿并列必须确认项 |
+| `missing_inputs_draft` | 无招标文件的整本/单方案意图 | `core/workflow.md`、`core/tender-analysis.md` | 缺项草稿，禁止伪招标要求 |
 
-主文保持短小：只读路由行指向的手册与对应分册，标准适用细则读 `standards-index.md`（由 S44 维护，本 Skill 不改写该文件）。
+主文保持短小：只读路由行指向的手册与对应分册，标准适用细则读 `engineering/standards-index.md`。
 
 ## 3. 包内资源与私有库探测
 

@@ -10,7 +10,7 @@
 | Claude Code | 2.1.341 | `~/.claude/skills/tenderblueprint`（指向共享副本） | `claude -p ... --allowedTools ...` | 自动发现并加载；`tenderblueprint doctor/derive` 实际执行成功 |
 | OpenCode | v0.0.0-dev-1370 | `~/.config/opencode/skills/tenderblueprint`（指向共享副本） | `opencode run --model opencode-go/step-5 --auto --format json` | 自动发现并加载；doctor/derive/status/validate/reflib 实际执行成功 |
 | Codex | codex-cli 0.177.0 | 官方文档用户级 `$HOME/.agents/skills`；本机另有 `~/.codex/skills/tenderblueprint` 符号链接 | `codex exec -C <dir> --skip-git-repo-check -s read-only|workspace-write` | 官方路径的共同副本存在；本会话未进入技能清单；运行时启动被沙箱阻断 |
-| Antigravity CLI | 1.5.17（`~/.gemini/bin/agy.exe`） | 官方 CLI 目录 `~/.gemini/antigravity-cli/skills/tenderblueprint`（已安装）；另有 `~/.agents/skills` 共享副本 | `agy.exe -p "..." --add-dir <dir>` | 官方目录下可见，读到 `version: "0.1.0"` 与 `references/workflow.md`；headless 命令权限未授权，未执行 |
+| Antigravity CLI | 1.5.17（`~/.gemini/bin/agy.exe`） | 官方 CLI 目录 `~/.gemini/antigravity-cli/skills/tenderblueprint`（已安装）；另有 `~/.agents/skills` 共享副本 | `agy.exe -p "..." --add-dir <dir>` | 官方目录下可见，读到 `version: "0.1.0"` 与 `references/core/workflow.md`；headless 命令权限未授权，未执行 |
 | Gemini CLI | 未安装（`gemini` 不在 PATH，`~/.gemini/bin` 仅有 `agy.exe`） | 官方用户级 `~/.gemini/skills`（空） | — | 未验收 |
 
 ## 2. 共享安装与运行时

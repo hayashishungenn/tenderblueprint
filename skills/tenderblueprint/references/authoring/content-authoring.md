@@ -2,12 +2,12 @@
 
 ## 1. 定位
 
-本册描述 `examples/flow-*/content-brief.json` → 计算四件套 → A4 文字型 / 16:9 图册 → 页码与评分映射的可复验链路，是 S06 的合成草稿实现，不替代人工专业审核与正式交付门禁。
+本册描述「内容 brief / composition request → 计算四件套 → A4 文字型 / 16:9 图册 → 页码与评分映射」的可复验链路，是合成草稿实现，不替代人工专业审核与正式交付门禁。本册自足：按标组稿的请求/输出契约见第 6 节（内化自仓内 `docs/composition-entry.md`，仓外不再硬依赖该文件），书籍卡片调用边界见同目录 `book-cards.md`（内化自 `docs/book-skill.md`）。
 
-- 输入事实源：本次招标/补遗/图纸/清单与经核实规范；本链路只使用 `examples/flow-*` 的合成数据。
-- 计算源：`src/tenderblueprint/planning/work_packages.py` 的 `write_work_package_plans` 输出 `analysis/work-packages.json`、`plans/flow.json`、`plans/handover.json`、`plans/labor.json`。
+- 输入事实源：本次招标/补遗/图纸/清单与经核实规范；合成验证链路只使用仓内合成案例数据。
+- 计算源：运行时包 `planning.work_packages.write_work_package_plans` 输出 `analysis/work-packages.json`、`plans/flow.json`、`plans/handover.json`、`plans/labor.json`。
 - 内容 brief：案例目录 `content-brief.json`，声明章节、页面、评分项、方法引用与变参操作；不得写死与计算不一致的数字。
-- 生成器：`scripts/e2e/run_content_slice.py`；测试：`tests/test_content_slice.py`。
+- 生成器：运行时包内容切片入口；测试覆盖见 `tests/test_content_slice.py`（仅源码仓）。
 
 ## 2. 数据注入规则
 
@@ -25,7 +25,7 @@
 
 ## 4. 支持域与限制
 
-- 当前只覆盖 `examples/flow-hvac` 与 `examples/flow-building-renovation` 两套合成案例；真实项目需提供等价的 BoQ/作业面/班组/生产率/日历输入。
+- 当前只覆盖两套合成案例（机电暖通、房建改造）；真实项目需提供等价的 BoQ/作业面/班组/生产率/日历输入。
 - 生成器使用 SimSun/SimHei/Source Han Sans 的本地字体配置；缺字体时构建应显式失败或跳过几何断言，不得用替代字体冒充宋体校准。
 - 未实现：自动从图纸/清单提取工作量、规范语义检索、正式人工逐页签认、跨 Harness 实测。
 
@@ -54,9 +54,15 @@
 
 新项目只需把读标结果整理为 composition request（招标基本信息、明暗标/
 版面/页限、指定章名与顺序、要求清单 `req_id`/原文/页码/强制/评分关联/
-所需图表/响应深度、项目事实参数、适用条件、模式、工作区或内容包路径，
-字段与别名见 `docs/composition-entry.md`），调用纯 Python API
-`tenderblueprint.distill.compose.compose(request, out_dir)` 即可：
+所需图表/响应深度、项目事实参数、适用条件、模式、工作区或内容包路径），
+调用纯 Python API
+`tenderblueprint.distill.compose.compose(request, out_dir)` 即可。
+请求结构（内化契约）：`title`/`chapters`（章名与顺序，缺省按要求首次出现分组）/
+`requirements`（每项含 `req_id`、原文、页码、是否强制、评分关联、所需图表、
+响应深度）/`facts`（本次项目参数）/`conditions`（模块适用条件）/
+`modes`（`document`/`visual`/`both`）/`workspace` 或 `package`（二选一，
+内容包只取 `available_module_ids`）/`page_limit`；字段别名与校验以运行时
+`distill.compose` 实现为准，Skill 侧只按上述口径组装请求，不虚构 CLI。
 
 - **一次选材绑定、两模式共用**：按条件 `select_modules`（只用
   `reusable` 且正文非空模块；内容包只取 `available_module_ids`）选材，
@@ -76,9 +82,8 @@
   `compile_and_backfill(out_dir)` 编译后以 Typst metadata/`#tb-block`
   机制回填实际页码（无 typst 时显式报错，不伪造页码）。
 - **未注册 CLI**：主命令 `tenderblueprint` 无组稿子命令，勿虚构；
-  以 Python API 与示例脚本 `examples/compose-sample/build_example.py`
-  为准。组稿产物是草稿素材，正式交付仍走 `build`/`analyze`/
-  `review`/`export` 闸门（见 `docs/composition-entry.md` 文末关系）。
+  以 Python API 为准（示例仅源码仓提供）。组稿产物是草稿素材，正式交付仍走 `build`/`analyze`/
+  `review`/`export` 闸门。
 - **42 类覆盖**：`distill.catalog_coverage` 以任务书 42 单元为固定
   清单分单元/类别两口径报可用率；无样本标 `no_sample`，不以空模块
   或占位正文凑数（当前合成口径 4/42，见 §9 与示例报告）。

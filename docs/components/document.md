@@ -157,7 +157,7 @@ T04 校准（Typst 0.15.1 / Word Office16，`document.py:FONT_TYPOGRAPHY_CALIBRA
 
 ### D04 `tb-risk-table(rows, caption: none)` — 三列表：风险/主要措施/验收要求
 
-列宽 `(auto, 1fr, 1fr)`，调用同 D02。示例：仅 `tests/test_document_components.py`/`test_visual_regressions.py` 合成调用（最小示例未含），无独立示例页。对应页型 PT-04/PT-10（`skills/tenderblueprint/references/page-types.md`）。
+列宽 `(auto, 1fr, 1fr)`，调用同 D02。示例：仅 `tests/test_document_components.py`/`test_visual_regressions.py` 合成调用（最小示例未含），无独立示例页。对应页型 PT-04/PT-10（`skills/tenderblueprint/references/authoring/page-types.md`）。
 
 ### D05 `tb-people-table(rows, caption: none)` — 三列表：岗位/人数/资格要求
 
@@ -294,7 +294,7 @@ T04 校准（Typst 0.15.1 / Word Office16，`document.py:FONT_TYPOGRAPHY_CALIBRA
 | R-D1 | `tb-document(strict-format:)` 形参未使用 | 声明但函数体不读；严格性由 Python 规则承担 | 模板维护 |
 | R-D2 | `tb-toc` 与内置 `show-toc` 可双开出两页目录 | 无互斥声明 | 模板维护（加注或互斥） |
 | R-D3 | D10 pair、D04–D06、D13、D12 无最小示例页 | 仅测试合成调用 | 示例维护 |
-| R-D4 | `skills/tenderblueprint/references/typst-document.md` §8 仍以 PoC `examples/poc/document` 为当前状态 | 与现行 `templates/document` 不符 | 文档维护 |
+| R-D4 | `skills/tenderblueprint/references/authoring/typst-document.md` §8 仍以 PoC `examples/poc/document` 为当前状态 | 与现行 `templates/document` 不符 | 文档维护 |
 | R-D5 | 标题孤行绑定、A3 渲染、图表总目录、评分索引自动生成 | 未实现（`page-types.md` §7 P1/P2） | 模板/功能立项 |
 | R-D6 | `tb-image-pair/triplet` 图组无图题同页强保证（仅整组 figure） | 组内长图需逐页核 | 模板维护 |
 | R-D7 | `distill-roof/document/chapters/*.typ` 未使用任一 components 组件 | 不能作组件示例，仅作正文样稿引用 | 示例维护 |

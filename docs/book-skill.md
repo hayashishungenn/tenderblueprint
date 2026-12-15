@@ -1,7 +1,7 @@
 # 书籍卡片按招标调用（S31，`distill.book_skill`）
 
 本文件是 S31 的调用契约事实源。实现为纯 Python API，**无新 CLI**；主
-`SKILL.md` 只加一行路由到 `skills/tenderblueprint/references/book-cards.md`。
+`SKILL.md` 只加一行路由到 `skills/tenderblueprint/references/authoring/book-cards.md`。
 日常调用不启动 OCR、不打开原书；原书、页图、整页 OCR 与私有路径只留在
 建库端。
 

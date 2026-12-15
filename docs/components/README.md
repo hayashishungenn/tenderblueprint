@@ -32,8 +32,8 @@
 ## 关联文档
 
 - [最小可复制工程接口与缺口](../templates/minimal-examples.md)：两套最小示例与 build 注入的对应关系、字体数组与目录锚点做法（S22c）。
-- [页型规范](../../skills/tenderblueprint/references/page-types.md)：12 类页型（PT-01～PT-12）、双模式选型与组件映射（S19，含 S24 追加节）。
-- [文字型排版参考](../../skills/tenderblueprint/references/typst-document.md) / [图册型排版参考](../../skills/tenderblueprint/references/typst-visual.md)：排版硬规则与历史样本观察（部分状态段滞后，见各册待修 R-D4/R-V1）。
+- [页型规范](../../skills/tenderblueprint/references/authoring/page-types.md)：12 类页型（PT-01～PT-12）、双模式选型与组件映射（S19，含 S24 追加节）。
+- [文字型排版参考](../../skills/tenderblueprint/references/authoring/typst-document.md) / [图册型排版参考](../../skills/tenderblueprint/references/authoring/typst-visual.md)：排版硬规则与历史样本观察（部分状态段滞后，见各册待修 R-D4/R-V1）。
 - [ADR-0045 模块蒸馏试点](../../docs/adr/0045-module-distillation-pilot.md)：S23 文字型样稿与模块模型决策。
 - [ADR-0046 图册编排](../../docs/adr/0046-visual-album-composition.md)：S24 同一数据双模式编排、超限/缺图/互斥决策。
 
