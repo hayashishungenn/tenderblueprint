@@ -396,14 +396,33 @@ def validate_batch(out_dir: Path) -> dict:
             pass
         elif not s.get("sha256"):
             errors.append(f"sources 第 {idx} 行 sha256 为空（未读内容行须以 locator.kind=placeholder/lock_temp 等明示）")
-    # 互斥：source_id 在 sources 中唯一（重复件靠不同 source_id 或 locator 区分；同内容不同出处 source_id 相同则 locator 必须不同）
+    # 互斥：(source_id, sha256, locator 摘要) 唯一。locator 摘要只取
+    # rel_sha/kind/ext/size_bytes（忽略无关键），真实出处不同的重复件
+    # locator 不同不误判；同一出处整行重复才计重复。摘要在批处理层
+    # （history_batch._row_locator_digest/_checkpoint_key）同口径生成。
+    # 空哈希登记行若缺 rel_sha（旧批历史行）：同 (kind,ext) 多件共用摘要
+    # 属登记口径缺失而非真重复出处，单列警告不整批拒收，由后续批次
+    # （登记行必带 rel_sha）消除；有 rel_sha 的同键重复仍为错误。
     seen: dict[str, int] = {}
+    seen_meta: dict[str, int] = {}
     for s in sources:
-        key = (s.get("source_id", ""), json.dumps(s.get("locator") or {}, sort_keys=True, ensure_ascii=False))
-        seen[key] = seen.get(key, 0) + 1
-    dup_keys = [k for k, v in seen.items() if v > 1]
+        loc = s.get("locator") or {}
+        digest_part = json.dumps(
+            {k: loc.get(k) for k in ("rel_sha", "kind", "ext", "size_bytes") if k in loc},
+            sort_keys=True, ensure_ascii=False,
+        )
+        key = (s.get("source_id", ""), (s.get("sha256") or "").lower(), digest_part)
+        seen[str(key)] = seen.get(str(key), 0) + 1
+        if not s.get("sha256") and "rel_sha" not in loc:
+            seen_meta[str(key)] = seen_meta.get(str(key), 0) + 1
+    dup_keys = [k for k, v in seen.items() if v > 1 and k not in seen_meta]
+    dup_meta = [k for k, v in seen_meta.items() if v > 1]
     if dup_keys:
-        errors.append(f"sources.jsonl 存在 {len(dup_keys)} 组重复 (source_id,locator)，违反逐件唯一出处")
+        errors.append(f"sources.jsonl 存在 {len(dup_keys)} 组重复 (source_id,sha256,locator摘要)，违反逐件唯一出处")
+    if dup_meta:
+        errors.append(
+            f"sources.jsonl 存在 {len(dup_meta)} 组旧登记行摘要碰撞（缺 rel_sha 的格式外/占位行，非真重复出处，建议续批补 rel_sha 后消除）"
+        )
 
     cards: list[dict] = []
     if cards_path.is_file():

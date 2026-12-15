@@ -105,6 +105,27 @@ def _is_holdout_excluded(sid: str, digest: str, excl: dict[str, set[str]]) -> bo
     )
 
 
+def _row_locator_digest(locator: dict) -> str:
+    """locator 摘要：仅 rel_sha/kind/ext/size_bytes（排序键 JSON），与校验层同口径。"""
+    part = {k: (locator or {}).get(k) for k in ("rel_sha", "kind", "ext", "size_bytes") if k in (locator or {})}
+    return hashlib.sha256(
+        json.dumps(part, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+
+
+def _checkpoint_key(row: dict) -> str:
+    """检查点/已发布核对键：(source_id, sha256, locator 摘要)。
+
+    按来源标识与摘要核对（非总量裁剪）：同内容不同出处 locator 不同
+    键不同；空哈希登记行以 locator 摘要区分。
+    """
+    return "|".join([
+        str(row.get("source_id") or ""),
+        str(row.get("sha256") or "").lower(),
+        _row_locator_digest(row.get("locator") or {}),
+    ])
+
+
 def _load_checkpoint(path: Path) -> dict:
     if path.is_file():
         try:
@@ -122,6 +143,110 @@ def _save_checkpoint(path: Path, data: dict) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def load_published_keys(out_dir: Path) -> set[str]:
+    """读取已原子发布批次的 (source_id, sha256, locator摘要) 集合。
+
+    仅计 ``manifest.complete=True`` 且 sources 行数与 manifest 一致的批次；
+    未完成/被截断批次不计入（防半成品冒充已发布）。
+    """
+    keys: set[str] = set()
+    out = Path(out_dir)
+    if not out.is_dir():
+        return keys
+    for d in sorted(p for p in out.iterdir() if p.is_dir()):
+        mpath = d / "manifest.json"
+        spath = d / "sources.jsonl"
+        if not mpath.is_file() or not spath.is_file():
+            continue
+        try:
+            manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if manifest.get("complete") is not True:
+            continue
+        try:
+            lines = [ln for ln in spath.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        except OSError:
+            continue
+        expected = (manifest.get("files") or {}).get("sources.jsonl", {}).get("lines")
+        if expected is not None and int(expected) != len(lines):
+            continue
+        if manifest.get("sources_total") is not None and int(manifest["sources_total"]) != len(lines):
+            continue
+        for ln in lines:
+            try:
+                row = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict):
+                keys.add(_checkpoint_key(row))
+    return keys
+
+
+def reconcile_checkpoint(checkpoint: dict, published_keys: set[str]) -> tuple[dict, dict]:
+    """按已发布键核对检查点：返回 (kept_done, dropped_done)。
+
+    kept 仅含键 ∈ published_keys 的行；未发布行（提取中/崩溃残留）被
+    移除，下次续跑重新处理，避免重复发布与静默丢失。不按总量截断。
+    """
+    done = checkpoint.get("done") or {}
+    kept: dict = {}
+    dropped: dict = {}
+    for rel, row in done.items():
+        if isinstance(row, dict) and _checkpoint_key(row) in published_keys:
+            kept[rel] = row
+        else:
+            dropped[rel] = row
+    return kept, dropped
+
+
+def repair_checkpoint(out_dir: Path) -> dict:
+    """按已发布批次清单修复检查点（幂等）：移除未发布行，保留已发布行。
+
+    返回脱敏计数（published_rows/kept/dropped_unpublished），不回路径。
+    """
+    out = Path(out_dir)
+    ck_path = out / "checkpoint.json"
+    checkpoint = _load_checkpoint(ck_path)
+    published = load_published_keys(out)
+    kept, dropped = reconcile_checkpoint(checkpoint, published)
+    checkpoint["done"] = kept
+    if dropped:
+        _save_checkpoint(ck_path, checkpoint)
+    return {
+        "published_rows": len(published),
+        "kept": len(kept),
+        "dropped_unpublished": len(dropped),
+    }
+
+
+def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
+    """在守护线程中提取单件，超时抛 TimeoutError。
+
+    纯 Python 提取无法被信号/线程强杀，超时后守护线程继续后台运行至自
+    然结束（结果丢弃）；主线程立即登记跳过并继续后续件，不让大部件
+    （数百 MB 的 pptx/pdf 经 python-pptx/pdfplumber 展开后可占数 GB
+    工作集、单核满载数分钟）拖死整批。守护线程在进程退出时被终止。
+    """
+    result_q: queue.Queue = queue.Queue(maxsize=1)
+
+    def _target() -> None:
+        try:
+            result_q.put(("ok", extract_structure(path, root=root_path)))
+        except Exception as exc:  # noqa: BLE001 - 异常回传主线程登记
+            result_q.put(("err", exc))
+
+    worker = threading.Thread(target=_target, daemon=True, name="history-extract")
+    worker.start()
+    try:
+        kind, payload = result_q.get(timeout=timeout)
+    except queue.Empty:
+        raise TimeoutError(f"extract timeout {timeout:.0f}s") from None
+    if kind == "err":
+        raise payload
+    return payload
 
 
 def run_batch(
@@ -174,6 +299,15 @@ def run_batch(
             _save_checkpoint(checkpoint_path, checkpoint)
             _since_save = 0
 
+    def _meta_locator(kind: str, rel: str, size_bytes: int | None = None, ext: str = "") -> dict:
+        # 登记行必带匿名 rel_sha（相对路径摘要），区分同 kind/ext 不同出处
+        loc: dict = {"kind": kind, "rel_sha": hashlib.sha256(rel.encode("utf-8")).hexdigest()[:12]}
+        if ext:
+            loc["ext"] = ext
+        if size_bytes is not None:
+            loc["size_bytes"] = size_bytes
+        return loc
+
     for path, rel, special in scanned:
         if limit is not None and summary["processed"] >= limit:
             break
@@ -188,34 +322,34 @@ def run_batch(
         ext = path.suffix.lower().lstrip(".")
         # 占位/锁文件/逃逸：只登记状态，不读内容、不哈希（与 reflib 一致）
         if special == "symlink_escape":
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "symlink_escape"},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("symlink_escape", rel),
                    "status": "unparseable", "reason": "链接解析后越出授权根，未读取内容"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         if _is_lock_temp(path.name):
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "lock_temp"},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("lock_temp", rel),
                    "status": "unparseable", "reason": "锁文件/临时文件，未读取内容"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         if is_placeholder_name(path.name) or _is_offline_placeholder(path):
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "placeholder"},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("placeholder", rel),
                    "status": "unparseable", "reason": "云同步占位文件，未触发下载、未读取内容"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         try:
             st = path.stat()
         except OSError as exc:
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "stat_failed"},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("stat_failed", rel),
                    "status": "unparseable", "reason": f"无法 stat（{type(exc).__name__}）"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         if ext not in allowed:
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "format_not_allowed", "ext": ext},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("format_not_allowed", rel, st.st_size, ext),
                    "status": "unparseable", "reason": f"扩展名 {ext or '(无)'} 不在允许格式内，仅登记元数据"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         if st.st_size == 0:
-            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": {"kind": "empty", "ext": ext},
+            row = {"root_id": root_id, "source_id": "", "sha256": "", "locator": _meta_locator("empty", rel, 0, ext),
                    "status": "unparseable", "reason": "零字节文件"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
@@ -311,11 +445,27 @@ def run_batch(
                "gaps": result["gaps"]}
         sources.append(row); done[rel] = row; _since_save += 1; summary["extracted"] += 1; summary["processed"] += 1
 
-    # 保存检查点（已完成件下次跳过；增量已每 50 件落盘防长批丢失）
-    _maybe_save(force=True)
-
-    manifest = publish_batch(batch_dir, sources, cards, batch_id=batch, version=BATCH_VERSION)
+    # 发布顺序（S80）：先持久化卡与证据所在批次文件并原子发布 manifest，
+    # 校验通过后才按来源标识更新检查点。本批行在发布前仅内存累积，
+    # 逐件检查点落盘只记处理进度（done 行此时为未发布，恢复时按已发布
+    # 清单核对移除，不计已发布、不丢卡）。
+    manifest = publish_batch(batch_dir, sources, cards, batch_id=batch, version=BATCH_VERSION,
+                             holdout_excluded=int(summary.get("holdout_excluded", 0)))
     report = validate_batch(batch_dir)
+    # 按来源标识与摘要核对（非总量裁剪）：将本批已发布行标记为已发布，
+    # 未发布残留（如发布校验失败行）留在检查点待恢复核对时移除重处理。
+    try:
+        published_keys = load_published_keys(out)
+        current_keys = {_checkpoint_key(r) for r in sources if isinstance(r, dict)}
+        # 仅把本批成功落盘的键并入已发布集合：校验失败时不标已发布。
+        if report.get("ok"):
+            published_keys |= current_keys
+        kept, _dropped = reconcile_checkpoint(checkpoint, published_keys)
+        checkpoint["done"] = kept
+        _maybe_save(force=True)
+    except Exception:
+        # 核对失败不得覆盖已发布批次；检查点留待下次启动 repair（幂等）。
+        pass
     dedupe = dedupe_mapping(sources)
     elapsed = round(time.monotonic() - started, 3)
     public = {
@@ -341,4 +491,16 @@ def run_batch(
     return public
 
 
-__all__ = ["BATCH_VERSION", "DEFAULT_ROOT_ID", "_is_holdout_excluded", "default_private_out", "load_holdout_exclusions", "run_batch"]
+__all__ = [
+    "BATCH_VERSION",
+    "DEFAULT_ROOT_ID",
+    "_checkpoint_key",
+    "_is_holdout_excluded",
+    "_row_locator_digest",
+    "default_private_out",
+    "load_holdout_exclusions",
+    "load_published_keys",
+    "reconcile_checkpoint",
+    "repair_checkpoint",
+    "run_batch",
+]
