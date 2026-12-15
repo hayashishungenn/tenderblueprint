@@ -17,7 +17,7 @@
 | 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
 | 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入；`init` 生成空登记文件与 `data/samples/` 合成样例 |
 | Schema 与引用校验 | `validate` | 35 个已注册 JSON Schema，引用完整性、输入哈希校验；`schemas/distilled-source.schema.json` 与 `schemas/distill-module.schema.json` 已随包分发但未接入 `validate` 注册表（S22b/S23a） |
-| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 OCR（`--ocr`，默认 `auto`：优先本地回环 Ollama PaddleOCR-VL，未运行则回退 Tesseract；`--ocr-backend paddle_ollama|tesseract`、`--ocr-model`、`--ocr-base-url`、`--ocr-dpi`；PDF 渲染优先 `pypdfium2`，回退 `pdftoppm`；回环强制校验与禁用重定向，OCR 产物标记需人工复核）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引 |
+| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 OCR（`--ocr`，默认 `auto`：优先本地回环 Ollama PaddleOCR-VL，未运行则回退 Tesseract；`--ocr-backend paddle_ollama|tesseract`、`--ocr-model`、`--ocr-base-url`、`--ocr-dpi`；PDF 渲染优先 `pypdfium2`，回退 `pdftoppm`；回环强制校验与禁用重定向，OCR 产物标记需人工复核）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引；`--convert-legacy` 经本机 LibreOffice Headless（`soffice`）将 `.doc`/`.ppt`/`.xls` 隔离转换为 `.docx`/`.pptx`/`.xlsx` 至 `analysis/converted/` 并复用现代提取器（记录 `converted_from`/`converted_path`/`converter`，缺 soffice 时降级 `unsupported`） |
 | 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | `analyze` | 强制与评分覆盖、冲突、待澄清、缺资料、清单单位与编码检查；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免） |
 | 进度计划 | `plan` | 整数工作日 CPM、关键路径、资源峰值与限额；`--start-date/--calendar` 单日历日期映射；`--level-resources` 总时差内局部资源平衡 |
@@ -83,12 +83,13 @@
 | 书籍验收运行器（S32） | `scripts/e2e/run_book_acceptance.py`、`tests/test_book_acceptance.py`、`docs/book-acceptance.md` | K01/K04/K07/K08 passed；K02/K03/K05/K06 pending；真实 42/18,822 清册与 main 复验记录 |
 | 历史资料结构提取（S22b） | `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044） | 来源表（SHA-256 稳定 ID、路径逃逸拒绝、旧格式/压缩包/图片缺口单列）；DOCX 标题树/目录分离/表格跨度/图题/图片关系，PDF 页与文本块/无文本页/图表候选/多栏存疑，PPTX 形状坐标/图注/整页位图待核，XLSX 复用 T17 公式/缓存值；仅结构不做语义蒸馏，`tests/test_distill_structure.py` 20 例；真实历史样本未验证 |
 | 最小可复制 Typst 工程（S22c） | `examples/template-document-min/`、`examples/template-visual-min/`、`docs/templates/minimal-examples.md` | 复制到仓库外仅执行 `typst compile main.typ` 即出 PDF：文字型 A4 本机 6 页、图册型 16:9 本机 7 页；字体回退数组；`tests/test_min_templates.py` 5 例（仓外编译、路径自包含、模板副本一致）；修复 `tb-cover` 竖条遮挡标题；未人工视觉签认 |
+| 旧版 Office 转换（S59） | `src/tenderblueprint/ingest/legacy_office.py`、`ingest --convert-legacy` | 本机 LibreOffice Headless 将 `.doc`/`.ppt`/`.xls` 隔离转换为 `.docx`/`.pptx`/`.xlsx` 至 `analysis/converted/<sha256[:16]>/`（独立 `UserInstallation`、显式超时、路径 resolve 防注入、源文件 SHA-256 缓存复用、临时目录 finally 清理）；转换成功复用现代提取器并记录 `converted_from`/`converted_path`/`converter`，`.xls` 转换产物可经 `extract_sheets` 抽取；缺 soffice/超时/失败降级 `unsupported`；`doctor` 以 `optional:legacy_office:soffice` 报告（缺失 warn）；零新增强制依赖，`input/` 只读；`tests/test_legacy_office.py` 14 例（含本机真实 soffice 往返冒烟，本机无 soffice 时自动跳过真实冒烟），真实旧版标书样本未验证 |
 
 ## 部分实现
 
 | 能力 | 现状与缺口 |
 |---|---|
-| 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
+| 文档解析深度 | PDF 文本层、Office 基础读取可用；S59 旧版 `.doc`/`.ppt`/`.xls` 可选经 LibreOffice 隔离转换后复用现代提取器（`--convert-legacy`）；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
 | OCR | 可选双后端：本地回环 Ollama PaddleOCR-VL（`--ocr-backend paddle_ollama/auto`）与 Tesseract（`--ocr-backend tesseract`），结果标记需人工复核；字符准确率、旋转页与低清扫描未在真实项目验证；OCR 补遗抽取未实现（`not_implemented`）；doctor 对回环 Ollama 未运行报 `warn` 不阻断 |
 | 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI、T21 多日历、T22 RCPSP、T23 赶工、T24 XER 自往返、T25 AOA 正时距可用；班次/时区、RCPSP 与多日历联合、MPP、真实 MS Project/P6 复验、资源日历未实现 |
 | 排版深度 | 20 组件与 31 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；S19 已实现长表续页题行与重复表头、图题同页、图册目录页码（按 page-index 复核）与评审问题版式（见 `references/authoring/page-types.md`）；图表资产、标题孤行自动绑定、A3 等多尺寸未实现 |

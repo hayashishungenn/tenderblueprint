@@ -391,7 +391,15 @@ def extract_sheets(
         for entry in index_sources:
             if not isinstance(entry, dict):
                 continue
-            if entry.get("type") != "xlsx":
+            # S59：旧版 .xls 经 ingest --convert-legacy 转换后的源记录
+            # type 仍为 other，但记录含 converted_path（.xlsx）；据此纳入
+            # 工作表抽取，直接对转换后的 .xlsx 抽取结构与公式。
+            is_converted_xlsx = (
+                entry.get("type") == "other"
+                and str(entry.get("converted_from") or "").lower() == ".xls"
+                and str(entry.get("converted_path") or "").lower().endswith(".xlsx")
+            )
+            if entry.get("type") != "xlsx" and not is_converted_xlsx:
                 continue
             source_id = entry.get("source_id") or ""
             rel_path = entry.get("path") or ""
@@ -405,6 +413,10 @@ def extract_sheets(
                 "sheets": [],
                 "errors": [],
             }
+            if is_converted_xlsx:
+                detail["converted_from"] = entry.get("converted_from")
+                detail["converted_path"] = entry.get("converted_path")
+                detail["converter"] = entry.get("converter")
 
             def record_error(code: str, message: str, sheet: str | None = None) -> None:
                 item = {
@@ -438,17 +450,22 @@ def extract_sheets(
                 source_details.append(detail)
                 continue
 
-            xlsx_path = root / rel_path
+            effective_rel = (
+                str(entry.get("converted_path") or "")
+                if is_converted_xlsx
+                else rel_path
+            )
+            xlsx_path = root / effective_rel
             try:
                 xlsx_path.resolve().relative_to(root)
             except ValueError:
-                record_error("unsafe_path", f"源路径越出项目目录: {rel_path}")
+                record_error("unsafe_path", f"源路径越出项目目录: {effective_rel}")
                 detail["status"] = "error"
                 report_sources.append(detail)
                 source_details.append(detail)
                 continue
             if not xlsx_path.is_file():
-                record_error("source_missing", f"源文件不存在: {rel_path}")
+                record_error("source_missing", f"源文件不存在: {effective_rel}")
                 detail["status"] = "error"
                 report_sources.append(detail)
                 source_details.append(detail)
@@ -495,15 +512,18 @@ def extract_sheets(
 
             if detail["errors"]:
                 detail["status"] = "partial"
-            report_sources.append(
-                {
-                    "source_id": source_id,
-                    "path": rel_path,
-                    "status": detail["status"],
-                    "sheets": [_sheet_summary(s) for s in detail["sheets"]],
-                    "errors": detail["errors"],
-                }
-            )
+            report_entry = {
+                "source_id": source_id,
+                "path": rel_path,
+                "status": detail["status"],
+                "sheets": [_sheet_summary(s) for s in detail["sheets"]],
+                "errors": detail["errors"],
+            }
+            if is_converted_xlsx:
+                report_entry["converted_from"] = entry.get("converted_from")
+                report_entry["converted_path"] = entry.get("converted_path")
+                report_entry["converter"] = entry.get("converter")
+            report_sources.append(report_entry)
             source_details.append(detail)
 
         all_sheets = [s for d in source_details for s in d["sheets"]]

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
+from .ingest.legacy_office import legacy_office_available
 from .ingest.ocr import (
     available_languages,
     paddle_ocr_available,
@@ -341,6 +342,15 @@ def run_doctor() -> dict:
             required=False,
         )
     )
+    _soffice_ok, _soffice_detail = legacy_office_available()
+    checks.append(
+        _check(
+            "optional:legacy_office:soffice",
+            "ok" if _soffice_ok else "warn",
+            _soffice_detail if _soffice_ok else f"{_soffice_detail}；旧版 Office 转换不可用",
+            required=False,
+        )
+    )
     checks.append(_pdftotext_check())
 
     for module, purpose in OPTIONAL_MODULES.items():
@@ -443,6 +453,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         ocr_model=getattr(args, "ocr_model", None),
         ocr_base_url=getattr(args, "ocr_base_url", None),
         ocr_dpi=getattr(args, "ocr_dpi", 200),
+        convert_legacy=bool(getattr(args, "convert_legacy", False)),
     )
     tables_summary = None
     if getattr(args, "tables", False):
@@ -1355,6 +1366,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--drawings",
         action="store_true",
         help="在索引后抽取 DXF 图纸几何索引（需 extra: ingest 的 ezdxf）",
+    )
+    ingest.add_argument(
+        "--convert-legacy",
+        action="store_true",
+        help="将旧版 .doc/.ppt/.xls 经本机 LibreOffice 隔离转换到 analysis/converted/ 后解析（需本机 soffice，缺失时降级为 unsupported）",
     )
     ingest.set_defaults(func=cmd_ingest)
 

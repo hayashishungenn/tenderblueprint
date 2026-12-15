@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 from .docx_style import extract_docx_style
+from .legacy_office import LEGACY_OFFICE_MAP, convert_legacy_office
 from .pptx_style import extract_pptx_style
 from .ocr import (
     ocr_available,
@@ -491,6 +492,43 @@ def _extract_other(path: Path) -> dict:
     }
 
 
+def _extract_legacy_converted(
+    path: Path, out_dir: Path, converted_dir: Path, root: Path
+) -> dict:
+    """用本机 LibreOffice 将旧版 Office 转为 OOXML 后复用现代提取器。
+
+    转换成功时返回现代提取器结果并附加 ``converted_from`` /
+    ``converted_path``（项目相对路径）/ ``converter``；转换失败或未装
+    LibreOffice 时维持 ``unsupported`` 并记录具体原因。转换产物位于
+    ``analysis/converted/``，源 ``input/`` 只读不改动。
+    """
+    result = convert_legacy_office(path, converted_dir)
+    if result.path is None:
+        extracted = _extract_other(path)
+        extracted["notes"] = [
+            f"旧版 Office 转换失败（{result.converter}）: {result.error}"
+            "；可安装 LibreOffice 或改提供 .docx/.pptx/.xlsx 导出件"
+        ]
+        return extracted
+    target_ext = LEGACY_OFFICE_MAP[path.suffix.lower()]
+    extractors = {
+        "docx": _extract_docx,
+        "pptx": _extract_pptx,
+        "xlsx": _extract_xlsx,
+    }
+    extracted = extractors[target_ext](result.path, out_dir)
+    try:
+        rel_converted = result.path.resolve().relative_to(root)
+    except ValueError:
+        rel_converted = result.path
+    extracted["converted_from"] = path.suffix.lower()
+    extracted["converted_path"] = Path(rel_converted).as_posix()
+    extracted["converter"] = result.converter
+    if result.cached:
+        extracted.setdefault("notes", []).append("转换产物命中缓存（同 SHA-256 直接复用）")
+    return extracted
+
+
 def _load_sources(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -538,12 +576,16 @@ def index_inputs(
     ocr_model: str | None = None,
     ocr_base_url: str | None = None,
     ocr_transport: object | None = None,
+    convert_legacy: bool = False,
 ) -> dict:
     """索引 ``input/`` 并提取文本层。
 
     ``run_ocr`` 为新版别名（任务书签名），与旧 ``ocr`` 参数等价；二者任一为
     真才启用 OCR。``ocr_backend`` 支持 ``auto|paddle_ollama|tesseract``，
     ``ocr_transport`` 仅供离线单测注入（生产为 None，走回环客户端）。
+    ``convert_legacy`` 为真时，旧版 ``.doc``/``.ppt``/``.xls`` 经本机
+    LibreOffice 隔离转换到 ``analysis/converted/`` 后复用现代提取器；
+    未装 LibreOffice 或转换失败时维持 ``unsupported`` 并记录原因。
     """
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="ingest"):
@@ -627,6 +669,14 @@ def index_inputs(
                         ocr_base_url=ocr_base_url,
                         ocr_transport=ocr_transport,
                     )
+                elif (
+                    convert_legacy
+                    and file_type == "other"
+                    and path.suffix.lower() in LEGACY_OFFICE_MAP
+                ):
+                    extracted = _extract_legacy_converted(
+                        path, out_dir, root / "analysis" / "converted", root
+                    )
                 else:
                     extracted = _extract_other(path)
             except Exception as exc:  # noqa: BLE001 - 单文件失败隔离登记
@@ -651,6 +701,10 @@ def index_inputs(
                 "extraction_method": extracted.get("parser"),
                 "notes": "; ".join(extracted.get("notes", []))[:500],
             }
+            if extracted.get("converted_from"):
+                record["converted_from"] = extracted["converted_from"]
+                record["converted_path"] = extracted.get("converted_path")
+                record["converter"] = extracted.get("converter")
             if isinstance(extracted.get("page_count"), int):
                 record["page_count"] = extracted["page_count"]
             existing_item = existing.get(rel)
