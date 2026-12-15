@@ -26,7 +26,7 @@ def test_registry_93_and_ids():
     from tenderblueprint.engineering.calc.registry import list_calculators
 
     rows = list_calculators()
-    assert len(rows) == 133
+    assert len(rows) == 136
     ids = {r["calc_id"] for r in rows}
     for cid in [
         "rebar.column_takeoff", "rebar.beam_takeoff", "rebar.slab_takeoff",

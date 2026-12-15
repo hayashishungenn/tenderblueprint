@@ -1,7 +1,7 @@
-"""工程计算注册表（C4-1/C6–C20）：133 个计算器统一注册与分发。"""
+"""工程计算注册表（C4-1/C6–C20 + S86–S95 集成）：136 个计算器统一注册与分发（子领域模块缺失时动态跳过，不影响既有项）。"""
 from __future__ import annotations
 
-from . import automation, electrical, hvac, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, specialty_civil_ext, specialty_ext, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
+from . import automation, electrical, hvac, pit_integration, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, specialty_civil_ext, specialty_ext, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
@@ -158,6 +158,20 @@ _reg("energy.ev_charging_load", "energy", ["GB50300-06"], ["GB 50966", "GB 51348
 _reg("municipal.sponge_runoff", "municipal", ["GB50300-05"], ["GB 50400", "GB/T 51345"], "海绵城市年径流调蓄池容积校核", ["annual_runoff_control_ratio", "design_rainfall_mm_H", "catchment_area_ha", "runoff_coeff_psi", "provided_tank_volume_m3"], specialty_civil_ext.sponge_runoff)
 _reg("civil_defense.ventilation", "civil_defense", ["GB50300-01"], ["GB 50038"], "人防战时通风量与过滤吸收器校核", ["mode", "protected_area_m2", "occupant_count", "provided_airflow_m3_h"], specialty_civil_ext.civil_defense_ventilation)
 _reg("industrial.machine_foundation", "industrial", ["IND-POWER"], ["GB 50040"], "动力机器基础质量比与避振频率比", ["machine_weight_kN", "foundation_weight_kN", "soil_capacity_kPa", "base_area_m2", "natural_frequency_Hz", "excitation_frequency_Hz", "allowable_vibration_velocity_mm_s", "estimated_velocity_mm_s"], specialty_civil_ext.machine_foundation)
+# ---- S86–S95 集成 3 项 + 子领域动态登记（模块缺失时跳过，不影响既有项）----
+for _pit in pit_integration.PIT_CALCS:
+    _reg(*_pit)
+for _mod_name in ("pit_support", "pit_ground", "pit_water"):
+    try:
+        _pit_mod = __import__(f"tenderblueprint.engineering.calc.{_mod_name}", fromlist=["PIT_CALCS"])
+    except Exception:  # 子分支未合入时缺失模块跳过；已合入模块导入失败必须暴露
+        _pit_mod = None
+        import importlib.util as _ilu
+        if _ilu.find_spec(f"tenderblueprint.engineering.calc.{_mod_name}") is not None:
+            raise
+    if _pit_mod is not None:
+        for _pit in _pit_mod.PIT_CALCS:
+            _reg(*_pit)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:

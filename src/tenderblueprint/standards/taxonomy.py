@@ -57,10 +57,10 @@ _NODES: tuple[TaxonomyNode, ...] = (
     _n("ORG-07", "季节性施工与应急管理", 2, "ORG", "GB/T 50502-2009", "organization", calc_ids=("safety.winter_concrete_thermal",), legacy=("防疫", "防暑降温", "防寒防冻", "冬期施工", "防台风", "防汛", "雨季施工", "应急组织"), aliases=("冬期施工", "雨季施工", "应急", "防汛", "防台风")),
     _n("ORG-08", "竣工验收与移交保修", 2, "ORG", "GB/T 50502-2009", "organization", legacy=("移交保修",), aliases=("竣工验收", "移交保修")),
     # ---- GB 50300 十大分部 ----
-    _n("GB50300-01", "地基与基础", 1, None, "GB 50300-2013", "civil", calc_ids=("safety.excavation_dewatering", "structural.shallow_foundation", "rebar.foundation_takeoff", "structural.pile_group_settlement", "civil_defense.ventilation"), legacy=("土方",), aliases=("地基与基础", "基坑", "土方")),
+    _n("GB50300-01", "地基与基础", 1, None, "GB 50300-2013", "civil", calc_ids=("safety.excavation_dewatering", "structural.shallow_foundation", "rebar.foundation_takeoff", "structural.pile_group_settlement", "civil_defense.ventilation", "safety.pit_integration_contract"), legacy=("土方",), aliases=("地基与基础", "基坑", "土方")),
     _n("GB50300-01-01", "地基", 3, "GB50300-01", "GB 50300-2013", "civil"),
     _n("GB50300-01-02", "基础", 3, "GB50300-01", "GB 50300-2013", "civil"),
-    _n("GB50300-01-03", "基坑支护", 3, "GB50300-01", "GB 50300-2013", "civil", hazardous=True, calc_ids=("safety.cantilever_pile", "safety.gravity_retaining", "safety.soil_nail_wall")),
+    _n("GB50300-01-03", "基坑支护", 3, "GB50300-01", "GB 50300-2013", "civil", hazardous=True, calc_ids=("safety.cantilever_pile", "safety.gravity_retaining", "safety.soil_nail_wall", "safety.pit_integration_sieving", "safety.pit_integration_index")),
     _n("GB50300-01-04", "地下水控制", 3, "GB50300-01", "GB 50300-2013", "civil", calc_ids=("safety.confined_water_heave",)),
     _n("GB50300-01-05", "土方", 3, "GB50300-01", "GB 50300-2013", "civil", aliases=("土方",)),
     _n("GB50300-01-06", "边坡", 3, "GB50300-01", "GB 50300-2013", "civil", calc_ids=("safety.slope_stability",)),
@@ -136,7 +136,7 @@ _NODES: tuple[TaxonomyNode, ...] = (
     _n("IND-AUTO-03", "仪表管线", 2, "IND-AUTO", "GB 50093-2013", "automation"),
     _n("IND-AUTO-04", "DCS/PLC控制系统调试", 2, "IND-AUTO", "GB 50093-2013", "automation"),
     # ---- 危大工程 ----
-    _n("WD-01", "基坑工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.excavation_dewatering", "safety.slope_stability", "safety.cantilever_pile", "safety.soil_nail_wall", "safety.gravity_retaining", "safety.confined_water_heave", "safety.hazardous_classifier"), aliases=("基坑",)),
+    _n("WD-01", "基坑工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.excavation_dewatering", "safety.slope_stability", "safety.cantilever_pile", "safety.soil_nail_wall", "safety.gravity_retaining", "safety.confined_water_heave", "safety.hazardous_classifier", "safety.pit_integration_contract", "safety.pit_integration_sieving", "safety.pit_integration_index"), aliases=("基坑",)),
     _n("WD-02", "模板工程及支撑体系", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.formwork", "safety.scaffold_disklock", "safety.scaffold_bowl", "safety.formwork_beam", "safety.formwork_column", "safety.formwork_wall", "safety.basement_roof_reshore", "safety.bailey_beam", "safety.hazardous_classifier"), aliases=("模板", "支撑体系")),
     _n("WD-03", "起重吊装及起重机械安装拆卸", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.hoisting_rigging", "safety.tower_crane_foundation", "safety.tower_crane_pile", "safety.tower_crane_crossbeam", "safety.tower_crane_attachment", "safety.hoist_foundation", "safety.dual_crane_lift", "safety.ground_anchor_winch", "safety.hazardous_classifier"), aliases=("起重吊装", "塔吊")),
     _n("WD-04", "脚手架工程", 1, None, "建办质〔2018〕31号", "safety", hazardous=True, calc_ids=("safety.scaffold_fastener", "safety.scaffold_disklock", "safety.cantilever_scaffold", "safety.scaffold_bowl", "safety.scaffold_portal", "safety.climbing_scaffold", "safety.suspended_basket", "safety.unloading_platform", "safety.protection_shed", "safety.hazardous_classifier"), aliases=("脚手架", "悬挑")),

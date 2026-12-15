@@ -8,7 +8,7 @@ INVALID = [float("nan"), float("inf"), True]
 
 
 def test_registry_count_111():
-    assert len(list_calculators()) == 133
+    assert len(list_calculators()) == 136
 
 
 def test_registry_taxonomy_bidirectional_binding():
