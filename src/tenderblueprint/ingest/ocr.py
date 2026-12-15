@@ -134,12 +134,12 @@ def _validate_lang(lang: str) -> str | None:
 
 def ocr_image_tesseract(image_path: Path, lang: str = "chi_sim+eng") -> OcrResult:
     """用 Tesseract 识别单图（保持旧子进程逻辑与错误文案）。"""
-    exe = shutil.which("tesseract")
-    if not exe:
-        return OcrResult(error="未找到 tesseract")
     lang_error = _validate_lang(lang)
     if lang_error:
         return OcrResult(error=lang_error)
+    exe = shutil.which("tesseract")
+    if not exe:
+        return OcrResult(error="未找到 tesseract")
     try:
         resolved = Path(image_path).expanduser().resolve()
         out = subprocess.run(

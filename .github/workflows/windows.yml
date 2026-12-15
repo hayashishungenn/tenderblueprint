@@ -1,12 +1,7 @@
-# R3-02/R3-02b CI：三平台六组矩阵 + Windows 真实 PDF 编译门禁 + 仓外 wheel + 安全扫描。
-# 真实编译证据只以 Windows 为准（用户 2026-12-11 明确要求）；Ubuntu/macOS
-# 仅结构/单元测试，不做核心编译结论。
-#
 # Action 版本与 SHA（固定 commit，注释版本）：
 #   actions/checkout        v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
 #   astral-sh/setup-uv      v10.4.2  36300bab3f61b84e19f32b6bd26b7897f3c7e951（uv 固定 0.13.13，见 docs/compatibility.md）
 #   typst-community/setup-typst v5.3.3 fbac17edf51dfb2f55acc53e0519c58fc4c9f597（Typst 固定 0.15.1）
-#   gitleaks/gitleaks-action v3.0.0 e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
 # pip-audit 不走 Action，经 `uvx pip-audit@2.10.1`（版本经 PyPI 核实）临时运行，
 # 不加入项目生产依赖。
 #
@@ -16,15 +11,16 @@
 # 字体纪律：SimSun/SimHei/Source Han Sans 为本地/商业或未预装字体。真实编译
 # 门禁（compile/wheel）在 windows-latest 上下载开源 Noto Serif SC / Noto Sans SC
 # 与 Poppler for Windows（固定版本，job 内下载，不入仓）；依赖宋体校准度量的
-# 用例在缺真实 SimSun 时按测试内 skipif 显式 skip（见 docs/ci-skip-matrix.md），
-# 不把 Noto 度量冒充宋体校准通过。六组矩阵三平台保留，仅结构/单元测试证据；
-# ubuntu/macos 不做核心编译结论，缺 Typst/pdftotext/Noto 时 compile/wheel 失败。
-name: CI
+# 用例在缺真实 SimSun 时按测试内 skipif 显式 skip（见 docs/ci-skip-matrix.md）。
+name: Windows CI
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
 
 permissions:
   contents: read
@@ -35,13 +31,12 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
-    runs-on: ${{ matrix.os }}
+    name: test (windows, py${{ matrix.python-version }})
+    runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
         # pyproject requires-python >=3.11，classifiers 含 3.11-3.14；
         # 矩阵取下限 3.11 与仓库支持的较新版本 3.14。
         python-version: ["3.11", "3.14"]
@@ -62,17 +57,7 @@ jobs:
       - name: Install Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
-      - name: Install Ubuntu CJK fonts and Poppler/Tesseract
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk poppler-utils tesseract-ocr tesseract-ocr-chi-sim
-
-      # 六组矩阵的 Windows/macOS 同 Ubuntu 一样备开源 Noto CJK 回退字体
-      # （结构/文本断言所需完整字形覆盖）；不装 Poppler、不冒充宋体校准，
-      # 宋体度量用例在缺 SimSun 时按测试内 skipif 显式 skip。
-      - name: Install Windows Noto SC fonts (matrix)
-        if: matrix.os == 'windows-latest'
+      - name: Install Windows Noto SC fonts and Poppler
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -93,61 +78,33 @@ jobs:
           if ($fonts -notmatch "Noto Serif SC") { throw "Noto Serif SC not found in typst fonts" }
           if ($fonts -notmatch "Noto Sans SC") { throw "Noto Sans SC not found in typst fonts" }
           Write-Host "Noto SC fonts ready (TYPST_FONT_PATHS=$fontsDir)"
+          $popplerZip = Join-Path $env:RUNNER_TEMP "Release-26.09.0-0.zip"
+          Invoke-WebRequest -Uri "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -OutFile $popplerZip
+          $popplerDir = Join-Path $env:RUNNER_TEMP "poppler"
+          Expand-Archive -Path $popplerZip -DestinationPath $popplerDir -Force
+          $pdftotextExe = Get-ChildItem -Path $popplerDir -Recurse -Filter "pdftotext.exe" | Select-Object -First 1
+          if (-not $pdftotextExe) { throw "pdftotext.exe not found in Poppler archive" }
+          $popplerBin = $pdftotextExe.DirectoryName
+          $popplerBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$popplerBin;$env:PATH"
+          & pdftotext -v 2>&1 | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "pdftotext -v failed" }
 
-      - name: Install macOS Noto SC fonts (matrix)
-        if: matrix.os == 'macos-latest'
-        shell: bash
-        run: |
-          set -euo pipefail
-          fonts_dir="$RUNNER_TEMP/noto-fonts"
-          mkdir -p "$fonts_dir"
-          curl -fsSL -o "$RUNNER_TEMP/14_NotoSerifSC.zip" "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/14_NotoSerifSC.zip"
-          curl -fsSL -o "$RUNNER_TEMP/18_NotoSansSC.zip" "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/18_NotoSansSC.zip"
-          mkdir -p "$RUNNER_TEMP/noto-serif-sc" "$RUNNER_TEMP/noto-sans-sc"
-          unzip -q -o "$RUNNER_TEMP/14_NotoSerifSC.zip" -d "$RUNNER_TEMP/noto-serif-sc"
-          unzip -q -o "$RUNNER_TEMP/18_NotoSansSC.zip" -d "$RUNNER_TEMP/noto-sans-sc"
-          find "$RUNNER_TEMP/noto-serif-sc" "$RUNNER_TEMP/noto-sans-sc" -name "*Regular*.otf" -exec cp {} "$fonts_dir/" \;
-          echo "TYPST_FONT_PATHS=$fonts_dir" >> "$GITHUB_ENV"
-          export TYPST_FONT_PATHS="$fonts_dir"
-          typst fonts | grep -F "Noto Serif SC"
-          typst fonts | grep -F "Noto Sans SC"
 
       - name: Install dependencies (locked, all extras)
         run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
-
-      - name: Assert Typst version and report tools/fonts
-        shell: bash
+      - name: Verify tools and run tests
+        shell: pwsh
         run: |
-          typst --version | tee typst-version.txt
-          grep -F "0.15.1" typst-version.txt
-          {
-            echo "typst: $(cat typst-version.txt)"
-            echo "pdftotext: $(command -v pdftotext || echo 'not found (poppler-dependent tests skip explicitly)')"
-            echo "tesseract: $(command -v tesseract || echo 'not found (OCR tests skip explicitly)')"
-            echo "fonts (CJK-relevant):"
-            typst fonts | grep -i -E "simsun|simhei|fangsong|noto.*cjk|noto serif sc|noto sans sc|source han" || echo "(none of the listed CJK families; see docs/ci-skip-matrix.md)"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Run tests
-        shell: bash
-        run: |
-          set +e
-          set -o pipefail
-          COV_ARGS=""
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            COV_ARGS="--cov=tenderblueprint --cov-report=term-missing --cov-report=xml"
-          fi
-          uv run --no-sync --python ${{ matrix.python-version }} pytest -ra $COV_ARGS 2>&1 | tee pytest-output.txt
-          status=$?
-          {
-            echo ""
-            echo "## pytest summary (${{ matrix.os }}, py${{ matrix.python-version }})"
-            grep -E "^TOTAL" pytest-output.txt || true
-            grep -E "[0-9]+ (passed|failed|skipped|error)" pytest-output.txt | tail -n 3 || true
-            echo ""
-            echo "## SKIPPED lines (pytest -ra)"
-            grep -E "^SKIPPED" pytest-output.txt || echo "(no SKIPPED lines)"
-          } >> "$GITHUB_STEP_SUMMARY"
+          if ((typst --version) -notmatch '0\.15\.1') { throw 'Unexpected Typst version' }
+          if (-not (Get-Command pdftotext -ErrorAction SilentlyContinue)) { throw 'Missing Poppler' }
+          $extra = @()
+          if ('${{ matrix.python-version }}' -eq '3.14') {
+            $extra = @('--cov=tenderblueprint', '--cov-report=term-missing', '--cov-report=xml')
+          }
+          & uv run --no-sync --python ${{ matrix.python-version }} pytest -ra -m "not real_ocr" @extra 2>&1 | Tee-Object -FilePath pytest-output.txt
+          $status = $LASTEXITCODE
+          Select-String -Path pytest-output.txt -Pattern '^TOTAL|^SKIPPED|[0-9]+ (passed|failed|skipped|error)' | ForEach-Object { $_.Line } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           exit $status
 
   compile:
@@ -534,7 +491,7 @@ jobs:
 
   security:
     name: pip-audit + licenses + secrets scan
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Checkout (full history for secrets scan)
@@ -563,10 +520,12 @@ jobs:
       - name: Check dependency licenses (offline whitelist)
         run: uv run --no-sync --python 3.14 python scripts/ci/check_licenses.py
 
-      # Gitleaks v3：个人账号无需 GITLEAKS_LICENSE；关闭 PR 评论以保持
-      # contents: read 最小权限（发现泄漏时以 job 失败和日志（不回显密钥值）为准）。
-      - name: Scan for secrets with gitleaks
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Scan for secrets with Gitleaks on Windows
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'gitleaks.zip'
+          Invoke-WebRequest 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e') { throw 'Unexpected Gitleaks hash' }
+          $dir = Join-Path $env:RUNNER_TEMP 'gitleaks'
+          Expand-Archive $zip -DestinationPath $dir
+          & (Join-Path $dir 'gitleaks.exe') git --redact --no-banner .

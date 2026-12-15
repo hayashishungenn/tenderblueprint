@@ -112,9 +112,10 @@ def test_dedupe_hits_skips_merged_away() -> None:
     assert set(rep.get("merged_segment_ids") or []) == {"s1", "s2", "s3"}
 
 
-def test_ocr_lang_option_injection_rejected(tmp_path: Path) -> None:
+def test_ocr_lang_option_injection_rejected(tmp_path: Path, monkeypatch) -> None:
     from tenderblueprint.ingest.ocr import ocr_image
 
+    monkeypatch.setattr("tenderblueprint.ingest.ocr.shutil.which", lambda _: None)
     img = tmp_path / "x.png"
     img.write_bytes(b"synthetic-bytes")
     result = ocr_image(img, lang="--psm-invalid")

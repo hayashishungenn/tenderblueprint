@@ -1,4 +1,6 @@
-# CI Skip 分类矩阵（R3-02/R3-02b）
+# Windows CI 与历史跳过项
+
+2026-12-15 起项目只验收 Windows。GitHub Actions 的 Windows CI 仅手动运行，推送及拉取请求均不触发。工作流位于 `.github/workflows/windows.yml`，覆盖 Python 3.11 与 3.14、Typst 编译、仓外 wheel 和安全检查。下文三平台数据为历史记录。
 
 - 更新日期：2026-12-11
 - 依据：审计 §3 的远端 CI 实证（旧 main 六组矩阵每组 404/405 passed、2–3 failed、96 skipped）与
