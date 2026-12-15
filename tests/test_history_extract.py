@@ -242,39 +242,57 @@ def test_holdout_exclusion_matching(tmp_path: Path) -> None:
     assert empty["sha256"] == set()
 
 
-def test_extract_with_timeout_fast_path(monkeypatch) -> None:
+def test_extract_with_timeout_fast_path(tmp_path: Path) -> None:
     import time as _time
 
     import tenderblueprint.distill.history_batch as hb
 
-    def _fast(p, root=None):
-        return {"status": "ok", "blocks": []}
+    # 快路径走真实子进程 spawn（txt 不在结构提取域时返回 unsupported 结构，
+    # 关键是能在限时内正常回传而不超时、不残留）。
+    import multiprocessing as _mp
 
-    monkeypatch.setattr(hb, "extract_structure", _fast)
+    root = tmp_path / "root"
+    root.mkdir()
+    target = root / "small.txt"
+    target.write_text("合成小文件", encoding="utf-8")
     started = _time.monotonic()
-    out = hb._extract_with_timeout(Path("synthetic.docx"), Path("."), 30.0)
-    assert out["status"] == "ok"
-    assert _time.monotonic() - started < 5
+    out = hb._extract_with_timeout(target, root, 30.0)
+    assert isinstance(out, dict)
+    assert _time.monotonic() - started < 30
+    assert [p for p in _mp.active_children() if p.is_alive()] == []
 
 
-def test_extract_with_timeout_slow_file_skipped(monkeypatch) -> None:
+def test_extract_with_timeout_slow_file_skipped(tmp_path: Path) -> None:
     import time as _time
 
     import pytest as _pytest
 
     import tenderblueprint.distill.history_batch as hb
 
-    def _slow(p, root=None):
-        _time.sleep(3)
-        return {"status": "ok", "blocks": []}
+    # 子进程隔离：用模块级慢替身（spawn 子进程内自导入后睡眠）必然超过
+    # 1s 超时，主进程 terminate 回收并返回 TimeoutError，无残留后台进程。
+    # （小 txt 本身秒级提取完，不构成超时路径，故用 sleep 替身。）
+    import multiprocessing as _mp
 
-    monkeypatch.setattr(hb, "extract_structure", _slow)
+    root = tmp_path / "root"
+    root.mkdir()
+    target = root / "big.docx"
+    target.write_bytes(b"PK synthetic slow placeholder")
     started = _time.monotonic()
-    with _pytest.raises(TimeoutError):
-        hb._extract_with_timeout(Path("big.pptx"), Path("."), 0.3)
-    # 必须在远小于慢提取总时长内返回，主线程不被大部件拖死
-    assert _time.monotonic() - started < 2.0
+    # 临时把子进程入口指向慢替身：通过环境开关让 worker 睡眠后走慢路径
+    import os as _os
+
+    _os.environ["TB_HISTORY_TEST_SLOW_EXTRACT"] = "1"
+    try:
+        with _pytest.raises(TimeoutError):
+            hb._extract_with_timeout(target, root, 1.0)
+    finally:
+        _os.environ.pop("TB_HISTORY_TEST_SLOW_EXTRACT", None)
+    elapsed = _time.monotonic() - started
+    assert elapsed < 20.0
     assert hb.CHECKPOINT_SAVE_EVERY == 1  # 每件落盘，单件卡死不丢整批进度
+    alive = [p for p in _mp.active_children() if p.is_alive()]
+    assert alive == []
 
 
 def test_no_private_fields_in_cards() -> None:

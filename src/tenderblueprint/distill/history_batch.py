@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing as mp
 import os
-import queue
-import threading
+import sys
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -229,31 +229,88 @@ def repair_checkpoint(out_dir: Path) -> dict:
     }
 
 
-def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
-    """在守护线程中提取单件，超时抛 TimeoutError。
+def _extract_worker(conn, path_str: str, root_str: str) -> None:
+    """子进程入口：在隔离进程内提取单件并回传结果（模块级以支持 spawn）。
 
-    纯 Python 提取无法被信号/线程强杀，超时后守护线程继续后台运行至自
-    然结束（结果丢弃）；主线程立即登记跳过并继续后续件，不让大部件
-    （数百 MB 的 pptx/pdf 经 python-pptx/pdfplumber 展开后可占数 GB
-    工作集、单核满载数分钟）拖死整批。守护线程在进程退出时被终止。
+    测试钩子：环境变量 ``TB_HISTORY_TEST_SLOW_EXTRACT=1`` 时先睡眠 30s
+    再提取，用于超时终止与无残留验证；生产路径不设置该变量。
     """
-    result_q: queue.Queue = queue.Queue(maxsize=1)
-
-    def _target() -> None:
-        try:
-            result_q.put(("ok", extract_structure(path, root=root_path)))
-        except Exception as exc:  # noqa: BLE001 - 异常回传主线程登记
-            result_q.put(("err", exc))
-
-    worker = threading.Thread(target=_target, daemon=True, name="history-extract")
-    worker.start()
     try:
-        kind, payload = result_q.get(timeout=timeout)
-    except queue.Empty:
-        raise TimeoutError(f"extract timeout {timeout:.0f}s") from None
-    if kind == "err":
-        raise payload
-    return payload
+        if os.environ.get("TB_HISTORY_TEST_SLOW_EXTRACT") == "1":
+            time.sleep(30)
+        from .extract import extract_structure as _extract
+
+        conn.send(("ok", _extract(path_str, root=root_str)))
+    except BaseException as exc:  # noqa: BLE001 - 异常回传主进程登记
+        try:
+            conn.send(("err", exc))
+        except Exception:
+            pass
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
+    """在隔离子进程中提取单件，超时真正终止且不残留后台资源。
+
+    旧守护线程方案无法强杀纯 Python 循环，超时后线程仍占满单核并累积
+    工作集。现每件以 spawn 子进程执行：超时先 terminate、限时未退再
+    kill，并 join 回收，确保大部件（数百 MB 的 pptx/pdf 展开后占数 GB）
+    不拖死整批、不遗留后台 CPU/内存。子进程结果经 Pipe 回传。
+    """
+    ctx = mp.get_context("spawn")
+    parent_conn, child_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(
+        target=_extract_worker,
+        args=(child_conn, str(path), str(root_path)),
+        daemon=True,
+        name="history-extract",
+    )
+    proc.start()
+    try:
+        child_conn.close()
+    except Exception:
+        pass
+    try:
+        if parent_conn.poll(timeout):
+            kind, payload = parent_conn.recv()
+            proc.join(timeout=10)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=5)
+                if proc.is_alive():
+                    proc.kill()
+                    proc.join(timeout=5)
+            if kind == "err":
+                raise payload
+            return payload
+        # 超时：终止子进程并回收，绝不留下继续计算的后台进程/线程。
+        proc.terminate()
+        proc.join(timeout=5)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=5)
+        raise TimeoutError(f"extract timeout {timeout:.0f}s")
+    finally:
+        try:
+            parent_conn.close()
+        except Exception:
+            pass
+        if proc.is_alive():
+            try:
+                proc.terminate()
+                proc.join(timeout=3)
+            except Exception:
+                pass
+            if proc.is_alive():
+                try:
+                    proc.kill()
+                    proc.join(timeout=3)
+                except Exception:
+                    pass
 
 
 def run_batch(
@@ -388,7 +445,7 @@ def run_batch(
         except TimeoutError:
             summary["extract_timeout"] += 1
             row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
-                   "status": "unparseable", "reason": f"单件提取超过 {extract_timeout_seconds:.0f}s 已跳过（守护线程后台继续，进程退出即终止），保留待后续大文件专项处理"}
+                   "status": "unparseable", "reason": f"单件提取超过 {extract_timeout_seconds:.0f}s 已跳过（子进程已终止回收，无后台残留），保留待后续大文件专项处理"}
             sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
             continue
         except Exception as exc:  # noqa: BLE001 - 单件失败不阻断整批，显式登记
@@ -513,6 +570,7 @@ __all__ = [
     "DEFAULT_ROOT_ID",
     "_checkpoint_key",
     "_extract_with_timeout",
+    "_extract_worker",
     "_is_holdout_excluded",
     "_row_locator_digest",
     "default_private_out",
