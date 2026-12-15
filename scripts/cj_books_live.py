@@ -107,6 +107,18 @@ def judge_prompt(plan: dict, execution: dict, baselined: dict) -> str:
     )
 
 
+class TurnLostError(RuntimeError):
+    """owner/epoch 已轮转:本段须中止并保存断点,禁止越轮调用。"""
+
+
+def assert_turn(turn_path: Path, *, owner: str, epoch: int) -> dict:
+    """每段调用前核验 turn owner/epoch;不符即抛 TurnLostError。"""
+    data = json.loads(turn_path.read_text(encoding="utf-8"))
+    if str(data.get("owner") or "") != owner or int(data.get("epoch") or -1) != epoch:
+        raise TurnLostError(f"turn owner={data.get('owner')} epoch={data.get('epoch')} expected {owner}/{epoch}")
+    return data
+
+
 def run_one(
     cand: dict,
     frag: str,
@@ -116,8 +128,11 @@ def run_one(
     model: str,
     item_dir: Path,
     force: bool = False,
+    turn_path: Path | None = None,
+    owner: str = "B",
+    epoch: int = 1,
 ) -> dict:
-    """单条四段实测：逐段保存输入/响应/哈希，支持断点恢复。"""
+    """单条四段实测：逐段断点保存、每段核验 owner/epoch，支持恢复。"""
     item_dir.mkdir(parents=True, exist_ok=True)
     done_path = item_dir / "verdict.json"
     if done_path.is_file() and not force:
@@ -127,6 +142,8 @@ def run_one(
     hashes: dict[str, str] = {}
     texts: dict[str, str] = {}
     for stage in STAGES:
+        if turn_path is not None:
+            assert_turn(turn_path, owner=owner, epoch=epoch)
         prompt = prompts[stage] if stage != "judge" else judge_prompt(
             parsed.get("plan") or {}, parsed.get("execution") or {}, parsed.get("baseline") or {}
         )
@@ -191,6 +208,9 @@ def main(argv=None) -> int:
     parser.add_argument("--base", type=Path, default=None)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--topics", default="scaffold:12,roof_waterproof:1,hvac_commissioning:1,schedule_resource:1")
+    parser.add_argument("--turn", type=Path, default=Path("D:/tenderblueprint/out/仓颉蒸馏/s85/turn.json"))
+    parser.add_argument("--owner", default="B")
+    parser.add_argument("--epoch", type=int, default=None)
     parser.add_argument("--force", action="store_true", help="忽略断点重打")
     args = parser.parse_args(argv)
     local = os.environ.get("LOCALAPPDATA")
@@ -220,13 +240,26 @@ def main(argv=None) -> int:
         reasons = Counter()
         for cand in picked:
             frag = by_block[str(cand["block_id"])]["text"][:900]
+            epoch = args.epoch
+            if epoch is None:
+                epoch = int(json.loads(args.turn.read_text(encoding="utf-8")).get("epoch") or -1)
             try:
                 record = run_one(
                     cand, frag, topic,
                     endpoint=endpoint, model=model,
                     item_dir=args.out_dir / topic / str(cand["id"]),
                     force=args.force,
+                    turn_path=args.turn, owner=args.owner, epoch=epoch,
                 )
+                record.setdefault("epoch", epoch)
+            except TurnLostError as exc:
+                # 越轮中止:已落盘段保留为断点,本条不计完成,整批停止待新窗口
+                record = {"verdict": "turn_lost", "reasons": [str(exc)[:120]]}
+                (args.out_dir / "turn-lost.json").write_text(
+                    json.dumps({"topic": topic, "capability_id": cand["id"], "reason": str(exc)[:200]}, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                break
             except Exception as exc:
                 record = {"verdict": "api_error", "reasons": [type(exc).__name__]}
             if record.get("verdict") == "verified":
