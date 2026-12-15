@@ -18,7 +18,12 @@ from pathlib import Path
 
 from . import __version__
 from .ingest.indexer import IngestError, index_inputs
-from .ingest.ocr import available_languages, tesseract_version
+from .ingest.ocr import (
+    available_languages,
+    paddle_ocr_available,
+    pdf_render_available,
+    tesseract_version,
+)
 from .ingest.tables import TableExtractionError, extract_tables
 from .ingest.drawings import DrawingExtractionError, extract_drawings
 from .graphics.draw import GraphicsError, draw_all
@@ -308,11 +313,31 @@ def run_doctor() -> dict:
                 required=False,
             )
         )
+    _has_pdftoppm = bool(shutil.which("pdftoppm"))
+    _render_ok, _render_detail = pdf_render_available()
+    _paddle_ok, _paddle_detail = paddle_ocr_available()
+    # PDF 渲染可用性以 pypdfium2 或 pdftoppm 任意可用为准（兼容旧 pdftoppm 检查名）。
     checks.append(
         _check(
             "optional:ocr:pdftoppm",
-            "ok" if shutil.which("pdftoppm") else "warn",
-            "已安装" if shutil.which("pdftoppm") else "未安装 pdftoppm，扫描 PDF 无法渲染 OCR",
+            "ok" if _has_pdftoppm else "warn",
+            "已安装" if _has_pdftoppm else "未安装 pdftoppm（扫描 PDF 渲染可走 pypdfium2，见 optional:ocr:pypdfium2）",
+            required=False,
+        )
+    )
+    checks.append(
+        _check(
+            "optional:ocr:pypdfium2",
+            "ok" if _render_ok else "warn",
+            f"PDF 渲染可用（{_render_detail}）" if _render_ok else _render_detail,
+            required=False,
+        )
+    )
+    checks.append(
+        _check(
+            "optional:ocr:paddle_ollama",
+            "ok" if _paddle_ok else "warn",
+            _paddle_detail if _paddle_ok else f"{_paddle_detail}；可选，本地回环，未启动不阻断无 OCR 工作流",
             required=False,
         )
     )
@@ -411,7 +436,14 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             "--table-header-rows 必须与 --tables 一起使用；未抽取表格时该参数不生效",
             {"table_header_rows": args.table_header_rows},
         )
-    summary = index_inputs(Path(args.project), ocr=args.ocr)
+    summary = index_inputs(
+        Path(args.project),
+        ocr=args.ocr,
+        ocr_backend=getattr(args, "ocr_backend", "auto"),
+        ocr_model=getattr(args, "ocr_model", None),
+        ocr_base_url=getattr(args, "ocr_base_url", None),
+        ocr_dpi=getattr(args, "ocr_dpi", 200),
+    )
     tables_summary = None
     if getattr(args, "tables", False):
         tables_report = extract_tables(
@@ -1292,7 +1324,16 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
-    ingest.add_argument("--ocr", action="store_true", help="对扫描页/图片启用 Tesseract OCR")
+    ingest.add_argument("--ocr", action="store_true", help="对扫描页/图片启用 OCR（配合 --ocr-backend）")
+    ingest.add_argument(
+        "--ocr-backend",
+        choices=["auto", "paddle_ollama", "tesseract"],
+        default="auto",
+        help="OCR 后端：auto（优先本地回环 PaddleOCR-VL，未运行则回退 Tesseract）、paddle_ollama、tesseract",
+    )
+    ingest.add_argument("--ocr-model", default=None, help="Ollama 模型名（默认 AuditAid/PaddleOCR-VL 或环境变量 TENDERBLUEPRINT_OCR_MODEL）")
+    ingest.add_argument("--ocr-base-url", default=None, help="本地回环 Ollama 地址（默认 127.0.0.1:11434，非回环拒绝）")
+    ingest.add_argument("--ocr-dpi", type=int, default=200, help="PDF 页渲染 DPI（72..600，默认 200）")
     ingest.add_argument(
         "--tables",
         action="store_true",

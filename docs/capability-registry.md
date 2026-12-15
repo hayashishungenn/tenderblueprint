@@ -17,7 +17,7 @@
 | 环境检查 | `doctor` | Python、jsonschema、Typst（固定 0.15.1）、字体与可选依赖检查 |
 | 项目初始化与状态 | `init`、`status` | 项目目录、状态文件、任务锁、原子写入；`init` 生成空登记文件与 `data/samples/` 合成样例 |
 | Schema 与引用校验 | `validate` | 35 个已注册 JSON Schema，引用完整性、输入哈希校验；`schemas/distilled-source.schema.json` 与 `schemas/distill-module.schema.json` 已随包分发但未接入 `validate` 注册表（S22b/S23a） |
-| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 Tesseract OCR（`--ocr`）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引 |
+| 资料索引与文本层 | `ingest` | `input/` 索引与 SHA-256；PDF 文本层逐页提取；DOCX/PPTX/XLSX/DXF/TXT 基础读取；可选 OCR（`--ocr`，默认 `auto`：优先本地回环 Ollama PaddleOCR-VL，未运行则回退 Tesseract；`--ocr-backend paddle_ollama|tesseract`、`--ocr-model`、`--ocr-base-url`、`--ocr-dpi`；PDF 渲染优先 `pypdfium2`，回退 `pdftoppm`；回环强制校验与禁用重定向，OCR 产物标记需人工复核）；`--tables`（extra: tables 的 pdfplumber）抽取表格结构、跨页续表与评分结构候选；`--drawings`（ezdxf）抽取 DXF 图层/单位/块/实体几何索引 |
 | 要求候选导入 | `req-import` | 接收 Agent 产出的 MAND/TPL/REQ/SCORE/DISQ 候选，校验来源、页码、原文摘录、分值与冲突，生成证据；不内置语义抽取 |
 | 响应矩阵与覆盖诊断 | `analyze` | 强制与评分覆盖、冲突、待澄清、缺资料、清单单位与编码检查；页码索引、配置与响应矩阵严格解析及哈希绑定，`bid_mode` 强制（`unknowns` 仅 `image_unscanned` 豁免） |
 | 进度计划 | `plan` | 整数工作日 CPM、关键路径、资源峰值与限额；`--start-date/--calendar` 单日历日期映射；`--level-resources` 总时差内局部资源平衡 |
@@ -89,7 +89,7 @@
 | 能力 | 现状与缺口 |
 |---|---|
 | 文档解析深度 | PDF 文本层、Office 基础读取可用；T09 补遗校验、T14 表格结构、T15 BoQ 对账、T16 DXF 几何、T17 XLSX 结构、T19 补遗候选、T20 多行表头/评分列映射已实现；评分语义抽取仍由 Agent + `req-import`；OCR 表格、图纸标定/精确计量、真实招标样本验证未完成 |
-| OCR | 可选 Tesseract，结果标记需人工复核；字符准确率、旋转页与低清扫描未验证；OCR 补遗抽取未实现（`not_implemented`） |
+| OCR | 可选双后端：本地回环 Ollama PaddleOCR-VL（`--ocr-backend paddle_ollama/auto`）与 Tesseract（`--ocr-backend tesseract`），结果标记需人工复核；字符准确率、旋转页与低清扫描未在真实项目验证；OCR 补遗抽取未实现（`not_implemented`）；doctor 对回环 Ollama 未运行报 `warn` 不阻断 |
 | 进度优化 | 单日历与局部资源平衡可用；T13 MSPDI、T21 多日历、T22 RCPSP、T23 赶工、T24 XER 自往返、T25 AOA 正时距可用；班次/时区、RCPSP 与多日历联合、MPP、真实 MS Project/P6 复验、资源日历未实现 |
 | 排版深度 | 20 组件与 31 版式、5 主题可构建；T07 结构性渲染回归已完成，未人工视觉签认、未建立人工视觉金标准；S19 已实现长表续页题行与重复表头、图题同页、图册目录页码（按 page-index 复核）与评审问题版式（见 `references/authoring/page-types.md`）；图表资产、标题孤行自动绑定、A3 等多尺寸未实现 |
 | 视觉审核 | v2 支持人工逐页回填（reviewed/rejected，PDF SHA 绑定、逐页 PNG、reviewer 必填、synthetic 拒绝）；T07 结构性检查、T26 机器预筛（空白页/边缘墨迹/文本越界/极小字/重复页）；重叠/叠印/字体替换、图片内文字与 Logo 排查、PDF/A 未实现 |

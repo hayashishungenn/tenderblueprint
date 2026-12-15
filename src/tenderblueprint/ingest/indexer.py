@@ -21,7 +21,13 @@ from pathlib import Path
 
 from .docx_style import extract_docx_style
 from .pptx_style import extract_pptx_style
-from .ocr import ocr_available, ocr_image, pdf_page_to_png, tesseract_version
+from .ocr import (
+    ocr_available,
+    ocr_image,
+    pdf_page_to_png,
+    pdf_render_available,
+    tesseract_version,
+)
 from ..workflow.state import (
     ProjectLock,
     atomic_write_json,
@@ -114,6 +120,10 @@ def _extract_pdf(
     ocr: bool = False,
     ocr_lang: str = "chi_sim+eng",
     ocr_dpi: int = 200,
+    ocr_backend: str = "auto",
+    ocr_model: str | None = None,
+    ocr_base_url: str | None = None,
+    ocr_transport: object | None = None,
 ) -> dict:
     result: dict = {
         "parser": "pypdf",
@@ -158,11 +168,22 @@ def _extract_pdf(
         result["pages"].append(entry)
     ocr_pages: list[int] = []
     if ocr and page_count:
-        ok, reason = ocr_available(ocr_lang)
-        if not ok:
-            result["ocr_error"] = reason
-            result["notes"].append(f"OCR 未执行: {reason}")
+        render_ok, render_reason = pdf_render_available()
+        ok, reason = ocr_available(
+            ocr_lang,
+            backend=ocr_backend,
+            base_url=ocr_base_url,
+            model=ocr_model,
+            transport=ocr_transport,  # type: ignore[arg-type]
+        )
+        if not render_ok or not ok:
+            err = reason if not ok else render_reason
+            result["ocr_error"] = err
+            result["needs_human_review"] = True
+            result["notes"].append(f"OCR 未执行: {err}")
         else:
+            result["needs_human_review"] = True
+            ocr_engines: list[str] = []
             for entry in result["pages"]:
                 if entry["chars"] > 0:
                     continue
@@ -173,7 +194,14 @@ def _extract_pdf(
                         f"第 {entry['page']} 页 OCR 渲染失败: {error}"
                     )
                     continue
-                ocr_result = ocr_image(png, ocr_lang)
+                ocr_result = ocr_image(
+                    png,
+                    ocr_lang,
+                    backend=ocr_backend,
+                    base_url=ocr_base_url,
+                    model=ocr_model,
+                    transport=ocr_transport,  # type: ignore[arg-type]
+                )
                 if ocr_result.error:
                     result["notes"].append(
                         f"第 {entry['page']} 页 OCR 失败: {ocr_result.error}"
@@ -187,13 +215,20 @@ def _extract_pdf(
                 entry["chars"] = len(text)
                 entry["text_path"] = str(rel).replace("\\", "/")
                 entry["ocr"] = True
+                entry["needs_human_review"] = True
+                entry["ocr_engine"] = ocr_result.engine
                 ocr_pages.append(entry["page"])
+                if ocr_result.engine not in ocr_engines:
+                    ocr_engines.append(ocr_result.engine)
                 total += len(text)
             if ocr_pages:
+                # 索引汇总至少一次：ocr_engine 指向任一 OCR 页的完整引擎标识。
                 result["ocr_pages"] = ocr_pages
-                result["ocr_engine"] = tesseract_version() or "tesseract"
-                result["parser"] = "pypdf+tesseract"
-                result["notes"].append("OCR 结果由 Tesseract 生成，需人工复核")
+                result["ocr_engine"] = ocr_engines[0]
+                result["ocr_engines"] = ocr_engines
+                result["parser"] = "pypdf+ocr"
+                result["needs_human_review"] = True
+                result["notes"].append("OCR 结果需人工复核（“needs_human_review=True”），不冒充原生文本层")
 
     result["text_chars"] = total
     if page_count == 0:
@@ -376,7 +411,14 @@ def _extract_text(path: Path, out_dir: Path) -> dict:
 
 
 def _extract_image(
-    path: Path, out_dir: Path, ocr: bool = False, ocr_lang: str = "chi_sim+eng"
+    path: Path,
+    out_dir: Path,
+    ocr: bool = False,
+    ocr_lang: str = "chi_sim+eng",
+    ocr_backend: str = "auto",
+    ocr_model: str | None = None,
+    ocr_base_url: str | None = None,
+    ocr_transport: object | None = None,
 ) -> dict:
     result = {
         "parser": "none",
@@ -386,30 +428,53 @@ def _extract_image(
     }
     if not ocr:
         return result
-    ok, reason = ocr_available(ocr_lang, require_pdftoppm=False)
+    ok, reason = ocr_available(
+        ocr_lang,
+        require_pdftoppm=False,
+        backend=ocr_backend,
+        base_url=ocr_base_url,
+        model=ocr_model,
+        transport=ocr_transport,  # type: ignore[arg-type]
+    )
     if not ok:
+        result["needs_human_review"] = True
         result["notes"].append(f"OCR 未执行: {reason}")
         result["ocr_error"] = reason
         return result
-    ocr_result = ocr_image(path, ocr_lang)
+    ocr_result = ocr_image(
+        path,
+        ocr_lang,
+        backend=ocr_backend,
+        base_url=ocr_base_url,
+        model=ocr_model,
+        transport=ocr_transport,  # type: ignore[arg-type]
+    )
     if ocr_result.error:
+        result["needs_human_review"] = True
         result["notes"].append(f"OCR 失败: {ocr_result.error}")
         result["ocr_error"] = ocr_result.error
         return result
     text = ocr_result.text.strip()
     if not text:
+        result["needs_human_review"] = True
         result["notes"].append("OCR 未识别出文字")
         return result
     rel = out_dir / "image.ocr.txt"
     _write_text(rel, text)
+    eng = ocr_result.engine
+    if eng == "tesseract":
+        eng_display = tesseract_version() or "tesseract"
+    else:
+        eng_display = eng
     result.update(
         {
-            "parser": "tesseract",
+            "parser": "ocr",
             "status": "ocr_text",
             "text_chars": len(text),
             "text_path": str(rel).replace("\\", "/"),
-            "ocr_engine": tesseract_version() or "tesseract",
-            "notes": ["OCR 结果由 Tesseract 生成，需人工复核"],
+            "ocr_engine": eng_display,
+            "needs_human_review": True,
+            "notes": ["OCR 结果需人工复核（“needs_human_review=True”），不冒充原生文本层"],
         }
     )
     return result
@@ -467,7 +532,19 @@ def index_inputs(
     ocr: bool = False,
     ocr_lang: str = "chi_sim+eng",
     ocr_dpi: int = 200,
+    *,
+    run_ocr: bool | None = None,
+    ocr_backend: str = "auto",
+    ocr_model: str | None = None,
+    ocr_base_url: str | None = None,
+    ocr_transport: object | None = None,
 ) -> dict:
+    """索引 ``input/`` 并提取文本层。
+
+    ``run_ocr`` 为新版别名（任务书签名），与旧 ``ocr`` 参数等价；二者任一为
+    真才启用 OCR。``ocr_backend`` 支持 ``auto|paddle_ollama|tesseract``，
+    ``ocr_transport`` 仅供离线单测注入（生产为 None，走回环客户端）。
+    """
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="ingest"):
         state = load_state(root)
@@ -514,10 +591,20 @@ def index_inputs(
             work_dir = root / "build" / "ocr" / sid
             # R2.3.16：延迟遍历（docx/pptx/xlsx 内容迭代）纳入 try/except，
             # 失败返回 unparseable 登记，不中断整批索引。
+            do_ocr = bool(ocr) or bool(run_ocr)
             try:
                 if file_type == "pdf":
                     extracted = _extract_pdf(
-                        path, out_dir, work_dir, ocr=ocr, ocr_lang=ocr_lang, ocr_dpi=ocr_dpi
+                        path,
+                        out_dir,
+                        work_dir,
+                        ocr=do_ocr,
+                        ocr_lang=ocr_lang,
+                        ocr_dpi=ocr_dpi,
+                        ocr_backend=ocr_backend,
+                        ocr_model=ocr_model,
+                        ocr_base_url=ocr_base_url,
+                        ocr_transport=ocr_transport,
                     )
                 elif file_type == "docx":
                     extracted = _extract_docx(path, out_dir)
@@ -530,7 +617,16 @@ def index_inputs(
                 elif file_type in ("txt", "markdown", "csv"):
                     extracted = _extract_text(path, out_dir)
                 elif file_type == "image":
-                    extracted = _extract_image(path, out_dir, ocr=ocr, ocr_lang=ocr_lang)
+                    extracted = _extract_image(
+                        path,
+                        out_dir,
+                        ocr=do_ocr,
+                        ocr_lang=ocr_lang,
+                        ocr_backend=ocr_backend,
+                        ocr_model=ocr_model,
+                        ocr_base_url=ocr_base_url,
+                        ocr_transport=ocr_transport,
+                    )
                 else:
                     extracted = _extract_other(path)
             except Exception as exc:  # noqa: BLE001 - 单文件失败隔离登记
