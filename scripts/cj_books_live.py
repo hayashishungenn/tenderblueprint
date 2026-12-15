@@ -187,7 +187,10 @@ def run_one(
     record = {
         "capability_id": cand["id"],
         "topic": topic,
+        "epoch": epoch,
+        "owner": owner,
         "source_id": cand["source_id"],
+        "page_id": cand.get("page_id") or "",
         "page_no": cand["page_no"],
         "block_id": cand["block_id"],
         "hashes": hashes,
