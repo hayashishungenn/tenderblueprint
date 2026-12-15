@@ -28,8 +28,9 @@
 - 任务书：`docs/requirements/2026-12-15-s80-s84-remediation-taskbook.md`，本地提交（0eacd0d，未推送），全程 Windows、pwsh7、UTF-8、低负载，不触发 CI。
 - S83 共享层（main 独占）已完成（c142277）：`validate_handoff` 分级为结构通过与实际通过，实际通过要求每个 active 能力都有 `review_status=verified` 证据按 capability_id 关联；pending 不计覆盖；未知 capability_id 记错配；空包实际通过指结构合法且声明为空结果。整合预览在结构通过时仍生成 42 类对账，`ready` 只认实际通过。缺 PyYAML 时子进程显式 UTF-8（`-X utf8` 与环境变量），默认与带依赖环境回归均通过。当前私有复核结果为结构预览保留数字（42 类对账不变、脚手架仍 missing），实际通过因 history 9 卡 evidence 全为 pending 被正确拦截（`evidence_unlinked_active`），books 空包 validated_empty。
 - S81 已合入（a0a3138，合并 21fef27）：V1 行末恒真已修（以记录行数为上限，900–999 越界拦截）、来源错配与前提/禁用重叠拦截、9 卡改结构提示并分开 pending 计数。测试在 A 工作树 8 过 1 跳过，合入树复跑共享与整合测试全过。
-- S82 待验：B 工作树已落盘 walkthrough 封堵与册内定位改造（cj_books、cj_books_run、test_cj_books，未提交）。main 不代提；待 B 提交后复跑同页异册、伪证复用、总开关、缺证据四类反例再合入。
-- S80 待验：原历史批会话忙碌中。s66-history 分支与当前基线分叉（123fb99 等提交不在 48ecdca 祖先链），且含 S66–S67 批次改动而非仅 `history_batch.py` 指定范围；按任务书保持待验，不强合、不清理工作树，等原会话按指定行号修复并提交后逐支核对。
+- S82 已合入（a927f6f，合并 a0dd6d0）：walkthrough 总开关封堵、逐候选演练绑定、册 ID 加物理页加块序加原文匹配定位。B 工作树复跑 11 例全过，合入树复跑共享与整合测试全过。
+- S80 已增量摘录合入（源 79b2909，摘录提交 40f282f）：检查点按 (source_id, sha256, locator 摘要) 核对、先持久化卡与证据再原子发布 manifest、校验后才标已发布、删除总量裁剪；登记行补 rel_sha，旧行碰撞单列。s66-history 全分支与 main 基线分叉（fa6bb03），全量合入会带进 40 个无关文件，故仅摘录任务书指定四文件（history_batch、history_extract、scripts/history_batch、test_history_batch），冲突仅 history_batch 三块，手工合并后导入与 21 例测试全过。原分支与工作树保留不清理。
+- 离线模型缺口（S81 续蒸馏阻塞）：本机 Ollama 服务不可达（11434 未监听），逐项语义演练无法执行。结构断点与私有版本保留，待离线文本模型就绪后从同一断点按屋面防水、脚手架、暖通调试、进度资源四类续跑，每能力绑定来源 ID 与哈希与定位及 V1/V2/V3 逐项记录，缺证据降级。S82 同理，书籍语义验证仍待本地授权核验。
 - 未完成项：S81 续蒸馏语义验证与实编、S82 语义蒸馏填脚手架缺口、两路私有版本独立复核、整合实编与触发/输出评测、仓外调用、全量非 OCR 回归、AGENTS 与开发进度更新、逐页视觉与专家签认。结构预览数字不冒充实际通过。
 
 ## 断点
