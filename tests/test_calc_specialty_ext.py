@@ -27,9 +27,9 @@ def _expect_invalid(calc_id, base, key):
 
 
 def test_registry_133_and_bidirectional_c19():
-    assert len(list_calculators()) == 145
+    assert len(list_calculators()) == 156
     assert len(list_calculators(discipline="structural")) == 43
-    assert len(list_calculators(discipline="safety")) == 48
+    assert len(list_calculators(discipline="safety")) == 59
     rows = {r["calc_id"]: r for r in list_calculators()}
     assert set(C19) <= set(rows)
     for cid in C19:
