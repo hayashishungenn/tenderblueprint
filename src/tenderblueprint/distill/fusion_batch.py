@@ -148,7 +148,7 @@ def validate_manifest(manifest: dict, base_dir: Path | str) -> dict:
     for rel_key, entry in entries:
         rel = str(_first(entry, "path", "relative_path", "name", default="") or rel_key)
         expected_sha = str(_first(entry, "sha256", "hash", default="") or "").strip().lower()
-        expected_lines = _first(entry, "lines", "line_count", "rows")
+        expected_lines = _first(entry, "lines", "line_count", "rows", "row_count")
         if not rel or "\\" in rel or rel.startswith("/") or ".." in Path(rel).parts:
             errors.append(f"manifest 文件路径不合法: {rel!r}")
             continue
@@ -530,8 +530,9 @@ def load_batch(batch_dir: Path | str, *, lane: str, include_aux: bool = False) -
             {"errors": validation["errors"]},
         )
     sources_path, cards_path = _find_batch_files(base)
-    if sources_path is None and cards_path is None and not include_aux:
-        raise FusionError("batch_file_missing", "批次缺少 sources.jsonl/cards.jsonl")
+    aux_files = detect_aux_layers(base, manifest=manifest) if include_aux else {"revision": [], "pending": []}
+    if sources_path is None and cards_path is None and not (aux_files["revision"] or aux_files["pending"]):
+        raise FusionError("batch_file_missing", "批次缺少 sources.jsonl/cards.jsonl（亦无已声明修订层/待核层）")
     gaps: list[str] = []
     sources: list[dict] = []
     by_id: dict[str, dict] = {}
