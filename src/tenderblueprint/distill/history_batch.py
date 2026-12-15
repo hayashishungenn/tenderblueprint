@@ -355,8 +355,30 @@ def run_batch(
     # 保存检查点（已完成件下次跳过；增量已每 50 件落盘防长批丢失）
     _maybe_save(force=True)
 
-    manifest = publish_batch(batch_dir, sources, cards, batch_id=batch, version=BATCH_VERSION)
+    manifest = publish_batch(batch_dir, sources, cards, batch_id=batch, version=BATCH_VERSION,
+                             holdout_excluded=int(summary.get("holdout_excluded", 0)))
     report = validate_batch(batch_dir)
+    # 发布后按扫描绝对顺序裁剪检查点：仅保留已发布批次覆盖的前缀（计数以已发布
+    # manifest 总行数为准），未发布部分（含已提取未落盘卡片）不在检查点留痕，
+    # 下次续跑从该水位重处理，杜绝卡片静默丢失。检查点键顺序由扫描序决定，
+    # 与本批写入顺序一致（逐件追加）。
+    try:
+        from .history_extract import HISTORY_CONTRACT_VERSION as _hcv  # noqa: F401
+        published_total = 0
+        for _d in sorted(p for p in out.iterdir() if p.is_dir()):
+            _m = _d / "manifest.json"
+            if _m.is_file():
+                try:
+                    _mj = json.loads(_m.read_text(encoding="utf-8"))
+                    published_total += int(_mj.get("sources_total") or 0)
+                except (json.JSONDecodeError, OSError, ValueError):
+                    continue
+        if published_total and len(done) > published_total:
+            keys = list(done.keys())
+            checkpoint["done"] = {k: done[k] for k in keys[:published_total]}
+            _maybe_save(force=True)
+    except Exception:
+        pass
     dedupe = dedupe_mapping(sources)
     elapsed = round(time.monotonic() - started, 3)
     public = {
