@@ -37,10 +37,12 @@ from .sources import source_id_for_sha256
 
 BATCH_VERSION = "1.0.0"
 DEFAULT_ROOT_ID = "three-root-a"
+# 单件提取超时（秒）：大部件（如数百 MB 的 pptx/pdf）在全量处理后会长时间
+# 占满单核且工作集膨胀，超时即登记 unparseable 跳过并保留原因，不拖死整批。
+# 可用 keyword ``extract_timeout_seconds`` 覆盖；子进程隔离超时后终止回收。
+DEFAULT_EXTRACT_TIMEOUT_SECONDS = 120.0
 # 逐件落盘：检查点每件写盘，单件卡死不丢整批进度（S66 超时保护口径）。
 CHECKPOINT_SAVE_EVERY = 1
-# 单件提取超时（秒）：子进程隔离超时后终止回收，不拖死整批。
-DEFAULT_EXTRACT_TIMEOUT_SECONDS = 120.0
 
 
 def _now() -> str:
@@ -444,7 +446,7 @@ def run_batch(
             sources.append(row); done[rel] = row; _since_save += 1; summary["scanned_pending_b"] += 1; summary["processed"] += 1
             continue
 
-        # 可提取格式（pdf/docx/pptx/xlsx/txt 等）：走统一结构提取
+        # 可提取格式（pdf/docx/pptx/xlsx/txt 等）：走统一结构提取（单件超时跳过，防大部件卡死整批）
         try:
             extracted = _extract_with_timeout(path, root_path, extract_timeout_seconds)
         except TimeoutError:
@@ -555,6 +557,7 @@ def run_batch(
         "skipped_ext": summary.get("skipped_ext", 0),
         "extract_timeout": summary.get("extract_timeout", 0),
         "holdout_excluded": summary.get("holdout_excluded", 0),
+        "extract_timeout": summary.get("extract_timeout", 0),
         "status_counts": {s: summary.get(s, 0) for s in PROCESS_STATUSES},
         "sources_total": len(sources),
         "cards_total": len(cards),
