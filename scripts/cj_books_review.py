@@ -1,0 +1,139 @@
+"""S82 续：逐条复核程序（B 组，本地单实例）。
+
+职责：对候选逐条核验原文支撑、可复演输出、对照增益，缺一降级。
+门禁：out/仓颉蒸馏/runtime-status.json 的 ready 与 pilot release 文件
+在本轮出现且服务可用后，才允许对四主题（脚手架优先）做单实例试跑。
+本程序不启动自己的服务，不与 A 并发推理；未就绪只回脱敏阻塞计数。
+输入为私有批次的 verified.jsonl 与 drills 同批文件，输出逐项复核
+记录（review.jsonl）到独立版本目录，不覆盖旧产物。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_SRC = _REPO_ROOT / "src"
+if _SRC.is_dir() and str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+from tenderblueprint.distill.cj_books import _valid_drill, drill_template_reused  # noqa: E402
+from tenderblueprint.distill.library_exchange import write_jsonl_atomic  # noqa: E402
+
+TOPIC_WORDS = {
+    "scaffold": ("脚手架", "扣件式", "碗扣", "门式脚手架", "连墙件"),
+    "roof_waterproof": ("屋面防水", "卷材防水", "涂膜防水", "附加层"),
+    "hvac_commissioning": ("暖通调试", "系统调试", "风量测定", "水力平衡"),
+    "schedule_resource": ("进度计划", "资源计划", "劳动力计划", "关键线路"),
+}
+
+
+def _load_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def check_readiness(distill_root: Path, pilot_release: Path | None = None) -> dict:
+    """只读探查 runtime-status 与 pilot 文件，不启动服务。"""
+    status_path = distill_root / "runtime-status.json"
+    runtime: dict = {}
+    if status_path.is_file():
+        try:
+            raw = json.loads(status_path.read_text(encoding="utf-8"))
+            runtime = {k: raw.get(k) for k in ("ready", "gpu", "api", "updated_at") if k in raw}
+        except (OSError, json.JSONDecodeError):
+            runtime = {}
+    pilot = pilot_release or (distill_root / "a-pilot-release.json")
+    pilot_present = pilot.is_file()
+    ready = bool(runtime.get("ready")) and pilot_present
+    return {
+        "runtime": runtime,
+        "pilot_release": pilot_present,
+        "ready": ready,
+        "blockers": ([] if ready else
+                     (["runtime_not_ready"] if not runtime.get("ready") else []) +
+                     ([] if pilot_present else ["pilot_release_absent"])),
+    }
+
+
+def review_rows(batch_dir: Path, *, topics: tuple[str, ...] = ("scaffold", "roof_waterproof", "hvac_commissioning", "schedule_resource")) -> dict:
+    """逐条复核：原文支撑 + 可复演输出 + 对照增益，缺一降级。"""
+    verified = _load_jsonl(batch_dir / "verified.jsonl")
+    drills_by_id = {}
+    drills_path = batch_dir / "drills.jsonl"
+    for row in _load_jsonl(drills_path):
+        cid = str(row.get("candidate_id") or row.get("capability_id") or row.get("id") or "")
+        if cid:
+            drills_by_id[cid] = row
+    rows: list[dict] = []
+    counts = Counter()
+    for row in verified:
+        if row.get("decision") != "verified":
+            continue
+        cid = str(row.get("id") or "")
+        topic = str(row.get("topic") or "")
+        # 主题优先脚手架：非目标主题只登记不复核
+        if topics and topic and topic not in topics:
+            counts["skip_topic"] += 1
+            continue
+        drill = drills_by_id.get(cid)
+        cand = {
+            "id": cid, "source_id": row.get("source_id"), "block_id": row.get("block_id"),
+            "type": row.get("type"),
+        }
+        ok, reason = _valid_drill(drill, cand)
+        if drill_template_reused(drill):
+            ok, reason = False, "drill_template_reused"
+        verdict = "confirmed" if ok else "downgraded"
+        counts[verdict] += 1
+        counts[f"topic_{topic or 'none'}:{verdict}"] += 1
+        rows.append({
+            "capability_id": cid,
+            "source_id": row.get("source_id"),
+            "page_no": row.get("page_no"),
+            "block_id": row.get("block_id"),
+            "topic": topic,
+            "verdict": verdict,
+            "reason": reason or "ok",
+            "V1_source": bool(row.get("V1_source_sufficiency")),
+            "has_reviewer": bool(str((drill or {}).get("reviewer") or "").strip()) if isinstance(drill, dict) else False,
+            "has_support": bool(isinstance(drill, dict) and isinstance(drill.get("source_support"), dict)),
+        })
+    return {"rows": rows, "counts": dict(counts)}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--batch-dir", type=Path, required=True)
+    parser.add_argument("--distill-root", type=Path, default=Path("D:/tenderblueprint/out/仓颉蒸馏"))
+    parser.add_argument("--pilot-release", type=Path, default=None)
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--dry-run", action="store_true", help="只报阻塞与计数,不写复核文件")
+    args = parser.parse_args(argv)
+    readiness = check_readiness(args.distill_root, args.pilot_release)
+    reviewed = review_rows(args.batch_dir)
+    result = {
+        "ready": readiness["ready"],
+        "blockers": readiness["blockers"],
+        "runtime": readiness["runtime"],
+        "pilot_release": readiness["pilot_release"],
+        "reviewed": len(reviewed["rows"]),
+        "counts": reviewed["counts"],
+    }
+    if not readiness["ready"] or args.dry_run:
+        print(json.dumps({"status": "blocked" if not readiness["ready"] else "dry_run", **result}, ensure_ascii=False, indent=2))
+        return 0
+    out_dir = args.out_dir or (args.batch_dir / "review-s82")
+    info = write_jsonl_atomic(out_dir / "review.jsonl", reviewed["rows"])
+    result["review_file"] = {"rows": info["rows"], "sha256": info["sha256"]}
+    print(json.dumps({"status": "reviewed", **result}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
