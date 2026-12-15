@@ -24,6 +24,7 @@ from tenderblueprint.distill.cj_history_extract import (
     pick_pilot_candidates,
     promotion_gate,
     semantic_review_record,
+    trigger_case_expectations,
     verify_candidate,
 )
 from tenderblueprint.distill.cj_history_inventory import (
@@ -293,6 +294,14 @@ def test_pilot_pick_and_semantic_downgrade():
         gain_baseline="", gain_with_skill="",
     )
     assert no_gain["decision"] == DECISION_NEEDS_REVIEW
+
+
+def test_trigger_case_kinds_separated():
+    """路由题目四分：正例触发、近邻/缺前提/变参不触发，口径不放宽。"""
+    exp = trigger_case_expectations()
+    assert exp["positive"]["expect_trigger"] is True
+    for kind in ("near_miss", "missing_prereq", "variant_params"):
+        assert exp[kind]["expect_trigger"] is False
 
 
 def test_synthetic_full_pipeline(tmp_path):
