@@ -341,6 +341,10 @@ def ocr_image(
     """
     if backend not in OCR_BACKENDS:
         return OcrResult(error=f"OCR 后端不合法: {backend!r}；允许: {list(OCR_BACKENDS)}")
+    # 统一在入口校验语言：auto/paddle 分支不得把非法语言发给服务。
+    lang_error = _validate_lang(lang)
+    if lang_error:
+        return OcrResult(error=lang_error)
     if backend == "tesseract":
         return ocr_image_tesseract(image_path, lang)
     if backend == "paddle_ollama":
