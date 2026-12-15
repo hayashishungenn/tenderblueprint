@@ -327,6 +327,81 @@ def promotion_gate(verified: Verification, cand: Candidate, *, budget_left: int)
     }
 
 
+PILOT_TOPICS = ("屋面防水", "脚手架", "暖通调试", "进度资源")
+
+
+def pick_pilot_candidates(
+    candidates: list[Candidate],
+    records_by_id: dict[str, SourceRecord],
+    *,
+    topics: tuple[str, ...] = PILOT_TOPICS,
+    per_topic: int = 1,
+) -> dict[str, list[Candidate]]:
+    """从全量候选中按四主题挑选可定位的实质工艺候选（离线，不调模型）。
+
+    挑选取向：源状态 ok、行号范围真实（复用 V1 硬门）、章节跨度较长、
+    framework/counter-example 优先于纯术语命中。每主题优先一条，
+    不足时如实返回空列表，由调用方记缺口，禁止模板补齐。
+    """
+    picked: dict[str, list[Candidate]] = {t: [] for t in topics}
+    rank = {"framework": 0, "counter-example": 1, "principle": 2, "case": 3}
+    for topic in topics:
+        pool = []
+        for cand in candidates:
+            if cand.task_topic != topic:
+                continue
+            record = records_by_id.get(cand.source_id)
+            if record is None or record.status != "ok":
+                continue
+            if not (1 <= cand.line_start <= cand.line_end <= record.line_count):
+                continue
+            span = cand.line_end - cand.line_start + 1
+            pool.append((rank.get(cand.extractor, 9), -span, cand.candidate_id, cand))
+        pool.sort(key=lambda x: (x[0], x[1], x[2]))
+        picked[topic] = [item[3] for item in pool[:per_topic]]
+    return picked
+
+
+def semantic_review_record(
+    cand: Candidate,
+    record: SourceRecord,
+    *,
+    model_output: str = "",
+    new_input_expected: str = "",
+    new_input_actual: str = "",
+    gain_baseline: str = "",
+    gain_with_skill: str = "",
+) -> dict:
+    """单条语义候选的逐项复核记录（V1/V2/V3 预期与实际分开，不自动通过）。"""
+    v1_ok = (
+        cand.source_id == record.source_id
+        and record.status == "ok"
+        and 1 <= cand.line_start <= cand.line_end <= record.line_count
+        and bool(record.sha256)
+    )
+    v2_ok = bool(model_output.strip()) and bool(new_input_expected.strip()) and bool(new_input_actual.strip())
+    v3_ok = bool(gain_baseline.strip()) and bool(gain_with_skill.strip()) and gain_baseline.strip() != gain_with_skill.strip()
+    return {
+        "candidate_id": cand.candidate_id,
+        "source_id": cand.source_id,
+        "source_sha256": record.sha256,
+        "locator": {"line_start": cand.line_start, "line_end": cand.line_end},
+        "V1": {"passed": v1_ok, "reason": "定位/哈希/状态核验" if v1_ok else "定位越界、源不可用或错配"},
+        "V2": {
+            "passed": v2_ok,
+            "new_input_expected": new_input_expected,
+            "new_input_actual": new_input_actual,
+            "model_output_present": bool(model_output.strip()),
+        },
+        "V3": {
+            "passed": v3_ok,
+            "gain_baseline": gain_baseline,
+            "gain_with_skill": gain_with_skill,
+        },
+        "decision": DECISION_VERIFIED if (v1_ok and v2_ok and v3_ok) else DECISION_NEEDS_REVIEW,
+    }
+
+
 def dedupe_candidates(cands: list[Candidate]) -> tuple[list[Candidate], list[dict]]:
     """按 (任务专题, extractor) 同义合并：保留首件，余者记 merged_into。"""
     seen: dict[tuple[str, str], Candidate] = {}
@@ -353,10 +428,13 @@ __all__ = [
     "DECISION_REJECTED",
     "DECISION_VERIFIED",
     "EXTRACTOR_TYPES",
+    "PILOT_TOPICS",
     "Candidate",
     "Verification",
     "dedupe_candidates",
     "extract_candidates",
+    "pick_pilot_candidates",
     "promotion_gate",
+    "semantic_review_record",
     "verify_candidate",
 ]

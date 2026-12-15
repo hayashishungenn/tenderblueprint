@@ -21,7 +21,9 @@ from tenderblueprint.distill.cj_history_extract import (
     DECISION_REFERENCE,
     DECISION_VERIFIED,
     extract_candidates,
+    pick_pilot_candidates,
     promotion_gate,
+    semantic_review_record,
     verify_candidate,
 )
 from tenderblueprint.distill.cj_history_inventory import (
@@ -256,6 +258,41 @@ def test_nine_cards_differentiated_and_pending_not_verified():
     assert result["verified_evidence_count"] == 0
     assert all(e["review_status"] == "pending" for e in result["evidence"])
     assert all(e.get("capability_kind") == "structure-hint" for e in result["evidence"])
+
+
+def test_pilot_pick_and_semantic_downgrade():
+    """离线试点：四主题各一条可定位候选；缺模型输出必降级，不自动通过。"""
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    picked = pick_pilot_candidates(cands, {rec.source_id: rec})
+    # 合成源只有屋面防水一条主题链，其余主题如实为空，不模板补齐
+    assert picked["屋面防水"] or picked["脚手架"] == []
+    for topic, items in picked.items():
+        for cand in items:
+            assert 1 <= cand.line_start <= cand.line_end <= rec.line_count
+            # 无模型输出时 V2 不过，决策只能 needs_review
+            review = semantic_review_record(cand, rec)
+            assert review["decision"] == DECISION_NEEDS_REVIEW
+            assert review["V2"]["passed"] is False
+            assert review["V2"]["model_output_present"] is False
+    # 给齐新输入预期/实际与增益对照后才可能 verified（仍须 V1 通过）
+    fw = picked["屋面防水"][0] if picked["屋面防水"] else cands[0]
+    full = semantic_review_record(
+        fw, rec,
+        model_output="结构提示清单草稿",
+        new_input_expected="清单含行号与同章配对结论",
+        new_input_actual="清单含行号与同章配对结论（一致）",
+        gain_baseline="人工通读易漏配对项",
+        gain_with_skill="按清单逐项定位，漏项可复核",
+    )
+    assert full["decision"] == DECISION_VERIFIED
+    # 缺增益对照则降级
+    no_gain = semantic_review_record(
+        fw, rec, model_output="x",
+        new_input_expected="y", new_input_actual="y",
+        gain_baseline="", gain_with_skill="",
+    )
+    assert no_gain["decision"] == DECISION_NEEDS_REVIEW
 
 
 def test_synthetic_full_pipeline(tmp_path):
