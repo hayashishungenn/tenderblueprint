@@ -21,6 +21,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SRC = _REPO_ROOT / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts.cj_books_run import collect_held_isolated, collect_markdown_books, remap_pdf_page_ids  # noqa: E402
 from scripts.cj_books_review import api_url  # noqa: E402
