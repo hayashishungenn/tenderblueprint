@@ -28,7 +28,7 @@
 
 | 口径 | 首跑（上游仅清册阶段） | 增量复跑（当前终值） |
 |---|---|---|
-| 批次 | history-probe + b1-inventory，均仅清册 cards=0 | history 4 批（cards 323）+ books b1-inventory（cards 0） |
+| 批次 | history-probe + b1-inventory，均仅清册 cards=0 | history 4 批（cards 323）+ books b1-inventory（cards 0）+ b2-proof（校对修订层 19330/待核层 17467 行，无 sources/cards） |
 | candidates / holdout / excluded | 72 / 1 / 71 | 1578 / 1 / 1577 |
 | 42 类 | units_with_history 0、candidate 0、conflict 0、verified 0 | units_with_history 36、candidate 323、conflict 0、verified 0 |
 | gaps | 1（双批仅清册 + 清册登记路径待适配） | 空（[]） |
@@ -39,7 +39,7 @@
 
 ## 本机批次（脱敏摘要，2026-12-15 增量复跑）
 
-- 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 1 批（b1-inventory，sources 18822、cards 0），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
+- 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 2 批（b1-inventory sources 18822/cards 0 + b2-proof 校对批 aux 修订 19330/待核 17467 行），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；b2-proof manifest 用 `rows` 行数键且无 sources/cards，仅含 revision/pending/chapters，loader 支持 rows 键与 aux-only 批次；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
 - 清册候选：1578（由已校验批次 sources 行内存提取，落盘只哈希 `title_key`）。
 - 冻结：candidates 1578 / holdout 1 / excluded 1577；提炼排除口径已发 A/B 两会话（含 holdout_source_id）。
 - 留验误伤核查（main 要求）：history-003 的 20 卡 holdout_hit=0、excluded_hit=20，其中 20 中含 6 张类目未命中、14 张进入 42 类；所谓全部命中 excluded 是 freeze 清单把同类其余条目全列排除所致，并非脚本按 excluded 全集误排。脚本实际只按 `holdout_ids` 排除留验族本身（holdout_hit=0 不误伤），近重复 exclusions 仅作清单留痕，不作提炼全集排除。
@@ -50,7 +50,7 @@
 
 ## 验证（合成范围）
 
-- `tests/test_fusion_batch.py` 20 例 + `tests/test_fusion_pack.py` 6 例全过：批次归一、篡改 SHA 拒绝、行数不符拒绝、旧卡 verified 限人工记录、留验冻结、检索正例/禁用/缺证据、分专业与撤销过滤、42 类冲突保留、参数替换、空库不编造、离线 resolver 三态、摘要缺失显式报错，以及修订层/待核层扩展点（默认不改 frozen 行为、仅认 manifest 已声明、`aux_layers` 显式声明、修订层 distillation_only、待核层零正文、闸门未知层报错、按声明载入、B 校对字段映射、仅校对批次载入）。
+- `tests/test_fusion_batch.py` 23 例 + `tests/test_fusion_pack.py` 6 例全过：批次归一、篡改 SHA 拒绝、行数不符拒绝、旧卡 verified 限人工记录、留验冻结、检索正例/禁用/缺证据、分专业与撤销过滤、42 类冲突保留、参数替换、空库不编造、离线 resolver 三态、摘要缺失显式报错，以及修订层/待核层扩展点（默认不改 frozen 行为、仅认 manifest 已声明、`aux_layers` 显式声明、修订层 distillation_only、待核层零正文、闸门未知层报错、按声明载入、B 校对批 rows 键与仅校对层载入）。
 - 回归：`tests/test_s45_retrieval.py` + `tests/test_s26_compose.py` 全过（既有语义未改）。
 - 真实批次增量：待 A/B 首批已发布批次后复跑 `scripts/fusion_batch.py`，摘要脱敏口径同上；留验族在提炼前已冻结并同步 A/B。
 

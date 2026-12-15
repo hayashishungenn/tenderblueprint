@@ -400,6 +400,40 @@ def test_load_batch_aux_only_batch_needs_include_aux(tmp_path):
     assert exc.value.code == "batch_file_missing"
 
 
+def test_load_batch_aux_only_with_rows_manifest(tmp_path):
+    """B 校对批次形态：无 sources/cards，仅 revision/pending，manifest 用 rows 行数键。"""
+    batch = tmp_path / "b2-proof-like"
+    batch.mkdir()
+    rev_rows = [{"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"), "locator": {"page": 12},
+                 "status": "pending", "layer": "revision", "original_fragment": "原", "suggested_fragment": "正"}]
+    pen_rows = [{"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"), "locator": {"page": 12},
+                 "status": "pending", "layer": "pending", "original_fragment": "疑"}]
+    (batch / "revision.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rev_rows) + "\n", encoding="utf-8", newline="\n")
+    (batch / "pending.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in pen_rows) + "\n", encoding="utf-8", newline="\n")
+
+    def _ent(rel: str, rows: int):
+        data = (batch / rel).read_bytes()
+        return {"sha256": hashlib.sha256(data).hexdigest(), "rows": rows, "bytes": len(data)}
+
+    manifest = {
+        "batch_id": "b2-proof-like", "status": "published", "schema_version": "s69-proof/1",
+        "files": {"revision.jsonl": _ent("revision.jsonl", 1), "pending.jsonl": _ent("pending.jsonl", 1)},
+    }
+    (batch / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                                          encoding="utf-8", newline="\n")
+    loaded = load_batch(batch, lane="books", include_aux=True)
+    assert loaded["validation"]["ok"]
+    assert loaded["sources"] == [] and loaded["cards"] == []
+    assert len(loaded["aux"]["layers"]["revision"]) == 1
+    assert len(loaded["aux"]["layers"]["pending"]) == 1
+    # 无 sources/cards 且未开启 aux 时仍显式拒绝，不静默导入空批次
+    with pytest.raises(FusionError) as exc:
+        load_batch(batch, lane="books")
+    assert exc.value.code == "batch_file_missing"
+
+
 def test_load_aux_layers_reads_declared_files(tmp_path):
     batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
     rev_rows = [{"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),

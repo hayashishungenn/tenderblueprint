@@ -155,18 +155,23 @@ def run(private_root: Path | str | None = None, *, frozen_at: str) -> dict:
             lanes[lane] = {"batches": [], "sources": 0, "cards": 0}
             continue
         total_sources = total_cards = 0
+        total_aux = {"revision": 0, "pending": 0}
         batch_names: list[str] = []
         for batch_dir in batches:
             try:
-                loaded = load_batch(batch_dir, lane=lane)
+                loaded = load_batch(batch_dir, lane=lane, include_aux=True)
             except FusionError as exc:
                 gaps.append(f"{lane} 批次 {batch_dir.name} 未导入: [{exc.code}] {exc}")
                 continue
             total_sources += len(loaded["sources"])
             total_cards += len(loaded["cards"])
+            if loaded.get("aux"):
+                for kind in ("revision", "pending"):
+                    total_aux[kind] += len(loaded["aux"]["layers"].get(kind) or [])
             batch_names.append(batch_dir.name)
             lanes.setdefault("loaded", []).append(loaded)
-        lanes[lane] = {"batches": batch_names, "sources": total_sources, "cards": total_cards}
+        lanes[lane] = {"batches": batch_names, "sources": total_sources, "cards": total_cards,
+                       "aux": total_aux}
     loaded_list = lanes.pop("loaded", [])
     hist_cards = [c for b in loaded_list if b["lane"] == "history" for c in b["cards"]]
     book_cards = [c for b in loaded_list if b["lane"] == "books" for c in b["cards"]]
@@ -215,7 +220,9 @@ def run(private_root: Path | str | None = None, *, frozen_at: str) -> dict:
 
     class_counts = Counter(c["discipline_class"] or "(unknown)" for c in candidates)
     summary = {
-        "lane_batches": {k: {"batch_count": len(v["batches"]), "sources": v["sources"], "cards": v["cards"]}
+        "lane_batches": {k: {"batch_count": len(v["batches"]), "sources": v["sources"], "cards": v["cards"],
+                             "aux_revision": v.get("aux", {}).get("revision", 0),
+                             "aux_pending": v.get("aux", {}).get("pending", 0)}
                          for k, v in lanes.items()},
         "candidates_by_class": dict(sorted(class_counts.items())),
         "freeze": freeze["counts"],
