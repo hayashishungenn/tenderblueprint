@@ -21,6 +21,17 @@
 | `empty_library_template()` | `distill/fusion_pack.py` | 空库纯模板：42 类全缺口，不编造正文，纯模板入口照常可用 |
 | `scripts/fusion_batch.py --frozen-at <ISO>` | `scripts/fusion_batch.py` | 本机批次：只读上游已发布批次与既有清册，写 `fusion-summary.json` 与 `holdout-freeze.json`（脱敏） |
 
+## 两版口径关系（首跑 vs 增量，以增量为准）
+
+| 口径 | 首跑（上游仅清册阶段） | 增量复跑（当前终值） |
+|---|---|---|
+| 批次 | history-probe + b1-inventory，均仅清册 cards=0 | history 4 批（cards 323）+ books b1-inventory（cards 0） |
+| candidates / holdout / excluded | 72 / 1 / 71 | 1578 / 1 / 1577 |
+| 42 类 | units_with_history 0、candidate 0、conflict 0、verified 0 | units_with_history 36、candidate 323、conflict 0、verified 0 |
+| gaps | 1（双批仅清册 + 清册登记路径待适配） | 空（[]） |
+
+首跑是 A/B 仅发布清册、尚未发布卡片时的阶段性脱敏摘要；增量复跑在 A 卡片批次（history-003/004）发布后覆盖首跑终值。后续对外引用一律以增量复跑口径为准，首跑仅作历史留痕，不与终值并列引用。
+
 ## 本机批次（脱敏摘要，2026-12-15 增量复跑）
 
 - 批次 lanes：history 共 4 批（history-probe/history-001/history-003/history-004，sources 1678、cards 323）、books 1 批（b1-inventory，sources 18822、cards 0），均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底；A 批次含汇总行，loader 登记缺口跳过不整批拒收，均有回归用例）。
@@ -42,8 +53,8 @@
 
 | 项 | 状态 |
 |---|---|
-| 清册登记格式适配（既有索引真实结构） | 阻塞：预置 JSONL 路径未命中，候选为 0；需按既有 reflib 索引结构适配后复跑 |
-| 上游已发布批次导入（history/books） | 待 A/B 首批；C 已按 manifest 校验口径接续，旧批次可回退（不删原件） |
+| 清册登记格式适配（既有索引真实结构） | 已闭环：候选改由已校验批次 sources 行内存提取（1578），不再依赖预置 JSONL 路径 |
+| 上游已发布批次导入（history/books） | 已导 history 4 批 + books 1 批；B 书籍卡片批次待发布后增量复跑交叉支持与冲突（旧批次可回退，不删原件） |
 | 双模式 Typst 草稿（A4/16:9 同源） | 沿用 S06 `run_content_slice` 管线口径，待上游卡到位后以本层检索结果驱动；本分支未重写排版链 |
 | 人工签认、真实项目验证 | 未做，不冒充正式投标 |
 
