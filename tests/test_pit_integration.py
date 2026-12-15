@@ -40,6 +40,7 @@ def test_contract_missing_source_pending_and_clearance_fail():
     r = run_calculation("safety.pit_integration_contract", p)
     assert r.passed is False
     assert r.results["contract_ready"] is False
+    assert r.passed is False  # 待核须绑定显式失败项，passed 不得单独读作就绪（S86 复核 I2）
     assert any("土层" in s for s in r.results["pending_items"])
     p2 = _valid_contract()
     p2["redline_clearance_m"] = 1.0  # 小于坑深一半筛查线（系数待核）→待核，但不写成规范硬判失败
@@ -118,6 +119,10 @@ def test_index_sketch_boundary_and_traceability():
         run_calculation("safety.pit_integration_index", dict(idx, calc_records=[{"calc_id": "x", "stage": "s1"}]))
     with pytest.raises(EngineeringCalcError):
         run_calculation("safety.pit_integration_index", dict(idx, drawing_class="construction_drawing"))
+    # 未注册 calc_id 不得静默通过（S86 复核 I1）：passed=False 且 unregistered 列示
+    fake = dict(idx, calc_records=[{"calc_id": "safety.nope_fake", "stage": "s1", "source_ref": "synth"}])
+    rf = run_calculation("safety.pit_integration_index", fake)
+    assert rf.passed is False and rf.results["unregistered_calc_ids"] == ["safety.nope_fake"]
 
 
 def test_registry_and_boundary_perturbation():

@@ -168,11 +168,18 @@ def pit_integration_contract(params: dict) -> CalcResult:
         "周边、红线与工况序列须来自项目事实；合成示例来源不得当作真实地勘结论。",
     ] + (["待核项（%d）：" % len(pending) + "；".join(pending)] if pending else ["全部关键输入来源与核实状态齐全。"])
 
+    # 待核与通过绑定：只要存在 pending 项，校核必有一项显式失败，passed 不得单独读作就绪。
+    from .base import CheckItem as _CI2
+    pending_check = _CI2(
+        "待核项（来源/筛查线）", 0.0 if pending else 1.0, 1.0, "项",
+        999.0 if pending else 0.0, not pending,
+    )
     checks = [
         check_ge("分层覆盖深度比（总厚/最大开挖深度）", total_depth / stages[-1]["excavation_depth_m"] if stages[-1]["excavation_depth_m"] > 0 else 999.0, 1.0, "-"),
         check_le("地下水深度与总厚比", gw / total_depth if total_depth > 0 else 999.0, 1.0, "-"),
         check_ge("已核实来源项数", float(sum([soil_ver, gw_ver, q_ver, adj_ver])), 4.0, "项"),
         check_le("红线来源项数", 1.0 if red_src else 0.0, 1.0, "项"),
+        pending_check,
     ]
     return CalcResult(
         "safety.pit_integration_contract", "safety", "基坑输入契约与来源校核",
@@ -316,6 +323,9 @@ def pit_integration_index(params: dict) -> CalcResult:
     if not isinstance(src, str) or not src.strip():
         raise EngineeringCalcError("missing_param", "resource_plan_source 必填（资源计划来源）", {"param": "resource_plan_source"})
 
+    from .registry import list_calculators as _list_calcs2
+    _registered = {x["calc_id"] for x in _list_calcs2()}
+    unregistered = []
     indexed = []
     for i, r in enumerate(records):
         if not isinstance(r, dict):
@@ -330,6 +340,8 @@ def pit_integration_index(params: dict) -> CalcResult:
         if not isinstance(source, str) or not source.strip():
             raise EngineeringCalcError("missing_param", f"calc_records[{i}].source_ref 必填（来源可追溯）", {"param": "calc_records"})
         indexed.append({"calc_id": cid.strip(), "stage": stage.strip(), "source_ref": source.strip()})
+        if cid.strip() not in _registered:
+            unregistered.append(cid.strip())
 
     # 施工图边界以显式失败项表达：is_construction 为真时构造必不通过的下限校核（非恒真、非绕限值常数）。
     from .base import CheckItem as _CI
@@ -341,6 +353,7 @@ def pit_integration_index(params: dict) -> CalcResult:
     checks = [
         construction_check,
         check_ge("索引记录数", float(len(indexed)), 1.0, "条"),
+        check_ge("已注册索引项数", float(len(indexed) - len(unregistered)), float(len(indexed)), "条"),
     ]
     assumptions = [
         "示意图（剖面/平面/支撑/监测）固定标注非施工图，正式施工图不在本模块输出；is_construction_drawing=True 时校核必不通过。",
@@ -354,6 +367,7 @@ def pit_integration_index(params: dict) -> CalcResult:
         dict(params),
         {
             "indexed_records": indexed,
+            "unregistered_calc_ids": unregistered,
             "drawing_class": dclass,
             "is_construction_drawing": bool(is_construction),
             "resource_plan_source": src.strip(),

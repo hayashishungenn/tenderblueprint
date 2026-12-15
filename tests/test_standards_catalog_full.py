@@ -119,7 +119,7 @@ def test_registry_taxonomy_fully_symmetric():
     from tenderblueprint.engineering.calc.registry import list_calculators
     from tenderblueprint.standards.taxonomy import get_node
     rows = list_calculators()
-    assert len(rows) == 136
+    assert len(rows) == 145
     reg_ids = {r["calc_id"] for r in rows}
     for r in rows:
         for code in r["gb_codes"]:
