@@ -33,6 +33,7 @@ TOPIC_WORDS = {
     "roof_waterproof": ("屋面防水", "卷材防水", "涂膜防水", "附加层"),
     "hvac_commissioning": ("暖通调试", "系统调试", "风量测定", "水力平衡"),
     "schedule_resource": ("进度计划", "资源计划", "劳动力计划", "关键线路"),
+    "full_queue": ("工程",),
 }
 STAGES = ("plan", "execution", "baseline", "judge")
 
