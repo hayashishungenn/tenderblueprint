@@ -243,6 +243,7 @@ def integration_preview(
             "router_count": report["router_count"],
             "evidence": report["evidence"],
         }
+        is_empty_ok = bool(report.get("empty_bundle")) and report["ok"]
         if not report["ok"]:
             preview["errors"].extend(f"{kind}:{err}" for err in report["errors"])
         else:
@@ -252,11 +253,13 @@ def integration_preview(
             caps_by_kind[kind] = [
                 c for c in (bundle.get("capabilities") or []) if isinstance(c, dict)
             ]
+            if is_empty_ok:
+                preview[kind]["status"] = "validated_empty"
     preview["ready"] = (
         preview["history"] is not None
         and preview["books"] is not None
-        and preview["history"].get("status") == "validated"
-        and preview["books"].get("status") == "validated"
+        and preview["history"].get("status") in ("validated", "validated_empty")
+        and preview["books"].get("status") in ("validated", "validated_empty")
     )
     if preview["ready"]:
         history_caps = caps_by_kind.get("history", [])

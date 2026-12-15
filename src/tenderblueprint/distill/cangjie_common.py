@@ -43,7 +43,14 @@ BOOKS_REL = CORPUS_REL / "工程书籍"
 INTEGRATED_REL = PRIVATE_REL / "integrated"
 
 # 证据审核状态：只有 verified 计入 active 能力覆盖，其余分列。
-REVIEW_STATUSES: tuple[str, ...] = ("verified", "reference", "needs_review", "rejected")
+# pending 为两路交接的既有取值（已提取未终审），校验兼容但不计 verified。
+REVIEW_STATUSES: tuple[str, ...] = (
+    "verified",
+    "reference",
+    "needs_review",
+    "rejected",
+    "pending",
+)
 EVIDENCE_REQUIRED_FIELDS: tuple[str, ...] = (
     "capability_id",
     "source_id",
@@ -324,15 +331,18 @@ def validate_evidence_row(row: dict, *, require_page: bool = False) -> list[str]
     if isinstance(locator, dict):
         start = locator.get("line_start")
         end = locator.get("line_end")
-        if not isinstance(start, int) or isinstance(start, bool) or start < 1:
-            errors.append("evidence_locator_line_start_invalid")
-        if not isinstance(end, int) or isinstance(end, bool) or end < 1:
-            errors.append("evidence_locator_line_end_invalid")
-        if isinstance(start, int) and isinstance(end, int) and end < start:
-            errors.append("evidence_locator_range_inverted")
+        has_lines = start is not None or end is not None
+        # 书籍路交接以 page/block_id 定位（物理页在 page 或 physical_page）。
+        page_value = locator.get("physical_page", locator.get("page"))
+        if has_lines:
+            if not isinstance(start, int) or isinstance(start, bool) or start < 1:
+                errors.append("evidence_locator_line_start_invalid")
+            if not isinstance(end, int) or isinstance(end, bool) or end < 1:
+                errors.append("evidence_locator_line_end_invalid")
+            if isinstance(start, int) and isinstance(end, int) and end < start:
+                errors.append("evidence_locator_range_inverted")
         if require_page:
-            page = locator.get("physical_page")
-            if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+            if not isinstance(page_value, int) or isinstance(page_value, bool) or page_value < 1:
                 errors.append("evidence_locator_physical_page_missing")
     elif locator is not None:
         errors.append("evidence_locator_invalid")
@@ -455,6 +465,11 @@ def validate_bundle(
         errors.append(exc.code)
         return report
     if strict_schema:
+        # 仓颉 Bundle schema 要求 capabilities 至少一项。合法空结果
+        # （verified 0）由能力计数单独标注，这一项 schema 错误不计入
+        # 校验失败，避免空结果被误判为 Bundle 损坏。
+        raw_caps = bundle.get("capabilities")
+        is_declared_empty = isinstance(raw_caps, list) and len(raw_caps) == 0
         try:
             checked, schema_errors = _check_schema(
                 bundle, find_cangjie_root(cangjie_root) if cangjie_root else None
@@ -464,11 +479,25 @@ def validate_bundle(
             checked = False
         else:
             report["schema_checked"] = checked
+            if is_declared_empty:
+                filtered = [
+                    e
+                    for e in schema_errors
+                    if "capabilities" in e and "too short" in e.lower()
+                ]
+                schema_errors = [e for e in schema_errors if e not in filtered]
+                if filtered:
+                    report["schema_empty_note"] = "capabilities minItems 为空数组专用项，已单独标注"
             errors.extend(schema_errors)
     capabilities = bundle.get("capabilities") or []
-    if not isinstance(capabilities, list) or not capabilities:
-        errors.append("bundle_capabilities_empty")
+    if not isinstance(capabilities, list):
+        errors.append("bundle_capabilities_invalid")
         capabilities = []
+    elif not capabilities:
+        # 合法空结果（B 路 verified 0）：不是错误，单独计数并由本次
+        # 校验报告标注，避免把空结果误报为损坏的 Bundle。
+        report["empty_bundle"] = True
+        report["empty_reason"] = "capabilities 为空数组；本路无 verified 能力，权威声明见交接报告"
     report["capability_count"] = len(capabilities)
     seen_ids: set[str] = set()
     seen_slugs: set[str] = set()
