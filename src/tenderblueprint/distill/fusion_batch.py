@@ -148,14 +148,11 @@ def validate_manifest(manifest: dict, base_dir: Path | str) -> dict:
     for rel_key, entry in entries:
         rel = str(_first(entry, "path", "relative_path", "name", default="") or rel_key)
         expected_sha = str(_first(entry, "sha256", "hash", default="") or "").strip().lower()
-        expected_lines = _first(entry, "lines", "line_count", "rows")
-        if not rel or rel.startswith("/") or ".." in Path(rel).parts:
+        expected_lines = _first(entry, "lines", "line_count", "rows", "row_count")
+        if not rel or "\\" in rel or rel.startswith("/") or ".." in Path(rel).parts:
             errors.append(f"manifest 文件路径不合法: {rel!r}")
             continue
         target = base / rel
-        # 行数键兼容 lines/rows（B 校对批次 manifest 用 rows）
-        if expected_lines is None:
-            expected_lines = _first(entry, "rows", "row_count")
         rec = {"path": rel, "expected_sha256": expected_sha, "expected_lines": expected_lines}
         if not target.is_file():
             errors.append(f"批次文件缺失: {rel}")

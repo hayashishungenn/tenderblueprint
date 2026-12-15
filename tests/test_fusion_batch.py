@@ -146,6 +146,16 @@ def test_load_batch_skips_summary_row_not_reject_all(tmp_path):
     assert any("跳过无效行" in g for g in loaded["gaps"])
 
 
+def test_validate_manifest_rejects_windows_absolute_path(tmp_path):
+    """manifest 含反斜杠绝对路径时拒绝，不放行到文件系统根。"""
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))
+    manifest["files"][0]["path"] = "C:\\evil\\sources.jsonl"
+    result = validate_manifest(manifest, batch)
+    assert not result["ok"]
+    assert any("路径不合法" in e for e in result["errors"])
+
+
 def test_validate_manifest_detects_line_mismatch(tmp_path):
     batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
     manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))
