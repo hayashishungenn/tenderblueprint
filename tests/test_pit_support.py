@@ -330,9 +330,10 @@ def test_steel_strut_handcalc_and_stability():
     # 预加力透传
     p = _steel_base(); p["prestress_force_kN"] = 300
     assert steel_strut(p).results["N_design_kN"] == pytest.approx(1500.0, rel=1e-9)
-    # 缺温度/预加力 -> 待核假设（不得静默假定为零已含）
+    # 缺温度/预加力 -> 待核假设 + 机读 pending_items（不得静默假定为零已含）
     assert any("温度轴力待核" in a for a in r.assumptions)
     assert any("预加力待核" in a for a in r.assumptions)
+    assert r.results["pending_items"] == ["temperature_force", "prestress_force"]
 
 
 def test_steel_strut_bad_inputs():
@@ -350,7 +351,8 @@ def test_steel_strut_bad_inputs():
 def test_brace_rc_handcalc_and_missing_moment():
     r = brace_rc(_brace_base())
     assert r.results["Ncap_squash_kN"] == pytest.approx(12224.0, rel=1e-9)
-    assert r.passed is True
+    assert r.results["pending_items"] == ["pm_interaction_curve"]
+    assert r.passed is True  # 仅分项校核；压弯相关面待核（见 pending_items）
     # 缺偏心弯矩阻断（不得只按轴压假通过）
     p = _brace_base(); del p["design_moment_kNm"]
     _raises(brace_rc, p, "missing_param")

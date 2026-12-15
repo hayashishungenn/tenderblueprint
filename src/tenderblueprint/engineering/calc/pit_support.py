@@ -622,6 +622,13 @@ def steel_strut(params: dict) -> CalcResult:
     results = {"N_design_kN": N, "N_earth_kN": N0, "thermal_force_kN": dN_T,
                "prestress_kN": pre, "lambda": lam, "phi": phi, "Ncap_kN": Ncap,
                "L0_m": L0, "strut_length_m": L}
+    _pending = []
+    if "temperature_change_C" not in params:
+        _pending.append("temperature_force")
+    if "prestress_force_kN" not in params:
+        _pending.append("prestress_force")
+    if _pending:
+        results["pending_items"] = _pending
     checks = [
         check_le("轴心受压稳定承载力(kN)", N, Ncap, "kN"),
         check_le("长细比(侧向支点间距口径)", lam, 150.0, "-"),
@@ -673,7 +680,8 @@ def brace_rc(params: dict) -> CalcResult:
     results = {"A_mm2": A_mm2, "fc_MPa": fc, "Ncap_squash_kN": Ncap_squash,
                "Mcap_flex_kNm": Mcap_flex, "lambda": lam, "i_mm": i_mm,
                "util_axial": N / Ncap_squash if Ncap_squash > 0 else 999.0,
-               "util_flexure": M / Mcap_flex if Mcap_flex > 0 else 999.0}
+               "util_flexure": M / Mcap_flex if Mcap_flex > 0 else 999.0,
+               "pending_items": ["pm_interaction_curve"]}
     checks = [
         check_le("轴压上限(A*fc,kN)", N, Ncap_squash, "kN"),
         check_le("受弯承载力(kN·m)", M, Mcap_flex, "kN·m"),
