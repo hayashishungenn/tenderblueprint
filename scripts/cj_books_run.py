@@ -342,7 +342,7 @@ def run_pipeline(*, markdown_root: Path, out_root: Path, batch: str, base: Path 
             f"  name: {_yq(bundle['router_entry']['name'])}",
             f"  description: {_yq(bundle['router_entry']['description'])}",
             f"promotion_budget: {bundle['promotion_budget']}",
-            "capabilities:",
+            "capabilities: []" if not bundle["capabilities"] else "capabilities:",
         ]
         for cap in bundle["capabilities"]:
             _lines += [
