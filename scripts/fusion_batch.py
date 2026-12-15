@@ -172,6 +172,22 @@ def run(private_root: Path | str | None = None, *, frozen_at: str) -> dict:
     book_cards = [c for b in loaded_list if b["lane"] == "books" for c in b["cards"]]
 
     candidates = _collect_candidates(root)
+    # 已校验批次的 sources 行同样可作留验候选（内存字段，落盘只哈希）。
+    for loaded in loaded_list:
+        for src in loaded["sources"]:
+            sid = str(src.get("source_id") or "")
+            sha = str(src.get("sha256") or "").lower()
+            if not sid or len(sha) != 64:
+                continue
+            if any(c["source_id"] == sid and c["sha256"] == sha for c in candidates):
+                continue
+            candidates.append({
+                "source_id": sid,
+                "sha256": sha,
+                "family": str(src.get("family") or ""),
+                "discipline_class": str(src.get("discipline_class") or src.get("discipline") or ""),
+                "title_key": _hash_key(str(src.get("title_key") or src.get("title") or "")),
+            })
     if not candidates:
         gaps.append("清册脱敏候选为空：未读到 three-root-a/b01-b04 既有登记行")
     freeze = freeze_holdout(candidates, frozen_at=frozen_at)

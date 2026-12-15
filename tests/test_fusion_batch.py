@@ -106,6 +106,33 @@ def test_load_batch_rejects_tampered_sha(tmp_path):
     assert exc.value.code == "batch_validation_failed"
 
 
+def test_validate_manifest_dict_form_and_complete_flag(tmp_path):
+    """A/B 首批实际形态：files 为 path→{sha256,lines} 字典，status 缺失以 complete 兜底。"""
+    batch = tmp_path / "batch-dict"
+    batch.mkdir()
+    src_lines = [json.dumps(r, ensure_ascii=False) for r in _sources()]
+    card_lines = [json.dumps(r, ensure_ascii=False) for r in _cards()]
+    (batch / "sources.jsonl").write_text("\n".join(src_lines) + "\n", encoding="utf-8", newline="\n")
+    (batch / "cards.jsonl").write_text("\n".join(card_lines) + "\n", encoding="utf-8", newline="\n")
+
+    def _ent(rel: str, lines: list[str]):
+        data = (batch / rel).read_bytes()
+        return {"sha256": hashlib.sha256(data).hexdigest(),
+                "lines": len([ln for ln in lines if ln.strip()])}
+
+    manifest = {
+        "batch_id": "fusion-test-dict", "complete": True,
+        "files": {"sources.jsonl": _ent("sources.jsonl", src_lines),
+                  "cards.jsonl": _ent("cards.jsonl", card_lines)},
+    }
+    (batch / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
+    )
+    loaded = load_batch(batch, lane="history")
+    assert loaded["validation"]["ok"]
+    assert len(loaded["cards"]) == 3
+
+
 def test_validate_manifest_detects_line_mismatch(tmp_path):
     batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
     manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))

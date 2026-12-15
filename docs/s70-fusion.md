@@ -21,14 +21,15 @@
 | `empty_library_template()` | `distill/fusion_pack.py` | 空库纯模板：42 类全缺口，不编造正文，纯模板入口照常可用 |
 | `scripts/fusion_batch.py --frozen-at <ISO>` | `scripts/fusion_batch.py` | 本机批次：只读上游已发布批次与既有清册，写 `fusion-summary.json` 与 `holdout-freeze.json`（脱敏） |
 
-## 本机首批（脱敏摘要，2026-12-15 首跑）
+## 本机批次（脱敏摘要，2026-12-15 复跑）
 
-- 批次 lanes：history 0、books 0（上游子目录未见已发布批次，记缺口3条）。
-- 清册候选：0（预置 JSONL 登记路径未命中既有索引真实格式，待适配既有索引读取后复跑）。
-- 冻结：candidates 0 / holdout 0 / excluded 0；提炼排除口径已发 A/B 两会话。
-- 42 类对照：planned 42，units_with_history 0，units_with_books 0，conflict_pairs 0，candidate_cards 0，verified_cards 0，extra_topic_count 0。
+- 批次 lanes：history-probe（A 首批）与 b1-inventory（B 首批）均已发布并校验通过（manifest 为 `path→{sha256,lines}` 字典形态，`status` 缺失以 `complete` 兜底，校验器已兼容并有回归用例）；两批当前仅清册，cards 均为 0。
+- 清册候选：72（由已校验批次 sources 行内存提取，落盘只哈希 `title_key`）。
+- 冻结：candidates 72 / holdout 1 / excluded 71；提炼排除口径已发 A/B 两会话（含 holdout_source_id）。
+- 42 类对照：planned 42，units_with_history 0，units_with_books 0，conflict_pairs 0，candidate_cards 0，verified_cards 0，extra_topic_count 0（待上游卡片批次增量导入）。
 - 检索样例：屋面防水卷材/脚手架/混凝土三查询命中 0（无上游卡）。
 - 落盘：`s66-s72/fusion/fusion-summary.json`、`holdout-freeze.json`（仅匿名计数与 source_id）。
+- 缺口 1 条：既有清册索引登记格式待适配（候选已改由已校验批次行提取，不外扩其他根）。
 
 ## 验证（合成范围）
 

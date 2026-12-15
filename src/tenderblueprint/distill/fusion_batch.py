@@ -83,8 +83,9 @@ def load_jsonl(path: Path | str) -> list[dict]:
 def validate_manifest(manifest: dict, base_dir: Path | str) -> dict:
     """校验批次 manifest：文件行数与 SHA-256 逐项核对（缺字段即未发布）。
 
-    兼容字段变体：files 条目路径键 path/relative_path/name，哈希键
-    sha256/hash，行数键 lines/line_count。返回 {ok, errors, files}。
+    兼容两种形态：``files`` 为列表（条目 path/sha256/lines）或字典
+    （path → {sha256, lines, ...}，A/B 首批已发布批次的实际形态）；
+    ``status`` 缺失时以 ``complete`` 为真兜底。返回 {ok, errors, files}。
     """
     base = Path(base_dir)
     errors: list[str] = []
@@ -92,17 +93,31 @@ def validate_manifest(manifest: dict, base_dir: Path | str) -> dict:
         return {"ok": False, "errors": ["manifest 不是对象"], "files": []}
     if not str(manifest.get("batch_id") or ""):
         errors.append("manifest 缺少 batch_id，未发布")
-    if str(manifest.get("status") or "") not in ("published", "complete", "completed", ""):
-        errors.append(f"manifest 状态未发布: {manifest.get('status')!r}")
+    status = str(manifest.get("status") or "")
+    if status not in ("published", "complete", "completed", ""):
+        errors.append(f"manifest 状态未发布: {status!r}")
+    elif status == "" and not manifest.get("complete"):
+        errors.append("manifest 缺少 status 且 complete 未置真，未发布")
     files_in = manifest.get("files")
-    if not isinstance(files_in, list) or not files_in:
+    entries: list[tuple[str, dict]] = []
+    if isinstance(files_in, list) and files_in:
+        for entry in files_in:
+            if isinstance(entry, dict):
+                rel0 = str(_first(entry, "path", "relative_path", "name", default="") or "")
+                entries.append((rel0, entry))
+            else:
+                errors.append(f"manifest files 条目不是对象: {entry!r}")
+    elif isinstance(files_in, dict) and files_in:
+        for rel0, entry in sorted(files_in.items()):
+            if isinstance(entry, dict):
+                entries.append((str(rel0), entry))
+            else:
+                errors.append(f"manifest files[{rel0!r}] 不是对象: {entry!r}")
+    else:
         return {"ok": False, "errors": errors + ["manifest 缺少 files 清单"], "files": []}
     checked: list[dict] = []
-    for entry in files_in:
-        if not isinstance(entry, dict):
-            errors.append(f"manifest files 条目不是对象: {entry!r}")
-            continue
-        rel = str(_first(entry, "path", "relative_path", "name", default="") or "")
+    for rel_key, entry in entries:
+        rel = str(_first(entry, "path", "relative_path", "name", default="") or rel_key)
         expected_sha = str(_first(entry, "sha256", "hash", default="") or "").strip().lower()
         expected_lines = _first(entry, "lines", "line_count")
         if not rel or "\\" in rel or rel.startswith("/") or ".." in Path(rel).parts:
