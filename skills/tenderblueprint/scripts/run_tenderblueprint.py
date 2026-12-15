@@ -18,32 +18,36 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _runtime import INSTALL_GUIDANCE, configure_stdio_utf8, emit_runtime_error, resolve_runtime  # noqa: E402
+from _runtime import (  # noqa: E402
+    INSTALL_GUIDANCE,
+    configure_stdio_utf8,
+    emit_runtime_error,
+    run_via_selected_runtime,
+    select_runtime,
+)
 
 GUIDANCE = INSTALL_GUIDANCE
 
 
 def locate_runtime() -> tuple[str, str] | None:
     """返回 ('exec', 可执行文件路径) 或 ('import', 模块名)，定位不到返回 None。"""
-    return resolve_runtime()
+    selected = select_runtime("tenderblueprint.cli")
+    if selected is None:
+        return None
+    kind, target, _source = selected
+    return (kind, target)
 
 
 def main(argv: list[str] | None = None) -> int:
     configure_stdio_utf8()
     args = list(sys.argv[1:] if argv is None else argv)
-    located = locate_runtime()
-    if located is None:
+    selected = select_runtime("tenderblueprint.cli")
+    if selected is None:
         emit_runtime_error()
         return 2
-    kind, target = located
+    kind, _target, _source = selected
     if kind == "exec":
-        try:
-            completed = subprocess.run([target, *args], check=False)
-        except OSError as exc:
-            print(f"无法启动 TenderBlueprint 运行时: {target}: {exc}", file=sys.stderr)
-            print(INSTALL_GUIDANCE, file=sys.stderr)
-            return 2
-        return completed.returncode
+        return run_via_selected_runtime(selected, args)
     from tenderblueprint.cli import main as cli_main
 
     return cli_main(args)

@@ -84,20 +84,23 @@ def test_find_private_leaks_detects_absolute_paths_and_markers(tmp_path):
     assert find_private_leaks(["本章为合成示例。"]) == []
 
 
-def test_thin_entry_script_parse_route_probe(capsys):
+def test_thin_entry_script_parse_route_probe(capfd, monkeypatch):
+    # S61.2：intent 入口 exec 模式经子进程转发，输出在 fd 层捕获（capfd）；
+    # 强制 import 标记避免测试进程内再选 exec 造成额外子进程抖动时亦可工作。
+    monkeypatch.setenv("TENDERBLUEPRINT_FORCE_IMPORT", "1")
     script = REPO_ROOT / "skills" / "tenderblueprint" / "scripts" / "s48_entry.py"
     spec = importlib.util.spec_from_file_location("s48_entry_under_test", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.main(["parse", "做江苏项目的A4技术标，同时给我一套图册。"]) == 0
-    parsed = json.loads(capsys.readouterr().out)
+    parsed = json.loads(capfd.readouterr().out)
     assert parsed["location"] == "江苏"
     assert parsed["output_modes"] == ["document", "visual"]
     assert module.main(["route", "只要纯模板"]) == 0
-    routed = json.loads(capsys.readouterr().out)
+    routed = json.loads(capfd.readouterr().out)
     assert routed["routing"]["route"] == "pure_template"
     assert module.main(["probe"]) == 0
-    probed = json.loads(capsys.readouterr().out)
+    probed = json.loads(capfd.readouterr().out)
     assert probed["low_load"]["ocr_enabled"] is False
 
 

@@ -403,12 +403,35 @@ def run_doctor() -> dict:
         overall = "warn"
     else:
         overall = "ok"
+    # S61.3：可复核构建标识（包文件指纹），同版不同构建也能区分。
+    build_id = _doctor_build_id()
     return {
         "status": overall,
         "tenderblueprint_version": __version__,
+        "build_id": build_id,
         "checks": checks,
         "capabilities": derive_capabilities(),
     }
+
+
+def _doctor_build_id() -> str | None:
+    """计算当前运行时包的构建标识（源文件集合指纹）；失败返回 None。"""
+    try:
+        import hashlib
+        from pathlib import Path as _Path
+
+        pkg_dir = _Path(__file__).resolve().parent
+        digest = hashlib.sha256()
+        found = False
+        for rel in ("__init__.py", "cli.py"):
+            target = pkg_dir / rel
+            if target.is_file():
+                found = True
+                digest.update(rel.encode("utf-8"))
+                digest.update(target.read_bytes())
+        return digest.hexdigest()[:16] if found else None
+    except OSError:
+        return None
 
 
 def _print_json(data: object) -> None:

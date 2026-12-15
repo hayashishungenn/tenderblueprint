@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _runtime import configure_stdio_utf8, emit_runtime_error, ensure_package_importable  # noqa: E402
+from _runtime import configure_stdio_utf8, emit_runtime_error, select_runtime  # noqa: E402
 
 
 def _emit(data: object, as_json: bool, human_lines: list[str] | None = None) -> None:
@@ -35,9 +35,38 @@ def _emit(data: object, as_json: bool, human_lines: list[str] | None = None) -> 
 
 def main(argv: list[str] | None = None) -> int:
     configure_stdio_utf8()
-    if not ensure_package_importable("tenderblueprint.reflib"):
+    # S61.2：与 CLI/intent 共用 select_runtime 决策；exec 时经选定
+    # 解释器子进程转发本脚本并置 FORCE_IMPORT 短路，禁止混包导入。
+    selected = select_runtime("tenderblueprint.reflib")
+    if selected is None:
         emit_runtime_error()
         return 2
+    kind, target, _source = selected
+    if kind == "exec":
+        import os
+        import subprocess
+
+        exec_path = Path(target)
+        interpreter = Path(sys.executable)
+        cand_python = exec_path.parent / (
+            "python.exe" if exec_path.suffix.lower() == ".exe" else "python"
+        )
+        if cand_python.is_file():
+            interpreter = cand_python
+        script_path = Path(__file__).resolve()
+        forward_argv = [
+            str(interpreter),
+            str(script_path),
+            *list(argv if argv is not None else sys.argv[1:]),
+        ]
+        child_env = dict(os.environ)
+        child_env["TENDERBLUEPRINT_FORCE_IMPORT"] = "1"
+        try:
+            completed = subprocess.run(forward_argv, check=False, env=child_env)
+        except OSError:
+            emit_runtime_error()
+            return 2
+        return completed.returncode
     from tenderblueprint.reflib import (
         ReflibError,
         example_config,

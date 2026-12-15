@@ -160,6 +160,25 @@ def assert_module_usable(private_probe: dict, module_id: str) -> None:
         )
 
 
+def _runtime_commands() -> list[str]:
+    """从当前运行时 parser 提取实际支持的 CLI 子命令（S61.3 探测）。
+
+    旧运行时缺少新命令（如 calc）时返回其真实子命令列表，不虚构。
+    解析失败时返回空列表并由调用方标 unverified。
+    """
+    try:
+        from ..cli import build_parser
+
+        parser = build_parser()
+    except Exception:
+        return []
+    for action in parser._actions:  # noqa: SLF001 - argparse 内部结构
+        choices = getattr(action, "choices", None)
+        if choices:
+            return list(choices)
+    return []
+
+
 def probe_capabilities(private_library: Path | str | None = None) -> dict:
     resources = locate_resources()
     private = probe_private_library(private_library)
@@ -176,8 +195,21 @@ def probe_capabilities(private_library: Path | str | None = None) -> dict:
     skill_root_info = resources.get("skill_root") or {}
     if not skill_root_info.get("consistent"):
         missing.append("skill_version_mismatch")
+    # S61.3：对比同版漂移——版本相同但命令缺失（如缺 calc 或新参数）须
+    # 明确列出受影响任务，无关功能保留。探测接口缺失时标 unverified。
+    runtime_commands = _runtime_commands()
+    commands_verified = bool(runtime_commands)
+    missing_commands = [c for c in ("calc",) if commands_verified and c not in runtime_commands]
+    if missing_commands:
+        missing.append("runtime_missing_commands:" + ",".join(missing_commands))
     return {
         "format": FORMAT_NAME,
+        "runtime_version": skill_root_info.get("runtime_version"),
+        "skill_version": skill_root_info.get("skill_version"),
+        "versions_consistent": bool(skill_root_info.get("consistent")),
+        "runtime_commands": runtime_commands,
+        "commands_verified": commands_verified,
+        "missing_commands": missing_commands,
         "resources": resources,
         "private_library": private,
         "external": {

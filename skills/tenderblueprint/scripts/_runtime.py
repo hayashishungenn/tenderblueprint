@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -51,7 +52,11 @@ def emit_runtime_error() -> int:
 
 
 def resolve_runtime() -> tuple[str, str] | None:
-    """返回 ('exec', 路径) 或 ('import', 'tenderblueprint.cli'/'tenderblueprint.skill')。"""
+    """返回 ('exec', 路径) 或 ('import', 'tenderblueprint.cli'/'tenderblueprint.skill')。
+
+    优先级：显式 ``TENDERBLUEPRINT_BIN`` -> PATH 上的 ``tenderblueprint``
+    -> 当前 Python 已安装包 -> uv tool site-packages -> ``TENDERBLUEPRINT_SRC``。
+    """
     env_bin = os.environ.get("TENDERBLUEPRINT_BIN")
     if env_bin:
         candidate = Path(env_bin).expanduser()
@@ -76,6 +81,66 @@ def resolve_runtime() -> tuple[str, str] | None:
     if ensure_package_importable("tenderblueprint.reflib"):
         return ("import", "tenderblueprint.reflib")
     return None
+
+
+def select_runtime(target_module: str | None = None) -> tuple[str, str, str] | None:
+    """统一运行时选择（S61.2）：四入口共用同一决策，避免混用两环境包。
+
+    返回 ``(kind, target, source)``，定位不到返回 ``None``。优先级：
+    显式 ``TENDERBLUEPRINT_BIN`` -> PATH -> 当前解释器可导入包
+    -> uv tool site-packages -> ``TENDERBLUEPRINT_SRC``。
+    ``target_module`` 为意图/参考库入口模块名；当选定 exec 时调用方
+    必须经子进程转发，禁止在当前解释器导入另一套包。
+
+    转发子进程会设置 ``TENDERBLUEPRINT_FORCE_IMPORT=1``：此时跳过
+    BIN/PATH 的 exec 选择，直接走 import 分支，避免递归转发。
+    """
+    if os.environ.get("TENDERBLUEPRINT_FORCE_IMPORT") == "1":
+        wanted = target_module or "tenderblueprint.cli"
+        if ensure_package_importable(wanted):
+            return ("import", wanted, "imported")
+        if ensure_package_importable("tenderblueprint.cli"):
+            return ("import", "tenderblueprint.cli", "imported")
+        return None
+    env_bin = os.environ.get("TENDERBLUEPRINT_BIN")
+    if env_bin:
+        candidate = Path(env_bin).expanduser()
+        if candidate.is_file():
+            return ("exec", str(candidate), "env_bin")
+        found = shutil.which(env_bin)
+        if found:
+            return ("exec", found, "env_bin")
+    found = shutil.which("tenderblueprint")
+    if found:
+        return ("exec", found, "path")
+    # 当前解释器已安装包（经 ensure_package_importable 含 uv tool/SRC 回退）。
+    wanted = target_module or "tenderblueprint.cli"
+    if ensure_package_importable(wanted):
+        return ("import", wanted, "imported")
+    if ensure_package_importable("tenderblueprint.cli"):
+        return ("import", "tenderblueprint.cli", "imported")
+    return None
+
+
+def run_via_selected_runtime(
+    selected: tuple[str, str, str],
+    argv: list[str],
+    *,
+    exec_argv: list[str] | None = None,
+) -> int:
+    """按选定运行时执行并透传退出码；exec 时经子进程转发，禁止混包导入。"""
+    kind, target, _source = selected
+    if kind == "exec":
+        call_argv = list(exec_argv) if exec_argv is not None else [target, *argv]
+        try:
+            completed = subprocess.run(call_argv, check=False)
+        except OSError as exc:
+            print(f"无法启动 TenderBlueprint 运行时: {target}: {exc}", file=sys.stderr)
+            print(INSTALL_GUIDANCE, file=sys.stderr)
+            return 2
+        return completed.returncode
+    # import 模式：只导入选定模块，args 已由各入口解析完毕的本进程调用在入口内完成。
+    raise RuntimeError("run_via_selected_runtime 仅用于 exec 转发；import 模式由入口本进程调用")
 
 
 def _uv_tool_site_packages() -> list[Path]:
