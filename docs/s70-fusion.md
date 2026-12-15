@@ -38,7 +38,7 @@
 增量验证（2026-12-15，含 B 校对批次 b2-proof）：候选复现 1578 与冻结一致，留验零漂移（holdout/excluded 集合不变）；b2-proof 两层在冻结留验下 holdout_hit=0、excluded_hit 仅清单留痕；42 类计数与冻结口径一致（planned 42、history 36、candidate 323、verified 0、conflict 0）；待核层载荷行 0、`body_text_allowed` 恒假行数 0。脱敏落盘 `fusion/incremental-verify.json` 经扫描无绝对路径与私有片段键。
 
 
-> 对账备注（2026-12-15）：B 报告 b2-proof 修订19330/待核17467 与本地 manifest 实际（5959/20717，s69-proof/2，mtime 15:10:46）不一致，C 组已按 manifest 行数增量并请 B 对账确认最终版；闸门验证不受计数影响。
+> 对账备注（2026-12-15，已由 B 确认）：b2-proof 以 s69-proof/2 为准，v1 计数（修订19330/待核17467/章节2785）已被取代不得再引用；最终 revision 5959、pending 20717、chapters 2784（问题类 typo14533/sentence6477/duplicate5293/table362/formula11），v2 为收紧误报后重新分类；manifest 已补 aux_layers 声明，chapters 不作 aux 层。闸门验证与计数无关，两层 body_text_allowed 恒假。
 
 ## 本机批次（脱敏摘要，2026-12-15 增量复跑）
 
