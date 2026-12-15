@@ -20,6 +20,35 @@ LANES = ("history", "books", "fusion")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _CARD_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]*$")
 
+# B 组书籍校对产出的两类辅助层（OCR 冻结后由既有文本逐册逐章校对生成）。
+# 文件名按约定识别，供扩展点发现；未发布时为空，不改动现有 frozen 摘要行为。
+AUX_LAYER_FILES: dict[str, tuple[str, ...]] = {
+    "revision": (
+        "revisions.jsonl", "revision.jsonl", "revision-layer.jsonl",
+        "book-revisions.jsonl", "修订层.jsonl",
+    ),
+    "pending": (
+        "pending.jsonl", "pending-layer.jsonl", "ambiguity.jsonl",
+        "book-pending.jsonl", "待核层.jsonl",
+    ),
+}
+
+# 闸门单一事实源：修订层仅供既定蒸馏流程（据以重生成卡片），两类都不得进正文。
+LAYER_GATES: dict[str, dict] = {
+    "revision": {
+        "kind": "revision",
+        "distillation_only": True,
+        "body_text_allowed": False,
+        "rule": "修订层仅供既定蒸馏流程使用（据以重生成卡片），不得直接作为可引用正文",
+    },
+    "pending": {
+        "kind": "pending",
+        "distillation_only": False,
+        "body_text_allowed": False,
+        "rule": "歧义/待核层不得进正文，仅登记待核问题，不臆造结论",
+    },
+}
+
 
 class FusionError(RuntimeError):
     """融合错误，``code`` 为稳定机器码。"""
@@ -336,11 +365,124 @@ def _find_batch_files(batch_dir: Path) -> tuple[Path | None, Path | None]:
     return None, None
 
 
-def load_batch(batch_dir: Path | str, *, lane: str) -> dict:
+def detect_aux_layers(batch_dir: Path | str, *, manifest: dict | None = None) -> dict:
+    """发现已发布批次中 B 组书籍校对的两类辅助层（只读文件名，不读正文）。
+
+    返回 ``{kind: [相对文件名, ...]}``（kind 取 ``revision``/``pending``），
+    无则两类均为空列表。给定 manifest 时只认清单内声明的文件，避免把未发布
+    文件误当交换层；不改动 sources/cards 的现有导入行为。
+    """
+    base = Path(batch_dir)
+    declared: set[str] | None = None
+    if manifest is not None and isinstance(manifest.get("files"), (list, dict)):
+        files_in = manifest["files"]
+        if isinstance(files_in, dict):
+            declared = {str(k) for k in files_in}
+        else:
+            declared = {
+                str(_first(e, "path", "relative_path", "name", default=""))
+                for e in files_in if isinstance(e, dict)
+            }
+    found: dict[str, list[str]] = {kind: [] for kind in AUX_LAYER_FILES}
+    candidates: list[str] = []
+    if declared is not None:
+        candidates = sorted(declared)
+    elif base.is_dir():
+        candidates = sorted(p.name for p in base.iterdir() if p.is_file())
+    for name in candidates:
+        base_name = Path(name).name
+        for kind, aliases in AUX_LAYER_FILES.items():
+            if base_name in aliases and (base / base_name).is_file():
+                found[kind].append(base_name)
+    return found
+
+
+def aux_layer_gate(kind: str) -> dict:
+    """返回辅助层的闸门声明（单一事实源）；未知层显式报错。"""
+    gate = LAYER_GATES.get(str(kind))
+    if gate is None:
+        raise FusionError("aux_layer_unknown", f"未知辅助层: {kind!r}", {"kind": kind})
+    return dict(gate)
+
+
+def normalize_aux_row(raw: dict, *, kind: str, lane: str = "books") -> dict:
+    """归一一行辅助层记录并附带闸门元数据（不改原文、不臆造结论）。
+
+    修订层的更正文本只保留在 ``distillation_payload``（仅供蒸馏流程），
+    不进入正文；待核层的任何文本字段一律转入 ``withheld_fields``，
+    ``body_text_allowed`` 恒为 False。
+    """
+    gate = aux_layer_gate(kind)
+    if not isinstance(raw, dict):
+        raise FusionError("aux_row_invalid", f"辅助层记录须为对象: {raw!r}")
+    out: dict = {
+        "kind": kind,
+        "lane": lane,
+        "source_id": str(raw.get("source_id") or ""),
+        "sha256": str(raw.get("sha256") or "").strip().lower(),
+        "locator": raw.get("locator") if raw.get("locator") not in (None, "", [], {}) else None,
+        "status": str(raw.get("status") or "pending"),
+        "reason": str(raw.get("reason") or ""),
+        "body_text_allowed": False,
+        "distillation_only": gate["distillation_only"],
+        "gate_rule": gate["rule"],
+    }
+    payload: dict = {}
+    withheld: dict = {}
+    text_keys = ("text", "body", "body_text", "content", "original", "corrected",
+                 "corrected_text", "before", "after", "suggestion")
+    for key in text_keys:
+        value = raw.get(key)
+        if value in (None, ""):
+            continue
+        if gate["distillation_only"] and key in (
+            "original", "corrected", "corrected_text", "before", "after", "suggestion"
+        ):
+            payload[key] = value
+        else:
+            withheld[key] = value
+    if payload:
+        out["distillation_payload"] = payload
+    if withheld:
+        out["withheld_fields"] = withheld
+        out.setdefault("reason", "")
+        out["reason"] = (out["reason"] + "；歧义/待核字段不进正文").strip("；")
+    return out
+
+
+def load_aux_layers(batch_dir: Path | str, *, lane: str = "books",
+                    manifest: dict | None = None) -> dict:
+    """载入已发布批次的两类辅助层（默认书 lane），返回归一行与闸门声明。
+
+    这是供 B 发布修订层/待核层后启用的扩展点；当前 b1-inventory 无这些
+    文件，返回空行，不影响现有 frozen 摘要。行级错误记缺口不整批拒收。
+    """
+    base = Path(batch_dir)
+    found = detect_aux_layers(base, manifest=manifest)
+    layers: dict[str, list[dict]] = {"revision": [], "pending": []}
+    gaps: list[str] = []
+    for kind, names in found.items():
+        for name in names:
+            for raw in load_jsonl(base / name):
+                try:
+                    layers[kind].append(normalize_aux_row(raw, kind=kind, lane=lane))
+                except FusionError as exc:
+                    gaps.append(f"{name} 跳过无效行 [{exc.code}]: {exc}")
+    return {
+        "format": "tenderblueprint-fusion-aux/1",
+        "layers": layers,
+        "gates": {kind: aux_layer_gate(kind) for kind in LAYER_GATES},
+        "gaps": gaps,
+    }
+
+
+def load_batch(batch_dir: Path | str, *, lane: str, include_aux: bool = False) -> dict:
     """读取一个已发布批次并归一；manifest 校验失败显式报错不静默导入。
 
     lane 取 history/books。返回 {lane, manifest, validation, sources,
     cards, gaps}；sources/cards 已归一，证据引用在 cards 内保留。
+    include_aux=True 时附带 ``aux``（B 校对修订层/待核层，默认不加载，
+    不改动现有 frozen 摘要行为）。
     """
     if lane not in LANES:
         raise FusionError("lane_invalid", f"未知 lane: {lane!r}", {"lane": lane})
@@ -391,7 +533,7 @@ def load_batch(batch_dir: Path | str, *, lane: str) -> dict:
                 continue
             gaps.extend(card_gaps)
             cards.append(card)
-    return {
+    result = {
         "lane": lane,
         "manifest": manifest,
         "validation": validation,
@@ -399,6 +541,11 @@ def load_batch(batch_dir: Path | str, *, lane: str) -> dict:
         "cards": cards,
         "gaps": gaps,
     }
+    if include_aux:
+        aux = load_aux_layers(base, lane=lane, manifest=manifest)
+        result["aux"] = aux
+        gaps.extend(aux["gaps"])
+    return result
 
 
 def freeze_holdout(candidates: list[dict], frozen_at: str) -> dict:
@@ -452,12 +599,18 @@ def freeze_holdout(candidates: list[dict], frozen_at: str) -> dict:
 
 
 __all__ = [
+    "AUX_LAYER_FILES",
     "FUSION_FORMAT",
     "LANES",
+    "LAYER_GATES",
     "FusionError",
+    "aux_layer_gate",
+    "detect_aux_layers",
     "freeze_holdout",
+    "load_aux_layers",
     "load_batch",
     "load_jsonl",
+    "normalize_aux_row",
     "normalize_card",
     "normalize_source",
     "validate_manifest",

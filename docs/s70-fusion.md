@@ -9,7 +9,10 @@
 
 | 函数 | 位置 | 口径 |
 |---|---|---|
-| `load_batch(batch_dir, *, lane)` | `distill/fusion_batch.py` | 读已发布批次，manifest 行数+SHA 校验失败显式报错；书籍旧卡 `capability_id` 契约适配为统一卡片；`verified` 仅接受 `reviewer+reviewed_at` 可核查记录 |
+| `load_batch(batch_dir, *, lane, include_aux=False)` | `distill/fusion_batch.py` | 读已发布批次，manifest 行数+SHA 校验失败显式报错；书籍旧卡 `capability_id` 契约适配为统一卡片；`verified` 仅接受 `reviewer+reviewed_at` 可核查记录；`include_aux=True` 附带书籍校对修订层/待核层（默认关闭，不改 frozen 行为） |
+| `detect_aux_layers(batch_dir, *, manifest)` | `distill/fusion_batch.py` | 只读文件名识别 B 校对两类辅助层，默认只认 manifest 已声明文件，未发布文件不当交换层 |
+| `load_aux_layers(batch_dir, *, lane='books', manifest)` | `distill/fusion_batch.py` | 载入修订层（`revisions.jsonl` 等）/待核层（`pending.jsonl` 等）归一行与闸门声明，行级错误记缺口不整批拒收 |
+| `normalize_aux_row(raw, *, kind, lane)` / `aux_layer_gate(kind)` | `distill/fusion_batch.py` | 归一辅助层并附闸门：修订层更正文本仅入 `distillation_payload`（仅供蒸馏流程），待核层全部文本转 `withheld_fields`；两类 `body_text_allowed=False` |
 | `validate_manifest(manifest, base_dir)` | `distill/fusion_batch.py` | 逐文件核对行数与 SHA-256，路径穿越/绝对路径拒绝 |
 | `normalize_source` / `normalize_card` | `distill/fusion_batch.py` | 来源字段 `root_id/source_id/sha256/locator/status/reason`；卡片字段 `card_id/topic/discipline/applicability/exclusions/steps/checks/parameters/evidence/review_status`；缺证据记缺口不臆造 |
 | `freeze_holdout(candidates, frozen_at)` | `distill/fusion_batch.py` | 每类按 sha 最小选留验，近重复按同 sha/同族/同标题键排除；无效哈希剔除 |
@@ -45,9 +48,19 @@
 
 ## 验证（合成范围）
 
-- `tests/test_fusion_batch.py` 11 例 + `tests/test_fusion_pack.py` 6 例全过：批次归一、篡改 SHA 拒绝、行数不符拒绝、旧卡 verified 限人工记录、留验冻结、检索正例/禁用/缺证据、分专业与撤销过滤、42 类冲突保留、参数替换、空库不编造、离线 resolver 三态、摘要缺失显式报错。
+- `tests/test_fusion_batch.py` 17 例 + `tests/test_fusion_pack.py` 6 例全过：批次归一、篡改 SHA 拒绝、行数不符拒绝、旧卡 verified 限人工记录、留验冻结、检索正例/禁用/缺证据、分专业与撤销过滤、42 类冲突保留、参数替换、空库不编造、离线 resolver 三态、摘要缺失显式报错，以及修订层/待核层扩展点（默认不改 frozen 行为、仅认 manifest 已声明、修订层 distillation_only、待核层零正文、闸门未知层报错、按声明载入）。
 - 回归：`tests/test_s45_retrieval.py` + `tests/test_s26_compose.py` 全过（既有语义未改）。
 - 真实批次增量：待 A/B 首批已发布批次后复跑 `scripts/fusion_batch.py`，摘要脱敏口径同上；留验族在提炼前已冻结并同步 A/B。
+
+## 书籍校对辅助层扩展点（B OCR 冻结后的接收约定）
+
+main 2026-12-15 转达：B 组按用户最新指令将 S68–S69 的 OCR 全部冻结（不启动不恢复），既有 254 页落库与 2,003 页待续检查点原样保留，留验 16 页继续冻结；B 现只用已有书籍文本逐册逐章校对错漏字、重复、断句、公式单位与表格错位，按页码留依据。明确错误写入「修订层」，歧义写入「待核层」，原文不改。
+
+导入侧已预留扩展点，不改现有 frozen 摘要行为：
+
+- 修订层识别文件名：`revisions.jsonl`/`revision.jsonl`/`revision-layer.jsonl`/`book-revisions.jsonl`/`修订层.jsonl`；待核层：`pending.jsonl`/`pending-layer.jsonl`/`ambiguity.jsonl`/`book-pending.jsonl`/`待核层.jsonl`。`detect_aux_layers` 默认只认 manifest 已声明文件，未发布文件不当交换层。
+- 闸门单一事实源 `LAYER_GATES`：`body_text_allowed=False` 对两类恒为假；修订层 `distillation_only=True`，其更正文本只进 `distillation_payload`,仅供既定蒸馏流程据以重生成卡片，不得直接当可引用正文；待核层 `distillation_only=False`，所有文本字段（含疑似更正）一律转 `withheld_fields`，不进正文也不臆造结论。
+- `load_batch(..., include_aux=True)` 才加载辅助层，默认关闭；当前 b1-inventory 无这些文件，加载返回空层。新批次名与 lane 待 B 发布后由 main 统一转告，收到前不重复跑旧批次。
 
 ## 未完成与阻塞
 

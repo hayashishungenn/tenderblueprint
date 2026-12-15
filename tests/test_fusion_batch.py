@@ -14,8 +14,12 @@ import pytest
 
 from tenderblueprint.distill.fusion_batch import (
     FusionError,
+    aux_layer_gate,
+    detect_aux_layers,
     freeze_holdout,
+    load_aux_layers,
     load_batch,
+    normalize_aux_row,
     normalize_card,
     normalize_source,
     validate_manifest,
@@ -254,3 +258,85 @@ def test_empty_library_reports_gap_not_fabricated():
     assert report["summary"]["verified_cards"] == 0
     result = search_cards([], "屋面防水")
     assert result["hits"] == []
+
+
+# ---- B 组书籍校对修订层/待核层扩展点（OCR 冻结后用已有文本校对） ----
+
+def test_aux_layers_absent_keep_frozen_behavior(tmp_path):
+    """b1-inventory 当前形态（无修订/待核文件）：默认不加载，摘要行为不变。"""
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    loaded = load_batch(batch, lane="history")
+    assert "aux" not in loaded
+    assert detect_aux_layers(batch) == {"revision": [], "pending": []}
+    with_aux = load_batch(batch, lane="history", include_aux=True)
+    assert with_aux["aux"]["layers"] == {"revision": [], "pending": []}
+    assert with_aux["cards"] == loaded["cards"]
+
+
+def test_detect_aux_layers_only_manifest_declared(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    (batch / "revisions.jsonl").write_text("", encoding="utf-8", newline="\n")
+    # manifest 未声明 revisions.jsonl -> 不识别（未发布文件不当交换层）
+    assert detect_aux_layers(batch, manifest=json.loads((batch / "manifest.json").read_text(encoding="utf-8")))["revision"] == []
+    # 显式给声明后识别
+    declared = {"revisions.jsonl": {"sha256": _sha("x"), "lines": 0}}
+    assert detect_aux_layers(batch, manifest={"files": declared})["revision"] == ["revisions.jsonl"]
+
+
+def test_aux_layer_gates_distillation_only_and_no_body_text():
+    rev = aux_layer_gate("revision")
+    pend = aux_layer_gate("pending")
+    assert rev["distillation_only"] is True and rev["body_text_allowed"] is False
+    assert pend["body_text_allowed"] is False
+    with pytest.raises(FusionError) as exc:
+        aux_layer_gate("unknown-layer")
+    assert exc.value.code == "aux_layer_unknown"
+
+
+def test_normalize_aux_revision_only_distillation_payload_no_body():
+    row = {
+        "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+        "locator": {"page": 12}, "status": "confirmed",
+        "original": "原字", "corrected": "正字", "text": "校对说明",
+    }
+    out = normalize_aux_row(row, kind="revision")
+    assert out["body_text_allowed"] is False
+    assert out["distillation_only"] is True
+    assert out["distillation_payload"]["corrected"] == "正字"
+    # 说明性 text 也不得进正文
+    assert "text" in out["withheld_fields"]
+
+
+def test_normalize_aux_pending_never_body_text():
+    row = {
+        "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+        "locator": {"page": 12}, "status": "ambiguous",
+        "text": "疑似错字待人工核", "corrected_text": "猜测的更正",
+    }
+    out = normalize_aux_row(row, kind="pending")
+    assert out["body_text_allowed"] is False
+    assert out["distillation_only"] is False
+    # 待核层所有文本字段一律转入 withheld，绝不进正文/蒸馏载荷
+    assert "distillation_payload" not in out
+    assert out["withheld_fields"]["text"] == "疑似错字待人工核"
+    assert out["withheld_fields"]["corrected_text"] == "猜测的更正"
+    assert "不进正文" in out["reason"]
+
+
+def test_load_aux_layers_reads_declared_files(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    rev_rows = [{"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+                 "locator": {"page": 12}, "status": "confirmed", "original": "原", "corrected": "正"}]
+    pen_rows = [{"source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+                 "locator": {"page": 12}, "status": "ambiguous", "text": "待核"}]
+    (batch / "revisions.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rev_rows) + "\n", encoding="utf-8", newline="\n")
+    (batch / "pending.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in pen_rows) + "\n", encoding="utf-8", newline="\n")
+    manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))
+    manifest["files"].append({"path": "revisions.jsonl", "sha256": _sha("rev"), "lines": 1})
+    manifest["files"].append({"path": "pending.jsonl", "sha256": _sha("pen"), "lines": 1})
+    aux = load_aux_layers(batch, manifest=manifest)
+    assert len(aux["layers"]["revision"]) == 1
+    assert len(aux["layers"]["pending"]) == 1
+    assert aux["gates"]["pending"]["body_text_allowed"] is False
