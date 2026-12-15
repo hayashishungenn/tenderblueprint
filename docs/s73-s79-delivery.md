@@ -32,6 +32,7 @@
 - S80 已增量摘录合入（源 79b2909，摘录提交 40f282f）：检查点按 (source_id, sha256, locator 摘要) 核对、先持久化卡与证据再原子发布 manifest、校验后才标已发布、删除总量裁剪；登记行补 rel_sha，旧行碰撞单列。s66-history 全分支与 main 基线分叉（fa6bb03），全量合入会带进 40 个无关文件，故仅摘录任务书指定四文件（history_batch、history_extract、scripts/history_batch、test_history_batch），冲突仅 history_batch 三块，手工合并后导入与 21 例测试全过。原分支与工作树保留不清理。
 - 离线模型缺口（S81 续蒸馏阻塞）：本机 Ollama 服务不可达（11434 未监听），逐项语义演练无法执行。结构断点与私有版本保留，待离线文本模型就绪后从同一断点按屋面防水、脚手架、暖通调试、进度资源四类续跑，每能力绑定来源 ID 与哈希与定位及 V1/V2/V3 逐项记录，缺证据降级。S82 同理，书籍语义验证仍待本地授权核验。
 - 未完成项：S81 续蒸馏语义验证与实编、S82 语义蒸馏填脚手架缺口、两路私有版本独立复核、整合实编与触发/输出评测、仓外调用、全量非 OCR 回归、AGENTS 与开发进度更新、逐页视觉与专家签认。结构预览数字不冒充实际通过。
+- 续蒸馏断点复核（2026-12-15 本机）：离线模型不可用（`ollama` 无法定位应用、11434 未监听、模型库清单为空），未启动服务、未下载模型。两路断点完整：history 为 sources 1787、candidates 39530、evidence 9 条（全 pending）、9 卡、无 drills；books 为 sources 42、coverage 18822、candidates 与 verified 214675、evidence 48740（全 pending）、drills 659 条且全部关联 verified 候选（脚手架 345、屋面防水 215、进度资源 57、暖通调试 42），capability_id 659 个唯一。复跑整合预览仍为结构对账不变、脚手架 missing、ready 为假。演练记录齐全不等于逐条复核通过，evidence 维持 pending、不升 verified，待离线文本模型或人工逐条核验后再逐条置审并重建 Bundle。
 
 ## 断点
 
