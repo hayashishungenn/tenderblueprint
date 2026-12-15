@@ -1,0 +1,121 @@
+"""S74 B组合成测试：不读真实资料。"""
+import json
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.distill.cj_books import (
+    CjBooksError, VERSION, extract_candidates, inventory_snapshot,
+    page_coverage, proof_index, proof_matches, promotion_gate,
+    usable_blocks, verify_candidate,
+)
+from tenderblueprint.distill.cj_books_bundle import build_bundle, render_card
+
+
+def _books_pages():
+    books = []
+    pages = []
+    for root in ("b01", "b02", "b03", "b04"):
+        n = {"b01": 11, "b02": 8, "b03": 6, "b04": 17}[root]
+        for i in range(n):
+            sid = f"dst-{root}{i:02d}"
+            books.append({"source_id": sid, "root_id": root, "page_count": 2, "toc_entries": [], "conflicts": []})
+            for p in (1, 2):
+                pages.append({
+                    "page_id": f"{sid}#p{p}", "source_id": sid, "root_id": root,
+                    "page_no": p, "status": "native_ok",
+                    "blocks": [{
+                        "block_id": f"{sid}#p{p}#b01", "source_id": sid,
+                        "text": "必须按顺序检查，先基层处理，然后验收。注意不得在禁用条件下施工。",
+                        "kind": "paragraph", "ordinal": 1, "reading_order": 1, "chapter": "合成章",
+                    }],
+                })
+    return books, pages
+
+
+def test_inventory_snapshot_reconciles_synthetic():
+    books, pages = _books_pages()
+    snap = inventory_snapshot(books, pages, held_page_ids=set(), isolated_page_ids=set(),
+                              expected_books=42, expected_pages=84, expected_holdout=0, expected_isolated=0)
+    assert snap["reconciled"] is True
+    assert snap["book_counts_by_root"] == {"b01": 11, "b02": 8, "b03": 6, "b04": 17}
+
+
+def test_usable_blocks_exclude_held_and_isolated():
+    books, pages = _books_pages()
+    held = {pages[0]["page_id"]}
+    iso = {pages[1]["page_id"]}
+    blocks = usable_blocks(pages, books, held, iso)
+    ids = {b["page_id"] for b in blocks}
+    assert pages[0]["page_id"] not in ids
+    assert pages[1]["page_id"] not in ids
+    assert len(blocks) == 82
+
+
+def test_extract_five_routes_and_verify_needs_review():
+    books, pages = _books_pages()
+    blocks = usable_blocks(pages, books, set(), set())
+    cands = extract_candidates(blocks)
+    assert set(cands) == {"framework", "principle", "case", "counter-example", "glossary"}
+    assert cands["framework"] and cands["principle"] and cands["counter-example"]
+    row = verify_candidate(cands["framework"][0])
+    assert row["decision"] == "needs_review"
+    assert row["V1_source_sufficiency"] is True
+
+
+def test_verified_requires_walkthrough_and_promotion_router():
+    cand = {
+        "id": "f001-x", "type": "framework", "title": "合成框架",
+        "summary": "合成步骤说明", "source_id": "dst-syn", "page_id": "dst-syn#p1",
+        "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
+        "signals": {"procedure": True}, "missing_conditions": [],
+    }
+    row = verify_candidate(cand, walkthrough_ok=True)
+    assert row["decision"] == "verified"
+    gate = promotion_gate(row)
+    assert gate["destination"] == "router"
+
+
+def test_bundle_and_card_six_sections(tmp_path: Path):
+    cand = {
+        "id": "f001-x", "type": "framework", "title": "合成框架",
+        "summary": "合成步骤说明", "source_id": "dst-syn", "page_id": "dst-syn#p1",
+        "page_no": 1, "block_id": "dst-syn#p1#b01", "chapter": "合成章",
+        "missing_conditions": [],
+    }
+    row = verify_candidate(cand, walkthrough_ok=True)
+    bundle = build_bundle([row], {cand["id"]: cand})
+    assert bundle["schema_version"] == 1
+    assert len(bundle["capabilities"]) == 1
+    card = render_card(cand, row)
+    for marker in ("R — 原文", "I — 方法论骨架", "A1 — 应用示例", "A2 — 触发场景", "E — 可执行步骤", "B — 边界"):
+        assert marker in card
+    assert card.startswith("# ")
+
+
+def test_empty_bundle_no_fabricated_capabilities():
+    bundle = build_bundle([], {})
+    assert bundle["capabilities"] == []
+
+
+def test_proof_index_pending_not_adopted():
+    from tenderblueprint.distill.cj_books import block_match_keys
+    rev = [{"source_id": "dst-syn", "root_id": "b01", "issue_type": "typo", "locator": {"page": 1, "ordinal": 1, "block_id": "dst-syn#p1#b01"}}]
+    pen = [{"source_id": "dst-syn", "root_id": "b01", "issue_type": "sentence", "locator": {"page": 1, "ordinal": 2, "block_id": "dst-syn#p1#b02"}}]
+    idx = proof_index(rev, pen)
+    assert idx["revision_count"] == 1 and idx["pending_count"] == 1
+    assert idx["auto_adopted"] is False
+    keys = block_match_keys([
+        {"root_id": "建筑工程细部节点做法与施工工艺图解丛书", "page_no": 1, "ordinal": 1},
+        {"root_id": "b01", "page_no": 1, "ordinal": 2},
+    ])
+    matched = proof_matches(idx, keys)
+    assert matched["revision_matched_blocks"] == 1
+    assert matched["pending_matched_blocks"] == 1
+
+
+def test_page_coverage_continuous_flag():
+    books, pages = _books_pages()
+    rows = page_coverage(pages, set(), set())
+    assert all(r["continuous"] for r in rows)
+    assert {r["state"] for r in rows} == {"usable"}
