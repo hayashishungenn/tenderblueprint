@@ -698,6 +698,7 @@ def normalize_mpp_payload(raw: object) -> dict:
     if not isinstance(assignments_raw, list):
         raise MppAdapterError("parse_failed", "payload.assignments 必须为数组")
     assignments: list[dict] = []
+    skipped_assignments: list[dict] = []
     assignment_ids_by_task: dict[str, list[str]] = {}
     for index, item in enumerate(assignments_raw):
         if not isinstance(item, dict):
@@ -706,20 +707,17 @@ def normalize_mpp_payload(raw: object) -> dict:
             )
         task_value = item.get("task_id", item.get("activity_id"))
         resource_value = item.get("resource_id", item.get("resource_uid"))
+        # S57.3 真实探针：MPXJ 对材料类/未指派行返回空 resource（getResource 为 null），
+        # 整表抛错会丢弃全部任务与资源。此类脏行显式跳过并计数，
+        # 不静默丢弃：skipped_assignments 保留 index 与原因，调用方可核对。
         if task_value is None or (isinstance(task_value, str) and not task_value.strip()):
-            raise MppAdapterError(
-                "parse_failed",
-                f"assignments[{index}] 缺少 task_id",
-                {"index": index},
-            )
+            skipped_assignments.append({"index": index, "reason": "missing_task_id"})
+            continue
         if resource_value is None or (
             isinstance(resource_value, str) and not resource_value.strip()
         ):
-            raise MppAdapterError(
-                "parse_failed",
-                f"assignments[{index}] 缺少 resource_id",
-                {"index": index},
-            )
+            skipped_assignments.append({"index": index, "reason": "missing_resource_id"})
+            continue
         assignment_id = (
             str(item["id"]) if item.get("id") is not None else f"mpp-{index + 1}"
         )
@@ -740,6 +738,7 @@ def normalize_mpp_payload(raw: object) -> dict:
         "tasks": tasks,
         "resources": resources,
         "assignments": assignments,
+        "skipped_assignments": skipped_assignments,
         "calendars": calendars,
         "links": links,
         "target_software_validation": dict(_TARGET_SOFTWARE_VALIDATION),

@@ -1,6 +1,6 @@
-# S48 一句话调用、入口路由与分步状态
+# 一句话调用、入口路由与分步状态
 
-核心实现位于可安装包 `tenderblueprint.skill`（`intent.py`、`state.py`、`capability.py`、`region.py`、`drills.py`）。Skill 内脚本（`scripts/s48_entry.py`、`scripts/run_tenderblueprint.py`）只处理参数；仓库验收脚本 `scripts/s48_handover_drill.py` 同样只转发参数。当前没有同名 CLI 子命令，能力以 Python API 为准（`tenderblueprint derive --list --json` 查不到 S48 时不要虚构命令）。
+核心实现位于可安装包 `tenderblueprint.skill`（`intent.py`、`state.py`、`capability.py`、`region.py`、`drills.py`）。Skill 内脚本（`scripts/intent_entry.py` 主入口、`scripts/s48_entry.py` 兼容转发、`scripts/run_tenderblueprint.py`）只处理参数；仓库验收脚本 `scripts/s48_handover_drill.py` 同样只转发参数。当前没有同名 CLI 子命令，能力以 Python API 为准（`tenderblueprint derive --list --json` 查不到意图入口时不要虚构命令）。
 
 ## 1. 一句话调用解析
 

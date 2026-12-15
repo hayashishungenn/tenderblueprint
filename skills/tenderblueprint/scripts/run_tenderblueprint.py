@@ -7,8 +7,8 @@
 全部定位不到时退出码 2 并输出结构化 JSON 错误，禁止假定当前目录为
 源码仓库。
 参数与退出码原样透传；命令清单见 ``references/core/tool-usage.md``。
-S48 一句话入口走同目录 ``s48_entry.py``（核心在 ``tenderblueprint.skill`` 包，
-无同名 CLI 子命令），本调用器不处理 S48 参数。
+意图一句话入口走同目录 ``intent_entry.py``（核心在 ``tenderblueprint.skill`` 包，
+无同名 CLI 子命令），本调用器不处理意图参数。
 """
 
 from __future__ import annotations

@@ -28,19 +28,19 @@ python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
 
 三条都能输出即证明运行时与 Skill 均已正确定位；任一失败按第 4 节状态处理。
 
-## 1.1 S48 包内入口（Python API，无同名 CLI）
+## 1.1 意图包内入口（Python API，无同名 CLI）
 
 一句话调用、分步状态与能力探测的核心位于可安装包 `tenderblueprint.skill`，Skill 脚本只转发参数：
 
 ```bash
-python <已安装Skill目录>/scripts/s48_entry.py parse "按本次招标文件、清单和图纸做江苏项目的 A4 技术标，沿用本机屋面防水做法，同时给我一套图册。"
-python <已安装Skill目录>/scripts/s48_entry.py probe
-python <已安装Skill目录>/scripts/s48_entry.py probe --private-library <本机私有库根>
+python <已安装Skill目录>/scripts/intent_entry.py parse "按本次招标文件、清单和图纸做江苏项目的 A4 技术标，沿用本机屋面防水做法，同时给我一套图册。"
+python <已安装Skill目录>/scripts/intent_entry.py probe
+python <已安装Skill目录>/scripts/intent_entry.py probe --private-library <本机私有库根>
 ```
 
-- `parse_intent` / `route_intent`：解析字段与七路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出/缺项草稿），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列 S48，禁止虚构以 `skill` 为名的子命令。
+- `parse_intent` / `route_intent`：解析字段与七路由（纯模板/单方案/整本施工组织设计/修改续编/审核/导出/缺项草稿），未提供招标文件时不生成伪招标要求；无同名 CLI 子命令，`derive --list` 不列意图入口，禁止虚构以 `skill` 为名的子命令。
 - `probe_capabilities`：经 `tenderblueprint.resources` 定位 templates/schemas/skills（包内优先、源码回退），显式报告 Skill 版本与运行时版本一致性（`skill_root.consistent`），只读探测本机私有库，恒报低负载默认（无 OCR/GPU/本地模型/外部上传/静默下载）；缺库时纯模板仍可用。演示入口须 `explicit_demo=True`，真实入口拒绝候选模块反向构造要求。
-- 分步状态（输入登记→有效要求→标准核查→素材选择→目录与篇幅→正文与图表→编译复核→交付记录）与局部失效、三方冲突见 `references/core/s48-routing-and-state.md`。
+- 分步状态（输入登记→有效要求→标准核查→素材选择→目录与篇幅→正文与图表→编译复核→交付记录）与局部失效、三方冲突见 `references/core/routing-and-state.md`。
 - 仓库验收脚本 `scripts/s48_handover_drill.py`（源码根目录）只转发参数，六类交接演练逻辑在 `tenderblueprint.skill.drills`；仓外 wheel 环境下演练因缺源码仓返回 `blocked`，不伪造通过。
 
 ## 1.2 Harness 安装位置（2026-12-11 实测）

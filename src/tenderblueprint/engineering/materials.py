@@ -33,13 +33,45 @@ def _all_sections() -> list[dict]:
     return list(_sections_doc().get("sections") or [])
 
 
+def _normalize_spec(spec: str) -> str:
+    """归一化常见写法：去空白、全角乘号转 x、直径记号 phi/Φ/φ 后接数字映射为 P 前缀。
+
+    真实招采文件常把脚手架管写成 phi48x3.5 / Φ48×3.5，库内标准写法为
+    P48.3x3.6 等；仅做写法归一，不做数值外推：归一后仍按库内规格精确匹配，
+    命不中即抛错，不插值冒充标准值。
+    """
+    import re
+
+    text = str(spec).strip()
+    text = text.replace("×", "x").replace("✕", "x").replace("*", "x")
+    text = re.sub(r"\s+", "", text)
+    m = re.fullmatch(r"(?:phi|Φ|φ|ø|Ø)\s*(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
+    if m:
+        od, wall = m.group(1), m.group(2)
+        # phi48 -> P48.3：脚手架钢管外径标称 48.3；壁厚按库内最接近的收录值由精确匹配决定，
+        # 这里只输出 P 式标准名，命不中再抛错（不静默改规格）。
+        if od == "48":
+            od = "48.3"
+        return f"P{od}x{wall}"
+    if text.lower().startswith("phi"):
+        rest = text[3:]
+        return "P" + rest
+    return text
+
+
 def get_section(spec: str) -> dict:
-    """按规格名精确查询型钢；未找到抛 KeyError。"""
+    """按规格名查询型钢；先精确匹配，再按常见写法归一后匹配，未找到抛 KeyError。"""
     if not isinstance(spec, str) or not spec.strip():
         raise KeyError(f"非法 spec: {spec!r}")
-    for s in _all_sections():
+    sections = _all_sections()
+    for s in sections:
         if s.get("spec") == spec:
             return dict(s)
+    normalized = _normalize_spec(spec)
+    if normalized != spec:
+        for s in sections:
+            if s.get("spec") == normalized:
+                return dict(s)
     raise KeyError(f"未找到型钢规格: {spec}")
 
 

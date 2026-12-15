@@ -553,13 +553,35 @@ def test_normalize_rejects_payload_without_tasks():
 
 
 def test_normalize_rejects_assignment_without_resource():
+    # S57.3 真实探针回归：MPXJ 对材料类/未指派行返回空 resource，
+    # 整表抛错会丢弃全部任务；缺 resource 行显式跳过并计数，不静默丢弃。
     payload = {
         "tasks": [{"id": "T1"}],
         "assignments": [{"id": "A1", "task_id": "T1"}],
     }
-    with pytest.raises(MppAdapterError) as excinfo:
-        mpp_adapter.normalize_mpp_payload(payload)
-    assert excinfo.value.code == "parse_failed"
+    ir = mpp_adapter.normalize_mpp_payload(payload)
+    assert ir["assignments"] == []
+    assert ir["skipped_assignments"] == [{"index": 0, "reason": "missing_resource_id"}]
+    assert len(ir["tasks"]) == 1
+
+
+def test_normalize_skips_bad_assignments_keeps_good():
+    payload = {
+        "tasks": [{"id": "T1"}, {"id": "T2"}],
+        "resources": [{"id": "R1", "name": "合成工种"}],
+        "assignments": [
+            {"id": "A1", "task_id": "T1", "resource_id": "R1", "units": 1.0},
+            {"id": "A2", "resource_id": "R1"},
+            {"id": "A3", "task_id": "T2"},
+        ],
+    }
+    ir = mpp_adapter.normalize_mpp_payload(payload)
+    assert [a["id"] for a in ir["assignments"]] == ["A1"]
+    assert ir["skipped_assignments"] == [
+        {"index": 1, "reason": "missing_task_id"},
+        {"index": 2, "reason": "missing_resource_id"},
+    ]
+    assert ir["tasks"][0]["resource_assignment_ids"] == ["A1"]
 
 
 def test_mpp_real_sample_integration_if_legally_available(tmp_path):

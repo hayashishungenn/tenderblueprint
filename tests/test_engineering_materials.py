@@ -104,6 +104,16 @@ def test_inner_diameter_rounding():
     assert get_section("P48.3x3.6")["inner_diameter_mm"] == pytest.approx(41.1, abs=1e-9)
 
 
+def test_section_alias_phi_notations():
+    # S57.3 真实招采写法回归：phi48x3.6 / Φ48×3.6 应命中库内 P48.3x3.6；
+    # 壁厚未收录时仍抛错，不插值冒充标准值。
+    assert get_section("phi48x3.6")["spec"] == "P48.3x3.6"
+    assert get_section("Φ48×3.6")["spec"] == "P48.3x3.6"
+    assert get_section("φ48x3.2")["spec"] == "P48.3x3.2"
+    with pytest.raises(KeyError):
+        get_section("phi48x3.5")
+
+
 def test_invalid_inputs():
     with pytest.raises(KeyError):
         get_section("不存在XYZ")
