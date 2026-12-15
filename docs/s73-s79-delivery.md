@@ -37,6 +37,7 @@
 - junction 与 S66 收尾：`test_shared_uninstall_dangling_junction_only_unlinks` 真因为测试假设错误（悬空 junction 的 `exists()` 为假），产品代码无缺陷；已改用 `lexists` 保留全部断言，junction 两例由跳过转为通过。S66 子进程超时隔离（8e2a342）已合入并补 `run_batch(extract_timeout_seconds=120.0)` 形参、顶层慢替身（已删除生产环境变量开关）与签名断言；另补隔离合成正例真实执行 `run_batch`（最小 DOCX 施组章节），断言 `extracted>=1`、有卡、`validate_ok` 且无全批误判（5f01d03）。
 - A/B 增量合入（2026-12-15）：A 7203f70 与 bab0b3a 已合入（四主题离线挑选、逐项复核降级、四类口径分离，A 组 10 过 1 跳过）；B abac79d、b6b9e70 与 8d152ea 已合入（模板指纹降级、端点拼接、四段分离评审与自填自评拦截）。B 新报四段分离三主题均为 needs_review（屋面与进度 judge match=no，暖通 match=yes 但预期与实际文本不一致仍降级），与代码口径一致。
 - 脚手架 12 条独立抽查（未通过）：`live-scaffold.jsonl` 12 行仅含 capability_id、topic、verdict、reasons 汇总键，无 expected、observed、reviewer、reviewed_at、source_support 逐项字段，关联 drills 命中 0 条。故「12/12 confirmed」仅为前轮单调用汇总结论，未证明预期与实际分离产出、基线可复演与原文定位齐备，不得计入 verified 证据或正式包。须按四段分离口径（plan/exec/base/judge 分调用）对 12 条补逐项记录并复核后判定；在此之前脚手架维持缺口待验。GPU 按最新调度保留至 A 复测与 V3 基线补齐、两路本次续测均完成后再释放。
+- A 组 GPU 试点（2026-12-15，本地提交 7203f70 与 bab0b3a 已合入）：四条离线挑选候选在 11439/CUDA 实例上串行复核，`a-pilot-reviews.json` 四主题各一条均含 source_id、locator、V1、V2_model、V3 与基线对照字段，decision 为 verified_baseline_pass，与模型决策一致。释放标识 `a-pilot-20261215-gpu-done` 已落 history 私有目录。触发评测以落盘文件为准：`a-trigger-retest.json` 四主题×四类共 16 格 pass=true（would_trigger 真 4、假 12，符合正例触发、其余不触发的预期），release 记录 16/16，与 A 组口头首轮「按安全分类未做路由判据」为修正前后两轮结果，不以口头表述覆盖落盘记录。剩余缺口：16 项通过限路由口径，V3 独立基线未补前仍待验，扩批前须保持四类触发与逐项证据；GPU 在 B 续测完成前保留。
 
 ## 断点
 
