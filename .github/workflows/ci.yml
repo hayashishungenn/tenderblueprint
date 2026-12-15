@@ -66,7 +66,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-noto-cjk poppler-utils tesseract-ocr tesseract-ocr-chi-sim
+          sudo apt-get install -y fonts-noto-cjk poppler-utils tesseract-ocr tesseract-ocr-chi-sim libegl1 libgl1
 
       # 六组矩阵的 Windows/macOS 同 Ubuntu 一样备开源 Noto CJK 回退字体
       # （结构/文本断言所需完整字形覆盖）；不装 Poppler、不冒充宋体校准，

@@ -333,7 +333,7 @@ def export_open_format(data_or_points, output_path, *, format: str | None = None
             f"不支持的导出格式 {fmt!r}：仅支持 ply/xyz 开放格式",
             {"format": fmt, "supported": ["ply", "xyz"]},
         )
-    if out.suffix.lower() not in (".ply", ".xyz"):
+    if out.suffix.lower() != f".{fmt}":
         raise CommercialAdapterError(
             "unsupported_format",
             f"输出路径扩展名 {out.suffix!r} 与请求格式 {fmt} 不一致，拒绝落盘",
@@ -351,13 +351,6 @@ def export_open_format(data_or_points, output_path, *, format: str | None = None
     from ..pointcloud.stats import as_points
 
     arr = as_points(data_or_points)
-    suffix = out.suffix.lower()
-    if suffix != f".{fmt}":
-        raise CommercialAdapterError(
-            "unsupported_format",
-            f"输出路径扩展名 {suffix} 与请求格式 {fmt} 不一致，拒绝落盘",
-            {"extension": suffix, "format": fmt},
-        )
     out.parent.mkdir(parents=True, exist_ok=True)
     pcd = o3d.geometry.PointCloud()
     pcd.points = o3d.utility.Vector3dVector(arr)

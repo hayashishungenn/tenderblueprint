@@ -132,6 +132,7 @@ def test_source_missing_too_large_wrong_suffix(tmp_path: Path) -> None:
 @needs_bim
 def test_missing_unit_is_explicit_not_defaulted_to_metres(tmp_path: Path) -> None:
     path = build(tmp_path, include_unit=False)
+    source_bytes = path.read_bytes()
     record = register_ifc_source(path)
     assert record["units"] == "unknown"
     assert record["status"] == "partial"
@@ -151,6 +152,11 @@ def test_missing_unit_is_explicit_not_defaulted_to_metres(tmp_path: Path) -> Non
     assert slab_area["converted_value"] is None
     geometry = extract_ifc_geometry(path)
     assert geometry["unit"] == "unknown"
+    assert geometry["unit_declared"] is None
+    assert geometry["length_scale_to_m"] is None
+    assert geometry["iterator_unit_name"] is None
+    assert geometry["iterator_unit_magnitude"] is None
+    assert path.read_bytes() == source_bytes
     slab = mesh_entry(geometry, "Synthetic Slab")
     assert slab["dimensions"][0] == pytest.approx(6000.0)  # 原始文件数值，非米
 

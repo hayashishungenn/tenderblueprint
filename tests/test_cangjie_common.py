@@ -300,7 +300,9 @@ def test_scan_counts_are_desensitized(tmp_path):
 
 def test_bundle_handoff_routing_and_suite(tmp_path):
     bundle_dir = _write_bundle(tmp_path / "synthetic")
-    report = cj.validate_handoff(bundle_dir, kind="history")
+    # Exercise the portable handoff separately from the external schema.
+    report = cj.validate_handoff(bundle_dir, kind="history", strict_schema=False)
+    assert report["schema_checked"] is False
     assert report["ok"] is True, report["errors"]
     assert report["capability_count"] == 2
     assert report["evidence"]["verified_rows"] == 1
@@ -324,6 +326,9 @@ def test_cangjie_compile_and_trigger_prepare(tmp_path):
         pytest.skip("cangjie-skill 2.5.0 未安装")
     bundle_dir = _write_bundle(tmp_path / "synthetic")
     out_dir = tmp_path / "compiled"
+    report = cj.validate_handoff(bundle_dir, kind="history")
+    assert report["ok"] is True, report["errors"]
+    assert report["schema_checked"] is True
     result = cj.run_cangjie_compile(bundle_dir, out_dir)
     assert result["exit_code"] == 0, result["stderr_tail"] + result["stdout_tail"]
     skill_files = sorted(out_dir.rglob("SKILL.md"))

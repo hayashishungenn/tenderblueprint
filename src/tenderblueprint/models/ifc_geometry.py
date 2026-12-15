@@ -169,7 +169,24 @@ def extract_ifc_geometry(
             if gid:
                 element_id_by_gid.setdefault(gid, el.get("element_id"))
 
-    iterator = ifcopenshell.geom.iterator(settings, model)
+    # Some native iterator builds crash on an IfcProject without a length unit.
+    # Use a unit-scale identity only inside a disposable mesh input; the source
+    # and the public report still have no physical unit.
+    mesh_model = model
+    if not unit_info["declared"] and model.by_type("IfcProject"):
+        mesh_model = ifcopenshell.file.from_string(model.to_string())
+        project = mesh_model.by_type("IfcProject")[0]
+        length = mesh_model.create_entity(
+            "IfcSIUnit", UnitType="LENGTHUNIT", Name="METRE",
+        )
+        if project.UnitsInContext is None:
+            project.UnitsInContext = mesh_model.create_entity(
+                "IfcUnitAssignment", Units=[length],
+            )
+        else:
+            project.UnitsInContext.Units = [*project.UnitsInContext.Units, length]
+
+    iterator = ifcopenshell.geom.iterator(settings, mesh_model)
     try:
         iterator_unit_name = iterator.unit_name()
     except Exception:
@@ -177,6 +194,10 @@ def extract_ifc_geometry(
     try:
         iterator_unit_magnitude = iterator.unit_magnitude()
     except Exception:
+        iterator_unit_magnitude = None
+
+    if mesh_model is not model:
+        iterator_unit_name = None
         iterator_unit_magnitude = None
 
     entries = []

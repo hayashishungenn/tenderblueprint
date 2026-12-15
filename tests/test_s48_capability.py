@@ -73,10 +73,11 @@ def test_real_entry_rejects_reverse_constructed_requirements():
     assert guard_entry({"requirements": [{"id": "R1", "origin": "tender_file"}]})["entry_kind"] == "real"
 
 
-def test_find_private_leaks_detects_absolute_paths_and_markers(tmp_path):
+@pytest.mark.parametrize("private_root", ["C:/Users/fixture", "/home/fixture"])
+def test_find_private_leaks_detects_absolute_paths_and_markers(private_root):
     leaks = find_private_leaks(
-        ["正常正文", f"见 {tmp_path}/私有/xxx.md", "内部专用段落"],
-        private_paths=[str(tmp_path)],
+        ["正常正文", f"见 {private_root}/私有/xxx.md", "内部专用段落"],
+        private_paths=[private_root],
     )
     codes = {item["code"] for item in leaks}
     assert "abs_path_leak" in codes

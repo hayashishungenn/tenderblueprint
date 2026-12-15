@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -83,12 +84,33 @@ def test_components_compile(tmp_path) -> None:
         assert needle in text
 
 
+def _s19_test_fonts() -> tuple[str, str]:
+    # This test is for pagination, not the SimSun/Word calibration.
+    # Match installed open font family names explicitly (Linux uses CJK SC).
+    families = set(subprocess.check_output(
+        ["typst", "fonts"], encoding="utf-8",
+    ).splitlines())
+    for body, heading in (
+        ("Noto Serif SC", "Noto Sans SC"),
+        ("Noto Serif CJK SC", "Noto Sans CJK SC"),
+        ("SimSun", "SimHei"),
+    ):
+        if {body, heading} <= families:
+            return body, heading
+    pytest.skip("S19 requires an installed CJK serif/sans font pair")
+
+
 def make_s19_project(tmp_path: Path) -> Path:
+    body_font, heading_font = _s19_test_fonts()
     init_project(tmp_path, name="S19页型测试")
     config = {
         "title": "S19合成测试技术标",
         "subtitle": "施工组织设计",
         "style_profile": "traditional",
+        "font_body": body_font,
+        "font_heading": heading_font,
+        "line_spacing_mode": "typst_leading",
+        "typst_leading_em": 0.9383,
         "chapters": [{"id": "ch1", "title": "长表与图题", "path": "chapters/01.typ"}],
     }
     write_json(tmp_path / "data" / "document_config.json", config)
