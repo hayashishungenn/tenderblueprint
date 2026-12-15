@@ -408,6 +408,22 @@ def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
         return False, "drill_expected_observed_mismatch"
     if "baseline" not in drill:
         return False, "drill_baseline_missing"
+    # 分离评审(S82续):expected/observed/baseline/benefit 必须分调用独立产生,
+    # 自填自评(四项同一次调用自证)判无效;评审记录须带独立评审标记。
+    plan = drill.get("plan") or {}
+    execution = drill.get("execution") or {}
+    if isinstance(plan, dict) and isinstance(execution, dict) and plan and execution:
+        for part, label in ((plan, "plan"), (execution, "execution")):
+            call_id = str(part.get("call_id") or "")
+            if not call_id:
+                return False, f"drill_{label}_call_missing"
+        if str(plan.get("call_id")) == str(execution.get("call_id")):
+            return False, "drill_same_call_self_eval"
+        judge = drill.get("judge") or {}
+        if not isinstance(judge, dict) or not str(judge.get("call_id") or ""):
+            return False, "drill_judge_missing"
+        if str(judge.get("call_id")) in (str(plan.get("call_id")), str(execution.get("call_id"))):
+            return False, "drill_same_call_self_eval"
     if not str(drill.get("reviewer") or "").strip():
         return False, "drill_unreviewed"
     if not str(drill.get("reviewed_at") or "").strip():
