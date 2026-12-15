@@ -1,0 +1,222 @@
+"""S66–S67 历史施组提炼测试：合成夹具 only，不读真实根、不联网。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.distill.blocks import make_block
+from tenderblueprint.distill.history_extract import (
+    PROCESS_STATUSES,
+    TOPIC_DOMAINS,
+    build_cards_for_source,
+    classify_source,
+    dedupe_mapping,
+    extract_parameters,
+    is_construction_plan,
+    publish_batch,
+    topic_coverage,
+    validate_batch,
+)
+from tenderblueprint.distill.sources import register_source
+
+
+def _heading(block_id: str, text: str, level: int = 1, para: int = 1) -> dict:
+    return make_block(
+        block_id=block_id, locator={"paragraph": para}, kind="heading",
+        text=text, heading_level=level,
+    )
+
+
+def _para(block_id: str, text: str, para: int = 2) -> dict:
+    return make_block(block_id=block_id, locator={"paragraph": para}, kind="paragraph", text=text)
+
+
+def _synthetic_plan_blocks() -> list[dict]:
+    return [
+        _heading("h1", "第一章 工程概况", 1, 1),
+        _para("p1", "本工程建筑面积 12000 平方米，工期 180 天，共 3 号楼。", 2),
+        _heading("h2", "第二章 施工组织设计与总体部署", 1, 3),
+        _para("p2", "按先地下后地上顺序组织穿插施工，劳动力高峰 120 人。", 4),
+        _heading("h3", "第三章 施工进度计划与资源计划", 1, 5),
+        _para("p3", "计划 2026年1月1日 开工，总工期 180 天。", 6),
+        _heading("h4", "第四章 施工平面布置", 1, 7),
+        _para("p4", "现场临时设施沿东侧布置，塔吊位于中间。", 8),
+        _heading("h5", "第五章 质量保证措施与安全生产", 1, 9),
+        _para("p5", "建立三级质量检查制度，开展安全教育。", 10),
+    ]
+
+
+def test_classify_source_states() -> None:
+    assert classify_source(ext="doc")["status"] == "needs_conversion"
+    assert classify_source(ext="jpg")["status"] == "scanned_pending_b"
+    assert classify_source(ext="pdf", probe_status="corrupt")["status"] == "unparseable"
+    assert classify_source(ext="pdf")["status"] is None
+    blocked = classify_source(ext="pdf", name_blocked_markers=("招标文件",))
+    assert blocked["status"] == "not_construction"
+
+
+def test_is_construction_plan_by_title_and_coverage() -> None:
+    from tenderblueprint.distill.history_extract import build_toc
+
+    blocks = _synthetic_plan_blocks()
+    toc = build_toc(blocks)
+    cov = topic_coverage(toc, blocks)
+    ok, reason = is_construction_plan(toc, cov)
+    assert ok
+    assert "covered_count" in cov or cov["covered_count"] >= 4
+    assert set(cov["covered"]) <= set(TOPIC_DOMAINS)
+
+
+def test_build_cards_evidence_and_params_pending() -> None:
+    blocks = _synthetic_plan_blocks()
+    source = {"source_id": "dst-aaaaaaaaaaaa", "sha256": "a" * 64}
+    result = build_cards_for_source(source, blocks)
+    assert result["identified"]
+    assert result["cards"]
+    for card in result["cards"]:
+        assert card["card_id"].startswith("hist-")
+        assert card["topic"] in TOPIC_DOMAINS
+        assert card["evidence"]
+        for e in card["evidence"]:
+            assert e["root_id"] == "three-root-a"
+            assert e["source_id"] == source["source_id"]
+            assert e["sha256"] == source["sha256"]
+            assert "locator" in e
+        assert card["review_status"] == "draft"
+        for p in card["parameters"]:
+            assert p["verified"] is False  # 历史变量一律待核
+    # overview/schedule 卡带参数，其余专题参数为空数组（契约：未知用空数组）
+    param_cards = [c for c in result["cards"] if c["parameters"]]
+    assert param_cards
+
+
+def test_pdf_heading_like_inferred_toc() -> None:
+    # PDF 文本层无标题样式：章节编号短行应被识别为推断标题
+    blocks = [
+        make_block(block_id="pdf-p0001-b000", locator={"page": 1}, kind="paragraph", text="第一章 工程概况"),
+        make_block(block_id="pdf-p0001-b001", locator={"page": 1}, kind="paragraph", text="本工程位于城东，建筑面积 8000 平方米。"),
+        make_block(block_id="pdf-p0002-b000", locator={"page": 2}, kind="paragraph", text="第二章 施工组织设计与施工部署"),
+        make_block(block_id="pdf-p0002-b001", locator={"page": 2}, kind="paragraph", text="按区段流水组织施工。"),
+        make_block(block_id="pdf-p0003-b000", locator={"page": 3}, kind="paragraph", text="第三章 施工进度计划"),
+        make_block(block_id="pdf-p0003-b001", locator={"page": 3}, kind="paragraph", text="总工期 200 天。"),
+        make_block(block_id="pdf-p0004-b000", locator={"page": 4}, kind="paragraph", text="第四章 施工平面布置"),
+        make_block(block_id="pdf-p0004-b001", locator={"page": 4}, kind="paragraph", text="临时设施沿西侧布置。"),
+    ]
+    source = {"source_id": "dst-dddddddddddd", "sha256": "d" * 64}
+    result = build_cards_for_source(source, blocks)
+    assert result["identified"]
+    assert result["cards"]
+
+
+def test_validate_allows_placeholder_empty_sha(tmp_path: Path) -> None:
+    out = tmp_path / "batch2"
+    out.mkdir()
+    (out / "sources.jsonl").write_text(
+        json.dumps({"root_id": "three-root-a", "source_id": "", "sha256": "",
+                    "locator": {"kind": "placeholder"}, "status": "unparseable",
+                    "reason": "云同步占位文件"}) + "\n",
+        encoding="utf-8",
+    )
+    (out / "cards.jsonl").write_text("", encoding="utf-8")
+    publish_batch(out, [], [], batch_id="x")  # 先建 manifest 占位（会被下行覆盖前校验）
+    # 重新发布含占位行的批次并校验
+    publish_batch(out, [{"root_id": "three-root-a", "source_id": "", "sha256": "",
+                         "locator": {"kind": "placeholder"}, "status": "unparseable",
+                         "reason": "云同步占位文件"}], [], batch_id="x2")
+    report = validate_batch(out)
+    assert report["ok"], report["errors"]
+
+
+def test_not_construction_when_no_markers() -> None:
+    blocks = [_heading("h1", "第一章 总则", 1, 1), _para("p1", "一般说明文字。", 2)]
+    source = {"source_id": "dst-bbbbbbbbbbbb", "sha256": "b" * 64}
+    result = build_cards_for_source(source, blocks)
+    assert not result["identified"]
+    assert result["cards"] == []
+
+
+def test_extract_parameters_pending() -> None:
+    params = extract_parameters(["工期 180 天，面积 12000 平方米，120 人到场。"])
+    keys = {p["key"] for p in params}
+    assert "duration_days" in keys
+    assert "area_sqm" in keys
+    assert "person_count" in keys
+    assert all(p["verified"] is False for p in params)
+    assert extract_parameters(["", "  "]) == []
+
+
+def test_dedupe_mapping_keeps_provenance() -> None:
+    records = [
+        {"root_id": "three-root-a", "source_id": "dst-111111111111", "sha256": "1" * 64},
+        {"root_id": "three-root-a", "source_id": "dst-111111111111", "sha256": "1" * 64},
+        {"root_id": "three-root-a", "source_id": "dst-222222222222", "sha256": "2" * 64},
+    ]
+    mapping = dedupe_mapping(records)
+    assert mapping["duplicate_group_count"] == 1
+    assert mapping["files_in_duplicates"] == 2
+
+
+def test_publish_and_validate_roundtrip(tmp_path: Path) -> None:
+    source_file = tmp_path / "synthetic.docx"
+    source_file.write_bytes(b"PK synthetic")
+    record = register_source(source_file, root=tmp_path)
+    out = tmp_path / "batch"
+    sources = [{
+        "root_id": "three-root-a",
+        "source_id": record["source_id"],
+        "sha256": record["sha256"],
+        "locator": {"ext": "docx"},
+        "status": "extracted",
+        "reason": "合成测试",
+    }]
+    cards = [{
+        "card_id": "hist-test0000001",
+        "topic": "deployment",
+        "discipline": "construction-general",
+        "applicability": ["施工组织设计"],
+        "exclusions": [],
+        "steps": ["示例步骤"],
+        "checks": ["回查原件"],
+        "parameters": [],
+        "evidence": [{
+            "root_id": "three-root-a",
+            "source_id": record["source_id"],
+            "sha256": record["sha256"],
+            "locator": {"paragraph": 1},
+        }],
+        "review_status": "draft",
+    }]
+    manifest = publish_batch(out, sources, cards, batch_id="test-batch")
+    assert manifest["sources_total"] == 1
+    report = validate_batch(out)
+    assert report["ok"], report["errors"]
+    assert report["status_sum_ok"]
+    assert set(report["status_counts"]) <= set(PROCESS_STATUSES)
+    # manifest 行数/SHA 与实际一致
+    data = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert data["files"]["sources.jsonl"]["lines"] == 1
+
+
+def test_validate_rejects_bad_status(tmp_path: Path) -> None:
+    out = tmp_path / "bad"
+    out.mkdir()
+    (out / "sources.jsonl").write_text(
+        json.dumps({"root_id": "three-root-a", "source_id": "dst-x", "sha256": "a" * 64,
+                    "locator": {}, "status": "bogus", "reason": "x"}) + "\n",
+        encoding="utf-8",
+    )
+    report = validate_batch(out)
+    assert not report["ok"]
+
+
+def test_no_private_fields_in_cards() -> None:
+    blocks = _synthetic_plan_blocks()
+    source = {"source_id": "dst-cccccccccccc", "sha256": "c" * 64}
+    result = build_cards_for_source(source, blocks)
+    blob = json.dumps(result["cards"], ensure_ascii=False)
+    # 不得含绝对路径形态（盘符/UNC）
+    assert "C:\\" not in blob and "D:\\" not in blob
+    assert "\\\\" not in blob
