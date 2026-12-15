@@ -70,6 +70,9 @@ def _syn_drill():
         "observed": "输出涂刷顺序与首遍检查项",
         "benefit": "减少漏检,统一检查口径",
         "baseline": "无卡片时仅凭经验列项",
+        "reviewer": "合成复核人",
+        "reviewed_at": "2026-12-15T00:00:00+08:00",
+        "source_support": {"source_id": "dst-syn", "block_id": "dst-syn#p1#b01"},
     }
 
 
@@ -187,6 +190,34 @@ def test_verify_reused_drill_for_other_candidate_rejected():
     row = verify_candidate(cand, drill=foreign)
     assert row["decision"] == "needs_review"
     assert "drill_candidate_mismatch" in row["reasons"]
+
+
+def test_unreviewed_and_template_drills_never_verified():
+    # 未逐条复核(无复核人/时间/支撑)与批量模板演练一律降级(S82续修)
+    cand = {
+        "id": "f003-z", "type": "framework", "title": "合成框架三",
+        "summary": "合成步骤说明三", "source_id": "dst-syn", "page_id": "dst-syn#p2",
+        "page_no": 2, "block_id": "dst-syn#p2#b01", "chapter": "合成章",
+        "signals": {"procedure": True}, "missing_conditions": [],
+    }
+    base = _syn_drill()
+    base["source_support"] = {"source_id": "dst-syn", "block_id": "dst-syn#p2#b01"}
+    no_rev = dict(base)
+    no_rev.pop("reviewer")
+    row = verify_candidate(cand, drill=no_rev)
+    assert row["decision"] == "needs_review"
+    assert "drill_unreviewed" in row["reasons"]
+    tpl = dict(base)
+    tpl["expected"] = "输出:适用条件、步骤、检查项、待核清单(与上下文一致)"
+    tpl["observed"] = tpl["expected"]
+    row2 = verify_candidate(cand, drill=tpl)
+    assert row2["decision"] == "needs_review"
+    assert "drill_template_reused" in row2["reasons"]
+    wrong_support = dict(base)
+    wrong_support["source_support"] = {"source_id": "dst-other", "block_id": "dst-syn#p2#b01"}
+    row3 = verify_candidate(cand, drill=wrong_support)
+    assert row3["decision"] == "needs_review"
+    assert "drill_source_mismatch" in row3["reasons"]
 
 
 def test_page_coverage_continuous_flag():

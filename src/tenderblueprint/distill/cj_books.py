@@ -390,9 +390,11 @@ def _has_complete_locator(candidate: dict) -> bool:
 def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
     """逐候选演练必须可核验：新输入、预期、实际、增益四项齐全且预期=实际。
 
-    禁止只凭摘要或全局开关通过 V2/V3。drill 结构：
-    {input, expected, observed, benefit, baseline}，四项与 expected==observed。
-    若 drill 带 candidate_id，必须与候选 id 一致（复用他人演练即伪证，拒）。
+    S82 续修：批量模板演练（expected 与多条共用同一句式）与未逐条
+    复核的演练不算数。drill 结构：
+    {input, expected, observed, benefit, baseline, reviewer, reviewed_at,
+     source_support}，四项齐全、expected==observed、复核人与时间与
+    原文支撑定位在场；带 candidate_id 时须与候选一致（防复用伪证）。
     """
     if not isinstance(drill, dict):
         return False, "drill_missing"
@@ -406,7 +408,32 @@ def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
         return False, "drill_expected_observed_mismatch"
     if "baseline" not in drill:
         return False, "drill_baseline_missing"
+    if not str(drill.get("reviewer") or "").strip():
+        return False, "drill_unreviewed"
+    if not str(drill.get("reviewed_at") or "").strip():
+        return False, "drill_unreviewed"
+    support = drill.get("source_support") or {}
+    if not isinstance(support, dict) or not support.get("source_id") or not support.get("block_id"):
+        return False, "drill_no_source_support"
+    if candidate is not None:
+        if str(support.get("source_id")) != str(candidate.get("source_id") or ""):
+            return False, "drill_source_mismatch"
+        if str(support.get("block_id")) != str(candidate.get("block_id") or ""):
+            return False, "drill_source_mismatch"
     return True, ""
+
+
+# 批量模板指纹：expected 与 benefit 同句跨候选复用即判定未逐条复核。
+_TEMPLATE_FINGERPRINTS = {
+    "输出:适用条件、步骤、检查项、待核清单(与上下文一致)",
+}
+
+
+def drill_template_reused(drill: dict | None) -> bool:
+    """演练 expected 命中批量模板指纹即视为模板生成、未逐条复核。"""
+    if not isinstance(drill, dict):
+        return False
+    return str(drill.get("expected") or "").strip() in _TEMPLATE_FINGERPRINTS
 
 
 def verify_candidate(candidate: dict, *, drill: dict | None = None) -> dict:
@@ -430,6 +457,8 @@ def verify_candidate(candidate: dict, *, drill: dict | None = None) -> dict:
     if ctype == "counter-example":
         reasons.append("boundary_support_not_executable")
     drill_ok, drill_reason = _valid_drill(drill, candidate)
+    if drill_template_reused(drill):
+        drill_ok, drill_reason = False, "drill_template_reused"
     if not drill_ok:
         reasons.append(drill_reason)
     executable_type = ctype in ("framework", "principle", "procedure", "calculation", "troubleshooting")
@@ -594,6 +623,7 @@ __all__ = [
     "VERSION",
     "CjBooksError",
     "_valid_drill",
+    "drill_template_reused",
     "extract_candidates",
     "inventory_snapshot",
     "overview_rows",
