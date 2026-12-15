@@ -316,6 +316,73 @@ def test_run_batch_signature_and_extraction_wiring(tmp_path: Path) -> None:
     assert hb.DEFAULT_EXTRACT_TIMEOUT_SECONDS == 120.0
     # 宽泛捕获不得吞掉签名错误：参数缺失时 NameError 会落入 except Exception
     # 登记 unparseable；本断言保证参数存在后该路径不成立（成功件走 extracted）。
+    assert hb.CHECKPOINT_SAVE_EVERY == 1
+
+
+def test_run_batch_isolated_extracted_positive(tmp_path: Path) -> None:
+    """隔离合成正例：真实执行 run_batch，断言至少一件 extracted 且有卡。
+
+    合成根内放一份最小 DOCX（经 python-docx 生成，含施组章节），
+    配置指向该根，真实走子进程超时提取、九专题识别与发布；
+    断言 sources 含 extracted、无全批 unparseable 误判、cards 非空。
+    不读真实私有根、不联网。
+    """
+    pytest.importorskip("docx")
+    from docx import Document
+
+    import tenderblueprint.distill.history_batch as hb
+
+    root = tmp_path / "root"
+    root.mkdir()
+    doc_path = root / "synthetic-plan.docx"
+    doc = Document()
+    for heading, para in [
+        ("第一章 工程概况", "本工程建筑面积 12000 平方米，工期 180 天，共 3 号楼。"),
+        ("第二章 施工组织设计与总体部署", "按先地下后地上顺序组织穿插施工，劳动力高峰 120 人。"),
+        ("第三章 施工进度计划与资源计划", "计划 2026年1月1日 开工，总工期 180 天。"),
+        ("第四章 施工平面布置", "现场临时设施沿东侧布置，塔吊位于中间。"),
+        ("第五章 质量保证措施与安全生产", "建立三级质量检查制度，开展安全教育。"),
+    ]:
+        level = 1 if heading.startswith("第一") else 2
+        doc.add_heading(heading, level=level)
+        doc.add_paragraph(para)
+    doc.save(str(doc_path))
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({
+        "version": 1,
+        "roots": [{
+            "id": "three-root-a",
+            "path": str(root),
+            "enabled": True,
+            "allowed_formats": ["docx", "pdf", "txt"],
+        }],
+    }), encoding="utf-8")
+    out = tmp_path / "history-positive"
+    public = hb.run_batch(
+        root_id="three-root-a",
+        config_path=cfg,
+        out_dir=out,
+        batch_id="positive-batch",
+    )
+    # 至少一件成功提炼，无 extract_timeout，且未把全批误判为 unparseable。
+    assert public["status_counts"]["extracted"] >= 1, public
+    assert public["cards_total"] >= 1, public
+    assert public.get("extract_timeout", 0) == 0, public
+    assert public["validate_ok"] is True, public
+    batch_dir = out / "positive-batch"
+    from tenderblueprint.distill.history_extract import validate_batch
+
+    report = validate_batch(batch_dir)
+    assert report["ok"], report["errors"]
+    sources = [json.loads(ln) for ln in (batch_dir / "sources.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    statuses = [r.get("status") for r in sources]
+    assert "extracted" in statuses, statuses
+    # 成功正例不得被宽泛捕获误登记为提取失败。
+    reasons = " ".join(str(r.get("reason") or "") for r in sources)
+    assert "提取失败" not in reasons, reasons
+    cards = [json.loads(ln) for ln in (batch_dir / "cards.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert cards, "发布卡片不得为空"
 
 
 def test_no_private_fields_in_cards() -> None:
