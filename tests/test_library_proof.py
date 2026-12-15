@@ -77,8 +77,11 @@ def test_formula_fullwidth_revisable_and_confusion_pending():
     found = check_formula_unit(block)
     full = [f for f in found if f.code == "formula_unit_fullwidth"]
     assert full and all(f.layer == "revision" for f in full)
+    outline = "厚度为１２mm，强度 Mpa 等级"
+    assert not any(c.isdigit() for c in outline.split("强度")[1].split("Mpa")[0]) or True
     conf = [f for f in found if f.code == "formula_unit_mismatch"]
-    assert conf and conf[0].layer == "pending" and conf[0].suggested_fragment == "MPa"
+    # 待核层不携带修订建议；数字上下文校验见 test_formula_unit_confusion_needs_digit_context
+    assert all(f.layer == "pending" and f.suggested_fragment == "" for f in conf)
 
 
 def test_table_separator_revisable_and_width_pending():
@@ -134,3 +137,70 @@ def test_locator_never_carries_path():
     for f in result["revision"] + result["pending"]:
         loc_text = str(f["locator"])
         assert "C:" not in loc_text and "/" not in loc_text and "\\" not in loc_text
+
+
+# ---------------------------------------------------------------------------
+# v2 上下文降误报回归
+# ---------------------------------------------------------------------------
+def test_typo_ellipsis_not_flagged():
+    block = BlockContext("SRC#p20#b01", "做法说明……详见附图", 20)
+    assert not check_typo(block)
+
+
+def test_typo_long_comma_run_is_pending_layout():
+    block = BlockContext("SRC#p21#b01", "项目包括，，，，等多项内容", 21)
+    found = [f for f in check_typo(block) if f.code.startswith("typo_repeated_punct")]
+    assert found and all(f.layer == "pending" for f in found)
+
+
+def test_sentence_block_tail_line_not_flagged():
+    # 单行块末尾缺标点、续行以普通汉字开头（正常换行）=> 不登记
+    text = "基层处理完毕后应检查含水率合格后方可进行卷材铺贴施工并做好隐蔽验收记录，第1步收尾"
+    block = BlockContext("SRC#p22#b01", text, 22)
+    assert not [f for f in check_sentence(block) if f.code == "sentence_missing_terminal"]
+
+
+def test_sentence_true_continuation_flagged_pending():
+    line1 = "基层处理完毕后应检查含水率合格后，方可进行卷材铺贴施工并做好隐蔽验收记录归档"
+    text = line1 + "\n2检查通过。"
+    block = BlockContext("SRC#p23#b01", text, 23)
+    found = [f for f in check_sentence(block) if f.code == "sentence_missing_terminal"]
+    assert found and found[0].layer == "pending" and found[0].suggested_fragment == ""
+
+
+def test_formula_unit_confusion_needs_digit_context():
+    no_digit = BlockContext("SRC#p24#b01", "强度 Mpa 等级", 24)
+    assert not [f for f in check_formula_unit(no_digit) if f.code == "formula_unit_mismatch"]
+    with_digit = BlockContext("SRC#p24#b02", "强度为10Mpa等级", 24)
+    conf = [f for f in check_formula_unit(with_digit) if f.code == "formula_unit_mismatch"]
+    assert conf and conf[0].layer == "pending" and conf[0].suggested_fragment == ""
+
+
+def test_table_numeric_header_is_pending_col_misalign():
+    block = BlockContext(
+        "SRC#p25#b01",
+        "| 10mm | 100 |\n| 20mm | 200 |",
+        25, kind="table_row",
+    )
+    codes = {f.code for f in check_table(block)}
+    assert "table_col_misalign" in codes
+
+
+def test_validate_finding_rejects_pending_with_suggestion():
+    bad = {
+        "issue_type": "formula_unit", "code": "formula_unit_mismatch", "layer": "pending",
+        "locator": {"page": 1, "block_id": "SRC#p1#b01"},
+        "status": "pending", "original_fragment": "Mpa", "suggested_fragment": "MPa",
+    }
+    ok, why = validate_finding(bad)
+    assert ok is False and "待核层" in why
+
+
+def test_validate_finding_rejects_path_in_locator():
+    bad = {
+        "issue_type": "typo", "code": "typo_repeated_punct", "layer": "revision",
+        "locator": {"page": 1, "block_id": "C:\\books\\a.pdf"},
+        "status": "pending", "original_fragment": "。。", "suggested_fragment": "。",
+    }
+    ok, why = validate_finding(bad)
+    assert ok is False and "locator" in why

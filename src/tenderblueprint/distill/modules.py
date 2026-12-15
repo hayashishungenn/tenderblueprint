@@ -214,7 +214,10 @@ def _canonical_numbers_units(text: str) -> tuple[list[str], set[str]]:
         ch = translated[idx]
         if ch.isdigit():
             match = _NUMBER_RE.match(translated, idx)
-            assert match is not None
+            if match is None:
+                # 上标/下标等非 ASCII 数字字形（如 r²、m²）：无数值语义，跳过
+                idx += 1
+                continue
             numbers.append(_format_number(match.group(0)))
             idx = match.end()
             hit = _unit_at(idx)

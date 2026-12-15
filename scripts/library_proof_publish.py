@@ -4,16 +4,17 @@
 - 输入：s28 清册 blocks（native_ok 原生文字层）+ s38 队列 review 页
   response（已识别文本）。不渲染页图、不调 Ollama、不碰 OCR 队列/计划/
   检查点，254 页落库与 2003 页待续原样保留。
-- 逐册逐章：每册按 toc_entries 的 physical_page 归属章节；native 页取其
-  blocks，review 页取队列 response 文本作为一个文本块。留验 16 页零接触
-  （held.json 内 page_id 全部跳过）。
+- 逐册逐章（v2 上下文校对）：42 册各自以目录页索引归属章节；块按
+  阅读顺序拼接做上下文断句与重复判定；native 页取其 blocks，review
+  页取队列 response 文本按行分块。留验 16 页零接触（held.json 内
+  page_id 在载入与聚合两处跳过）。
 - 校对：library_proof.proof_blocks 五类校对；修订层(revision)明确错误、
-  待核层(pending)歧义，按页码+块 ID 保留依据。
+  待核层(pending)歧义（不携带修订建议），按页码+块 ID 保留依据。
 - 发布：写私有 s66-s72/books/<batch>/{revision.jsonl,pending.jsonl,chapters.jsonl,
   manifest.json}，原子发布 + 回读校验；仓内只回脱敏计数与结论。
 
 用法：
-    uv run python scripts/library_proof_publish.py --batch b1-proof
+    uv run python scripts/library_proof_publish.py --batch b2-proof
     uv run python scripts/library_proof_publish.py --dry-run
 """
 from __future__ import annotations
@@ -92,10 +93,36 @@ def _load_review_texts(base: Path, held: set[str]) -> dict[str, str]:
     return out
 
 
+def _review_line_blocks(sid: str, pno: int, text: str) -> list[dict]:
+    """review 页整页文本按非空行分块，序号即行序，便于跨行上下文判定。"""
+    out = []
+    ordinal = 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        ordinal += 1
+        out.append({
+            "block_id": f"{sid}#p{pno}#b{ordinal:02d}",
+            "text": line,
+            "page_no": pno,
+            "kind": "paragraph",
+            "ordinal": ordinal,
+            "chapter": "",
+        })
+    return out
+
+
 def collect_chapters(base: Path, held: set[str], review: dict[str, str]) -> list[dict]:
-    """按册/章聚合可用文本块。返回章节清单（含块上下文），不含原文落盘。"""
+    """按册/章聚合可用文本块。返回章节清单（含块上下文），不含原文落盘。
+
+    v2：章节归属用每册目录索引（bisect），块按阅读顺序排序，review 页
+    按行分块；留验页在聚合层再次跳过（载入层已跳过，双保险）。
+    """
     inv = json.loads((base / "book-workspace" / "s28" / "inventory.json").read_text(encoding="utf-8"))
     books = {str(b["source_id"]): b for b in inv.get("books") or []}
+    toc_index: dict[str, tuple[list[int], list[str]]] = {
+        sid: _chapter_index(b.get("toc_entries") or []) for sid, b in books.items()
+    }
     groups: dict[tuple[str, str], list[dict]] = {}
     for page in inv.get("pages") or []:
         pid = str(page.get("page_id"))
@@ -105,13 +132,9 @@ def collect_chapters(base: Path, held: set[str], review: dict[str, str]) -> list
         book = books.get(sid)
         if book is None:
             continue
-        chapter = ""
-        toc = book.get("toc_entries") or []
         pno = int(page.get("page_no") or 0)
-        # 最近的不超过本页的目录项作为章节
-        candidates = [t for t in toc if isinstance(t.get("physical_page"), int) and t["physical_page"] <= pno]
-        if candidates:
-            chapter = str(max(candidates, key=lambda t: t["physical_page"]).get("title") or "")
+        pages_idx, titles_idx = toc_index.get(sid, ([], []))
+        chapter = _chapter_of(pno, pages_idx, titles_idx)
         status = page.get("status")
         if status == "native_ok":
             for blk in page.get("blocks") or []:
@@ -130,62 +153,118 @@ def collect_chapters(base: Path, held: set[str], review: dict[str, str]) -> list
                     "chapter": chapter,
                 })
         elif status == "ocr_pending" and pid in review:
-            key = (sid, chapter)
-            groups.setdefault(key, []).append({
-                "block_id": f"{sid}#p{pno}#b01",
-                "text": review[pid],
-                "page_no": pno,
-                "kind": "paragraph",
-                "ordinal": 1,
-                "chapter": chapter,
-            })
+            for row in _review_line_blocks(sid, pno, review[pid]):
+                row["chapter"] = chapter
+                groups.setdefault((sid, chapter), []).append(row)
     chapters = []
     for (sid, chapter), blocks in sorted(groups.items()):
+        blocks.sort(key=lambda b: (b["page_no"], b["ordinal"], b["block_id"]))
+        book = books.get(sid) or {}
         chapters.append({
             "source_id": sid,
-            "root_id": next((b.get("root_id") for b in books.values() if str(b.get("source_id")) == sid), ""),
+            "root_id": str(book.get("root_id") or ""),
             "chapter": chapter,
             "blocks": blocks,
         })
     return chapters
 
 
+def _book_context_blocks(chapters_for_book: list[dict]) -> list[dict]:
+    """同一册内按阅读顺序拼接相邻块文本，供跨块上下文断句判定。
+
+    拼接只发生在运行器内存中，结果仍按原块拆回。表格式块（table_row
+    或含 |）不参与拼接，避免把表格行误拼成自然句。
+    """
+    blocks: list[dict] = []
+    for ch in chapters_for_book:
+        for b in ch["blocks"]:
+            blocks.append({**b, "chapter": ch["chapter"], "root_id": ch["root_id"],
+                           "source_id": ch["source_id"]})
+    blocks.sort(key=lambda b: (b["page_no"], b["ordinal"], b["block_id"]))
+    out: list[dict] = []
+    buf: list[dict] = []
+    def flush():
+        if not buf:
+            return
+        joined = "\n".join(x["text"] for x in buf)
+        first = buf[0]
+        out.append({
+            "block_id": first["block_id"],
+            "text": joined,
+            "page_no": first["page_no"],
+            "kind": first["kind"],
+            "ordinal": first["ordinal"],
+            "chapter": first["chapter"],
+            "root_id": first["root_id"],
+            "source_id": first["source_id"],
+            "merged_block_ids": [x["block_id"] for x in buf],
+        })
+        buf.clear()
+    for b in blocks:
+        if b["kind"] == "table_row" or "|" in b["text"]:
+            flush()
+            out.append({**b, "merged_block_ids": [b["block_id"]]})
+        else:
+            buf.append(b)
+    flush()
+    return out
+
+
 def run_proof(chapters: list[dict]) -> dict:
-    """对所有章节跑校对，返回发布数据与脱敏统计。"""
+    """对所有章节跑校对，返回发布数据与脱敏统计。
+
+    v2 上下文口径：按册拼接相邻块后逐块校对，块末尾行不再登记；
+    重复判定在册级 seen 内进行。拼接文本仅在本机内存，不落盘。
+    """
     revisions: list[dict] = []
     pendings: list[dict] = []
     chapter_rows: list[dict] = []
-    seen: dict[str, tuple[str, int]] = {}
     agg_by_type: Counter = Counter()
     agg_by_code: Counter = Counter()
     per_root: Counter = Counter()
+    by_book: dict[str, list[dict]] = {}
     for ch in chapters:
+        by_book.setdefault(ch["source_id"], []).append(ch)
+    book_chapter_counts: Counter = Counter()
+    for sid, book_chapters in by_book.items():
+        ctx_blocks = _book_context_blocks(book_chapters)
         ctxs = [BlockContext(
             block_id=b["block_id"], text=b["text"], page_no=b["page_no"],
-            kind=b["kind"], ordinal=b["ordinal"], chapter=ch["chapter"],
-        ) for b in ch["blocks"]]
+            kind=b["kind"], ordinal=b["ordinal"], chapter=b["chapter"],
+        ) for b in ctx_blocks]
         result = proof_blocks(ctxs, cross_block_duplicate=True)
+        block_index = {b["block_id"]: b for b in ctx_blocks}
+        per_chapter: dict[str, dict[str, int]] = {
+            ch["chapter"]: {"revision": 0, "pending": 0} for ch in book_chapters
+        }
         for f in result["revision"] + result["pending"]:
             ok, why = validate_finding(f)
             if not ok:
                 raise RuntimeError(f"校对发现契约校验失败: {why} ({f.get('code')})")
+            src = block_index.get(f["block_id"]) or {}
             row = dict(f)
-            row["root_id"] = ch["root_id"]
-            row["source_id"] = ch["source_id"]
-            row["chapter"] = ch["chapter"]
+            row["root_id"] = src.get("root_id", "")
+            row["source_id"] = sid
+            row["chapter"] = src.get("chapter", "")
             # 修订层/待核层分开
             (revisions if f["layer"] == "revision" else pendings).append(row)
             agg_by_type[f["issue_type"]] += 1
             agg_by_code[f["code"]] += 1
-            per_root[ch["root_id"]] += 1
-        chapter_rows.append({
-            "root_id": ch["root_id"],
-            "source_id": ch["source_id"],
-            "chapter": ch["chapter"],
-            "block_count": len(ch["blocks"]),
-            "revision_count": len(result["revision"]),
-            "pending_count": len(result["pending"]),
-        })
+            per_root[row["root_id"]] += 1
+            key = row["chapter"]
+            if key in per_chapter:
+                per_chapter[key][f["layer"]] += 1
+                book_chapter_counts[sid] += 0
+        for ch in book_chapters:
+            counts = per_chapter.get(ch["chapter"], {"revision": 0, "pending": 0})
+            chapter_rows.append({
+                "root_id": ch["root_id"],
+                "source_id": sid,
+                "chapter": ch["chapter"],
+                "block_count": len(ch["blocks"]),
+                "revision_count": counts["revision"],
+                "pending_count": counts["pending"],
+            })
     return {
         "revision": revisions,
         "pending": pendings,
@@ -204,7 +283,7 @@ def run_proof(chapters: list[dict]) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--batch", default="b2-proof", help="私有子目录名")
+    parser.add_argument("--batch", default="b2-proof", help="私有子目录名（默认沿用 b2-proof 批次名）")
     parser.add_argument("--base", type=Path, default=None)
     parser.add_argument("--dry-run", action="store_true", help="只统计不写盘（脱敏计数）")
     args = parser.parse_args(argv)
@@ -234,6 +313,12 @@ def main(argv=None) -> int:
             "revision.jsonl": {k: rev_info[k] for k in ("rows", "bytes", "sha256")},
             "pending.jsonl": {k: pen_info[k] for k in ("rows", "bytes", "sha256")},
             "chapters.jsonl": {k: ch_info[k] for k in ("rows", "bytes", "sha256")},
+        },
+        # 供 C 组融合发现：aux_layers 显式声明层归属（字典形态，文件名不受约定限制）；
+        # chapters.jsonl 为覆盖表，不作 aux 层声明。
+        "aux_layers": {
+            "revision": "revision.jsonl",
+            "pending": "pending.jsonl",
         },
         "gaps": [
             "ocr_frozen_checkpoint_preserved",
