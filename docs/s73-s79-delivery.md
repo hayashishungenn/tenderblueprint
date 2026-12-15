@@ -18,14 +18,14 @@
 
 ## 整合与验收
 
-- 顺序：A 先行、B 随后；每路合入后跑受影响测试与合入树全量非 OCR 回归，核对 `origin/main` 祖先关系，再复核推送。
-- 整合 Bundle 指向 `out/仓颉蒸馏/integrated`；同义能力按任务合并，保留多来源与稳定 `capability_id`，建立 `also_read`、术语别名、反例与冲突表，对照原 42 类逐类列缺口。旧 323 张候选仅作比较，不重复计数。每个 active 能力恰好一个去向。
-- 首批四任务（屋面防水、脚手架、暖通调试、进度资源）按可得证据如实报告；留验独立性不满足时明确报告阻塞，不以合成通过代替真实盲验。
-- 编译入口默认合计不超过 8；仅在私有隔离目录试装。主 Skill 只提交通用路由与无库降级说明，不写真实来源路径或正文。
+- 顺序：A 先行、B 随后（8e14881、a2d37ee 加空 Bundle 增量 824cafe），每路合入后跑受影响测试；main 独立复核清册数字与交接结构后生成整合预览，未跳序、未代写任一支文件。
+- 整合预览结果（脱敏）：ready 为真；history 为 validated，books 为 validated_empty。42 类对账为 history_only 5 类、joint_support 0 类、book_only 0 类、gap 37 类。首批四任务中屋面防水、暖通调试、进度资源有 active 能力支持，脚手架 missing，已列缺口，不以关键词模板伪造覆盖。语义合并候选分组 0 组（无同义重叠达阈值），冲突表 5 条为单来源并列待核，保留双方适用范围，项目要求与有效补遗优先。
+- 整合私有输出指向 `out/仓颉蒸馏/integrated`；预览写入 `preview.json`（仅结构与脱敏统计，不含私有正文）。每个 active 能力恰好一个去向由 Bundle 校验保证。旧 323 张候选仅作比较，不重复计数。
+- 编译入口默认合计不超过 8；仅在私有隔离目录试装。主 Skill 只提交通用路由与无库降级说明，不写真实来源路径或正文。A 路 9 卡已由本路原生 compile 验证通过（0 错误 0 警告）；B 路空数组按仓颉 schema minItems 拒绝原生 compile，整合层以空结果口径交付，待有 verified 能力后再实编。DIGEST 与回退步骤见 `out/仓颉蒸馏/integrated`（私有目录，不入 Git）。
 
 ## 断点
 
-- main 共享层与合成验收：完成。`tests/test_cangjie_common.py` 6 例、整合层 `tests/test_cangjie_integrate.py` 2 例全过；主 Skill 已接入仓颉 Bundle 路由名称（`SKILL.md` 路由行与 `book-cards.md` §仓颉 Bundle），仓外 wheel 1,482,524 字节安装后 `doctor` 与共享 API 调用通过。已提交推送至 main（e819297、d5c6354、3cd8ce4）。
-- A 路私有批次：工作树已落盘 `cj_history_inventory/extract/bundle`、`scripts/cj_history_run.py`、`tests/test_cj_history.py`、`docs/s73-cj-history.md`（未提交）。main 只读核对接口入口存在，未读私有正文、未代跑私有批次。待 A 路提交交接包（含 `sources.jsonl`、`coverage.jsonl`、`manifest.json`、Bundle 与 evidence）后合入。
-- B 路私有批次：工作树已落盘 `cj_books`、`cj_books_bundle`、`scripts/cj_books_run.py`、`tests/test_cj_books.py`（未提交）。待 B 路交接后按 A、B 顺序合入，留验 16 页跳过、隔离 2,257 页不进有效能力在合入校验中复核。
-- 整合编译与最终验收：`cangjie_integrate.integration_preview` 已备好（两路校验通过后生成 42 类对账、首批四任务状态、合并候选与冲突表）。A/B 合入后执行整合编译（`--purpose workflow --output auto --yes`，入口 ≤8）、`validate_skill_pack.py`、触发与输出评测，以及受影响测试与全量非 OCR 回归；失败退回改卡或降级，缺输出计入分母。
+- main 共享层与合成验收：完成。`tests/test_cangjie_common.py` 6 例、整合层 `tests/test_cangjie_integrate.py` 2 例全过；主 Skill 已接入仓颉 Bundle 路由名称（`SKILL.md` 路由行与 `book-cards.md` §仓颉 Bundle），仓外 wheel 1,482,524 字节安装后 `doctor` 与共享 API 调用通过。已提交推送至 main。
+- A 路（8e14881）：已合入。1,787 份全量实跑（ok 1,739、纯图 46、排除 2，重复 65 只提规范件）；候选 39,530 条，结构类 9 卡验证通过并经原生 compile（0 错误 0 警告），语义改写类 8 条进 needs-review 未冒充通过（本机无文本模型）。回归 6 过 1 跳过（隔离环境 7 过）；geometry 5 例缺 shapely 与 install 1 例 junction 为存量环境失败。人工待核为语义候选文本模型演练与逐页签认，留验独立性不满足独立盲验。
+- B 路（a2d37ee 加 824cafe）：已合入。42 册与 18,822 页对账差值 0、每册 pdf-page 连续 42/42；留验 16 与隔离 2,257 已排除。候选 214,675 条，三重验证 verified 0、reference 48,740、needs_review 165,935，空 Bundle 交付不编造。b2-proof 修订 5,959 与待核 20,717 命中 835/897 且全待核不采信。四任务语义验证需本地授权核验，信号层不冒充；逐页视觉与专家签认待办。
+- 整合验收：预览 ready（A validated、B validated_empty）。42 类中 history_only 5、gap 37；首批四任务脚手架 missing。受影响测试（cj_history、cj_books、cj_books_run、共享、整合共 25 例含 1 跳过）全过。整合编译以 A 路 9 卡原生 compile 为准（复合 Bundle 含 B 空数组时按 minItems 拒绝，以空结果口径交付）。全量非 OCR 回归待合入树后执行；失败退回改卡或降级，缺输出计入分母。

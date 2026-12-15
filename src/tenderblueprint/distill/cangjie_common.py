@@ -480,11 +480,9 @@ def validate_bundle(
         else:
             report["schema_checked"] = checked
             if is_declared_empty:
-                filtered = [
-                    e
-                    for e in schema_errors
-                    if "capabilities" in e and "too short" in e.lower()
-                ]
+                # jsonschema 的 minItems 文案随版本变化（too short /
+                # should be non-empty），按路径 capabilities 过滤更稳。
+                filtered = [e for e in schema_errors if e.startswith("schema:capabilities:")]
                 schema_errors = [e for e in schema_errors if e not in filtered]
                 if filtered:
                     report["schema_empty_note"] = "capabilities minItems 为空数组专用项，已单独标注"
