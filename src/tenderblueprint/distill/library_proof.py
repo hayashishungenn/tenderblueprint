@@ -4,8 +4,9 @@
 - 只消费本机已有书籍文本上下文：s28 清册 blocks（原生文字层）与 s38
   队列 review 页 response（已识别文本）。不读取或渲染页图，不调用 OCR，
   不启动/恢复任何识别进程，既有 OCR 检查点原样保留。
-- 单页单块逐项校对，按页码+块 ID 保留依据（locator 只含页号/块号/序号，
-  不含真实路径、文件名、正文原文）。
+- 逐册逐章上下文校对：同一册内以阅读顺序拼接相邻块，断句与重复在
+  块间上下文判定；表格按块内行序核对列宽与表头。按页码+块 ID 保留
+  依据（locator 只含页号/块号/序号，不含真实路径、文件名、正文原文）。
 - 结果分两层：``revision`` 明确错误（确定性可判、可给出修订文本），
   ``pending`` 歧义（无法唯一定夺，保留原文不动），均写入独立的校对产物，
   不改动原文，供既定蒸馏流程（book_cards / library_exchange）作为输入。
@@ -18,13 +19,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass
 
 from .modules import normalize_text
 
-PROOF_VERSION = "s69-proof/1"
+PROOF_VERSION = "s69-proof/2"
 
 ISSUE_TYPO = "typo"                 # 错漏字
 ISSUE_DUPLICATE = "duplicate"       # 重复
@@ -36,6 +38,8 @@ ISSUE_TYPES = (
 )
 
 # 分类：明确错误（revision） vs 歧义（pending）
+# v2 收紧误报：重复标点按字符与重复长度分层，长重复与版式连接形态只入待核；
+# 断句缺终止标点仅在有真续接上下文时登记，块末尾行不再登记。
 REVISABLE_CODES = {
     "dup_block_exact",
     "dup_sentence_exact",
@@ -47,6 +51,7 @@ REVISABLE_CODES = {
 PENDING_CODES = {
     "typo_unknown_char",
     "typo_suspect_char",
+    "typo_repeated_punct_layout",
     "dup_near",
     "sentence_missing_terminal",
     "sentence_long_no_break",
@@ -68,6 +73,32 @@ _FULLWIDTH_PUNCT = str.maketrans({
 _SENTENCE_END = "。！？；.!?;"
 _CHINESE_PUNCT = "，。、；：！？（）《》“”‘’【】"
 _SUSPECT_CHARS = set("�□")  # 替换符、方框缺字
+# 省略号「……」是合法标点，不属于重复标点错误
+_ELLIPSIS = "……"
+
+# 续接上下文：行首字符类别（决定跨行断句是否成立）
+_CONT_BAD = set("，。、；：！？）】”’》")
+_CONT_DIGIT_OR_LOWER = frozenset()
+
+
+def _is_continuation(first: str) -> bool:
+    """下一行首字是否表明上一行未结束（小写拉丁/数字续行）。"""
+    if not first:
+        return False
+    return first.isdigit() or (first.isalpha() and first.islower())
+
+
+def _is_punct_start(first: str) -> bool:
+    return first in _CONT_BAD
+
+
+def _is_list_like(text: str) -> bool:
+    """多字段并列/目录式行：顿号链或逗号链占比高，视为版式连接而非错标点。"""
+    if not text:
+        return False
+    dun = text.count("、")
+    comma = text.count("，") + text.count(",")
+    return dun >= 2 or (dun >= 1 and comma >= 2)
 
 # 单位归一（与 book_quality._UNITS 对齐的常用子集，仅用于比对）
 _UNIT_CANON = {
@@ -162,6 +193,14 @@ def _mk(block: BlockContext, issue_type: str, code: str, detail: str,
 # ---------------------------------------------------------------------------
 # 1. 错漏字（typo）
 # ---------------------------------------------------------------------------
+# 重复标点分层判据（v2）：省略号豁免；恰好重复 2 次且标点为句末/分号典型误写时
+# 入修订层；重复 >=3 次、顿号/逗号链等版式形态只入待核层。
+def _repeated_punct_layer(ch: str, run_len: int, text: str, start: int, end: int) -> str:
+    if run_len == 2 and ch in "。；：！？" and not _is_list_like(text):
+        return "revision"
+    return "pending"
+
+
 def check_typo(block: BlockContext) -> list[Finding]:
     findings: list[Finding] = []
     text = block.text
@@ -172,13 +211,25 @@ def check_typo(block: BlockContext) -> list[Finding]:
                 "发现替换符/方框缺字，无法唯一确定原字，保留原文待人工对照",
                 start=idx, end=idx + 1,
             ))
-    # 连续重复标点（如 "。。" "，，"）属明确错误，可给出修订建议
-    for m in re.finditer(r"([。，、；：])\1+", text):
-        findings.append(_mk(
-            block, ISSUE_TYPO, "typo_repeated_punct",
-            "连续重复标点，建议合并为单个标点",
-            start=m.start(), end=m.end(), suggested=m.group(1),
-        ))
+    for m in re.finditer(r"([。，、；：！？])\1+", text):
+        frag = m.group(0)
+        if frag == _ELLIPSIS or frag.startswith(_ELLIPSIS) and len(frag) == 2:
+            continue
+        run_len = len(frag)
+        ch = m.group(1)
+        layer = _repeated_punct_layer(ch, run_len, text, m.start(), m.end())
+        if layer == "revision":
+            findings.append(_mk(
+                block, ISSUE_TYPO, "typo_repeated_punct",
+                "连续重复标点，建议合并为单个标点",
+                start=m.start(), end=m.end(), suggested=ch,
+            ))
+        else:
+            findings.append(_mk(
+                block, ISSUE_TYPO, "typo_repeated_punct_layout",
+                "重复标点形态疑似版式连接或目录链，保留原文待人工确认",
+                start=m.start(), end=m.end(),
+            ))
     return findings
 
 
@@ -242,23 +293,42 @@ def check_sentence(block: BlockContext) -> list[Finding]:
     # 表格类块不做断句检查（行由单元格构成，非自然句）
     if block.kind == "table_row" or "|" in text:
         return findings
-    # 行末缺终止标点（较长自然语言行）：仅对足够长的正文行报，避免标题/图注/短块误报
     if block.kind in ("heading", "caption", "figure", "image"):
         return findings
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
         stripped = line.rstrip()
-        # 至少 20 字且含逗号/顿号，才视为完整陈述句候选
-        if (len(stripped) >= 20 and ("，" in stripped or "," in stripped or "、" in stripped)
-                and stripped and stripped[-1] not in _SENTENCE_END and stripped[-1] not in _CHINESE_PUNCT):
-            idx = text.rfind(stripped)
-            pos = idx + len(stripped) - 1 if idx >= 0 else len(text) - 1
+        if not stripped:
+            continue
+        if not (len(stripped) >= 20 and ("，" in stripped or "," in stripped or "、" in stripped)):
+            continue
+        if stripped[-1] in _SENTENCE_END or stripped[-1] in _CHINESE_PUNCT:
+            continue
+        # v2 上下文判据：行末缺标点只在「确有续行且续接关系可判」时登记；
+        # 块内最后一行、续行无法判定、续行以普通汉字开头（正常换行）均不登记。
+        if i + 1 >= len(lines):
+            continue
+        nxt = lines[i + 1].lstrip()
+        if not nxt:
+            continue
+        first = nxt[0]
+        pos = text.find(stripped)
+        if pos < 0:
+            pos = len(text) - len(stripped)
+        pos = pos + len(stripped) - 1
+        if _is_continuation(first):
             findings.append(_mk(
                 block, ISSUE_SENTENCE, "sentence_missing_terminal",
-                "较长正文行末缺终止标点；无法排除 OCR 噪声，断句待人工确认",
+                "行末缺终止标点且下一行以小写/数字续接，断句待人工确认",
                 start=pos, end=pos + 1,
             ))
-    # 断句：标点紧跟换行后接小写/数字/汉字但前段未结束；典型断裂 "。\nXXX" 视为正常，
-    # 这里只标"逗号或顿号后直接换行且下一行以句末标点开头"这类明显错位 -> revision
+        elif _is_punct_start(first):
+            findings.append(_mk(
+                block, ISSUE_SENTENCE, "sentence_missing_terminal",
+                "行末缺终止标点且下一行以标点开头，断句待人工确认",
+                start=pos, end=pos + 1,
+            ))
+    # 断句错位：逗号/顿号后换行即出现句末标点 -> revision（明确错误）
     m = re.search(r"[,，、]\s*\n\s*[。！？；]", text)
     if m:
         findings.append(_mk(
@@ -286,25 +356,32 @@ def _fullwidth_translate(text: str) -> str:
 def check_formula_unit(block: BlockContext) -> list[Finding]:
     findings: list[Finding] = []
     text = block.text
-    # 全角数字/括号/运算符出现在数字或公式上下文：明确可归一 -> revision
-    if re.search(r"[０-９]", text):
-        for m in re.finditer(r"[０-９]", text):
-            findings.append(_mk(
-                block, ISSUE_FORMULA_UNIT, "formula_unit_fullwidth",
-                "公式/数值中出现全角数字，建议归一为半角",
-                start=m.start(), end=m.end(), suggested=m.group(0).translate(_FULLWIDTH_DIGITS),
-            ))
-    # 单位形近误写：仅在明确的易混候选上登记待核，避免"年版/图示/混凝土"等误报
+    # 全角数字出现在数字或公式上下文：明确可归一 -> revision。
+    # 全角标点（括号/运算符）在中文排版中合法，不登记；仅全角数字登记修订。
+    for m in re.finditer(r"[０-９]", text):
+        findings.append(_mk(
+            block, ISSUE_FORMULA_UNIT, "formula_unit_fullwidth",
+            "公式/数值中出现全角数字，建议归一为半角",
+            start=m.start(), end=m.end(), suggested=m.group(0).translate(_FULLWIDTH_DIGITS),
+        ))
+    # 单位形近误写：仅在明确的易混候选上登记待核，避免"年版/图示/混凝土"等误报；
+    # 拉丁大小写变体（Mpa/kn/KG 类）须紧邻数字上下文才登记，避免术语误报。
+    # 待核层不携带修订建议（_mk 不传 suggested），疑似词保留在 detail 中。
     for wrong, right in _UNIT_CONFUSIONS.items():
         start = 0
         while True:
             idx = text.find(wrong, start)
             if idx < 0:
                 break
+            if wrong.isascii() and wrong.isalpha():
+                before = text[max(0, idx - 2):idx]
+                if not any(c.isdigit() for c in before):
+                    start = idx + len(wrong)
+                    continue
             findings.append(_mk(
                 block, ISSUE_FORMULA_UNIT, "formula_unit_mismatch",
                 f"单位形近误写候选，疑似应为 {right}，保留原文待人工确认",
-                start=idx, end=idx + len(wrong), suggested=right,
+                start=idx, end=idx + len(wrong),
             ))
             start = idx + len(wrong)
     return findings
@@ -326,6 +403,18 @@ def _table_rows(text: str) -> list[list[str]]:
     return rows
 
 
+def _is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(re.fullmatch(r":?-{3,}:?", c or "-") for c in cells)
+
+
+def _numeric_header_suspect(row: list[str]) -> bool:
+    """首行以数字/单位开头且无表头语义时，疑似表头行与数据行错位（交界）。"""
+    if not row:
+        return False
+    first = row[0].strip()
+    return bool(first) and (first[0].isdigit() or first[0] in "０１２３４５６７８９")
+
+
 def check_table(block: BlockContext) -> list[Finding]:
     if block.kind != "table_row" and "|" not in block.text:
         return []
@@ -334,13 +423,13 @@ def check_table(block: BlockContext) -> list[Finding]:
     if len(rows) < 1:
         return findings
     widths = [len(r) for r in rows]
-    # 存在 Markdown 分隔行：明确表格，缺失分隔行时建议补（revision）
-    has_sep = any(re.fullmatch(r":?-{3,}:?", c or "-") for line in block.text.splitlines()
-                  for c in line.strip().strip("|").split("|") if line.strip().startswith("|"))
+    # 明确表格且缺表头分隔行 -> revision；仅单行残片不登记（交界未定）
+    has_sep = any(_is_separator_row([c.strip() for c in line.strip().strip("|").split("|")])
+                  for line in block.text.splitlines() if line.strip().startswith("|"))
     if len(rows) >= 2 and not has_sep:
         findings.append(_mk(
             block, ISSUE_TABLE, "table_header_row_separator",
-            "表格缺表头分隔行，建议补夺回 Markdown 分隔行",
+            "表格缺表头分隔行，建议补 Markdown 分隔行",
             end=min(len(block.text), 24), suggested="|---|",
         ))
     # 列数不一致：歧义（无法判断应以哪行为准）-> pending
@@ -348,6 +437,13 @@ def check_table(block: BlockContext) -> list[Finding]:
         findings.append(_mk(
             block, ISSUE_TABLE, "table_row_width_mismatch",
             f"表格各行单元格数不一致（{sorted(set(widths))}），错位归属待核",
+            end=min(len(block.text), 24),
+        ))
+    # 表头交界：首行疑似数据行（数字开头）且其后行不是分隔行 -> pending
+    if len(rows) >= 2 and _numeric_header_suspect(rows[0]):
+        findings.append(_mk(
+            block, ISSUE_TABLE, "table_col_misalign",
+            "表格首行疑似数据行而非表头，表头与数据行交界待核",
             end=min(len(block.text), 24),
         ))
     return findings
@@ -407,10 +503,15 @@ def validate_finding(finding: dict) -> tuple[bool, str]:
     loc = finding.get("locator")
     if not isinstance(loc, dict) or not loc.get("page") or not loc.get("block_id"):
         return False, "locator 缺页码或块 ID"
+    loc_blob = json.dumps(loc, ensure_ascii=False)
+    if "C:\\" in loc_blob or "LOCALAPPDATA" in loc_blob or ".pdf" in loc_blob.lower():
+        return False, "locator 含真实路径或文件名（原文保护）"
     if finding.get("status") not in ("pending", "reviewed", "rejected"):
         return False, "status 非法"
     if len(str(finding.get("original_fragment", ""))) > 24 or len(str(finding.get("suggested_fragment", ""))) > 24:
         return False, "片段超过 24 字上限（原文保护）"
+    if finding.get("layer") == "pending" and str(finding.get("suggested_fragment") or ""):
+        return False, "待核层不得携带修订建议（两层分开）"
     return True, ""
 
 
