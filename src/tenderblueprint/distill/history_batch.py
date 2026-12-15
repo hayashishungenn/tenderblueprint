@@ -14,6 +14,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
+import threading
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -35,6 +37,11 @@ from .sources import source_id_for_sha256
 
 BATCH_VERSION = "1.0.0"
 DEFAULT_ROOT_ID = "three-root-a"
+# 单件提取超时（秒）：大部件（如数百 MB 的 pptx/pdf）在全量 OCR 展开后
+# 会长时间占满单核且工作集膨胀，超时即登记 unparseable 跳过并保留原因，
+# 不让单件拖死整批。可用 keyword ``extract_timeout_seconds`` 覆盖。
+DEFAULT_EXTRACT_TIMEOUT_SECONDS = 120.0
+CHECKPOINT_SAVE_EVERY = 1
 
 
 def _now() -> str:
@@ -124,6 +131,33 @@ def _save_checkpoint(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
+def _extract_with_timeout(path: Path, root_path: Path, timeout: float) -> dict:
+    """在守护线程中提取单件，超时抛 TimeoutError。
+
+    纯 Python 提取无法被信号/线程强杀，超时后守护线程继续后台运行至自
+    然结束（结果丢弃）；主线程立即登记跳过并继续后续件，不让大部件
+    （数百 MB 的 pptx/pdf 经 python-pptx/pdfplumber 展开后可占数 GB
+    工作集、单核满载数分钟）拖死整批。守护线程在进程退出时被终止。
+    """
+    result_q: queue.Queue = queue.Queue(maxsize=1)
+
+    def _target() -> None:
+        try:
+            result_q.put(("ok", extract_structure(path, root=root_path)))
+        except Exception as exc:  # noqa: BLE001 - 异常回传主线程登记
+            result_q.put(("err", exc))
+
+    worker = threading.Thread(target=_target, daemon=True, name="history-extract")
+    worker.start()
+    try:
+        kind, payload = result_q.get(timeout=timeout)
+    except queue.Empty:
+        raise TimeoutError(f"extract timeout {timeout:.0f}s") from None
+    if kind == "err":
+        raise payload
+    return payload
+
+
 def run_batch(
     *,
     root_id: str = DEFAULT_ROOT_ID,
@@ -135,6 +169,7 @@ def run_batch(
     only_exts: tuple[str, ...] | None = None,
     extract_limit_pages: int | None = None,
     holdout_freeze: Path | str | None = None,
+    extract_timeout_seconds: float = DEFAULT_EXTRACT_TIMEOUT_SECONDS,
 ) -> dict:
     """只读扫描 A 根并逐件定状态/提炼，发布一批并返回脱敏汇总。
 
@@ -170,7 +205,7 @@ def run_batch(
 
     def _maybe_save(force: bool = False) -> None:
         nonlocal _since_save
-        if force or _since_save >= 50:
+        if force or _since_save >= CHECKPOINT_SAVE_EVERY:
             _save_checkpoint(checkpoint_path, checkpoint)
             _since_save = 0
 
@@ -240,9 +275,15 @@ def run_batch(
             sources.append(row); done[rel] = row; _since_save += 1; summary["scanned_pending_b"] += 1; summary["processed"] += 1
             continue
 
-        # 可提取格式（pdf/docx/pptx/xlsx/txt 等）：走统一结构提取
+        # 可提取格式（pdf/docx/pptx/xlsx/txt 等）：走统一结构提取（单件超时跳过，防大部件卡死整批）
         try:
-            extracted = extract_structure(path, root=root_path)
+            extracted = _extract_with_timeout(path, root_path, extract_timeout_seconds)
+        except TimeoutError:
+            summary["extract_timeout"] += 1
+            row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
+                   "status": "unparseable", "reason": f"单件提取超过 {extract_timeout_seconds:.0f}s 已跳过（守护线程后台继续，进程退出即终止），保留待后续大文件专项处理"}
+            sources.append(row); done[rel] = row; _since_save += 1; summary["unparseable"] += 1; summary["processed"] += 1
+            continue
         except Exception as exc:  # noqa: BLE001 - 单件失败不阻断整批，显式登记
             row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
                    "status": "unparseable", "reason": f"提取失败（{type(exc).__name__}）"}
@@ -328,6 +369,7 @@ def run_batch(
         "resumed": summary.get("resumed", 0),
         "skipped_ext": summary.get("skipped_ext", 0),
         "holdout_excluded": summary.get("holdout_excluded", 0),
+        "extract_timeout": summary.get("extract_timeout", 0),
         "status_counts": {s: summary.get(s, 0) for s in PROCESS_STATUSES},
         "sources_total": len(sources),
         "cards_total": len(cards),
@@ -341,4 +383,14 @@ def run_batch(
     return public
 
 
-__all__ = ["BATCH_VERSION", "DEFAULT_ROOT_ID", "_is_holdout_excluded", "default_private_out", "load_holdout_exclusions", "run_batch"]
+__all__ = [
+    "BATCH_VERSION",
+    "CHECKPOINT_SAVE_EVERY",
+    "DEFAULT_EXTRACT_TIMEOUT_SECONDS",
+    "DEFAULT_ROOT_ID",
+    "_extract_with_timeout",
+    "_is_holdout_excluded",
+    "default_private_out",
+    "load_holdout_exclusions",
+    "run_batch",
+]

@@ -242,6 +242,41 @@ def test_holdout_exclusion_matching(tmp_path: Path) -> None:
     assert empty["sha256"] == set()
 
 
+def test_extract_with_timeout_fast_path(monkeypatch) -> None:
+    import time as _time
+
+    import tenderblueprint.distill.history_batch as hb
+
+    def _fast(p, root=None):
+        return {"status": "ok", "blocks": []}
+
+    monkeypatch.setattr(hb, "extract_structure", _fast)
+    started = _time.monotonic()
+    out = hb._extract_with_timeout(Path("synthetic.docx"), Path("."), 30.0)
+    assert out["status"] == "ok"
+    assert _time.monotonic() - started < 5
+
+
+def test_extract_with_timeout_slow_file_skipped(monkeypatch) -> None:
+    import time as _time
+
+    import pytest as _pytest
+
+    import tenderblueprint.distill.history_batch as hb
+
+    def _slow(p, root=None):
+        _time.sleep(3)
+        return {"status": "ok", "blocks": []}
+
+    monkeypatch.setattr(hb, "extract_structure", _slow)
+    started = _time.monotonic()
+    with _pytest.raises(TimeoutError):
+        hb._extract_with_timeout(Path("big.pptx"), Path("."), 0.3)
+    # 必须在远小于慢提取总时长内返回，主线程不被大部件拖死
+    assert _time.monotonic() - started < 2.0
+    assert hb.CHECKPOINT_SAVE_EVERY == 1  # 每件落盘，单件卡死不丢整批进度
+
+
 def test_no_private_fields_in_cards() -> None:
     blocks = _synthetic_plan_blocks()
     source = {"source_id": "dst-cccccccccccc", "sha256": "c" * 64}
