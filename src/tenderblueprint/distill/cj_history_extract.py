@@ -256,30 +256,43 @@ def verify_candidate(
     进 needs_review，不以关键词命中冒充通过。
     """
     reasons: list[str] = []
-    # V1：来源锚点须落在该源行号范围内且源状态可用
+    # V1：来源身份、哈希与行号范围必须真实落在该记录内。行末上限直接用
+    # 记录行数，不做 max(行数, 候选行末) 自我放宽；3 行引用 900–999 必须失败。
+    source_mismatch = cand.source_id != record.source_id
     v1 = (
-        record.status == "ok"
-        and 1 <= cand.line_start <= cand.line_end <= max(record.line_count, cand.line_end)
+        not source_mismatch
+        and record.status == "ok"
+        and record.line_count > 0
+        and 1 <= cand.line_start <= cand.line_end <= record.line_count
         and bool(record.sha256)
     )
+    if source_mismatch:
+        reasons.append("来源错配：候选 source_id 与验证记录不一致")
     if not v1:
-        reasons.append("来源定位不充分：行号越界、源不可用或缺哈希")
+        reasons.append("来源定位不充分：行号越界、源不可用、行数为零或缺哈希")
     # V2：确定性可执行（结构核查类）或有文本模型做纸面演练
     deterministic_kinds = {"framework", "principle", "counter-example", "glossary"}
     v2 = cand.extractor in deterministic_kinds or has_text_model
     if not v2:
         reasons.append("无文本模型且非确定性结构动作，语义改写待模型演练后复核")
-    # V3：须能减少遗漏或统一口径（有明确核查动作与停用条件）
-    v3 = bool(cand.requires) and bool(cand.excludes)
-    if not v3:
+    # V3：须能减少遗漏或统一口径（有明确核查动作与停用条件）。
+    # 必填与禁用不能重叠：同一条件既要求命中又要求排除，契约自相矛盾。
+    overlap = sorted(set(cand.requires) & set(cand.excludes))
+    v3 = bool(cand.requires) and bool(cand.excludes) and not overlap
+    if not cand.requires or not cand.excludes:
         reasons.append("缺少可检查的任务增益：须登记前提与禁用条件")
-
+    if overlap:
+        reasons.append(f"前提与禁用条件重叠：{'、'.join(overlap)}")
     if v1 and v2 and v3:
         decision = DECISION_VERIFIED
+    elif overlap:
+        decision = DECISION_NEEDS_REVIEW
     elif cand.extractor == "case" and not has_text_model:
         decision = DECISION_NEEDS_REVIEW
+    elif source_mismatch or (not v1 and record.status == "excluded"):
+        decision = DECISION_REJECTED
     elif not v1:
-        decision = DECISION_REJECTED if record.status == "excluded" else DECISION_NEEDS_REVIEW
+        decision = DECISION_NEEDS_REVIEW
     elif cand.extractor in ("case", "glossary") and v1 and not v2:
         decision = DECISION_REFERENCE
     else:

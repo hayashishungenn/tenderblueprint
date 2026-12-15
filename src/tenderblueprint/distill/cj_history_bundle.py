@@ -82,31 +82,118 @@ def topic_title(topic: str) -> str:
     return _TOPIC_TITLE.get(topic, f"{topic}章节核查")
 
 
+# 专题差异化口径：结构提示 ≠ 真实工艺。每卡只承诺可定位核查，不承诺施工做法。
+_TOPIC_DETAIL: dict[str, dict[str, str]] = {
+    "进度资源": {
+        "focus": "进度条目与资源表在同一章节中的对应关系",
+        "inputs": "活动清单/资源峰值口径（项目库回填）",
+        "stop": "只有横道图图片、无活动编号或日期口径不一致时",
+        "output": "活动—资源对应表定位清单与缺口行号",
+    },
+    "流水施工": {
+        "focus": "施工段划分、流水节拍与穿插顺序的标题层级对应",
+        "inputs": "分段划分与节拍口径（项目库回填）",
+        "stop": "仅有口号式流水描述、无分段或顺序定位时",
+        "output": "分段顺序核查清单与不可定位段落行号",
+    },
+    "施工平面": {
+        "focus": "平面布置章节与临设/堆场定位的标题和图注对应",
+        "inputs": "现场尺寸与平面图定位（项目库回填）",
+        "stop": "纯平面图无文字说明或尺寸口径缺失时",
+        "output": "临设定位索引、缺图清单与待核尺寸行号",
+    },
+    "质量安全": {
+        "focus": "质量/安全检查项与验收记录在章节中的配对位置",
+        "inputs": "检查频次与验收口径（项目库和规范回填）",
+        "stop": "只有原则口号、无检查对象或记录字段时",
+        "output": "检查项—记录字段配对核查表与缺失行号",
+    },
+    "季节措施": {
+        "focus": "雨季/冬季/夏季措施与对应季节章节的配对定位",
+        "inputs": "季节窗口与气象口径（项目库回填）",
+        "stop": "季节名称有、正文措施与时间窗脱节时",
+        "output": "季节—措施配对清单与无正文季节行号",
+    },
+    "调试移交": {
+        "focus": "调试步骤、验收条件与移交清单的顺序对应",
+        "inputs": "系统调试范围与验收口径（项目库回填）",
+        "stop": "只有移交结论、无调试步骤或验收字段时",
+        "output": "调试—验收—移交链路定位清单与断点行号",
+    },
+    "屋面防水": {
+        "focus": "屋面防水构造层次、材料与检查项的同章对应",
+        "inputs": "构造层次与材料口径（项目库和规范回填）",
+        "stop": "只有材料名称、无层次/搭接/收口定位时",
+        "output": "构造层次同章核查清单、缺图节点与待核参数行号",
+    },
+    "脚手架": {
+        "focus": "脚手架搭设章节与安全检查、卸料平台定位的对应",
+        "inputs": "架体形式与安全口径（项目库和规范回填）",
+        "stop": "只有架体名称、无搭设顺序或检查定位时",
+        "output": "搭设—检查同章配对清单与待核构造行号",
+    },
+    "暖通调试": {
+        "focus": "风/水系统调试步骤与参数记录字段的同章对应",
+        "inputs": "系统范围与调试记录口径（项目库回填）",
+        "stop": "只有设备清单、无调试步骤或记录字段时",
+        "output": "调试步骤—记录字段配对清单与缺失行号",
+    },
+    "分部分项工艺": {
+        "focus": "分部/分项标题与工序步骤、检查项的同章对应",
+        "inputs": "工序划分与检查口径（项目库回填）",
+        "stop": "只有标题目录、无工序正文时",
+        "output": "工序—检查配对清单与无正文章节行号",
+    },
+    "施工部署": {
+        "focus": "总体部署章节与阶段划分、资源总控口径的对应",
+        "inputs": "阶段划分与总控口径（项目库回填）",
+        "stop": "只有部署标题、无阶段或资源定位时",
+        "output": "阶段—资源总控对应清单与待核行号",
+    },
+}
+_TOPIC_DETAIL_DEFAULT = {
+    "focus": "目标章节与相邻章节的对应关系",
+    "inputs": "章节口径与记录字段（项目库回填）",
+    "stop": "缺少可定位正文或口径不一致时",
+    "output": "结构核查清单与待核行号",
+}
+
+
+def topic_detail(topic: str) -> dict[str, str]:
+    return dict(_TOPIC_DETAIL.get(topic, _TOPIC_DETAIL_DEFAULT))
+
+
 def _card_body(cand: Candidate, record: SourceRecord, *, synthetic: bool) -> str:
-    """六段能力卡正文（无 frontmatter）。案例标来源或合成，数值不落地。"""
+    """六段能力卡正文（无 frontmatter）。案例标来源或合成，数值不落地。
+
+    结构提示卡：只承诺定位与配对核查，不写真实工艺、规范数值或项目承诺。
+    同一专题不再按首条候选统一套模板，检查重点、输入、停用与输出逐卡区分。
+    """
     topic = cand.task_topic
     title = topic_title(topic)
+    detail = topic_detail(topic)
     case_note = (
-        "合成演练：以虚构章节结构验证标题层级、表格跨度与行号定位动作；"
+        "合成演练：以虚构章节结构验证定位与配对动作；"
         "不冒充真实项目案例，数值一律待填变量。"
         if synthetic else
         f"来源案例锚点：{record.source_id} 第 {cand.line_start}–{cand.line_end} 行"
-        "（同章上下文回查；项目数值参数化，不直接套用旧项目参数）。"
+        "（仅作定位锚点；同章上下文回查，项目数值参数化，不直接套用旧项目参数）。"
     )
+    variables = cand.variables or ["（无占位变量，项目参数待回填）"]
     return "\n".join([
-        f"# {title}",
+        f"# {title}（结构提示）",
         "",
         "## R — 原文定位",
         "",
         f"- 来源：`{record.source_id}`，行号 {cand.line_start}–{cand.line_end}。",
-        "- 本卡不复制规范数值与旧项目承诺；原文数值一律转为待填变量，"
-        "引用限结构定位（标题层级、表图行号），正文回原文件核对。",
+        "- 本卡只提供结构定位，不复制规范数值、旧项目承诺或真实工艺步骤；"
+        "原文数值转为待填变量，正文回原文件核对。",
         "",
         "## I — 自述",
         "",
-        "在编制或复核同类章节时，先按标题层级与正文结构定位目标章节，"
-        "再以确定性脚本核查行号范围、表格跨度、图注位置与重复件，"
-        "最后把缺失前提列为待核问题交项目库回填，不带入猜测参数。",
+        f"本卡核查{topic}章节中「{detail['focus']}」是否同章可定位。"
+        "结论限结构提示（已定位/缺定位/口径待核），不评价施工做法是否正确。"
+        "真实工艺须以现行规范、项目要求与有效补遗另行核定。",
         "",
         "## A1 — 案例",
         "",
@@ -114,30 +201,29 @@ def _card_body(cand: Candidate, record: SourceRecord, *, synthetic: bool) -> str
         "",
         "## A2 — 未来触发",
         "",
-        f"- 何时调用：编制或复核「{topic}」章节、检查章节覆盖与表图定位时。",
-        "- 语言信号：章节名/专题名 + 核查/复核/检查；中英双写关键词见 Bundle intents。",
-        "- 何时停用：纯图无正文、仅目录标题、或项目参数未回填且涉及数值结论时。",
-        "- 与相邻能力区分：本卡只做结构与定位核查，不生成正文语义；"
+        f"- 何时调用：编制或复核「{topic}」章节，需要{detail['focus']}定位时。",
+        "- 语言信号：章节名/专题名 + 核查/复核/检查；关键词见 Bundle intents。",
+        f"- 何时停用：{detail['stop']}；或仅需真实工艺结论时先停用本卡转项目核定。",
+        "- 与相邻能力区分：本卡只做结构提示，不生成正文语义，不替代规范与人工签认；"
         "语义改写类候选进待核，不在本卡内完成。",
         "",
         "## E — 可执行步骤",
         "",
-        f"1. 输入契约：章节正文（文件级）+ 必填变量 {cand.variables or ['（无占位变量，项目参数待回填）']}；"
-        "缺文件或缺行号定位时停在待核，不猜值。",
+        f"1. 输入契约：章节正文（文件级）+ {detail['inputs']} + 必填变量 {variables}；"
+        "定位缺失或口径缺失时停在待核，不猜值。",
         "2. 按标题层级定位目标章节，记录行号范围；表格按跨行范围登记续页与重复表头。",
-        "3. 图仅保留定位行号；纯图无正文单列，不据图生成结论。",
-        "4. 输出契约：核查报告（章节覆盖、表图定位、重复件、待核清单）；"
-        "完成标准为每项结论可反查 source_id + 行号。",
+        f"3. 围绕「{detail['focus']}」逐项配对定位；图仅保留定位行号，纯图无正文单列。",
+        f"4. 输出契约：{detail['output']}；完成标准为每项结论可反查 source_id + 行号。",
         "5. 确定性动作由本地脚本复算（标题计数、表格跨度、内容哈希去重），"
         "脚本失败时整批退回，不输出半成品结论。",
         "",
         "## B — 边界",
         "",
-        "- 不搬用旧规范数值、旧工程工期/人数/承诺；数量、日期、人名一律待填。",
+        "- 本卡是结构提示，不是真实工艺：不搬用旧规范数值、旧工期/人数/承诺，数量与日期一律待填。",
         "- 不可辨公式、缺图单列；施工经验与书籍分歧时保留双方适用范围并列冲突。",
-        "- 项目要求与有效补遗优先于本卡的一般结构建议；知识验证不等于工程人工签认。",
+        "- 项目要求与有效补遗优先于本卡；知识验证不等于工程人工签认。",
         "",
-        f"<!-- capability_id: cap.cj-history.{topic_slug(topic)} rev:1 topic:{topic} -->",
+        f"<!-- capability_id: cap.cj-history.{topic_slug(topic)} rev:1 topic:{topic} kind:structure-hint -->",
         "",
     ])
 
@@ -193,26 +279,27 @@ def build_bundle(
         seen_topics.add(cand.task_topic)
         slug = topic_slug(cand.task_topic)
         gate = promotion_gate(_ver, cand, budget_left=0)
+        detail = topic_detail(cand.task_topic)
         capabilities.append({
             "capability_id": f"cap.cj-history.{slug}",
-            "revision": 1,
+            "revision": 2,
             "status": "active",
             "slug": slug,
-            "title": topic_title(cand.task_topic),
+            "title": f"{topic_title(cand.task_topic)}（结构提示）",
             "importance": "high",
             "importance_rationale": "任务书首批四类（进度资源等）与常用章节核查直接对应，"
                                   "遗漏将导致覆盖诊断缺口；重要性以任务映射而非自评给出",
-            "one_liner": f"按行号定位核查{cand.task_topic}章节结构、表图位置与重复件，输出可反查的覆盖报告",
+            "one_liner": f"定位{cand.task_topic}「{detail['focus']}」，输出结构提示清单（非真实工艺）",
             "intents": [f"{cand.task_topic}核查", f"{cand.task_topic}复核"],
             "keywords": [cand.task_topic, slug.replace("-", " "), "章节核查"],
             "also_read": [],
             "card": f"cards/{slug}.md",
             "resources": [],
             "frontmatter": {
-                "description": f"何时用：编制或复核{cand.task_topic}章节时。"
-                               f"何时不用：纯图无正文、仅目录标题、或需搬用旧项目数值时。"
+                "description": f"何时用：编制或复核{cand.task_topic}章节、需要{detail['focus']}定位时。"
+                               f"何时不用：{detail['stop']}；或需真实工艺/数值结论时。"
                                f"触发信号：{cand.task_topic}、章节核查、复核。",
-                "tags": [cand.task_topic],
+                "tags": [cand.task_topic, "structure-hint"],
             },
             "source_evidence": [{
                 "source_id": cand.source_id,
@@ -230,7 +317,10 @@ def build_bundle(
                 "line_end": cand.line_end,
                 "heading_count": len(record.headings),
             },
+            # 与主线约定：evidence 按 capability_id 关联，仅 review_status=verified
+            # 计入已复核覆盖；pending 仅审计定位，绝不当 verified 通过。
             "review_status": "pending",
+            "capability_kind": "structure-hint",
         })
 
     # also_read：同 Bundle 内相邻专题互链（稀疏，不硬造）
@@ -273,14 +363,19 @@ def build_bundle(
             "capabilities": capabilities,
         }
 
+    verified_evidence = [e for e in evidence if e.get("review_status") == "verified"]
     return {
         "bundle": bundle,
         "cards": cards,
         "evidence": evidence,
+        # 与主线约定分开计数：verified_evidence_count 只数已复核证据，
+        # capability_count 是结构提示卡数，不冒充语义能力通过数。
+        "verified_evidence_count": len(verified_evidence),
+        "capability_count": len(capabilities),
+        "verified_count": len(capabilities),
         "references": references,
         "needs_review": needs_review,
         "rejected": rejected,
-        "verified_count": len(capabilities),
         "candidate_count": len(candidates),
     }
 

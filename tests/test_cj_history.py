@@ -191,6 +191,73 @@ def test_pressure_four_task_types():
     assert extract_candidates("", empty_src) == []
 
 
+def test_v1_out_of_range_source_mismatch_overlap():
+    """S81 反例：3 行引用 900-999、来源错配、前提禁用重叠必须降级。"""
+    tiny = "第一行。\n第二行。\n第三行。\n"
+    rec = _rec("施组方案库/tiny.md", tiny)  # 仅 3 行
+    # 构造引用 900-999 的候选（恒假行末不得放行）
+    from tenderblueprint.distill.cj_history_extract import Candidate
+    bad = Candidate(
+        candidate_id="bad-range", extractor="framework", title="越界引用",
+        source_id=rec.source_id, line_start=900, line_end=999,
+        requires=["章节正文"], excludes=["纯图"], variables=[],
+        summary="反例", task_topic="屋面防水",
+    )
+    ver = verify_candidate(bad, rec, has_text_model=False)
+    assert ver.v1 is False
+    assert ver.decision != DECISION_VERIFIED
+
+    # 来源错配：候选属于另一源
+    other = _rec("施组方案库/other.md", SYNTH_MD)
+    mismatched = Candidate(
+        candidate_id="bad-src", extractor="framework", title="错配",
+        source_id=other.source_id, line_start=1, line_end=3,
+        requires=["章节正文"], excludes=["纯图"], variables=[],
+        summary="反例", task_topic="屋面防水",
+    )
+    ver2 = verify_candidate(mismatched, rec, has_text_model=False)
+    assert ver2.v1 is False
+    assert ver2.decision != DECISION_VERIFIED
+    assert any("错配" in r for r in ver2.reasons)
+
+    # 前提禁用重叠：同条件既必填又禁用
+    overlap = Candidate(
+        candidate_id="bad-overlap", extractor="framework", title="重叠",
+        source_id=rec.source_id, line_start=1, line_end=3,
+        requires=["章节正文", "同一条件"], excludes=["同一条件"], variables=[],
+        summary="反例", task_topic="屋面防水",
+    )
+    ver3 = verify_candidate(overlap, rec, has_text_model=False)
+    assert ver3.v3 is False
+    assert ver3.decision == DECISION_NEEDS_REVIEW
+
+
+def test_nine_cards_differentiated_and_pending_not_verified():
+    """九卡逐专题差异化；结构提示非真实工艺；pending 不计已复核。"""
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    vers = {c.candidate_id: verify_candidate(c, rec, has_text_model=False) for c in cands}
+    result = build_bundle(
+        records=[rec], candidates=cands, verifications=vers,
+        record_by_id={rec.source_id: rec}, synthetic=True,
+    )
+    bundle = result["bundle"]
+    assert bundle is not None
+    focuses = set()
+    for cap in bundle["capabilities"]:
+        body = result["cards"][cap["slug"]]
+        assert "结构提示" in body
+        assert "不是真实工艺" in body
+        assert "真实工艺须以现行规范" in body
+        # 每个专题应有其重点，不得九卡正文完全相同（去掉标题/锚点行后）
+        focuses.add(body.split("本卡核查")[1][:20] if "本卡核查" in body else body[:20])
+    assert len(focuses) >= 2 or len(bundle["capabilities"]) == 1
+    # pending 不得计入 verified_evidence
+    assert result["verified_evidence_count"] == 0
+    assert all(e["review_status"] == "pending" for e in result["evidence"])
+    assert all(e.get("capability_kind") == "structure-hint" for e in result["evidence"])
+
+
 def test_synthetic_full_pipeline(tmp_path):
     """合成全链路：临时语料 → run_batch → Bundle 落盘可被编译器读取。
 
