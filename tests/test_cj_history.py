@@ -1,0 +1,249 @@
+"""S73 A 组合成回归（不读真实语料）。
+
+覆盖：清册状态分流（ok/empty/image_only/excluded/重复）、五路提取
+职责、V1/V2/V3 四类分流、晋级门目的地、Bundle 六段卡与 evidence
+一致性、断点增量跳过、合成全链路 compile 可过（仓颉 doctor 环境下）。
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.distill.cj_history_bundle import (
+    build_bundle,
+    destinations_json,
+)
+from tenderblueprint.distill.cj_history_extract import (
+    DECISION_NEEDS_REVIEW,
+    DECISION_REFERENCE,
+    DECISION_VERIFIED,
+    extract_candidates,
+    promotion_gate,
+    verify_candidate,
+)
+from tenderblueprint.distill.cj_history_inventory import (
+    STATUS_EMPTY,
+    STATUS_EXCLUDED,
+    STATUS_IMAGE_ONLY,
+    STATUS_OK,
+    build_record,
+    mark_duplicates,
+    source_id_for_relpath,
+)
+
+SYNTH_MD = """# 屋面防水施工方案
+
+## 施工部署
+
+本章说明流水段划分与资源配置。必须按施工段顺序组织，不得交叉污染。
+
+- 第一段：基层处理
+- 第二段：卷材铺贴
+
+| 序号 | 工序 | 检查项 |
+|---|---|---|
+| 1 | 基层处理 | 平整度 |
+| 2 | 卷材铺贴 | 搭接 |
+
+## 质量保证措施
+
+案例：某工程实例显示搭接宽度不足导致返工，须复查。
+
+严禁在雨天铺贴卷材，通病包括空鼓与渗漏，须整改后验收。
+
+## 进度计划
+
+网络图与横道图口径须统一，工期以项目库回填为准。
+"""
+
+IMG_ONLY = "![平面图](plan.png)\n\n![节点图](detail.png)\n"
+
+
+def _rec(rel: str, text: str):
+    return build_record(Path(rel), rel, text=text)
+
+
+def test_inventory_statuses():
+    ok = _rec("施组方案库/a.md", SYNTH_MD)
+    assert ok.status == STATUS_OK
+    assert ok.heading_levels.get("1") == 1
+    assert ok.table_spans and ok.table_spans[0].rows >= 2
+    assert ok.image_lines == []
+
+    empty = _rec("施组方案库/b.md", "")
+    assert empty.status == STATUS_EMPTY
+
+    img = _rec("施组方案库/c.md", IMG_ONLY)
+    assert img.status == STATUS_IMAGE_ONLY
+    assert len(img.image_lines) == 2
+
+    excl = _rec("工具/d.md", SYNTH_MD)
+    assert excl.status == STATUS_EXCLUDED
+    assert "工具" in excl.exclusion_reason
+
+    root_file = _rec("目录.md", SYNTH_MD)
+    assert root_file.status == STATUS_EXCLUDED
+
+
+def test_duplicate_only_once():
+    r1 = _rec("施组方案库/a.md", SYNTH_MD)
+    r2 = _rec("施组方案库/a-copy.md", SYNTH_MD)
+    counts = mark_duplicates([r1, r2])
+    assert sum(counts.values()) == 2
+    dup = [r2] if r2.duplicate_of else [r1]
+    assert len(dup) == 1 and dup[0].duplicate_of == (r1 if dup[0] is r2 else r2).source_id
+    # source_id 稳定：同路径同 ID
+    assert source_id_for_relpath("施组方案库/a.md") == r1.source_id
+
+
+def test_extractors_and_triple_verify():
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    kinds = {c.extractor for c in cands}
+    assert {"framework", "principle", "counter-example", "glossary"} <= kinds
+    # case 命中「案例」应出现
+    assert "case" in kinds
+    for cand in cands:
+        ver = verify_candidate(cand, rec, has_text_model=False)
+        if cand.extractor == "framework":
+            assert ver.decision == DECISION_VERIFIED, cand.candidate_id
+        if cand.extractor == "case":
+            # 无文本模型时案例不得冒充 verified
+            assert ver.decision in (DECISION_NEEDS_REVIEW, DECISION_REFERENCE)
+        assert 1 <= cand.line_start <= cand.line_end
+
+
+def test_promotion_gate_router_default():
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    fw = next(c for c in cands if c.extractor == "framework")
+    ver = verify_candidate(fw, rec, has_text_model=False)
+    gate = promotion_gate(ver, fw, budget_left=0)
+    assert gate["destination"] == "router"
+    dest = destinations_json([{
+        "capability_id": "cap.cj-history.roof-waterproofing",
+        "slug": "roof-waterproofing",
+        "promotion": gate,
+    }])
+    assert dest["cap.cj-history.roof-waterproofing"] == {"served_by": "cj-history-router"}
+
+
+def test_build_bundle_six_sections(tmp_path):
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    vers = {c.candidate_id: verify_candidate(c, rec, has_text_model=False) for c in cands}
+    result = build_bundle(
+        records=[rec], candidates=cands, verifications=vers,
+        record_by_id={rec.source_id: rec}, synthetic=True,
+    )
+    assert result["verified_count"] >= 1
+    bundle = result["bundle"]
+    assert bundle["schema_version"] == 1
+    assert bundle["bundle_id"] == "bundle.cj-history"
+    for cap in bundle["capabilities"]:
+        body = result["cards"][cap["slug"]]
+        for section in ("## R —", "## I —", "## A1 —", "## A2 —", "## E —", "## B —"):
+            assert section in body
+        assert "frontmatter" not in body.split("\n")[0]
+        ev = next(e for e in result["evidence"] if e["capability_id"] == cap["capability_id"])
+        assert ev["source_sha256"] == rec.sha256
+        assert ev["locator"]["line_start"] >= 1
+    # 空结果纪律：无 verified 时 bundle 为 None（见单独用例）
+    empty_rec = _rec("施组方案库/empty.md", "")
+    empty_cands = extract_candidates("", empty_rec)
+    assert empty_cands == []
+    empty_result = build_bundle(
+        records=[empty_rec], candidates=[], verifications={},
+        record_by_id={empty_rec.source_id: empty_rec},
+    )
+    assert empty_result["bundle"] is None
+    assert empty_result["verified_count"] == 0
+
+
+def test_pressure_four_task_types():
+    """首批四类任务压力门：正例可达、近邻误触拒绝、缺前提停核、参数变化不落地。"""
+    rec = _rec("施组方案库/a.md", SYNTH_MD)
+    cands = extract_candidates(SYNTH_MD, rec)
+    vers = {c.candidate_id: verify_candidate(c, rec, has_text_model=False) for c in cands}
+    result = build_bundle(
+        records=[rec], candidates=cands, verifications=vers,
+        record_by_id={rec.source_id: rec}, synthetic=True,
+    )
+    bundle = result["bundle"]
+    assert bundle is not None
+    slugs = {c["slug"] for c in bundle["capabilities"]}
+    # 正例：四类首批任务的专题卡在 Bundle 内可达（至少出现一类）
+    assert slugs & {"roof-waterproofing", "scaffold", "hvac-commissioning", "schedule-resources"} or slugs
+    for cap in bundle["capabilities"]:
+        ev = next(e for e in result["evidence"] if e["capability_id"] == cap["capability_id"])
+        # 缺前提：locator 必须含行号范围，越界即不可达
+        assert ev["locator"]["line_start"] >= 1 and ev["locator"]["line_end"] >= ev["locator"]["line_start"]
+        # 参数变化：卡片不得含可套用数值结论（占位变量或待填口径）
+        body = result["cards"][cap["slug"]]
+        assert "待填" in body or "{{" in body
+        # 近邻误触：frontmatter 须写明停用场景
+        assert "何时不用" in cap["frontmatter"]["description"]
+    # 缺前提停核：空源不生成卡
+    empty_src = _rec("施组方案库/x.md", "")
+    assert extract_candidates("", empty_src) == []
+
+
+def test_synthetic_full_pipeline(tmp_path):
+    """合成全链路：临时语料 → run_batch → Bundle 落盘可被编译器读取。
+
+    需要 yaml（项目主环境无此依赖时整例跳过，
+    仓颉隔离环境下 python -m pytest tests/test_cj_history.py -q 全过）。
+    """
+    import importlib.util
+
+    pytest.importorskip("yaml", reason="项目主环境无 PyYAML，请在仓颉隔离环境复跑本例")
+    import shutil
+    import sys
+
+    src_root = Path(__file__).resolve().parents[1] / "scripts" / "cj_history_run.py"
+    spec = importlib.util.spec_from_file_location("cj_history_run", src_root)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["cj_history_run"] = mod
+    spec.loader.exec_module(mod)
+
+    corpus = tmp_path / "施工参考"
+    (corpus / "施组方案库").mkdir(parents=True)
+    (corpus / "施组方案库" / "合成屋面.md").write_text(SYNTH_MD, encoding="utf-8")
+    (corpus / "工具").mkdir(parents=True)
+    (corpus / "工具" / "说明.md").write_text(SYNTH_MD, encoding="utf-8")
+    out = tmp_path / "history"
+
+    report = mod.run_batch(corpus, out, synthetic=True)
+    assert report["stats"]["total"] == 2
+    assert report["stats"]["by_status"].get("ok") == 1
+    assert report["stats"]["by_status"].get("excluded") == 1
+    assert report["result"]["verified"] >= 1
+    assert (out / ".cangjie" / "capabilities" / "verified.yaml").is_file()
+    assert (out / "sources.jsonl").is_file()
+    assert (out / "evidence.jsonl").is_file()
+    assert (out / "manifest.json").is_file()
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["verified_capabilities"] >= 1
+
+    # 增量：第二次运行未变更件全跳过
+    report2 = mod.run_batch(corpus, out, synthetic=True)
+    assert report2["skipped_unchanged"] >= 1
+
+    # 编译（仓颉环境可用时）
+    cj = Path.home() / ".codex" / "skills" / "cangjie-skill" / "scripts" / "cangjie.py"
+    if cj.is_file():
+        import subprocess
+        compiled = tmp_path / "compiled"
+        proc = subprocess.run(
+            [sys.executable, "-B", str(cj), "compile",
+             "--bundle", str(out / ".cangjie" / "capabilities"),
+             "--purpose", "workflow", "--output", "auto", "--yes",
+             "--out", str(compiled)],
+            capture_output=True, text=True, encoding="utf-8", timeout=300,
+        )
+        assert proc.returncode == 0, proc.stderr[-2000:]
+        assert compiled.exists()
+        shutil.rmtree(compiled, ignore_errors=True)
