@@ -239,6 +239,31 @@ def remap_pdf_page_ids(books: list[dict], held: set[str], isolated: set[str], ba
     return _remap(held), _remap(isolated)
 
 
+def pdf_book_map(books: list[dict], base: Path) -> dict[str, str]:
+    """PDF source_id → Markdown source_id（册 stem 对齐），供 proof 册级对齐。"""
+    inv_path = base / "book-workspace" / "s28" / "inventory.json"
+    if not inv_path.is_file():
+        return {}
+    inv_books = json.loads(inv_path.read_text(encoding="utf-8")).get("books") or []
+
+    def _stem(rel) -> str:
+        name = Path(str(rel or "")).stem.lower()
+        name = re.sub(r"\.baiduyun$", "", name)
+        name = re.split(r"\.[^.]+$", name)[0] if "." in name else name
+        return re.sub(r"[\s\-_()（）\[\]【】]+", "", name)
+
+    by_stem: dict[str, list[dict]] = {}
+    for ib in inv_books:
+        s = _stem(ib.get("rel_path") or ib.get("file_name") or "")
+        if s:
+            by_stem.setdefault(s, []).append(ib)
+    mapping: dict[str, str] = {}
+    for book in books:
+        for ib in by_stem.get(_stem(book.get("rel_path") or ""), []):
+            mapping[str(ib.get("source_id"))] = str(book.get("source_id"))
+    return mapping
+
+
 def _atomic_json(path: Path, obj) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -258,7 +283,7 @@ def _atomic_md(path: Path, text: str) -> dict:
     return {"file": path.name, "bytes": len(text.encode("utf-8")), "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
-def run_pipeline(*, markdown_root: Path, out_root: Path, batch: str, base: Path | None, walkthrough_ok: bool = False, limit_books: int | None = None) -> dict:
+def run_pipeline(*, markdown_root: Path, out_root: Path, batch: str, base: Path | None, limit_books: int | None = None, drills: dict | None = None) -> dict:
     books, pages = collect_markdown_books(markdown_root)
     if limit_books is not None:
         keep = {b["source_id"] for b in books[:limit_books]}
@@ -273,10 +298,12 @@ def run_pipeline(*, markdown_root: Path, out_root: Path, batch: str, base: Path 
     blocks = usable_blocks(pages, books, held, isolated)
     candidates = extract_candidates(blocks)
     all_candidates = [r for rows in candidates.values() for r in rows]
-    decisions = [verify_candidate(c, walkthrough_ok=walkthrough_ok) for c in all_candidates]
+    drills = drills or {}
+    decisions = [verify_candidate(c, drill=drills.get(str(c.get("id")))) for c in all_candidates]
     by_id = {str(c.get("id")): c for c in all_candidates}
     verified = [d for d in decisions if d["decision"] == "verified"]
-    index = proof_index(rev_rows, pen_rows)
+    book_map = pdf_book_map(books, base) if base else {}
+    index = proof_index(rev_rows, pen_rows, book_map=book_map)
     pm = proof_matches(index, block_match_keys(blocks))
 
     out_dir = out_root / batch
@@ -289,13 +316,14 @@ def run_pipeline(*, markdown_root: Path, out_root: Path, batch: str, base: Path 
     files["coverage.jsonl"] = write_jsonl_atomic(out_dir / "coverage.jsonl", coverage)
     files["candidates.jsonl"] = write_jsonl_atomic(out_dir / "candidates.jsonl", all_candidates)
     files["verified.jsonl"] = write_jsonl_atomic(out_dir / "verified.jsonl", decisions)
+    # evidence 只按 capability_id 关联；review_status=verified 才计入覆盖（S82）。
     files["evidence.jsonl"] = write_jsonl_atomic(out_dir / "evidence.jsonl", [
         {
             "capability_id": d["id"],
             "source_id": d["source_id"],
             "source_sha256": next((b["sha256"] for b in books if b["source_id"] == d["source_id"]), ""),
             "locator": {"page": d["page_no"], "block_id": d["block_id"], "page_id": d["page_id"]},
-            "review_status": "pending",
+            "review_status": "verified" if d["decision"] == "verified" else "pending",
         }
         for d in decisions if d["decision"] in ("verified", "reference")
     ])
@@ -451,16 +479,19 @@ def main(argv=None) -> int:
     parser.add_argument("--out-root", type=Path, default=None)
     parser.add_argument("--base", type=Path, default=None, help="私有基础目录(held/s38/b2-proof),默认 LOCALAPPDATA 下 TenderBlueprint")
     parser.add_argument("--limit-books", type=int, default=None)
-    parser.add_argument("--walkthrough-ok", action="store_true", help="合成演练通过标记（真实批次禁止）")
+    parser.add_argument("--drills", type=Path, default=None, help="逐候选演练JSONL路径(可选;S82禁止总开关)")
     args = parser.parse_args(argv)
     local = os.environ.get("LOCALAPPDATA")
     base = args.base or ((Path(local) if local else Path.home()) / "TenderBlueprint")
+    drills = None
+    if args.drills is not None:
+        drills = {str(r.get("capability_id") or r.get("id")): r for r in _load_jsonl(args.drills) if isinstance(r, dict)}
     result = run_pipeline(
         markdown_root=args.markdown_root or _default_books_root(),
         out_root=args.out_root or _default_out_root(),
         batch=args.batch,
         base=base,
-        walkthrough_ok=bool(args.walkthrough_ok),
+        drills=drills,
         limit_books=args.limit_books,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))

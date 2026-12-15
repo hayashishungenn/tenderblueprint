@@ -387,27 +387,57 @@ def _has_complete_locator(candidate: dict) -> bool:
     return bool(candidate.get("source_id") and candidate.get("page_id") and candidate.get("page_no") and candidate.get("block_id"))
 
 
-def verify_candidate(candidate: dict, *, walkthrough_ok: bool = False) -> dict:
-    """三重验证（确定性口径）：来源定位 + 信号完整 + 纸面演练标记。
+def _valid_drill(drill, candidate: dict | None = None) -> tuple[bool, str]:
+    """逐候选演练必须可核验：新输入、预期、实际、增益四项齐全且预期=实际。
 
-    语义充分性无法由信号判定，一律 needs_review；仅结构完整且显式
-    walkthrough_ok 的合成候选可 verified（真实批次默认不传该标记）。
+    禁止只凭摘要或全局开关通过 V2/V3。drill 结构：
+    {input, expected, observed, benefit, baseline}，四项与 expected==observed。
+    若 drill 带 candidate_id，必须与候选 id 一致（复用他人演练即伪证，拒）。
+    """
+    if not isinstance(drill, dict):
+        return False, "drill_missing"
+    bound = str(drill.get("candidate_id") or "")
+    if bound and candidate is not None and bound != str(candidate.get("id") or ""):
+        return False, "drill_candidate_mismatch"
+    for key in ("input", "expected", "observed", "benefit"):
+        if not str(drill.get(key) or "").strip():
+            return False, f"drill_{key}_missing"
+    if str(drill["expected"]).strip() != str(drill["observed"]).strip():
+        return False, "drill_expected_observed_mismatch"
+    if "baseline" not in drill:
+        return False, "drill_baseline_missing"
+    return True, ""
+
+
+def verify_candidate(candidate: dict, *, drill: dict | None = None) -> dict:
+    """三重验证（S82 口径）：V1定位+V2逐候选演练+V3增益对照，缺一降级。
+
+    全局总开关已封堵（S82）：不再接受 walkthrough_ok 布尔放行。
+    verified 必须同时满足：定位完整、无缺失条件、可执行类型、
+    且 drill 四项可核验（新输入能完成任务、预期与实际一致、增益对照登记）。
+    其余按类型降为 reference/needs_review/rejected，逐项记理由。
     """
     v1 = _has_complete_locator(candidate)
     reasons: list[str] = []
     if not v1:
         reasons.append("V1_locator_incomplete")
-    if candidate.get("missing_conditions"):
-        reasons.append("missing_conditions:" + ",".join(str(x) for x in candidate["missing_conditions"]))
-    if candidate.get("type") in ("case", "term") and candidate.get("type") != "case":
+    missing = list(candidate.get("missing_conditions") or [])
+    if missing:
+        reasons.append("missing_conditions:" + ",".join(str(x) for x in missing))
+    ctype = str(candidate.get("type") or "")
+    if ctype in ("case", "term") and ctype != "case":
         reasons.append("support_only_not_executable")
-    if candidate.get("type") == "counter-example":
+    if ctype == "counter-example":
         reasons.append("boundary_support_not_executable")
-    v2 = bool(walkthrough_ok and v1 and not candidate.get("missing_conditions"))
-    v3 = bool(v2 and candidate.get("summary"))
+    drill_ok, drill_reason = _valid_drill(drill, candidate)
+    if not drill_ok:
+        reasons.append(drill_reason)
+    executable_type = ctype in ("framework", "principle", "procedure", "calculation", "troubleshooting")
+    v2 = bool(v1 and not missing and executable_type and drill_ok)
+    v3 = bool(v2 and str((drill or {}).get("benefit") or "").strip() and "baseline" in (drill or {}))
     if v1 and v2 and v3:
         decision = "verified"
-    elif candidate.get("type") in ("case", "term", "counter-example") and v1:
+    elif ctype in ("case", "term", "counter-example") and v1:
         decision = "reference"
     elif v1 and candidate.get("summary"):
         decision = "needs_review"
@@ -423,7 +453,8 @@ def verify_candidate(candidate: dict, *, walkthrough_ok: bool = False) -> dict:
         "block_id": candidate.get("block_id"),
         "chapter": candidate.get("chapter"),
         "signals": candidate.get("signals") or {},
-        "missing_conditions": list(candidate.get("missing_conditions") or []),
+        "missing_conditions": missing,
+        "drill": drill if isinstance(drill, dict) else None,
         "V1_source_sufficiency": v1,
         "V2_executability": v2,
         "V3_task_utility": v3,
@@ -444,13 +475,13 @@ def promotion_gate(verified_row: dict) -> dict:
     return {"destination": "promoted" if promoted else "router", "gate": gate, "notes": "B组默认router，晋级由main整合裁决"}
 
 
-def proof_index(revision_rows: list[dict], pending_rows: list[dict]) -> dict:
+def proof_index(revision_rows: list[dict], pending_rows: list[dict], *, book_map: dict[str, str] | None = None) -> dict:
     """b2-proof 对账索引：版本/定位计数，修订与待核均待核不采信。
 
-    匹配键用 (root_id, page_no, ordinal) 三元组，不用 source_id：
-    proof 的 source_id 来自 PDF 清册，Markdown 块用文件 SHA 派生的
-    另一组 ID，两者按根+页+块序对齐才可比。locator 缺 ordinal 时
-    跳过该条并在 gaps 中登记，不猜序号。
+    匹配键用 (book_key, page_no, ordinal)：book_key 由 book_map 将
+    PDF source_id 映射到 Markdown source_id（S82 防跨册混淆：不同册
+    同页同序不得碰撞）。未提供映射时退回 (root_key,page,ordinal)
+    并登记 gaps；locator 缺 ordinal 时跳过，不猜序号。
     """
     def _key(row: dict) -> tuple | None:
         loc = row.get("locator") or {}
@@ -458,7 +489,11 @@ def proof_index(revision_rows: list[dict], pending_rows: list[dict]) -> dict:
         ordinal = loc.get("ordinal") or row.get("ordinal")
         if page is None or ordinal is None:
             return None
-        return (_root_key(row.get("root_id")), int(page), int(ordinal))
+        src = str(row.get("source_id") or "")
+        book_key = (book_map or {}).get(src, "")
+        if not book_key:
+            book_key = _root_key(row.get("root_id"))
+        return (book_key, int(page), int(ordinal))
 
     def _build(rows: list[dict]) -> tuple[list[tuple], int]:
         keys: set[tuple] = set()
@@ -489,13 +524,21 @@ def proof_index(revision_rows: list[dict], pending_rows: list[dict]) -> dict:
 
 
 def block_match_keys(blocks: list[dict]) -> set[tuple]:
-    """可用块匹配键集：(root_key, page_no, ordinal)，与 proof_index 同口径。"""
+    """可用块匹配键集：每块同时登记册级键与根级回退键（兼容未映射口径）。
+
+    册级键 (source_id,page,ordinal) 防跨册混淆；根级键
+    (root_key,page,ordinal) 仅在 proof 未提供 book_map 时兜底，
+    两键并存时册级优先，计数以册级命中为准。
+    """
     keys: set[tuple] = set()
     for b in blocks:
         page = b.get("page_no")
         ordinal = b.get("ordinal")
+        src = str(b.get("source_id") or "")
         if page is None or not ordinal:
             continue
+        if src:
+            keys.add((src, int(page), int(ordinal)))
         keys.add((_root_key(b.get("root_id")), int(page), int(ordinal)))
     return keys
 
@@ -550,6 +593,7 @@ __all__ = [
     "PROMOTION_DESTINATIONS",
     "VERSION",
     "CjBooksError",
+    "_valid_drill",
     "extract_candidates",
     "inventory_snapshot",
     "overview_rows",
