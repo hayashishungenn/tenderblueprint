@@ -25,7 +25,7 @@
 
 ## 断点
 
-- main 共享层与合成验收：完成。
-- A 路私有批次：待接收。
-- B 路私有批次：待接收。
-- 整合编译与最终验收：A/B 合入后执行；失败退回改卡或降级，缺输出计入分母。
+- main 共享层与合成验收：完成。`tests/test_cangjie_common.py` 6 例、整合层 `tests/test_cangjie_integrate.py` 2 例全过；主 Skill 已接入仓颉 Bundle 路由名称（`SKILL.md` 路由行与 `book-cards.md` §仓颉 Bundle），仓外 wheel 1,482,524 字节安装后 `doctor` 与共享 API 调用通过。已提交推送至 main（e819297、d5c6354、3cd8ce4）。
+- A 路私有批次：工作树已落盘 `cj_history_inventory/extract/bundle`、`scripts/cj_history_run.py`、`tests/test_cj_history.py`、`docs/s73-cj-history.md`（未提交）。main 只读核对接口入口存在，未读私有正文、未代跑私有批次。待 A 路提交交接包（含 `sources.jsonl`、`coverage.jsonl`、`manifest.json`、Bundle 与 evidence）后合入。
+- B 路私有批次：工作树已落盘 `cj_books`、`cj_books_bundle`、`scripts/cj_books_run.py`、`tests/test_cj_books.py`（未提交）。待 B 路交接后按 A、B 顺序合入，留验 16 页跳过、隔离 2,257 页不进有效能力在合入校验中复核。
+- 整合编译与最终验收：`cangjie_integrate.integration_preview` 已备好（两路校验通过后生成 42 类对账、首批四任务状态、合并候选与冲突表）。A/B 合入后执行整合编译（`--purpose workflow --output auto --yes`，入口 ≤8）、`validate_skill_pack.py`、触发与输出评测，以及受影响测试与全量非 OCR 回归；失败退回改卡或降级，缺输出计入分母。
