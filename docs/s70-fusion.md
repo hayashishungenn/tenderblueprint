@@ -1,0 +1,54 @@
+# S70–S72 融合层交付报告与手动草案（s70-fusion 分支）
+
+任务书：`docs/requirements/2026-12-15-s66-s72-private-engineering-library-taskbook.md` C 组。
+写入范围：`distill/fusion_*`、`scripts/fusion_*`、`tests/test_fusion_*`、`docs/s70-fusion.md`。
+私有输出根：本机 `%LOCALAPPDATA%\TenderBlueprint\s66-s72\fusion\`（独占，history/books 只读）。
+本报告仅脱敏计数，不含真实路径、文件名与原文片段。
+
+## 接口（供 main 接入）
+
+| 函数 | 位置 | 口径 |
+|---|---|---|
+| `load_batch(batch_dir, *, lane)` | `distill/fusion_batch.py` | 读已发布批次，manifest 行数+SHA 校验失败显式报错；书籍旧卡 `capability_id` 契约适配为统一卡片；`verified` 仅接受 `reviewer+reviewed_at` 可核查记录 |
+| `validate_manifest(manifest, base_dir)` | `distill/fusion_batch.py` | 逐文件核对行数与 SHA-256，路径穿越/绝对路径拒绝 |
+| `normalize_source` / `normalize_card` | `distill/fusion_batch.py` | 来源字段 `root_id/source_id/sha256/locator/status/reason`；卡片字段 `card_id/topic/discipline/applicability/exclusions/steps/checks/parameters/evidence/review_status`；缺证据记缺口不臆造 |
+| `freeze_holdout(candidates, frozen_at)` | `distill/fusion_batch.py` | 每类按 sha 最小选留验，近重复按同 sha/同族/同标题键排除；无效哈希剔除 |
+| `search_cards(cards, query, *, discipline, review_status, revoked_sources)` | `distill/fusion_search.py` | 分词打分+分专业过滤+撤销/失效过滤；复用 S45 分词/别名语义，不改既有行为 |
+| `evaluate_cards(cards, queries)` | `distill/fusion_search.py` | 正例命中/禁用误用/缺证据计数（卡片层轻量口径；索引级评测沿用 `retrieval.evaluate_index`） |
+| `build_category_report(history_cards, book_cards)` | `distill/fusion_search.py` | 42 类逐类：历史做法/书籍依据/交叉支持/冲突/候选/已审计数；冲突保留双方不拼接；新专题单列 |
+| `apply_parameter_replacement(card, replacements)` | `distill/fusion_search.py` | 按 key 替换并记录新旧；缺 key 报错 |
+| `rebuild_offline(...)` | `distill/fusion_pack.py` | 离线重建：不读原始根，`resolver=None` 来源标 `unverified`，撤销经 `normalize_revoked` 归一排除 |
+| `empty_library_template()` | `distill/fusion_pack.py` | 空库纯模板：42 类全缺口，不编造正文，纯模板入口照常可用 |
+| `scripts/fusion_batch.py --frozen-at <ISO>` | `scripts/fusion_batch.py` | 本机批次：只读上游已发布批次与既有清册，写 `fusion-summary.json` 与 `holdout-freeze.json`（脱敏） |
+
+## 本机首批（脱敏摘要，2026-12-15 首跑）
+
+- 批次 lanes：history 0、books 0（上游子目录未见已发布批次，记缺口3条）。
+- 清册候选：0（预置 JSONL 登记路径未命中既有索引真实格式，待适配既有索引读取后复跑）。
+- 冻结：candidates 0 / holdout 0 / excluded 0；提炼排除口径已发 A/B 两会话。
+- 42 类对照：planned 42，units_with_history 0，units_with_books 0，conflict_pairs 0，candidate_cards 0，verified_cards 0，extra_topic_count 0。
+- 检索样例：屋面防水卷材/脚手架/混凝土三查询命中 0（无上游卡）。
+- 落盘：`s66-s72/fusion/fusion-summary.json`、`holdout-freeze.json`（仅匿名计数与 source_id）。
+
+## 验证（合成范围）
+
+- `tests/test_fusion_batch.py` 11 例 + `tests/test_fusion_pack.py` 6 例全过：批次归一、篡改 SHA 拒绝、行数不符拒绝、旧卡 verified 限人工记录、留验冻结、检索正例/禁用/缺证据、分专业与撤销过滤、42 类冲突保留、参数替换、空库不编造、离线 resolver 三态、摘要缺失显式报错。
+- 回归：`tests/test_s45_retrieval.py` + `tests/test_s26_compose.py` 全过（既有语义未改）。
+- 真实批次增量：待 A/B 首批已发布批次后复跑 `scripts/fusion_batch.py`，摘要脱敏口径同上；留验族在提炼前已冻结并同步 A/B。
+
+## 未完成与阻塞
+
+| 项 | 状态 |
+|---|---|
+| 清册登记格式适配（既有索引真实结构） | 阻塞：预置 JSONL 路径未命中，候选为 0；需按既有 reflib 索引结构适配后复跑 |
+| 上游已发布批次导入（history/books） | 待 A/B 首批；C 已按 manifest 校验口径接续，旧批次可回退（不删原件） |
+| 双模式 Typst 草稿（A4/16:9 同源） | 沿用 S06 `run_content_slice` 管线口径，待上游卡到位后以本层检索结果驱动；本分支未重写排版链 |
+| 人工签认、真实项目验证 | 未做，不冒充正式投标 |
+
+## 手册草案（供 main 并入主 Skill 参考）
+
+1. 导入：上游批次先 `validate_manifest`，行数/SHA 不符直接拒收，不静默补齐；缺 manifest 视为未发布。
+2. 留验：先冻结后提炼。总包、改造、机电各一套盲验样本族，近重复按 sha/家族/标题键排除，清单同步 A/B 提炼排除。
+3. 检索：按 discipline 分专业过滤，撤销来源与失效版本退出现行；冲突保留双方与适用前提，不拼接第三种做法。
+4. 当前招标、补遗、图纸、清单优先于历史做法；参数替换只按登记 key 并留痕，缺 key 报错不猜测。
+5. 离线：断开原始根用 `rebuild_offline`；空库用 `empty_library_template` 纯模板，不以合成内容填充真实项目。

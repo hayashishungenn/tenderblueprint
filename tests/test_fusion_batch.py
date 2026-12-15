@@ -1,0 +1,220 @@
+"""S70 合成夹具：批次导入、留验冻结、检索评测、参数替换、离线重建校验。
+
+全部合成小样本（dst- 风格匿名 ID 与合成 sha256），不接触真实私有内容；
+真实批次由 scripts/fusion_batch.py 在本机运行并单列脱敏摘要。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.distill.fusion_batch import (
+    FusionError,
+    freeze_holdout,
+    load_batch,
+    normalize_card,
+    normalize_source,
+    validate_manifest,
+)
+from tenderblueprint.distill.fusion_search import (
+    apply_parameter_replacement,
+    build_category_report,
+    evaluate_cards,
+    search_cards,
+)
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _write_batch(tmp_path: Path, *, lane_rows_sources, lane_rows_cards, bad_sha=False):
+    """写一个最小已发布批次目录（sources.jsonl/cards.jsonl + manifest）。"""
+    batch = tmp_path / "batch-a"
+    batch.mkdir()
+    lines_s = [json.dumps(r, ensure_ascii=False) for r in lane_rows_sources]
+    lines_c = [json.dumps(r, ensure_ascii=False) for r in lane_rows_cards]
+    (batch / "sources.jsonl").write_text("\n".join(lines_s) + "\n", encoding="utf-8", newline="\n")
+    (batch / "cards.jsonl").write_text("\n".join(lines_c) + "\n", encoding="utf-8", newline="\n")
+
+    def _ent(rel: str, lines: list[str]):
+        data = (batch / rel).read_bytes()
+        sha = _sha("tampered") if bad_sha and rel == "cards.jsonl" else hashlib.sha256(data).hexdigest()
+        return {"path": rel, "sha256": sha, "lines": len([ln for ln in lines if ln.strip()])}
+
+    manifest = {
+        "batch_id": "fusion-test-a",
+        "status": "published",
+        "files": [_ent("sources.jsonl", lines_s), _ent("cards.jsonl", lines_c)],
+    }
+    (batch / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n"
+    )
+    return batch
+
+
+def _sources() -> list[dict]:
+    return [
+        {"root_id": "three-root-a", "source_id": "dst-aaaa0001", "sha256": _sha("src-a1"),
+         "locator": {"chapter": "s1"}, "status": "draft", "family": "synth-family-init",
+         "discipline_class": "building_general"},
+        {"root_id": "b03", "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"),
+         "locator": {"page": 12}, "status": "draft"},
+    ]
+
+
+def _cards() -> list[dict]:
+    return [
+        {"card_id": "HIST-ROOF-01", "topic": "屋面防水", "discipline": "建筑",
+         "applicability": ["屋面防水工程"], "exclusions": [],
+         "steps": ["基层清理后铺贴卷材", "附加层加强后大面施工"],
+         "checks": ["淋水试验"], "parameters": [{"key": "lap_mm", "value": "100", "unit": "mm"}],
+         "evidence": [{"root_id": "three-root-a", "source_id": "dst-aaaa0001",
+                       "sha256": _sha("src-a1"), "locator": {"chapter": "s1"}}],
+         "review_status": "draft"},
+        {"card_id": "BOOK-ROOF-01", "topic": "屋面防水", "discipline": "建筑",
+         "applicability": ["屋面防水"], "exclusions": [],
+         "steps": ["基层清理后铺贴卷材", "附加层加强后大面施工"],
+         "checks": ["闭水试验"], "parameters": [{"key": "lap_mm", "value": "120", "unit": "mm"}],
+         "evidence": [{"root_id": "b03", "source_id": "dst-bbbb0002",
+                       "sha256": _sha("src-b2"), "locator": {"page": 12}}],
+         "review_status": "draft"},
+        # 缺证据卡：保持 draft 且检出缺口
+        {"card_id": "BAD-NOEV-01", "topic": "冬期施工", "discipline": "建筑",
+         "steps": ["测温"], "evidence": [], "review_status": "draft"},
+    ]
+
+
+def test_load_batch_normalizes_and_maps_evidence(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    loaded = load_batch(batch, lane="history")
+    assert loaded["validation"]["ok"]
+    by_id = {c["card_id"]: c for c in loaded["cards"]}
+    assert by_id["HIST-ROOF-01"]["evidence"][0]["source_id"] == "dst-aaaa0001"
+    assert by_id["BAD-NOEV-01"]["evidence"] == []
+    assert any("无证据" in g for g in loaded["gaps"])
+
+
+def test_load_batch_rejects_tampered_sha(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards(), bad_sha=True)
+    with pytest.raises(FusionError) as exc:
+        load_batch(batch, lane="history")
+    assert exc.value.code == "batch_validation_failed"
+
+
+def test_validate_manifest_detects_line_mismatch(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    manifest = json.loads((batch / "manifest.json").read_text(encoding="utf-8"))
+    manifest["files"][0]["lines"] = 999
+    result = validate_manifest(manifest, batch)
+    assert not result["ok"]
+    assert any("行数" in e for e in result["errors"])
+
+
+def test_normalize_source_requires_locator():
+    with pytest.raises(FusionError):
+        normalize_source(
+            {"root_id": "x", "source_id": "dst-1", "sha256": _sha("a"), "locator": None}, "history"
+        )
+
+
+def test_legacy_book_card_verified_requires_human_record():
+    raw = {
+        "capability_id": "cap-roof", "topic": "", "process": "屋面防水", "discipline": "建筑",
+        "status": "reusable",
+        "review": {"status": "reviewed", "reviewer": "synth-reviewer", "reviewed_at": "2026-12-15"},
+        "evidence": [{"source_id": "dst-bbbb0002", "block_id": "dst-bbbb0002#p12#b01", "page_no": 12}],
+    }
+    card, gaps = normalize_card(raw, lane="books", sources_by_id={
+        "dst-bbbb0002": {"root_id": "b03", "source_id": "dst-bbbb0002", "sha256": _sha("src-b2"), "locator": {"page": 12}}
+    })
+    assert card["review_status"] == "verified"
+    raw2 = dict(raw)
+    raw2["review"] = {"status": "reviewed", "reviewer": "", "reviewed_at": ""}
+    card2, _ = normalize_card(raw2, lane="books", sources_by_id={})
+    assert card2["review_status"] == "draft"
+
+
+def test_freeze_holdout_picks_min_sha_and_excludes_near_dupes():
+    cands = [
+        {"source_id": "dst-c1", "sha256": _sha("c1"), "family": "fam-gen", "discipline_class": "building_general", "title_key": "t1"},
+        {"source_id": "dst-c2", "sha256": _sha("c2"), "family": "fam-gen", "discipline_class": "building_general", "title_key": "t1"},
+        {"source_id": "dst-h1", "sha256": _sha("h1"), "family": "fam-hvac", "discipline_class": "hvac", "title_key": "t2"},
+        {"source_id": "dst-r1", "sha256": _sha("r1"), "family": "fam-reno", "discipline_class": "renovation", "title_key": "t3"},
+        {"source_id": "dst-broken", "sha256": "not-a-hash", "discipline_class": "hvac"},
+    ]
+    freeze = freeze_holdout(cands, frozen_at="2026-12-15T00:00:00Z")
+    assert freeze["counts"]["candidates"] == 4  # 坏哈希已剔除
+    holdout_classes = {c["discipline_class"] for c in freeze["holdout"]}
+    assert holdout_classes == {"building_general", "hvac", "renovation"}
+    assert any(e["reason"] == "near_duplicate_of_holdout" for e in freeze["exclusions"])
+
+
+def test_search_and_evaluate_positive_forbidden_and_missing_evidence(tmp_path):
+    batch = _write_batch(tmp_path, lane_rows_sources=_sources(), lane_rows_cards=_cards())
+    loaded = load_batch(batch, lane="history")
+    cards = loaded["cards"]
+    result = search_cards(cards, "屋面防水 卷材")
+    ids = {h["card_id"] for h in result["hits"]}
+    assert "HIST-ROOF-01" in ids
+    ev = evaluate_cards(cards, [
+        {"id": "q1", "text": "屋面防水 卷材", "relevant": ["HIST-ROOF-01"]},
+        {"id": "q2", "text": "屋面防水 卷材", "relevant": ["HIST-ROOF-01"], "forbidden": ["BOOK-ROOF-01"]},
+        {"id": "q3", "text": "冬期施工 测温", "relevant": ["BAD-NOEV-01"]},
+    ])
+    assert ev["hit_rate"] == 1.0
+    assert ev["forbidden_query_count"] == 1
+    assert ev["missing_evidence_query_count"] >= 1
+
+
+def test_search_discipline_filter_and_revoked():
+    cards = [
+        {"card_id": "C1", "topic": "屋面防水", "discipline": "建筑", "steps": ["铺贴"],
+         "evidence": [{"source_id": "dst-aaaa0001"}], "review_status": "draft"},
+        {"card_id": "C2", "topic": "屋面防水", "discipline": "安装", "steps": ["铺贴"],
+         "evidence": [{"source_id": "dst-bbbb0002"}], "review_status": "draft"},
+    ]
+    result = search_cards(cards, "屋面防水", discipline="建筑")
+    assert [h["card_id"] for h in result["hits"]] == ["C1"]
+    revoked = search_cards(cards, "屋面防水", revoked_sources={"dst-aaaa0001"})
+    assert [h["card_id"] for h in revoked["hits"]] == ["C2"]
+    assert revoked["excluded"][0]["reason"] == "revoked_source"
+
+
+def test_category_report_cross_support_and_conflict():
+    hist = [{"card_id": "HIST-ROOF-01", "topic": "屋面防水", "discipline": "建筑",
+             "applicability": ["屋面防水工程"], "steps": ["基层清理后铺贴卷材"],
+             "evidence": [{"source_id": "dst-aaaa0001"}], "review_status": "draft"}]
+    books = [{"card_id": "BOOK-ROOF-01", "topic": "屋面防水", "discipline": "建筑",
+              "applicability": ["屋面防水"], "steps": ["先做附加层再铺贴"],
+              "evidence": [{"source_id": "dst-bbbb0002"}], "review_status": "draft"},
+             {"card_id": "BOOK-NEW-01", "topic": "新型专题甲", "discipline": "建筑",
+              "applicability": [], "steps": ["试做"], "evidence": [{"source_id": "dst-bbbb0002"}],
+              "review_status": "draft"}]
+    report = build_category_report(hist, books)
+    roof = next(u for u in report["units"] if u["unit"] == "屋面防水")
+    assert roof["cross_support"] is True
+    assert len(roof["conflicts"]) == 1
+    assert report["summary"]["conflict_pairs"] == 1
+    assert "新型专题甲" in report["extra_topics"]
+
+
+def test_parameter_replacement_records_and_missing_key_errors():
+    card = {"card_id": "C1", "parameters": [{"key": "lap_mm", "value": "100", "unit": "mm", "status": "pending"}]}
+    updated = apply_parameter_replacement(card, {"lap_mm": "120"})
+    assert updated["parameters"][0]["value"] == "120"
+    assert updated["parameter_replacements"] == [{"key": "lap_mm", "old": "100", "new": "120"}]
+    with pytest.raises(FusionError):
+        apply_parameter_replacement(card, {"missing_key": "x"})
+
+
+def test_empty_library_reports_gap_not_fabricated():
+    report = build_category_report([], [])
+    assert report["summary"]["candidate_cards"] == 0
+    assert report["summary"]["verified_cards"] == 0
+    result = search_cards([], "屋面防水")
+    assert result["hits"] == []
