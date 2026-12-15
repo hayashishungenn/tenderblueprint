@@ -30,8 +30,9 @@ def test_run_one_saves_all_stages_and_resumes(tmp_path: Path, monkeypatch):
         "signals": {"procedure": True}, "missing_conditions": [],
     }
     item_dir = tmp_path / "scaffold" / "f001-live"
-    record = live.run_one(cand, "脚手架原文片段", "scaffold", endpoint="http://127.0.0.1:9/x", model="m", item_dir=item_dir)
+    record = live.run_one(cand, "脚手架原文片段", "scaffold", endpoint="http://127.0.0.1:9/x", model="m", item_dir=item_dir, epoch=7)
     assert record["verdict"] == "verified"
+    assert record["epoch"] == 7 and record["owner"] == "B"
     assert record["replayable"] is True
     for stage in ("plan", "execution", "baseline", "judge"):
         assert (item_dir / stage / "request.txt").is_file()
