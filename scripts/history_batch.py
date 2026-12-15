@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from tenderblueprint.distill.history_batch import run_batch  # noqa: E402
+from tenderblueprint.distill.history_batch import repair_checkpoint, run_batch  # noqa: E402
 from tenderblueprint.distill.history_extract import validate_batch  # noqa: E402
 
 
@@ -31,7 +31,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batch-id", default=None, help="批次标识（默认自动生成）")
     parser.add_argument("--validate-only", action="store_true", help="仅校验已发布批次")
     parser.add_argument("--batch-dir", default=None, help="validate-only 时的批次目录")
+    parser.add_argument("--repair-checkpoint", action="store_true", help="按已发布清单修复检查点（幂等，只读核对后移除未发布行）")
     args = parser.parse_args(argv)
+
+    if args.repair_checkpoint:
+        from tenderblueprint.distill.history_batch import default_private_out
+        base = Path(args.out_dir) if args.out_dir else default_private_out()
+        report = repair_checkpoint(base)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
 
     if args.validate_only:
         if not args.batch_dir:
