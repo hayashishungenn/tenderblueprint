@@ -212,6 +212,26 @@ def test_validate_rejects_bad_status(tmp_path: Path) -> None:
     assert not report["ok"]
 
 
+def test_holdout_exclusion_matching(tmp_path: Path) -> None:
+    import json as _json
+
+    from tenderblueprint.distill.history_batch import _is_holdout_excluded, load_holdout_exclusions
+
+    freeze = tmp_path / "holdout-freeze.json"
+    freeze.write_text(_json.dumps({
+        "holdout": [{"source_id": "dst-holdout00001", "sha256": "f" * 64, "family": "fam-h", "title_key": "key-h"}],
+        "exclusions": [{"source_id": "dst-excl0000002", "sha256": "e" * 64, "family": "fam-e", "title_key": "key-e"}],
+    }), encoding="utf-8")
+    excl = load_holdout_exclusions(freeze)
+    assert _is_holdout_excluded("dst-holdout00001", "0" * 64, excl)
+    assert _is_holdout_excluded("dst-other0000003", "f" * 64, excl)
+    assert _is_holdout_excluded("dst-excl0000002", "0" * 64, excl)
+    assert not _is_holdout_excluded("dst-other0000003", "1" * 64, excl)
+    # 缺失文件返回空集合（不臆造排除）
+    empty = load_holdout_exclusions(tmp_path / "missing.json")
+    assert empty["sha256"] == set()
+
+
 def test_no_private_fields_in_cards() -> None:
     blocks = _synthetic_plan_blocks()
     source = {"source_id": "dst-cccccccccccc", "sha256": "c" * 64}

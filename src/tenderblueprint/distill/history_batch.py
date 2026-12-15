@@ -67,6 +67,44 @@ def _root_for(root_id: str, config_path: Path | str | None):
     )
 
 
+def load_holdout_exclusions(freeze_path: Path | str | None = None) -> dict[str, set[str]]:
+    """读取 C 组冻结的留验排除清单（只读本机私有 fusion/holdout-freeze.json）。
+
+    清单结构：``holdout``（1 条）+ ``exclusions``（同 sha/family/title_key
+    近重复排除）。返回按 ``sha256/source_id/family/title_key`` 索引的集合，
+    供提炼前排除留验族；文件缺失返回空集合（不臆造排除）。仅本机调用，
+    不把真实路径或清单原文写入产物，只回计数。
+    """
+    if freeze_path is None:
+        base = os.environ.get("LOCALAPPDATA")
+        root = Path(base) if base else Path.home() / "AppData" / "Local"
+        freeze_path = root / "TenderBlueprint" / "s66-s72" / "fusion" / "holdout-freeze.json"
+    p = Path(freeze_path)
+    empty: dict[str, set[str]] = {"sha256": set(), "source_id": set(), "family": set(), "title_key": set()}
+    if not p.is_file():
+        return empty
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return empty
+    out: dict[str, set[str]] = {"sha256": set(), "source_id": set(), "family": set(), "title_key": set()}
+    for entry in list(data.get("holdout") or []) + list(data.get("exclusions") or []):
+        if not isinstance(entry, dict):
+            continue
+        for key in out:
+            val = str(entry.get(key) or "").strip()
+            if val:
+                out[key].add(val.lower() if key in ("sha256", "title_key") else val)
+    return out
+
+
+def _is_holdout_excluded(sid: str, digest: str, excl: dict[str, set[str]]) -> bool:
+    return (
+        digest.lower() in excl.get("sha256", set())
+        or sid in excl.get("source_id", set())
+    )
+
+
 def _load_checkpoint(path: Path) -> dict:
     if path.is_file():
         try:
@@ -96,6 +134,7 @@ def run_batch(
     batch_id: str | None = None,
     only_exts: tuple[str, ...] | None = None,
     extract_limit_pages: int | None = None,
+    holdout_freeze: Path | str | None = None,
 ) -> dict:
     """只读扫描 A 根并逐件定状态/提炼，发布一批并返回脱敏汇总。
 
@@ -117,6 +156,7 @@ def run_batch(
     checkpoint_path = out / "checkpoint.json"
     checkpoint = _load_checkpoint(checkpoint_path)
     done: dict = checkpoint.setdefault("done", {})
+    holdout_excl = load_holdout_exclusions(holdout_freeze)
 
     summary = Counter()
     sources: list[dict] = []
@@ -247,6 +287,13 @@ def run_batch(
             sources.append(row); done[rel] = row; _since_save += 1; summary["not_construction"] += 1; summary["processed"] += 1
             continue
 
+        # C 组留验冻结排除：命中 holdout/exclusions（同 sha/source_id）不提炼卡片，
+        # 只登记 not_construction 并注明留验排除（保留出处，不进 fusion 语料）。
+        if _is_holdout_excluded(sid, digest, holdout_excl):
+            row = {"root_id": root_id, "source_id": sid, "sha256": digest, "locator": locator,
+                   "status": "not_construction", "reason": "命中C组留验冻结排除清单（同sha/source_id），提炼时排除留验族"}
+            sources.append(row); done[rel] = row; _since_save += 1; summary["not_construction"] += 1; summary["processed"] += 1; summary["holdout_excluded"] += 1
+            continue
         source_rec = {"source_id": sid, "sha256": digest}
         result = build_cards_for_source(source_rec, blocks, root_id=root_id)
         if not result["identified"]:
@@ -280,6 +327,7 @@ def run_batch(
         "processed": summary.get("processed", 0),
         "resumed": summary.get("resumed", 0),
         "skipped_ext": summary.get("skipped_ext", 0),
+        "holdout_excluded": summary.get("holdout_excluded", 0),
         "status_counts": {s: summary.get(s, 0) for s in PROCESS_STATUSES},
         "sources_total": len(sources),
         "cards_total": len(cards),
@@ -293,4 +341,4 @@ def run_batch(
     return public
 
 
-__all__ = ["BATCH_VERSION", "DEFAULT_ROOT_ID", "default_private_out", "run_batch"]
+__all__ = ["BATCH_VERSION", "DEFAULT_ROOT_ID", "_is_holdout_excluded", "default_private_out", "load_holdout_exclusions", "run_batch"]
