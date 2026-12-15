@@ -191,6 +191,16 @@ def test_publish_and_validate_roundtrip(tmp_path: Path) -> None:
     }]
     manifest = publish_batch(out, sources, cards, batch_id="test-batch")
     assert manifest["sources_total"] == 1
+    assert manifest["holdout_excluded"] == 0
+    # 留验排除行计数：reason 含留验冻结排除标记即计入 manifest
+    out2 = tmp_path / "batch-holdout"
+    publish_batch(out2, [
+        {"root_id": "three-root-a", "source_id": "dst-h1", "sha256": "1" * 64,
+         "locator": {"ext": "pdf"}, "status": "not_construction",
+         "reason": "命中C组留验冻结排除清单（同sha/source_id），提炼时排除留验族"},
+    ], [], batch_id="holdout-batch")
+    m2 = json.loads((out2 / "manifest.json").read_text(encoding="utf-8"))
+    assert m2["holdout_excluded"] == 1
     report = validate_batch(out)
     assert report["ok"], report["errors"]
     assert report["status_sum_ok"]

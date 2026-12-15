@@ -462,10 +462,23 @@ def validate_batch(out_dir: Path) -> dict:
     }
 
 
-def publish_batch(out_dir: Path, sources: list[dict], cards: list[dict], *, batch_id: str, version: str = "1.0.0") -> dict:
+HOLDOUT_EXCLUDED_REASON_MARKER = "留验冻结排除"
+
+
+def publish_batch(
+    out_dir: Path,
+    sources: list[dict],
+    cards: list[dict],
+    *,
+    batch_id: str,
+    version: str = "1.0.0",
+    holdout_excluded: int | None = None,
+) -> dict:
     """原子发布一批：先写临时后替换，并写 manifest（行数/SHA/状态/缺口）。
 
     每批在独立子目录调用；旧批次可回退（保留已发布 manifest）。写入用 UTF-8。
+    ``holdout_excluded`` 为本批按 C 组冻结清单排除的留验族件数；缺省时从
+    sources reason 中含「留验冻结排除」标记的行计数（与批处理汇总一致）。
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -482,6 +495,10 @@ def publish_batch(out_dir: Path, sources: list[dict], cards: list[dict], *, batc
     }
     statuses = Counter(s.get("status", "") for s in sources)
     gaps = Counter(s.get("reason", "") for s in sources if s.get("status") != "extracted")
+    if holdout_excluded is None:
+        holdout_excluded = sum(
+            1 for s in sources if HOLDOUT_EXCLUDED_REASON_MARKER in (s.get("reason") or "")
+        )
     manifest = {
         "contract_version": HISTORY_CONTRACT_VERSION,
         "batch_id": batch_id,
@@ -491,6 +508,8 @@ def publish_batch(out_dir: Path, sources: list[dict], cards: list[dict], *, batc
         "sources_total": len(sources),
         "cards_total": len(cards),
         "status_counts": dict(statuses),
+        "holdout_excluded": int(holdout_excluded),
+        "holdout_excluded_note": "按C组冻结清单同sha256/source_id排除留验族，不生成卡片，不用留验样本调参",
         "gaps": dict(gaps.most_common(50)),
         "complete": True,
     }
@@ -503,6 +522,7 @@ def publish_batch(out_dir: Path, sources: list[dict], cards: list[dict], *, batc
 __all__ = [
     "CONSTRUCTION_TITLE_MARKERS",
     "HISTORY_CONTRACT_VERSION",
+    "HOLDOUT_EXCLUDED_REASON_MARKER",
     "NON_CONSTRUCTION_MARKERS",
     "PARAMETER_PATTERNS",
     "PROCESS_STATUSES",
