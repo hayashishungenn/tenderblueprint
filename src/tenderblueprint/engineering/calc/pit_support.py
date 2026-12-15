@@ -564,6 +564,7 @@ def anchor(params: dict) -> CalcResult:
         notes.append(f"锚固段抗拔承载力透传入参 {cap_b:g} kN（试验/规范取值待核），T≤该值方通过。")
     else:
         notes.append("未给 bonded_pullout_capacity_kN：抗拔承载力待核（须注浆体-土界面试验或规范表值核定后复核），本项不给出抗拔通过结论。")
+        results["pending_items"] = ["bonded_pullout_capacity"]
     if "lock_off_force_kN" in params:
         lock = positive(params, "lock_off_force_kN")
         checks.append(check_le("锁定力不大于设计轴力(kN)", lock, T, "kN"))
@@ -572,6 +573,7 @@ def anchor(params: dict) -> CalcResult:
         notes.append("锁定力为透传设计值；预应力损失、张拉超张拉与持荷变形须按试验核定（待核）。")
     else:
         notes.append("未给 lock_off_force_kN：锁定力/预应力损失待核，不得以本项轴力冒充锁定力设计。")
+        results.setdefault("pending_items", []).append("lock_off_force")
     return CalcResult("safety.pit_support_anchor", "safety", "桩锚体系锚索轴力与自由段校核",
                       _REFS_STEEL, notes, dict(params), results, checks)
 
@@ -836,6 +838,7 @@ def column(params: dict) -> CalcResult:
             notes.append("缀板抗剪为透传设计作用校核；缀板焊缝/螺栓与分肢间剪力分配待核。")
         else:
             notes.append("未给缀板剪力与承载力：缀板/缀条抗剪待核，本项整体稳定结论不覆盖缀板破坏模式。")
+            results["pending_items"] = ["batten_shear"]
         if ("base_eccentricity_mm" in params) != ("base_moment_capacity_kNm" in params):
             raise _err("missing_param", "柱脚偏心校核须同时给出 base_eccentricity_mm 与 base_moment_capacity_kNm", "base_eccentricity_mm")
         if "base_eccentricity_mm" in params:
@@ -847,6 +850,7 @@ def column(params: dict) -> CalcResult:
             notes.append(f"柱脚偏心弯矩 Mb=N*e={Mb:.3f} kN·m（透传承载力 {cap_b:g} kN·m）；柱脚板、锚栓与承台冲切待核。")
         else:
             notes.append("未给柱脚偏心距：柱脚偏心待核（偏心弯矩缺项时不得视为柱脚已校核）。")
+            results.setdefault("pending_items", []).append("base_eccentricity")
         title = "格构柱整体与分肢稳定校核"
         refs = _REFS_STEEL
 

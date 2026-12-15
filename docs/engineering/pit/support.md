@@ -33,7 +33,8 @@
 - 水土口径：`water_mode` 三选一显式声明——`dry`（明确无地下水，须项目声明）、`hydrostatic`（水位以上 γ、以下 γ'=γsat-γw，有效应力 σv' 与静水压 u 分开叠加，禁止饱和重度与 u 双计）、`undrained_total`（总应力不排水：pa=σv+q-2cu，φ/c 不参与，不得与有效应力混用）。`hydrostatic` 必须给出 `groundwater_depth_m` 且水位下层须给饱和重度，缺失阻断，不默认干土通过。
 - 坑内水位：`pit_water_mode=dewatered_below_pit_bottom` 为已疏干至坑底假定（被动侧孔压取 0）；`not_dewatered`（坑内未疏干/坑外承压水）本筛查无模型，显式 `pending_verification` 阻断。
 - 边界容差：沿用 `base.check_le/check_ge` 的 1e-9 相对 eps 判过语义，界值恰等计通过（如板桩 Mcap=430 时 M=430 判过），已在测试中显式断言。
-- 设计作用透传：`section_capacity` 的 `design_moment_*`、`anchor` 的 `design_pressure_kPa` 与滑裂面距离、`stacked` 的前后排弯矩/连梁作用、装拆的 `line_load_kN_m` 与连续梁系数均须外部_given，缺项阻断；自求内力路径（滑裂面、弹性地基梁、框架分析）不在本模块，阻断为需专项分析。
+- 设计作用透传：`section_capacity` 的 `design_moment_*`、`anchor` 的 `design_pressure_kPa` 与滑裂面距离、`stacked` 的前后排弯矩/连梁作用、装拆的 `line_load_kN_m` 与连续梁系数均须外部给定，缺项阻断；自求内力路径（滑裂面、弹性地基梁、框架分析）不在本模块，阻断为需专项分析。
+- `passed` 统一语义（与 I 侧 contract 一致，S95 手册保留）：`passed=True` 仅指已给校核项全部通过，不含 `pending_items` 待核项。`anchor` 缺抗拔/锁定力、`column` 格构柱缺缀板剪力或柱脚偏心时，`passed` 仍可为 True，但 `results["pending_items"]` 机读列出未校核项（如 `["batten_shear", "base_eccentricity"]`），调用方与端到端必须连读该字段，不得以 `passed=True` 冒充缀板/柱脚已校核。
 
 ## 4. 逐项模型与手算基准（合成数据）
 
