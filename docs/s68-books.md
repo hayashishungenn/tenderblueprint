@@ -36,8 +36,8 @@
 - 40 页分层样本（s51 plan `trial_page_ids`，四根 b01 12/b02 12/b03 9/b04 7，问题 empty_text 11/truncated 10/repeat 10/garbled 9，与留验零重叠）：
   - 第 1 轮：repaired 25、new_errors 10、not_improved 5（合计 40）。
   - 第 2 轮（仅未修复页，上限两轮）：总体对照仍为 repaired 25、new_errors 10、not_improved 5；两版结果均保留在 s51 attempts 表。
-- 驱动修正：覆盖全量计划顺序（第一轮优先、已修复跳过第二轮、单页异常隔离）。全量已尝试 204 页（repaired 121、new_errors 43、not_improved 40），attempts 490 条（中途两次内存守卫暂停后断点续跑）。
-- 剩余 2,053 页规划页：可用内存再次低于 3 GiB 守卫暂停，进度保存在 s51 库，未写坏数据。暂停符合任务书“内存压力或应用异常时保存进度并暂停”。
+- 驱动修正：覆盖全量计划顺序（第一轮优先、已修复跳过第二轮、单页异常隔离）。全量已尝试 249 页（repaired 147、new_errors 54、not_improved 48），attempts 580 条（中途多次内存守卫暂停后断点续跑）。
+- 剩余 2,008 页规划页：可用内存约 2.1 GiB 低于 3 GiB 守卫暂停，进度保存在 s51 库，未写坏数据。暂停符合任务书“内存压力或应用异常时保存进度并暂停”。A 组扫描队列四批 1,137 件（probe 9、history-001 501、history-003 239、history-004 388）已确认交 B，history-005 续增待并入。
 
 ## 首批交换批次
 
