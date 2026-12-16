@@ -99,14 +99,18 @@ def _contract_params():
 
 
 def _valid_calls():
-    """同工况真实正例：open 用 2m 边坡、strut 用钢撑、cast 用 5m 边坡（深度逐工况绑定）。"""
+    """同工况真实正例：open 用 2m 边坡、strut 用钢撑、cast 用回筑装拆围檩（深度逐工况绑定）。"""
     return {
         "open": _real_call(params={**_slope_params(), 'slope_height_m': 2}),
         "strut": _real_call(cid='safety.pit_support_steel_strut',
                             params={'design_pressure_kPa': 20, 'horizontal_spacing_m': 4, 'vertical_spacing_m': 2,
                                     'section_spec': 'HW200x200', 'strut_length_m': 10, 'lateral_support_spacing_m': 3,
                                     'temperature_change_C': 10, 'prestress_force_kN': 100}),
-        "cast": _real_call(params={**_slope_params(), 'slope_height_m': 5}),
+        "cast": _real_call(cid='safety.pit_support_strut_assembly',
+                           params={'strut_type': 'steel_waler', 'support_model': 'simply_supported', 'span_m': 8,
+                                   'line_load_kN_m': 10, 'section_spec': 'I36a', 'support_level_depth_m': 3,
+                                   'stages': [{'excavation_depth_m': 5, 'strut_status': 'removed',
+                                               'bottom_slab_cast': True, 'permanent_strength_reached': True}]}),
     }
 
 
@@ -129,7 +133,7 @@ def test_sieving_hard_constraints_first():
                                              params={'design_pressure_kPa': 200, 'horizontal_spacing_m': 8, 'vertical_spacing_m': 3,
                                                      'section_spec': 'I36a', 'strut_length_m': 8, 'lateral_support_spacing_m': 8,
                                                      'temperature_change_C': 10, 'prestress_force_kN': 0}),
-                         "cast": _real_call(params={**_slope_params(), 'slope_height_m': 5})}},
+                         "cast": _valid_calls()["cast"]}},
         {"scheme_id": "C", "quantity_m3": 90, "duration_d": 8,
          "stage_calls": {"open": vc["open"], "strut": vc["strut"]}},
     ])
@@ -235,6 +239,40 @@ def test_sieving_wrong_discipline_and_stage_and_tamper():
     # 支撑错用：strut 工况仍用边坡（深度不合且缺 support 族覆盖）
     assert feas({"open": _VC["open"], "strut": _real_call(params={**_slope_params(), 'slope_height_m': 4}),
                  "cast": _VC["cast"]}) == []
+    # 逐工况错位：open 放支撑、strut 放边坡（并集有support也须淘汰）
+    assert feas({"open": _VC["strut"], "strut": _real_call(params={**_slope_params(), 'slope_height_m': 4}),
+                 "cast": _VC["cast"]}) == []
+    # 支撑标高深度非开挖深度：strut_assembly 的 support_level_depth_m<工况深度不按错深度淘汰（单项待核另计）
+    waler = _real_call(cid='safety.pit_support_strut_assembly',
+                       params={'strut_type': 'steel_waler', 'support_model': 'simply_supported', 'span_m': 8,
+                               'line_load_kN_m': 40, 'section_spec': 'I36a', 'support_level_depth_m': 3,
+                               'stages': [{'excavation_depth_m': 4, 'strut_status': 'installed',
+                                           'bottom_slab_cast': False, 'permanent_strength_reached': False}]})
+    # 仅验证深度门不误杀：该调用放入 strut 后因其他门（覆盖/ pending）可能待核，但不得以错深度淘汰
+    r_waler = run_calculation("safety.pit_integration_sieving",
+                              _base_sieve([{"scheme_id": "W2", "quantity_m3": 1, "duration_d": 1,
+                                            "construction_condition": "ok",
+                                            "stage_calls": {"open": _VC["open"], "strut": waler, "cast": _VC["cast"]}}]))
+    assert not any("错深度" in s for s in r_waler.results["scheme_rows"][0]["reject_reasons"])
+    # 同工况双需求单调用待核：strut 工况含支撑且 water_state=dewatered 时，单钢撑不足；同工况双项可满足
+    wet2 = _contract_params(); wet2["groundwater_depth_m"] = 3
+    for _s in wet2["construction_stages"]:
+        if _s["name"] == "strut":
+            _s["water_state"] = "dewatered"
+    q1 = _base_sieve([{"scheme_id": "D", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                       "stage_calls": {"open": _VC["open"], "strut": _VC["strut"], "cast": _VC["cast"]}}])
+    q1["contract_params"] = wet2
+    assert run_calculation("safety.pit_integration_sieving", q1).results["feasible_scheme_ids"] == []
+    sump = _real_call(cid='safety.pit_water_sump_inflow',
+                      params={'catchment_area_m2': 1000, 'rainfall_intensity_m_d': 0.05,
+                              'channel_bottom_width_m': 0.5, 'channel_side_slope': 1,
+                              'channel_depth_m': 0.5, 'channel_length_m': 50})
+    q2 = _base_sieve([{"scheme_id": "D", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                       "stage_calls": {"open": _VC["open"], "strut": [_VC["strut"], sump], "cast": _VC["cast"]}}])
+    q2["contract_params"] = wet2
+    r2 = run_calculation("safety.pit_integration_sieving", q2)
+    assert r2.results["feasible_scheme_ids"] == ["D"]
+    assert r2.results["scheme_rows"][0]["scope"] == "multi_family"
     # 同结果三贴：逐字复制同一 params 跨工况（重复签名）
     same = _real_call(params={**_slope_params(), 'slope_height_m': 2})
     assert feas({"open": same, "strut": _real_call(params={**_slope_params(), 'slope_height_m': 2}),
@@ -247,8 +285,11 @@ def test_sieving_wrong_discipline_and_stage_and_tamper():
     q = {"required_stages": ["open"], "schemes": [{"scheme_id": "X", "quantity_m3": 1, "duration_d": 1,
            "construction_condition": "ok", "stage_calls": {"open": _real_call()}}]}
     assert run_calculation("safety.pit_integration_sieving", q).results["feasible_scheme_ids"] == []
-    # 漏降水覆盖：水位 3m 在坑深以上但无 water 族校核 → 待核（不得单项放行）
+    # 漏降水覆盖：strut 工况 water_state=dewatered 且水位在坑深以上但无 water 族校核 → 待核（不得单项放行）
     wet = _contract_params(); wet["groundwater_depth_m"] = 3
+    for _s in wet["construction_stages"]:
+        if _s["name"] == "strut":
+            _s["water_state"] = "dewatered"
     qw = _base_sieve([{"scheme_id": "W", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
                        "stage_calls": _valid_calls()}])
     qw["contract_params"] = wet
