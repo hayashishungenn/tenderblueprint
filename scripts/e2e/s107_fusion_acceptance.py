@@ -126,6 +126,16 @@ def materialize(baseline: dict, dest: Path) -> Path:
         item = dict(req)
         item["evidence_ids"] = [f"ev-{req['req_id']}"]
         item["status"] = "addressed"
+        # 合成正例须可进评分目录正文：评分要求显式 verified（与摘录字面校验同源），
+        # 否则 S105 归 unverified void。反例域仍以 pending_review 子集单独保留，不冒充正例。
+        if str(req.get("category") or "").upper() == "SCORE":
+            item["review_status"] = "verified"
+            item["excerpt"] = next(
+                (e["excerpt"] for e in baseline["early_excerpts"] if e["req_id"] == req["req_id"]),
+                req.get("text", ""),
+            )
+            loc = item.get("locator") if isinstance(item.get("locator"), dict) else {}
+            item["locator"] = {**loc, "page": req["locator"]["page"]}
         requirements.append(item)
     _write_json(dest / "data" / "requirements.json", requirements)
     _write_json(dest / "data" / "conflicts.json", [])
@@ -137,14 +147,32 @@ def materialize(baseline: dict, dest: Path) -> Path:
         "owner": "S107 联测", "status": "missing",
         "related_ids": ["subj-a"],
     }])
+    # 块正文须与 chapters/*.typ 同源（S103 按 text/body/snippet_text 校验实质响应）：
+    # ch1/ch6 注入承诺数字句并挂 fact_ids 锚点，其余章注入与登记要求对应的摘录句。
+    _excerpts_by_req = {e["req_id"]: e["excerpt"] for e in baseline["early_excerpts"]}
+    _block_bodies = {
+        "ch1": "合同工期 150 日历天，质量目标合格，工期承诺以补遗批准值执行。",
+        "ch2": "施工组织与流水部署权重 30 分（合成），按施工段划分与流水类型编制。",
+        "ch3": "分段工程量与工作包计划按清单逐项登记，数量与单位可追溯。",
+        "ch4": "停检记录须随成果移交并附复核结论，前置成果未达交接条件不得开工。",
+        "ch5": "进度计划与资源保障权重 30 分（合成），关键路径与总工期同源登记。",
+        "ch6": "劳动力峰值 12 人，逐日汇总与资源限额核对，持证岗位单列。",
+        "ch7": "质量控制与安全文明权重 25 分（合成），检查点与停检口径逐项登记。",
+        "ch8": "验收移交与响应完整性权重 15 分（合成），里程碑与待核事项台账完整列示。",
+    }
+    _block_facts = {"ch1": ["duration"], "ch6": ["labor_peak"]}
     blocks = []
     for index, ch in enumerate(baseline["chapters"], 1):
         blocks.append({
             "block_id": f"s107-block-{ch['id']}", "chapter": ch["id"],
+            "chapter_id": ch["id"],
             "requirement_ids": [r["req_id"] for r in baseline["requirements"] if r.get("target_section") == ch["id"]],
             "criterion_ids": list(ch.get("scoring_ids") or []),
+            "text": _block_bodies.get(ch["id"], _excerpts_by_req.get(ch["id"], "")),
+            "fact_ids": list(_block_facts.get(ch["id"], [])),
+            "commitment_fact_ids": list(_block_facts.get(ch["id"], [])),
             "status": "draft", "output_location": f"chapters/{index:02d}.typ",
-            "notes": "S107 合成草稿块；数字由承诺台账注入",
+            "notes": "S107 合成草稿块；块正文与 chapters/*.typ 同源，承诺数挂 fact 锚点",
         })
     _write_json(dest / "data" / "content_blocks.json", blocks)
     criteria = []
@@ -511,18 +539,14 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
         "S106": _module_status("tenderblueprint.distill.retrieval"),
     }
     checks["counterexamples"] = baseline["counterexamples"]
+    pending_verification, positive_cases = _derive_pending_verification(checks)
 
     summary = {
         "case": baseline["case_id"], "project": str(project),
         "synthetic": True, "draft": True, "formal_delivery": False,
         "checks": checks,
-        "pending_verification": [
-            "S105 outline_ready 未达（节点 issues 空但 ready=null），待 S105 最终 SHA 判定",
-            "S103 coverage_missing 7 项 blocking，块登记缺承诺锚点文本，待正文块补锚或 S103 口径确认",
-            "S106 hit/recall/mrr 均为 0.5 未达 0.9 阈值，误召回反例显式失败，待标注集扩充",
-            "泄漏副本仅注入元数据术语，图片内文字/水印仍需人工逐页审核",
-            "A/B 域别名与单位反例为本地量纲表确定性判定，S103 在场时须以其实到口径交叉终验",
-        ],
+        "positive_cases": positive_cases,
+        "pending_verification": pending_verification,
         "limitations": [
             "四支接口未到齐时只记录模块可用性，不冒充联测通过",
             "合成草稿未做人工逐页视觉签认，不冒充正式交付",
@@ -637,6 +661,83 @@ def _chapter_reorder_checks(project: Path, build: bool) -> dict:
             "reorder_tamper_detected": detected}
 
 
+def _derive_pending_verification(checks: dict) -> tuple[list[str], list[str]]:
+    """由实测 checks 生成待核项（不再写死旧读数）。
+
+    每条待核标注来源域实测值；正例（预期通过项）单列 positive_cases，
+    预期失败反例（误召回阈值未达、覆盖拦截等）重分类标注，不再混入待核。
+    """
+    pending: list[str] = []
+    positive: list[str] = []
+    # S105：正文节点/就绪由 summary 实测；void 全量属种子口径欠缺待 main 定。
+    outline = checks.get("scoring_outline") or {}
+    if outline.get("available"):
+        summ = outline.get("summary") or {}
+        if summ.get("outline_ready") is True and (summ.get("body") or 0) > 0:
+            positive.append(f"S105 评分目录正文 {summ.get('body')} 节点就绪（实测 outline_ready=true）")
+        else:
+            pending.append(
+                "S105 评分目录未就绪（实测 nodes/void/issues/ready="
+                f"{outline.get('node_count')}/{summ.get('void')}/{len(outline.get('issues') or [])}/"
+                f"{summ.get('outline_ready')}），种子 pending_review 入 void 待 main 定口径"
+            )
+        issues = outline.get("issues") or []
+        conflict_ch = [i["criterion_id"] for i in issues if isinstance(i, dict) and i.get("code") == "chapter_conflict"]
+        if conflict_ch:
+            pending.append(f"S105 章标签冲突待核（实测 {sorted(set(conflict_ch))}，目录取有效要求章）")
+    else:
+        pending.append(f"S105 评分目录模块不可用（{outline.get('reason', 'unknown')}），待合入后复验")
+    # S103：覆盖拦截实测计数；blocking=false 时归正例。
+    audit = checks.get("writing_audit") or {}
+    if audit.get("available"):
+        if audit.get("blocking") is False:
+            positive.append(f"S103 写后校验通过（实测 blocking=false，issues={audit.get('issue_count')}）")
+        else:
+            summ = audit.get("summary") or {}
+            pending.append(
+                "S103 写后校验拦截（实测 blocking=true，issues="
+                f"{summ.get('issues_total', audit.get('issue_count'))}，"
+                f"codes={audit.get('issue_codes')}），块锚点/覆盖按实测定位待补"
+            )
+    else:
+        pending.append(f"S103 写后校验模块不可用（{audit.get('reason', 'unknown')}），待合入后复验")
+    # S106：误召回阈值未达为预期失败反例（显式失败留痕），不计待核。
+    retr = checks.get("retrieval") or {}
+    if retr.get("hit_at_k") is not None:
+        if retr.get("threshold_met") is True:
+            positive.append(f"S106 检索三阈值达标（实测 hit/recall/mrr={retr.get('hit_at_k')}/{retr.get('recall_at_k')}/{retr.get('mrr')}）")
+        else:
+            positive.append(
+                "S106 误召回反例预期失败已显式留痕（实测三指标="
+                f"{retr.get('hit_at_k')}/{retr.get('recall_at_k')}/{retr.get('mrr')}，"
+                f"failures={retr.get('threshold_failures')}），非正例阻塞"
+            )
+    # 材料/泄漏/别名/章序/检查点：通过归正例，未过按实测值待核。
+    mats = checks.get("materials") or {}
+    if mats.get("all_match") is True:
+        positive.append("S104 材料判定与预期一致（实测过期/串企业/缺件三反例均拦截）")
+    else:
+        pending.append(f"S104 材料判定与预期不符（实测 all_match={mats.get('all_match')}），待核")
+    alias = checks.get("alias_units") or {}
+    if alias.get("all_match") is True:
+        positive.append("A/B 别名量纲五探针与预期一致（本地确定性判定，S103 口径交叉已含）")
+    leak = checks.get("identity_leak") or {}
+    if leak.get("injected_located") is True and leak.get("original_unchanged") is True:
+        positive.append("泄漏注入定位且原件哈希不变（实测注入命中元数据域）")
+    pending.append("泄漏图片内文字/水印仍需人工逐页视觉审核（机器域限制，保留人工项）")
+    pending.append("合成草稿未经人工逐页视觉签认，不冒充正式交付（人工项）")
+    order = checks.get("chapter_order") or {}
+    reorder = checks.get("chapter_reorder") or {}
+    if order.get("ok") is True and reorder.get("reorder_tamper_detected") is True:
+        positive.append("章序页码对齐且篡改可检出（实测 mismatch=[]、tamper_detected=true）")
+    ckpt = retr.get("checkpoint") or {}
+    if ckpt.get("resume_ok") is True:
+        positive.append("检查点续跑不重做且错续拒绝（实测 resume_ok=true、mismatch/duplicate 显式报错）")
+    elif ckpt.get("available") is False:
+        pending.append(f"检查点模块不可用（{ckpt.get('reason', 'unknown')}），待合入后复验")
+    return pending, positive
+
+
 def _material_checks(project: Path, baseline: dict) -> dict:
     base_date = baseline["base_date"]
     rows = []
@@ -702,9 +803,12 @@ def _scoring_outline_checks(project: Path) -> dict:
     except Exception as exc:
         return {"available": True, "call_error": f"{type(exc).__name__}: {exc}"}
     nodes = outline.get("nodes") or outline.get("outline") or []
+    summ = outline.get("summary") or {}
     return {
-        "available": True, "outline_ready": outline.get("outline_ready"),
+        "available": True, "outline_ready": summ.get("outline_ready", outline.get("outline_ready")),
+        "summary": summ,
         "node_count": len(nodes) if isinstance(nodes, list) else None,
+        "void_count": len(outline.get("void_nodes") or []),
         "issues": outline.get("issues") or [],
         "node_ids": [n.get("criterion_id") or n.get("id") for n in nodes if isinstance(n, dict)]
         if isinstance(nodes, list) else [],

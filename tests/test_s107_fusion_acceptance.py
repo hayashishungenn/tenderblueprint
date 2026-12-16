@@ -3,7 +3,8 @@
 覆盖：补遗两阶段（prepare 冻结/approve 更新/哈希失效/块重链）、
 章序与矩阵页码对齐、承诺新值双模式同源且旧值不残留、材料
 过期/串企业/缺件判定、身份泄漏注入定位且原件不变、检索
-误召回显式计数。四支接口未到齐时只验可用性跟踪，不冒充通过。
+误召回显式计数与检查点错续。待核项须由实测生成且区分正例与
+预期失败反例；四支在 main 汇合后走真实调用，未合入时只验可用性跟踪。
 """
 
 from __future__ import annotations
@@ -99,7 +100,7 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
     else:
         assert ckpt["reason"]
     # 接口可用性按环境自适应：基线环境四支未合入须显式 unavailable，
-    # 整合树四支在场须真实可用；两种环境都不得静默冒充通过。
+    # main 汇合后四支在场须真实可用；两种环境都不得静默冒充通过。
     for key, mod_name in (
         ("S103", "tenderblueprint.evaluation.writing_audit"),
         ("S104", "tenderblueprint.interchange.tender_materials"),
@@ -121,6 +122,64 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
         assert flow["downstream_stale"] is True
     else:
         assert flow["reason"]
+
+
+def test_positive_baseline_close_blockers_when_merged() -> None:
+    """main 汇合口径：合成正例须真实通过（评分入正文/写后不拦截），待核由实测生成。"""
+    module = _load_script()
+    present = all(
+        importlib.util.find_spec(name) is not None
+        for name in (
+            "tenderblueprint.evaluation.writing_audit",
+            "tenderblueprint.requirements.scoring_outline",
+            "tenderblueprint.interchange.tender_materials",
+        )
+    )
+    if not present:
+        pytest.skip("四支未在当前环境汇合，跳过正例闭合断言")
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="s107-positive-") as tmp:
+        summary = module.run(Path(tmp) / "proj", build=False)
+    checks = summary["checks"]
+    outline = checks["scoring_outline"]
+    assert outline["available"] is True, outline
+    assert outline["node_count"] == 4, outline
+    assert outline["outline_ready"] is True, outline
+    assert outline["void_count"] == 0, outline
+    assert outline["issues"] == [], outline
+    audit = checks["writing_audit"]
+    assert audit["available"] is True, audit
+    assert audit["blocking"] is False, audit
+    assert audit["issue_count"] == 0, audit
+    pending_text = "\n".join(summary["pending_verification"])
+    # 不再写死旧读数：待核只保留实测未关闭项与人工项。
+    assert "outline_ready 未达（节点 issues 空但 ready=null）" not in pending_text
+    assert "coverage_missing 7 项 blocking" not in pending_text
+    assert any("S105 评分目录正文" in p for p in summary["positive_cases"])
+    assert any("S103 写后校验通过" in p for p in summary["positive_cases"])
+    assert any("S106 误召回反例预期失败" in p for p in summary["positive_cases"])
+    assert any("逐页视觉审核" in p for p in summary["pending_verification"])
+
+
+def test_pending_verification_is_measured_not_hardcoded() -> None:
+    module = _load_script()
+    checks = {
+        "scoring_outline": {"available": True, "node_count": 0, "summary": {"void": 4, "outline_ready": False}, "issues": [{"code": "chapter_conflict", "criterion_id": "SC-01"}]},
+        "writing_audit": {"available": True, "blocking": True, "issue_count": 7, "issue_codes": ["coverage_missing"], "summary": {"issues_total": 7}},
+        "retrieval": {"hit_at_k": 0.5, "recall_at_k": 0.5, "mrr": 0.5, "threshold_met": False, "threshold_failures": ["hit_at_k_below_threshold:0.5<0.9"], "checkpoint": {"available": True, "resume_ok": True}},
+        "materials": {"all_match": True},
+        "alias_units": {"all_match": True},
+        "identity_leak": {"injected_located": True, "original_unchanged": True},
+        "chapter_order": {"ok": True},
+        "chapter_reorder": {"reorder_tamper_detected": True},
+    }
+    pending, positive = module._derive_pending_verification(checks)
+    text = "\n".join(pending)
+    assert "nodes/void/issues/ready=0/4/1/False" in text
+    assert "issues=7" in text and "coverage_missing" in text
+    assert any("预期失败" in p for p in positive)
+    assert any("S105 评分目录未就绪" in p for p in pending)
 
 
 @NEEDS_BUILD
