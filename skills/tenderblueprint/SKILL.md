@@ -38,6 +38,7 @@ metadata:
 | 国家标准与图集查询 | `references/engineering/standards-index.md` §14、`references/engineering/engineering-calculations.md` §4 | `calc --standards/--taxonomy` | 403 条目录命中、94 节点分类、按计算器反查标准 |
 | 只做模拟评分 / 评审 | `references/core/scoring-review.md` | score、review、anonymity | 评分报告、评审任务、问题清单（P0–P3） |
 | 只做排版（已有底稿或内容块） | `references/authoring/typst-document.md`、`references/authoring/typst-visual.md`、`references/authoring/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
+| 四仓融合主路径联测（S107 合成基线） | `references/core/workflow.md`、`references/core/scoring-review.md` | Python API `scripts/e2e/s107_fusion_acceptance.py`（无新 CLI 子命令，勿虚构） | 同源 A4/16:9 草稿、`summary.json` 六域反例留痕（补遗/章序/承诺/缺材/泄漏/误召回）；四支接口在场走真实调用，缺席显式跟踪 |
 | 修改已有底稿 / 中断续作 | `references/core/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
 
 规范与专业工艺手册：`references/engineering/standards-index.md`（现行版本与适用性以该文件选用判定为准）、`references/disciplines/index.md`、`references/disciplines/`（building/hvac-mechanical/renovation）及施工组织、流水、平面、劳动力、工程图册与工程计算手册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
