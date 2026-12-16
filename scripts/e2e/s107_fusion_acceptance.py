@@ -175,9 +175,18 @@ def materialize(baseline: dict, dest: Path) -> Path:
             "notes": "S107 合成草稿块；块正文与 chapters/*.typ 同源，承诺数挂 fact 锚点",
         })
     _write_json(dest / "data" / "content_blocks.json", blocks)
+    # 登记章须与有效要求真源一致（正例不留 chapter_conflict 警告）：
+    # 按评分要求 target_section 取主序章，登记多章只作 secondary 留痕由目录侧处理。
+    _eff_chapter_by_crit = {}
+    for _r in baseline["requirements"]:
+        if str(_r.get("category") or "").upper() == "SCORE":
+            for _cid in _r.get("criterion_refs") or []:
+                _eff_chapter_by_crit[str(_cid)] = str(_r.get("target_section") or "")
     criteria = []
     for item in baseline["scoring_items"]:
-        chapter_ids = [c["id"] for c in baseline["chapters"] if item["id"] in (c.get("scoring_ids") or [])]
+        _primary = _eff_chapter_by_crit.get(str(item["id"]), "")
+        # 正例单主序：登记章与有效真源一致，次级多章引用留给 A/B 反例域双章探针，不在正例制造警告。
+        chapter_ids = [_primary] if _primary else [c["id"] for c in baseline["chapters"] if item["id"] in (c.get("scoring_ids") or [])]
         criteria.append({
             "criterion_id": item["id"], "rule_text": f"{item['name']}（合成草稿，未知区间，待真实评审）",
             "max_score": float(item["weight"]), "kind": "subjective",
