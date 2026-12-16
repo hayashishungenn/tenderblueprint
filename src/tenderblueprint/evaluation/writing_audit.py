@@ -28,6 +28,16 @@
 - 补遗旧值残留：``effective`` 报告 ``history`` / ``frozen`` 中旧
   数值文本（带单位）仍出现在章节正文中记
   ``stale_addendum_value``（P1），逐块定位。
+- 未在单位登记（``data/units.json``）或本模块内置量纲表中的
+  单位记 ``unknown_unit``（P2 待核）；同对象两单位且基准值
+  不一致按单位混用/承诺冲突拦截，不以别名冒充同值。
+- 项目入口报告带输入文件 SHA-256（``input_sha256``）绑定，
+  输入变化后旧报告哈希失效，不得冒充现行结论；纯函数返回
+  报告不含哈希，由调用方按文件字节计算。
+- 承诺标注口径固定：块 ``commitment_fact_ids``（无则回退
+  ``fact_ids``）为锚定承诺；块级承诺语气数字无锚点拦截；
+  一般数字仅待核。缺标注默认不强校验一般数字，报告
+  ``limitations`` 显式声明该限制，不假装已全覆盖。
 
 纯函数 ``audit_writing`` 不写文件；``audit_writing_from_project``
 可选读取只读登记（``data/engineering_facts.json``、
@@ -38,6 +48,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -411,6 +422,42 @@ def _evidence_verified(eid: str, ev_map: dict[str, dict]) -> bool:
     return is_known(status, REVIEW_STATUSES) and status == "verified"
 
 
+def _registered_units(units: object) -> set[str]:
+    """单位登记集合（归一化）：data/units.json 的 symbol/aliases + 内置量纲键。"""
+    known: set[str] = set()
+    for raw in _FACTOR_TO_BASE:
+        known.add(_norm_unit(raw))
+    rows: list[dict] = []
+    if units is None:
+        rows = []
+    elif isinstance(units, dict):
+        items = units.get("items")
+        if isinstance(items, list):
+            rows = [i for i in items if isinstance(i, dict)]
+    elif isinstance(units, (list, tuple)):
+        rows = [i for i in units if isinstance(i, dict)]
+    else:
+        raise WritingAuditError("units_invalid", "units 须为数组或带 items 的对象")
+    for row in rows:
+        for key in ("symbol", "unit"):
+            value = _norm_unit(str(row.get(key) or ""))
+            if value:
+                known.add(value)
+        for alias in _as_str_list(row.get("aliases")):
+            known.add(_norm_unit(alias))
+    return known
+
+
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def audit_writing(
     facts: object,
     chapters: object,
@@ -432,6 +479,7 @@ def audit_writing(
     fact_rows = _normalize_facts(facts)
     chapter_rows = _normalize_chapters(chapters)
     ev_map = _evidence_map(evidences)
+    known_units = _registered_units(units)
 
     # --- 已确认承诺值：confirmed + 全部证据 verified ---
     confirmed: dict[str, dict] = {}
@@ -608,6 +656,17 @@ def audit_writing(
                         fact_id=fid, related=tuple(f for _l, f in entries),
                         details=f"subject={subject} 量纲集合 {sorted(dims)}",
                     ))
+
+    # --- 未登记单位待核（units 登记门，借鉴 data_link 口径） ---
+    for row in fact_rows:
+        unit = _norm_unit(str(row.get("unit") or ""))
+        if unit and unit not in known_units:
+            needs_check.append(_issue(
+                "unknown_unit", "P2",
+                f"事实 {row.get('fact_id')} 单位未登记: {unit}",
+                fact_id=str(row.get("fact_id") or ""),
+                details=f"fact {row.get('fact_id')} unit={unit} 不在 units 登记/内置量纲表",
+            ))
 
     # --- 正文数值与锚点值核对（锚点别值 / 无锚点承诺数字） ---
     for loc in block_locations:
@@ -874,10 +933,12 @@ def build_writing_audit_report(project_dir: Path) -> dict:
     """由项目登记构建写后校验报告并写入 ``analysis/writing-audit.json``。
 
     读取 ``data/engineering_facts.json``、``data/evidence.json``、
-    ``data/content_blocks.json``（若存在章节块登记）与
+    ``data/content_blocks.json``（若存在章节块登记）、
+    ``data/units.json``（若存在）与
     ``analysis/effective-requirements.json``。组稿章节正文以登记块
     的 ``text``/``snippet`` 为准；无块登记时以空章节列表校验
-    （覆盖缺项全部列出）。不修改任何来源文件。
+    （覆盖缺项全部列出）。报告带 ``input_sha256`` 绑定四件输入
+    文件字节，输入变化后旧报告哈希失效。不修改任何来源文件。
     """
     root = Path(project_dir).expanduser().resolve()
     with ProjectLock(root, purpose="writing-audit"):
@@ -897,13 +958,31 @@ def build_writing_audit_report(project_dir: Path) -> dict:
                 block_items = load_registry_data(blocks_path, "content_block")["items"]
             except RegistryError as exc:
                 raise WritingAuditError(exc.code, str(exc), exc.details) from exc
+        unit_items: list[dict] = []
+        units_path = root / "data" / "units.json"
+        if units_path.is_file():
+            try:
+                unit_items = load_registry_data(units_path, "unit")["items"]
+            except RegistryError as exc:
+                raise WritingAuditError(exc.code, str(exc), exc.details) from exc
         effective = load_effective_report(root)
-        report = audit_writing(fact_items, block_items, effective=effective, evidences=ev_items)
+        report = audit_writing(
+            fact_items, block_items,
+            effective=effective, evidences=ev_items, units=unit_items,
+        )
         report["project_id"] = str(state.get("project_id") or "")
         report["input_files"] = [
             "data/engineering_facts.json", "data/evidence.json",
             "data/content_blocks.json", EFFECTIVE_REL,
+            "data/units.json",
         ]
+        report["input_sha256"] = {
+            "data/engineering_facts.json": _file_sha256(root / "data" / "engineering_facts.json"),
+            "data/evidence.json": _file_sha256(root / "data" / "evidence.json"),
+            "data/content_blocks.json": _file_sha256(blocks_path),
+            EFFECTIVE_REL: _file_sha256(root / EFFECTIVE_REL),
+            "data/units.json": _file_sha256(units_path),
+        }
         atomic_write_json(root / AUDIT_REL, report)
         return report
 

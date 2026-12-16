@@ -384,6 +384,68 @@ def test_workday_same_domain_different_value_blocked():
     assert "commitment_conflict" in _codes(report), report["issues"]
 
 
+def test_unknown_unit_needs_check_not_blocking():
+    # 复核回执 §二/三-2：未登记单位报 unknown_unit 待核，不拦截正例。
+    facts = [_fact("area", 300, "平方丈", subject="建筑面积")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "总体布置", "建筑面积承诺 300 平方丈。",
+               facts=("area",), commitments=("area",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(
+        facts, chapters, effective=effective, evidences=evidences,
+        units=[{"unit_id": "u-m2", "symbol": "m2", "aliases": ["平方米"]}],
+    )
+    assert report["blocking"] is False, report["issues"]
+    assert any(i["code"] == "unknown_unit" for i in report["needs_check"]), report["needs_check"]
+
+
+def test_project_report_binds_input_sha256(tmp_path):
+    # 复核回执 §四：输入哈希绑定，输入变化后旧报告哈希失效可检出。
+    root = tmp_path / "proj2"
+    (root / "data").mkdir(parents=True)
+    (root / "analysis").mkdir(parents=True)
+    (root / "project-state.json").write_text(
+        json.dumps({
+            "schema_version": "1.0.0", "project_id": "s103-synthetic",
+            "name": "合成项目", "status": "draft",
+            "created_at": "2026-12-16T00:00:00Z", "updated_at": "2026-12-16T00:00:00Z",
+            "tenderblueprint_version": "0.1.0", "stages": {},
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (root / "data" / "engineering_facts.json").write_text(json.dumps([
+        {"fact_id": "duration", "value": 90, "unit": "日历天", "status": "confirmed",
+         "evidence_ids": ["ev-1"], "subject": "施工工期"},
+    ], ensure_ascii=False), encoding="utf-8")
+    (root / "data" / "evidence.json").write_text(json.dumps([
+        {"evidence_id": "ev-1", "source_id": "src-1", "review_status": "verified",
+         "locator": {"page": 1}, "excerpt": "合成摘录"},
+    ], ensure_ascii=False), encoding="utf-8")
+    (root / "data" / "content_blocks.json").write_text(json.dumps([
+        {"block_id": "b1", "chapter": "进度计划", "status": "draft",
+         "fact_ids": ["duration"], "commitment_fact_ids": ["duration"],
+         "requirement_ids": ["r1"], "body": "总工期承诺 90 日历天。",
+         "text": "总工期承诺 90 日历天。"},
+    ], ensure_ascii=False), encoding="utf-8")
+    (root / "analysis" / "effective-requirements.json").write_text(json.dumps({
+        "requirements": [{"req_id": "r1", "effective": True, "review_status": "verified"}],
+        "frozen": [], "history": [],
+    }, ensure_ascii=False), encoding="utf-8")
+    report = build_writing_audit_report(root)
+    hashes = report["input_sha256"]
+    assert hashes["data/engineering_facts.json"] and len(hashes["data/engineering_facts.json"]) == 64
+    assert hashes["analysis/effective-requirements.json"]
+    # 输入字节变化后重读哈希应与旧报告不一致（旧报告失效可检出）
+    (root / "data" / "engineering_facts.json").write_text(json.dumps([
+        {"fact_id": "duration", "value": 91, "unit": "日历天", "status": "confirmed",
+         "evidence_ids": ["ev-1"], "subject": "施工工期"},
+    ], ensure_ascii=False), encoding="utf-8")
+    report2 = build_writing_audit_report(root)
+    assert report2["input_sha256"]["data/engineering_facts.json"] != hashes["data/engineering_facts.json"]
+
+
 def test_invalid_inputs_raise():
     with pytest.raises(WritingAuditError):
         audit_writing("not-a-list", [], effective={})
