@@ -88,7 +88,9 @@ _FACTOR_TO_BASE = {
     "m2": 1.0, "m²": 1.0, "平方米": 1.0, "平方毫米": 1e-6, "mm2": 1e-6,
     "公顷": 10000.0, "亩": 666.6666667,
     "m3": 1.0, "m³": 1.0, "立方米": 1.0,
-    "日历天": 1.0, "工作日": 1.0, "天": 1.0,
+    # 工作日须经日历换算（节假日/调休），不可与日历天直接等值比较：
+    # 工作日与日历天分属不同比较域，同数值不判等（见 _comparable_domain）。
+    "日历天": 1.0, "天": 1.0,
     "小时": 1.0 / 24.0, "h": 1.0 / 24.0,
     "kg": 1.0, "千克": 1.0, "公斤": 1.0, "吨": 1000.0, "t": 1000.0,
     "克": 0.001, "g": 0.001,
@@ -136,9 +138,31 @@ def _dimension(unit: str) -> str:
     return ""
 
 
-def _to_base(value: float, unit: str) -> float | None:
-    """换算到同量纲基准值；未知量纲返回 None（不可比）。"""
+def _comparable_domain(unit: str) -> str:
+    """比较域：同量纲内可直接换算的子域。
+
+    工作日与日历天同为 time 量纲，但工作日须经日历（节假日/调休）
+    换算，同一数值不代表同一时长，故分属不同比较域，不可判等。
+    其余同量纲单位共享比较域（经 ``_to_base`` 换算到基准）。
+    """
     u = _norm_unit(unit)
+    dim = _dimension(u)
+    if not dim:
+        return ""
+    if dim == "time":
+        if u in ("工作日", "工日"):
+            return "time:workday"
+        if u in ("日历天", "天"):
+            return "time:calendar"
+        return "time:elapsed"
+    return dim
+
+
+def _to_base(value: float, unit: str) -> float | None:
+    """换算到同量纲基准值；未知量纲或不可直接比较的工作日返回 None。"""
+    u = _norm_unit(unit)
+    if u in ("工作日", "工日"):
+        return None
     if u not in _FACTOR_TO_BASE:
         return None
     return value * _FACTOR_TO_BASE[u]
@@ -321,6 +345,25 @@ def _has_commitment_tone(text: str) -> bool:
     return any(w in text for w in _COMMITMENT_WORDS)
 
 
+_SCORE_CONTEXT_RE = re.compile(
+    r"(?:满分|得分|分值|评分|得)\s*[-—:：]?\s*(?P<num>\d+(?:\.\d+)?)\s*分"
+    r"|(?P<num2>\d+(?:\.\d+)?)\s*分(?=\b|[，。；、）)])"
+)
+
+
+def _score_context_hit(text: str, oval: float) -> bool:
+    """无单位旧分值只在分值语境（满分/得分/…N分）命中时判残留。"""
+    for m in _SCORE_CONTEXT_RE.finditer(text or ""):
+        raw = m.group("num") or m.group("num2") or ""
+        try:
+            if round(float(raw), 6) == round(oval, 6):
+                return True
+        except ValueError:
+            continue
+    # 兜底：「10分」紧邻标点/句末亦算分值语境（已由上式第二支覆盖）
+    return False
+
+
 def _effective_groups(effective: dict | None) -> tuple[list[dict], list[dict], list[dict]]:
     if not isinstance(effective, dict):
         return [], [], []
@@ -494,79 +537,76 @@ def audit_writing(
     for subject, entries in by_subject.items():
         if len(entries) < 2:
             continue
-        # 同 subject 不同 fact 的基准值集合
-        base_vals: dict[float, list[tuple[dict, str]]] = defaultdict(list)
-        dims: set[str] = set()
+        # 按比较域分组：工作日与日历天分属不同域，不可直接判等。
+        domains: dict[str, list[tuple[float, str]]] = defaultdict(list)
+        unit_of: dict[str, str] = {}
         for loc, fid in entries:
             val, unit, base, dim = confirmed_num[fid]
-            dims.add(dim or "")
-            if base is not None:
-                base_vals[round(base, 6)].append((loc, fid))
-        if len(dims) == 1 and "" not in dims and len(base_vals) > 1:
+            unit_of[fid] = unit
+            dom = _comparable_domain(unit)
+            if dom:
+                domains[dom].append((loc, fid))  # type: ignore[arg-type]
+        dom_names = sorted(domains)
+        # 工作域不一致（工作日 vs 日历天同 subject）本身即工期口径冲突。
+        time_domains = [d for d in dom_names if d.startswith("time")]
+        if len(time_domains) > 1:
+            for loc, fid in entries:
+                dom = _comparable_domain(unit_of.get(fid, ""))
+                if not dom.startswith("time"):
+                    continue
+                issues.append(_issue(
+                    "unit_conflict", "P0",
+                    f"同一承诺对象「{subject}」工期口径混用（比较域 {dom_names}），工作日须经日历换算不可等值比较",
+                    chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                    fact_id=fid, related=tuple(f for _l, f in entries),
+                    details=f"subject={subject} 比较域 {dom_names}，数值 {sorted({confirmed_num[f][0] for _l, f in entries})}",
+                ))
+        # 同比较域内基准值不一致 → 承诺冲突（同单位）或单位混用（多单位）。
+        for dom, members in domains.items():
+            if dom.startswith("time") and len(time_domains) > 1:
+                continue  # 已按口径混用整体上报，不重复叠加
+            base_vals: dict[float, list[tuple[dict, str]]] = defaultdict(list)
+            for loc, fid in members:
+                val, unit, base, dim = confirmed_num[fid]
+                if base is not None:
+                    base_vals[round(base, 6)].append((loc, fid))
+            if len(base_vals) <= 1:
+                continue
             vals = sorted(base_vals)
-            # 同量纲但单位写法不同且基准值相差悬殊（如 m2 与公顷）优先判单位混用，
-            # 同单位纯数值冲突（如 90 与 120 日历天）判承诺冲突。
-            units_here = {_norm_unit(str((facts_by_id.get(f) or {}).get("unit") or ""))
-                          for _l, f in entries}
+            units_here = {unit_of[f] for _l, f in members}
             if len(units_here) > 1:
-                for loc, fid in entries:
+                for loc, fid in members:
                     issues.append(_issue(
                         "unit_conflict", "P1",
                         f"同一承诺对象「{subject}」单位混用: 基准值 {vals}",
                         chapter_id=loc["chapter_id"], block_id=loc["block_id"],
-                        fact_id=fid, related=tuple(f for _l, f in entries),
-                        details=f"同一 subject={subject} 单位集合 {sorted(units_here)} 基准值 {vals}",
+                        fact_id=fid, related=tuple(f for _l, f in members),
+                        details=f"同一 subject={subject} 比较域={dom} 单位集合 {sorted(units_here)} 基准值 {vals}",
                     ))
             else:
-                for loc, fid in entries:
-                    val, unit, base, dim = confirmed_num[fid]
+                for loc, fid in members:
                     issues.append(_issue(
                         "commitment_conflict", "P0",
                         f"同一承诺对象「{subject}」跨章取值不一致: {vals}",
                         chapter_id=loc["chapter_id"], block_id=loc["block_id"],
-                        fact_id=fid, related=tuple(f for _l, f in entries),
-                        details=f"同一 subject={subject} 基准值集合 {vals}",
+                        fact_id=fid, related=tuple(f for _l, f in members),
+                        details=f"同一 subject={subject} 比较域={dom} 基准值集合 {vals}",
                     ))
-        elif len(dims) > 1 and "" not in dims:
-            # 同 subject 不同量纲：须看是否可换算为同一基准；不可比记单位冲突。
-            # 若同量纲内基准值一致但量纲不同（如面积 vs 长度同名），记单位冲突。
-            for base_key, members in base_vals.items():
-                pass  # 同量纲组内一致时不重复报，下方按组判
-            groups_by_dim: dict[str, dict[float, list]] = defaultdict(lambda: defaultdict(list))
-            for loc, fid in entries:
-                val, unit, base, dim = confirmed_num[fid]
-                if base is not None:
-                    groups_by_dim[dim][round(base, 6)].append((loc, fid))
-            for dim, gvals in groups_by_dim.items():
-                if len(gvals) > 1:
-                    vals = sorted(gvals)
-                    for loc, fid in entries:
-                        if _dimension(_norm_unit(str((facts_by_id.get(fid) or {}).get("unit") or ""))) != dim:
-                            continue
-                        issues.append(_issue(
-                            "commitment_conflict", "P0",
-                            f"同一承诺对象「{subject}」在量纲 {dim} 内取值不一致: {vals}",
-                            chapter_id=loc["chapter_id"], block_id=loc["block_id"],
-                            fact_id=fid, related=tuple(f for _l, f in entries),
-                            details=f"subject={subject} 量纲={dim} 基准值 {vals}",
-                        ))
-            # 量纲集合多于一且换算后基准值在跨量纲仍不一致（单位混用）→ 单位冲突；
-            # 同量纲内已判承诺冲突时不再重复叠加。面积 300 m2 与 3 公顷
-            # 同量纲但因子不同、基准值相差千倍，属单位混用而非纯数值冲突。
-            flat_bases = sorted({round(b, 6) for b, _m in
-                                  [(base, None) for _l, _f in entries
-                                   for _v, _u, base, _d in
-                                   [confirmed_num[_f]] if base is not None]})
-            mixed_units = len({_norm_unit(str((facts_by_id.get(f) or {}).get("unit") or ""))
-                                for _l, f in entries}) > 1
-            if len(flat_bases) > 1 and mixed_units:
+        # 跨量纲同 subject（面积 vs 长度等）→ 单位冲突。
+        dims = {_dimension(unit_of[f]) for _l, f in entries if _dimension(unit_of[f])}
+        if len(dims) > 1:
+            non_time = [d for d in dom_names if not d.startswith("time")]
+            if non_time:
                 for loc, fid in entries:
+                    dom = _comparable_domain(unit_of.get(fid, ""))
+                    if dom.startswith("time"):
+                        continue
                     issues.append(_issue(
                         "unit_conflict", "P1",
-                        f"同一承诺对象「{subject}」单位混用或量纲不一致: 基准值 {flat_bases}",
+                        f"同一承诺对象「{subject}」量纲不一致: {sorted(dims)}",
                         chapter_id=loc["chapter_id"], block_id=loc["block_id"],
                         fact_id=fid, related=tuple(f for _l, f in entries),
-                        details=f"subject={subject} 量纲集合 {sorted(dims)}，基准值 {flat_bases}",
+                        details=f"subject={subject} 量纲集合 {sorted(dims)}",
                     ))
 
     # --- 正文数值与锚点值核对（锚点别值 / 无锚点承诺数字） ---
@@ -591,29 +631,46 @@ def audit_writing(
                 ))
                 break
         elif loc["commits"] and has_tone:
-            # 有承诺锚点：正文数值须与至少一锚点值在同量纲一致
-            dim_of_anchor = {confirmed_num[f][3] for f in anchors if f in confirmed_num}
+            # 有承诺锚点：正文数值须与同比较域锚点值一致。工作日与
+            # 日历天分属不同比较域，正文换口径（如锚点日历天、正文
+            # 工作日）即口径冲突，不作等值放行。
             for value, unit, raw in nums:
-                dim = _dimension(unit)
-                if not dim:
+                dom = _comparable_domain(unit)
+                if not dom:
                     continue
-                if dim in dim_of_anchor:
-                    anchor_bases = {
-                        round(confirmed_num[f][2], 6)
-                        for f in anchors
-                        if f in confirmed_num and confirmed_num[f][3] == dim and confirmed_num[f][2] is not None
-                    }
-                    base_here = _to_base(value, unit)
-                    if base_here is not None and anchor_bases and round(base_here, 6) not in anchor_bases:
-                        fid0 = anchors[0] if anchors else (loc["commits"][0] if loc["commits"] else "")
-                        issues.append(_issue(
-                            "commitment_conflict", "P0",
-                            f"{loc['block_id']} 正文承诺数字 {raw} 与锚点 {fid0} 已确认值不一致",
-                            chapter_id=loc["chapter_id"], block_id=loc["block_id"],
-                            fact_id=fid0, related=tuple(loc["commits"]),
-                            details=f"正文 {raw}（基准 {round(base_here, 6)}）不在锚点基准集合 {sorted(anchor_bases)}",
-                        ))
-                        break
+                anchor_vals: dict[float, str] = {}
+                anchor_units: dict[float, str] = {}
+                for f in anchors:
+                    if f not in confirmed_num:
+                        continue
+                    aval, aunit, abase, adim = confirmed_num[f]
+                    if _comparable_domain(aunit) != dom:
+                        continue
+                    if abase is not None:
+                        anchor_vals[round(abase, 6)] = f
+                        anchor_units[round(abase, 6)] = aunit
+                base_here = _to_base(value, unit)
+                if dom.startswith("time:workday") and base_here is None:
+                    # 工作日无直接基准：与日历域锚点同数值不判等
+                    fid0 = anchors[0] if anchors else ""
+                    issues.append(_issue(
+                        "unit_conflict", "P0",
+                        f"{loc['block_id']} 正文工作日数字 {raw} 与锚点 {fid0 or '（工作日口径）'} 比较域不一致，须经日历换算",
+                        chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                        fact_id=fid0, related=tuple(loc["commits"]),
+                        details=f"正文 {raw} 为工作日口径，锚点比较域 {[ _comparable_domain(confirmed_num[f][1]) for f in anchors if f in confirmed_num]}",
+                    ))
+                    break
+                if base_here is not None and anchor_vals and round(base_here, 6) not in anchor_vals:
+                    fid0 = anchors[0] if anchors else (loc["commits"][0] if loc["commits"] else "")
+                    issues.append(_issue(
+                        "commitment_conflict", "P0",
+                        f"{loc['block_id']} 正文承诺数字 {raw} 与锚点 {fid0} 已确认值不一致",
+                        chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                        fact_id=fid0, related=tuple(loc["commits"]),
+                        details=f"正文 {raw}（基准 {round(base_here, 6)}）不在锚点基准集合 {sorted(anchor_vals)}",
+                    ))
+                    break
         elif not loc["commits"] and not has_tone:
             # 一般数字：只列待核，不拦截（区分一般数字与冲突）
             for value, unit, raw in nums[:1]:
@@ -701,6 +758,7 @@ def audit_writing(
                 if (b := _to_base(v, u)) is not None and _dimension(u)
             }
             hit_old: tuple[str, float, str, str] | None = None
+            hit_ununit: tuple[str, float, str, str] | None = None
             for rid, oval, ounit, otext in uniq_old:
                 if ounit:
                     odim = _dimension(ounit)
@@ -712,10 +770,15 @@ def audit_writing(
                         hit_old = (rid, oval, ounit, otext)
                         break
                 else:
-                    # 无单位旧分值：正文出现同数值即疑似残留
-                    if any(round(v, 6) == round(oval, 6) for v, _u, _r in nums_here):
+                    # 无单位旧分值：仅当正文在分值语境命中同数值才判残留；
+                    # 任意单位同数值（工期/面积等）不算分值残留，降待核。
+                    if _score_context_hit(text, oval):
                         hit_old = (rid, oval, ounit, otext)
                         break
+                    if hit_ununit is None and any(
+                        round(v, 6) == round(oval, 6) for v, _u, _r in nums_here
+                    ):
+                        hit_ununit = (rid, oval, ounit, otext)
             if hit_old is not None:
                 rid, oval, ounit, _otext = hit_old
                 raw = f"{oval:g}{ounit}".strip() or f"{oval:g}"
@@ -725,6 +788,15 @@ def audit_writing(
                     chapter_id=loc["chapter_id"], block_id=loc["block_id"],
                     req_id=rid, related=(rid,),
                     details=f"旧值 {raw} 仍出现在章节正文中（要求 {rid}）",
+                ))
+            elif hit_ununit is not None:
+                rid, oval, _u, _t = hit_ununit
+                needs_check.append(_issue(
+                    "stale_addendum_value", "P2",
+                    f"{loc['block_id']} 数值 {oval:g} 与无单位旧分值同值但非分值语境，待核不拦截",
+                    chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                    req_id=rid, related=(rid,),
+                    details=f"无单位旧值 {oval:g}（要求 {rid}）仅数值同值，非分值语境",
                 ))
 
     # issue_id 稳定编号（按定位排序后顺序编号）

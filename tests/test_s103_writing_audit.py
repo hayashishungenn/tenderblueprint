@@ -303,6 +303,60 @@ def test_project_report_writes_audit_file(tmp_path):
     assert facts_after[0]["value"] == 90
 
 
+def test_workday_vs_calendar_same_number_conflict():
+    # 复核探针：90 工作日与 90 日历天同数值不可判等，须拦截口径冲突。
+    facts = [
+        _fact("dur_w", 90, "工作日", subject="施工工期"),
+        _fact("dur_c", 90, "日历天", subject="施工工期"),
+    ]
+    evidences = [_ev("ev-1"), _ev("ev-2")]
+    chapters = [
+        _block("b1", "进度计划", "工期承诺 90 工作日。",
+               facts=("dur_w",), commitments=("dur_w",), reqs=("r1",)),
+        _block("b2", "进度计划", "工期承诺 90 日历天。",
+               facts=("dur_c",), commitments=("dur_c",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is True
+    assert "unit_conflict" in _codes(report), report["issues"]
+
+
+def test_ununit_old_score_not_misfire_on_duration_number():
+    # 复核探针：无单位旧分值 90 不得误杀正文 90 日历天（非分值语境）。
+    facts = [_fact("duration", 120, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "本章工期 90 日历天说明如下，后续按新值执行。",
+               reqs=("r1",)),
+    ]
+    effective = {
+        "requirements": [{"req_id": "r-new", "effective": True}],
+        "history": [{"req_id": "r-old-score", "effective": False, "score_value": 90}],
+    }
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    # 90 日历天对新承诺 120 的文本别值冲突另计，但不应以无单位旧分值判残留拦截
+    stale = _ids(report, "stale_addendum_value")
+    assert all(i["priority"] == "P2" for i in stale), stale
+    assert not any(i["priority"] == "P1" for i in stale)
+
+
+def test_ununit_old_score_in_score_context_is_stale():
+    facts = [_fact("duration", 120, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "评分说明", "本项满分 10 分，原方案得 10 分。",
+               reqs=("r1",)),
+    ]
+    effective = {
+        "requirements": [{"req_id": "r-new", "effective": True}],
+        "history": [{"req_id": "r-old-score", "effective": False, "score_value": 10}],
+    }
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert "stale_addendum_value" in _codes(report)
+    assert _ids(report, "stale_addendum_value")[0]["priority"] == "P1"
+
+
 def test_invalid_inputs_raise():
     with pytest.raises(WritingAuditError):
         audit_writing("not-a-list", [], effective={})
