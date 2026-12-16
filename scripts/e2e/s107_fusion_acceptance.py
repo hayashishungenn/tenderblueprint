@@ -5,7 +5,8 @@
 2. 构建前矩阵 → 补遗 prepare（未 approve 下游不得用新值）→ approve → 重建矩阵；
 3. 按批准后承诺值生成 chapters/*.typ 与 pages/*.typ，经 build_document /
    build_visual 生成 A4 与 16:9 同源草稿；
-4. analyze/score/review/export --draft 管线，核页序、承诺值、材料、泄漏与检索；
+4. 构建后走既有管线 analyze/score/review/export --draft（经 cli 入口），
+   核页序、承诺值、材料、泄漏与检索；管线任一步失败显式留痕；
 5. 四支接口（S103/S104/S105/S106）若模块在场则调用其公开函数收编，
    缺失时显式跟踪 pending，不虚构接口、不冒充通过。
 
@@ -313,6 +314,38 @@ def _check_block_pages(project: Path, baseline: dict) -> dict:
     return {"ok": order_ok, "rows": details}
 
 
+def _run_pipeline(project: Path) -> dict:
+    """走既有 CLI 入口 analyze→score→review→export --draft，任一步失败留痕。"""
+    import io
+    from contextlib import redirect_stdout
+
+    from tenderblueprint.cli import main as cli_main
+
+    steps = [
+        ["analyze", "--project", str(project)],
+        ["score", "--project", str(project)],
+        ["review", "--project", str(project)],
+        ["export", "--project", str(project), "--include-visual", "--draft"],
+    ]
+    codes = []
+    tail = ""
+    for step in steps:
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                code = cli_main(step)
+        except Exception as exc:  # 管线失败必须显式留痕，不静默跳过
+            code = 1
+            tail = f"{type(exc).__name__}: {exc}"
+        codes.append({"step": step[0], "exit": code})
+        tail = (buf.getvalue() or tail)[-600:]
+        if code != 0:
+            break
+    manifest_path = project / "deliverables" / "draft" / "manifest.json"
+    draft_ok = manifest_path.is_file()
+    return {"steps": codes, "draft_manifest_present": draft_ok, "tail": tail.strip()[-300:]}
+
+
 def _module_status(name: str) -> dict:
     try:
         module = importlib.import_module(name)
@@ -378,12 +411,23 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
         "before_mandatory": before["summary"]["mandatory_total"],
         "after_mandatory": after["summary"]["mandatory_total"],
     }
-    # 旧值残留反例：批准后 effective 报告不得再把旧工期作现行承诺（历史 superseded 允许保留）。
+    # 旧值残留反例：按组判定（不靠文本切分）。旧值仅允许出现在 history/
+    # superseded/frozen 历史组，绝不进入当前 requirements 有效组；
+    # 有效组须含新值，且旧 req 须 superseded_by 新 req。
     effective = approved.get("effective") or {}
-    effective_text = "\n".join(str(r.get("text") or "") for r in effective.get("requirements") or [])
+    eff_reqs = effective.get("requirements") or []
+    hist_reqs = (effective.get("history") or []) + (effective.get("frozen") or [])
+    eff_old = [str(r.get("req_id")) for r in eff_reqs if OLD_DURATION in str(r.get("text") or "")]
+    eff_new = [str(r.get("req_id")) for r in eff_reqs if NEW_DURATION in str(r.get("text") or "")]
+    hist_old = [str(r.get("req_id")) for r in hist_reqs if OLD_DURATION in str(r.get("text") or "")]
+    old_record = requirements.get("S107-M01") or {}
     checks["old_value_residue"] = {
-        "old_in_effective_now": OLD_DURATION in effective_text.split(NEW_DURATION)[0] if NEW_DURATION in effective_text else OLD_DURATION in effective_text,
-        "new_in_effective": NEW_DURATION in effective_text,
+        "old_in_effective_reqs": eff_old,
+        "old_in_history_reqs": hist_old,
+        "old_req_superseded_by": old_record.get("superseded_by"),
+        "new_in_effective_reqs": eff_new,
+        "old_in_effective_now": bool(eff_old),
+        "new_in_effective": bool(eff_new),
     }
     # 内容块须指向新要求（不继承旧块覆盖结论）：批准后按章重链，
     # 被删除项移出现行块、替换项旧 ID 换为新 ID，否则记反例定位。
@@ -447,6 +491,7 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
             "labor_peak": baseline["commitments"]["labor_peak"],
             "labor_peak_present": str(baseline["commitments"]["labor_peak"]) in all_text,
         }
+        checks["pipeline"] = _run_pipeline(project)
     else:
         checks["build"] = {"skipped": True}
 
@@ -468,6 +513,12 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
         "case": baseline["case_id"], "project": str(project),
         "synthetic": True, "draft": True, "formal_delivery": False,
         "checks": checks,
+        "pending_verification": [
+            "S105 outline_ready 未达（节点 issues 空但 ready=null），待 S105 最终 SHA 判定",
+            "S103 coverage_missing 7 项 blocking，块登记缺承诺锚点文本，待正文块补锚或 S103 口径确认",
+            "S106 hit/recall/mrr 均为 0.5 未达 0.9 阈值，误召回反例显式失败，待标注集扩充",
+            "泄漏副本仅注入元数据术语，图片内文字/水印仍需人工逐页审核",
+        ],
         "limitations": [
             "四支接口未到齐时只记录模块可用性，不冒充联测通过",
             "合成草稿未做人工逐页视觉签认，不冒充正式交付",
@@ -654,6 +705,11 @@ def assert_baseline_summary(summary: dict) -> None:
     assert relink.get("new_req_linked") is True and relink.get("deleted_unlinked") is True, ("块重链失败", relink)
     residue = checks.get("old_value_residue") or {}
     assert residue.get("new_in_effective") is True and residue.get("old_in_effective_now") is False, ("有效要求残留旧值", residue)
+    assert not residue.get("old_in_effective_reqs"), ("旧值进入有效组", residue)
+    assert residue.get("old_req_superseded_by"), ("旧要求未标记 superseded", residue)
+    pipeline = checks.get("pipeline") or {}
+    assert [s.get("exit") for s in pipeline.get("steps") or []] == [0, 0, 0, 0], ("管线未全过", pipeline)
+    assert pipeline.get("draft_manifest_present") is True, ("草稿清单未生成", pipeline)
     build = checks.get("build") or {}
     assert isinstance(build.get("document_pages"), int) and build["document_pages"] >= 1, ("文字型未构建", build)
     assert isinstance(build.get("visual_pages"), int) and build["visual_pages"] >= 1, ("图册未构建", build)

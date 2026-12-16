@@ -80,19 +80,28 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
     assert approved["old_superseded_by"] == approved["new_req_id"]
     assert checks["addendum_block_relink"]["new_req_linked"] is True
     assert checks["addendum_block_relink"]["deleted_unlinked"] is True
-    assert checks["old_value_residue"] == {"old_in_effective_now": False, "new_in_effective": True}
+    residue = checks["old_value_residue"]
+    assert residue["old_in_effective_now"] is False and residue["new_in_effective"] is True
+    assert residue["old_in_effective_reqs"] == []
+    assert residue["old_req_superseded_by"] == approved["new_req_id"]
     assert checks["materials"]["all_match"] is True
     assert checks["retrieval"]["q_hit"] is True
     assert checks["retrieval"]["q_misrecall_hit"] is False
-    # 四支接口在本支基线环境未合入：显式跟踪，不得冒充通过；
-    # 整合树联测时四支均在场并走真实调用（见 summary 的各域检查）。
-    for key in ("S103", "S104", "S105"):
+    # 接口可用性按环境自适应：基线环境四支未合入须显式 unavailable，
+    # 整合树四支在场须真实可用；两种环境都不得静默冒充通过。
+    for key, mod_name in (
+        ("S103", "tenderblueprint.evaluation.writing_audit"),
+        ("S104", "tenderblueprint.interchange.tender_materials"),
+        ("S105", "tenderblueprint.requirements.scoring_outline"),
+    ):
         entry = checks["fusion_interfaces"][key]
-        assert entry["available"] is False, (key, entry)
-        assert "ModuleNotFoundError" in entry["reason"] or "No module named" in entry["reason"]
+        present = importlib.util.find_spec(mod_name) is not None
+        assert entry["available"] is present, (key, entry, present)
+        if not present:
+            assert "ModuleNotFoundError" in entry["reason"] or "No module named" in entry["reason"]
+            assert checks["scoring_outline"]["available"] is False
+            assert checks["writing_audit"]["available"] is False
     assert checks["fusion_interfaces"]["S106"]["available"] is True
-    assert checks["scoring_outline"]["available"] is False
-    assert checks["writing_audit"]["available"] is False
 
 
 @NEEDS_BUILD
@@ -112,6 +121,8 @@ def test_dual_mode_same_source_and_counterexamples(tmp_path) -> None:
     assert leak["clean_hit_count"] == 0
     assert leak["injected_located"] is True
     assert leak["original_unchanged"] is True
+    assert [s["exit"] for s in checks["pipeline"]["steps"]] == [0, 0, 0, 0]
+    assert checks["pipeline"]["draft_manifest_present"] is True
     project = Path(summary["project"])
     assert (project / "build" / "document" / "main.pdf").is_file()
     assert (project / "build" / "visual" / "main.pdf").is_file()
