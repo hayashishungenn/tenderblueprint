@@ -171,6 +171,29 @@ def test_duplicate_req_id_reported():
     assert "duplicate_req_id" in _codes(outline)
 
 
+def test_chapter_conflict_effective_wins():
+    # 章标签真源：有效要求 target_section 优先于 criteria chapter_id，
+    # 两侧不一致记 chapter_conflict(warning) 且保留两侧取值。
+    rec = _scoring_req("req-a", "crit-a", target_section="乙章")
+    crits = _criteria("crit-a")
+    crits[0]["chapter_id"] = "甲章"
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=crits)
+    node = outline["nodes"][0]
+    assert node["chapter_id"] == "乙章"
+    conflict = next(i for i in outline["issues"] if i["code"] == "chapter_conflict")
+    assert conflict["severity"] == "warning"
+    assert "甲章" in conflict["message"] and "乙章" in conflict["message"]
+
+
+def test_chapter_seq_follows_effective_order_not_registry():
+    # 登记序 b,a 而有效要求序 a 在先时，seq 按有效要求首次出现序。
+    report = {"requirements": [_scoring_req("req-a", "crit-a"), _scoring_req("req-b", "crit-b")]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-b", "crit-a"))
+    nodes = {n["criterion_id"]: n for n in outline["nodes"]}
+    assert nodes["crit-a"]["chapter_seq"] == 1
+    assert nodes["crit-b"]["chapter_seq"] == 2
+
+
 def test_invalid_structure_raises():
     with pytest.raises(ScoringOutlineError):
         build_scoring_outline({"requirements": "not-a-list"})
@@ -248,6 +271,28 @@ def test_digest_unchanged_keeps_confirmations():
     prog = _confirm_n(new_progress(), 3, digest="dg-1")
     updated = invalidate_stale(prog, current_digest="dg-1")
     assert progress_summary(updated)["verified"] == 3
+
+
+def test_reconfirm_change_cascades_downstream():
+    # 重确认换 reviewer / 改 digest：下游级联失效，不得以旧确认保持 verified。
+    prog = _confirm_n(new_progress(), 4, digest="dg-1")
+    confirm_step(prog, "baseline", reviewer="rev-2", input_digest="dg-1")
+    steps = {s["step"]: s for s in prog["steps"]}
+    assert steps["baseline"]["reviewer"] == "rev-2"
+    assert steps["scoring_outline"]["status"] == "pending_review"
+    assert steps["scoring_outline"]["reviewer"] == ""
+    assert resume_step(prog) == "scoring_outline"
+    # 同一 reviewer 改 digest 同样级联（不幂等吞掉新 digest）
+    prog2 = _confirm_n(new_progress(), 4, digest="dg-1")
+    confirm_step(prog2, "baseline", reviewer="rev-1", input_digest="dg-2")
+    steps2 = {s["step"]: s for s in prog2["steps"]}
+    assert steps2["baseline"]["input_digest"] == "dg-2"
+    assert steps2["scoring_outline"]["status"] == "pending_review"
+    # 完全不变时幂等：下游保持 verified
+    prog3 = _confirm_n(new_progress(), 4, digest="dg-1")
+    confirm_step(prog3, "baseline", reviewer="rev-1", input_digest="dg-1")
+    steps3 = {s["step"]: s for s in prog3["steps"]}
+    assert steps3["scoring_outline"]["status"] == "verified"
 
 
 def test_unknown_step_blocked():

@@ -154,9 +154,11 @@ def confirm_step(
     """确认一步推进：须带 reviewer 且全部前序已 verified，否则抛错阻断。
 
     确认时绑定当次 ``input_digest``（缺省沿用进度 ``current_digest``）。
-    已确认步重复确认（同一 reviewer）幂等返回；换 reviewer 视为重新
-    确认（更新 reviewer 与时间，不清空下游，因为下游在重确认时仍以
-    旧确认执行过，须由驳回或失效显式处理，此处不静默改流程）。
+    重复确认语义（钉死）：同一 reviewer 且 digest、artifact_path 均不变
+    时幂等返回；三者任一变化（换 reviewer、改 digest、改 artifact_path）
+    更新本步后级联重置全部下游已确认步至 pending_review 并清空确认
+    字段，下游不得以旧 reviewer、旧 digest 保持 verified；resume 回退
+    到最早失效步。与 ``invalidate_stale`` 共用同一级联口径。
     """
     _check_progress_shape(progress)
     name = _require_step_name(step)
@@ -177,7 +179,12 @@ def confirm_step(
     rec = _step_record(progress, name)
     digest = str(input_digest or "").strip() or str(progress.get("current_digest") or "")
     if rec.get("status") == "verified":
-        if rec.get("reviewer") == reviewer_text:
+        unchanged = (
+            rec.get("reviewer") == reviewer_text
+            and (not digest or rec.get("input_digest") == digest)
+            and (not artifact_path or rec.get("artifact_path") == str(artifact_path))
+        )
+        if unchanged:
             return progress
         rec["reviewer"] = reviewer_text
         rec["reviewed_at"] = utc_now()
@@ -185,6 +192,10 @@ def confirm_step(
             rec["input_digest"] = digest
         if artifact_path:
             rec["artifact_path"] = str(artifact_path)
+        reset = _reset_downstream(progress, name)
+        for later in reset:
+            later_rec = _step_record(progress, later)
+            later_rec["reject_reason"] = f"上游 {name} 重确认变更，级联失效待重做"
         return _touch(progress)
     rec["status"] = "verified"
     rec["reviewer"] = reviewer_text

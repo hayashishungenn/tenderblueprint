@@ -11,10 +11,15 @@
 - ``missing_requirement``：无任何要求链到（评分项悬空）。
 
 重复/失效 ID、无依据、全无评分项等以稳定问题码进入 ``issues`` 并标
-``outline_ready=false``，不静默放行。章序 ``chapter_seq`` 按评分项登记
-（criteria）顺序或有效要求首次出现顺序稳定编号（1 起，含冻结/删除
-节点不重排）；章标签优先 criteria 的 ``chapter_id(s)``，其次链到要求
-的 ``target_section/chapters``，再次响应矩阵行 ``target``。
+``outline_ready=false``，不静默放行。章标签以有效要求为准（真源）：
+``target_section`` 优先，其次该要求 ``chapters[0]``，再其次 criteria
+登记的 ``chapter_id/chapter_ids[0]`` 作补缺与对账，最后响应矩阵行
+``target`` 回退（矩阵 target 对评分行本身取自 criteria chapter_id，
+不能覆盖有效要求）；登记章与有效要求章同时存在且不一致时记
+``chapter_conflict``（warning，消息保留两侧取值，目录取有效要求章）。
+``chapter_seq`` 按有效评分要求首次出现顺序编号（1 起），criteria 登记
+顺序仅作回退排序，与章标签来源贯穿一致，不按 pdf_page 或节点枚举
+外推章序；冻结/删除节点在同一全序内保留编号不重排。
 
 流程形态借鉴 railwise-cn/tender-master（MIT，固定 SHA
 ``d294415de623e858182d60a1df50e36548e772d9``）评分镜像目录与九步步序，
@@ -127,13 +132,16 @@ def _pick_baseline_req(linked: list[dict]) -> dict | None:
     return min(linked, key=rank)
 
 
-def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> str:
+def _registered_chapter(crit: dict | None) -> str:
     crit = crit or {}
     if str(crit.get("chapter_id") or "").strip():
         return str(crit["chapter_id"]).strip()
     chapters = _as_str_list(crit.get("chapter_ids"))
-    if chapters:
-        return chapters[0]
+    return chapters[0] if chapters else ""
+
+
+def _effective_chapter(linked: list[dict]) -> str:
+    """有效要求章标签（按链到顺序取首个非空 target_section/chapters[0]）。"""
     for rec in linked:
         title = str(rec.get("target_section") or "").strip()
         if title:
@@ -141,6 +149,17 @@ def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | Non
         rec_chapters = _as_str_list(rec.get("chapters") or rec.get("chapter_ids"))
         if rec_chapters:
             return rec_chapters[0]
+    return ""
+
+
+def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> str:
+    """章标签真源：有效要求 > criteria 登记（补缺）> 矩阵 target（回退）。"""
+    effective_label = _effective_chapter(linked)
+    if effective_label:
+        return effective_label
+    registered = _registered_chapter(crit)
+    if registered:
+        return registered
     if matrix_row and str(matrix_row.get("target") or "").strip():
         return str(matrix_row["target"]).strip()
     return ""
@@ -300,6 +319,19 @@ def build_scoring_outline(
                     crit_by_id[cid] = {}
                     universe.append(cid)
 
+    # chapter_seq 排序键：有效评分要求首次出现顺序优先，登记/矩阵序回退。
+    # 与章标签真源贯穿一致，不外推 pdf_page 或节点枚举。
+    effective_order: list[str] = []
+    for rec in all_reqs:
+        if rec.get("_outline_state") != "effective":
+            continue
+        for cid in _as_str_list(rec.get("criterion_refs")):
+            if cid not in effective_order:
+                effective_order.append(cid)
+    ordered_universe = [c for c in effective_order if c in universe]
+    ordered_universe += [c for c in universe if c not in ordered_universe]
+    universe = ordered_universe
+
     # 失效判定基准为评分项全集（含冻结/删除节点）：有效链指向不存在的
     # 评分项才记 stale；冻结/删除链已补入全集留痕，不算失效引用。
     universe_set = set(universe)
@@ -355,6 +387,15 @@ def build_scoring_outline(
         baseline_rec = _pick_baseline_req(linked)
         basis = _basis_of(baseline_rec) if baseline_rec else None
         chapter_id = _chapter_label(crit, linked, matrix_rows.get(cid))
+        registered_chapter = _registered_chapter(crit)
+        effective_chapter = _effective_chapter(linked)
+        if registered_chapter and effective_chapter and registered_chapter != effective_chapter:
+            issues.append(_issue(
+                "chapter_conflict", "warning",
+                f"评分项 {cid} 章标签冲突：登记章为 {registered_chapter}，"
+                f"有效要求章为 {effective_chapter}，目录取有效要求章 {effective_chapter}",
+                criterion_id=cid,
+            ))
 
         score_value = None
         score_range = None
