@@ -1,0 +1,230 @@
+{
+  "schema": "s107-fusion-baseline/1",
+  "case_id": "s107-fusion-baseline",
+  "synthetic": true,
+  "draft": true,
+  "formal_delivery": false,
+  "bid_mode": "anonymous",
+  "title": "S107 融合联测合成基线技术标",
+  "subtitle": "四仓融合验收合成草稿",
+  "date_label": "合成草稿",
+  "base_date": "2026-12-16",
+  "source": {
+    "source_id": "src-s107-synth",
+    "path": "input/s107-synthetic-tender.txt",
+    "type": "txt",
+    "page_count": 3,
+    "pages": [
+      {
+        "page": 1,
+        "text": "合成招标来源第1页：本工程为合成办公楼机电安装，合同工期 180 日历天，质量目标合格。施工组织须按施工段划分与进度计划编制，关键节点以合同工期为准，超期须向建设单位报告并提出赶工措施。停检记录须随成果移交并附复核结论，前置成果未达到交接条件时后继工作包不得开工。"
+      },
+      {
+        "page": 2,
+        "text": "合成招标来源第2页：采用流水施工组织，施工段顺序即流水段序。工程量清单按分部分项列示，数量与单位须可追溯。劳动力峰值与资源限额逐日核对，持证岗位单列。验收移交须附检查记录，未闭环缺陷登记在册后移交。评分项施工组织与流水部署权重 30 分（合成）。评分项进度计划与资源保障权重 30 分（合成）。评分项质量控制与安全文明权重 25 分（合成）。评分项验收移交与响应完整性权重 15 分（合成）。"
+      },
+      {
+        "page": 3,
+        "text": "合成补遗来源第3页：合同工期由 180 日历天调整为 150 日历天，旧版工期 180 日历天作废。新增要求：到货复核须在开工前完成，旧版临时堆场平面不再要求提交。单位须统一采用日历天与工作日区分登记，不得混用：工期承诺用日历天，排程工时用工作日，两者不得直接相加。"
+      }
+    ]
+  },
+  "requirements": [
+    {
+      "req_id": "S107-M01",
+      "text": "合同工期 180 日历天，质量目标合格",
+      "category": "MAND",
+      "mandatory": true,
+      "applicability": "applicable",
+      "target_section": "ch1",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 1, "clause": "合同工期"},
+      "version": "1"
+    },
+    {
+      "req_id": "S107-M02",
+      "text": "停检记录须随成果移交并附复核结论",
+      "category": "MAND",
+      "mandatory": true,
+      "applicability": "applicable",
+      "target_section": "ch4",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 1, "clause": "停检记录"},
+      "version": "1"
+    },
+    {
+      "req_id": "S107-M03",
+      "text": "劳动力峰值与资源限额逐日核对，持证岗位单列",
+      "category": "MAND",
+      "mandatory": true,
+      "applicability": "applicable",
+      "target_section": "ch6",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 2, "clause": "劳动力峰值"},
+      "version": "1"
+    },
+    {
+      "req_id": "S107-D01",
+      "text": "旧版临时堆场平面提交要求（补遗删除对象）",
+      "category": "DISQ",
+      "mandatory": true,
+      "applicability": "applicable",
+      "target_section": "ch1",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 3, "clause": "临时堆场"},
+      "version": "1"
+    },
+    {
+      "req_id": "S107-SC01",
+      "text": "评分项施工组织与流水部署权重 30 分（合成）",
+      "category": "SCORE",
+      "mandatory": false,
+      "applicability": "applicable",
+      "target_section": "ch2",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 2, "clause": "评分SC-01"},
+      "version": "1",
+      "criterion_refs": ["SC-01"],
+      "max_score": 30
+    },
+    {
+      "req_id": "S107-SC02",
+      "text": "评分项进度计划与资源保障权重 30 分（合成）",
+      "category": "SCORE",
+      "mandatory": false,
+      "applicability": "applicable",
+      "target_section": "ch5",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 2, "clause": "评分SC-02"},
+      "version": "1",
+      "criterion_refs": ["SC-02"],
+      "max_score": 30
+    },
+    {
+      "req_id": "S107-SC03",
+      "text": "评分项质量控制与安全文明权重 25 分（合成）",
+      "category": "SCORE",
+      "mandatory": false,
+      "applicability": "applicable",
+      "target_section": "ch7",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 2, "clause": "评分SC-03"},
+      "version": "1",
+      "criterion_refs": ["SC-03"],
+      "max_score": 25
+    },
+    {
+      "req_id": "S107-SC04",
+      "text": "评分项验收移交与响应完整性权重 15 分（合成）",
+      "category": "SCORE",
+      "mandatory": false,
+      "applicability": "applicable",
+      "target_section": "ch8",
+      "source_id": "src-s107-synth",
+      "locator": {"page": 2, "clause": "评分SC-04"},
+      "version": "1",
+      "criterion_refs": ["SC-04"],
+      "max_score": 15
+    }
+  ],
+  "early_excerpts": [
+    {"req_id": "S107-M01", "excerpt": "合同工期 180 日历天，质量目标合格"},
+    {"req_id": "S107-M02", "excerpt": "停检记录须随成果移交并附复核结论"},
+    {"req_id": "S107-M03", "excerpt": "劳动力峰值与资源限额逐日核对，持证岗位单列"},
+    {"req_id": "S107-D01", "excerpt": "旧版临时堆场平面提交要求（补遗删除对象）"},
+    {"req_id": "S107-SC01", "excerpt": "评分项施工组织与流水部署权重 30 分（合成）"},
+    {"req_id": "S107-SC02", "excerpt": "评分项进度计划与资源保障权重 30 分（合成）"},
+    {"req_id": "S107-SC03", "excerpt": "评分项质量控制与安全文明权重 25 分（合成）"},
+    {"req_id": "S107-SC04", "excerpt": "评分项验收移交与响应完整性权重 15 分（合成）"}
+  ],
+  "addendum": {
+    "batch": "s107-add-1",
+    "source_id": "src-s107-synth",
+    "entries": [
+      {
+        "action": "replace",
+        "base_requirement_id": "S107-M01",
+        "locator": {"page": 3, "clause": "补遗工期"},
+        "excerpt": "合同工期由 180 日历天调整为 150 日历天，旧版工期 180 日历天作废",
+        "new_text": "合同工期 150 日历天，质量目标合格",
+        "category": "MAND",
+        "mandatory": true
+      },
+      {
+        "action": "delete",
+        "supersedes": "S107-D01",
+        "locator": {"page": 3, "clause": "补遗删除"},
+        "excerpt": "旧版临时堆场平面不再要求提交"
+      }
+    ]
+  },
+  "scoring_items": [
+    {"id": "SC-01", "name": "施工组织与流水部署", "weight": 30, "responds_in": "文字型第1章、第2章；图册第1、2页", "evidence": "施工段划分与流水类型由合成编译结果生成"},
+    {"id": "SC-02", "name": "进度计划与资源保障", "weight": 30, "responds_in": "文字型第5章、第6章；图册第5、6页", "evidence": "排程日期、峰值与限额由同一编译结果导出"},
+    {"id": "SC-03", "name": "质量控制与安全文明", "weight": 25, "responds_in": "文字型第4章、第7章；图册第4、7页", "evidence": "检查点与停检口径逐项登记"},
+    {"id": "SC-04", "name": "验收移交与响应完整性", "weight": 15, "responds_in": "文字型第8章；图册第8页", "evidence": "里程碑与待核事项台账完整列示"}
+  ],
+  "chapters": [
+    {"id": "ch1", "title": "工程概况与编制依据", "scoring_ids": ["SC-01"]},
+    {"id": "ch2", "title": "施工部署与流水组织", "scoring_ids": ["SC-01"]},
+    {"id": "ch3", "title": "分段工程量与工作包计划", "scoring_ids": ["SC-02"]},
+    {"id": "ch4", "title": "工序交接与停检点", "scoring_ids": ["SC-03"]},
+    {"id": "ch5", "title": "进度计划与关键路径", "scoring_ids": ["SC-02"]},
+    {"id": "ch6", "title": "劳动力与资源计划", "scoring_ids": ["SC-02"]},
+    {"id": "ch7", "title": "质量、安全与验收移交", "scoring_ids": ["SC-03"]},
+    {"id": "ch8", "title": "评分响应与待核事项", "scoring_ids": ["SC-04"]}
+  ],
+  "pages": [
+    {"id": "p01", "title": "项目概况与关键指标", "scoring_ids": ["SC-01"]},
+    {"id": "p02", "title": "施工段划分与流水类型", "scoring_ids": ["SC-01"]},
+    {"id": "p03", "title": "分段工程量与班组", "scoring_ids": ["SC-02"]},
+    {"id": "p04", "title": "工序交接与停检点", "scoring_ids": ["SC-03"]},
+    {"id": "p05", "title": "进度计划与关键路径", "scoring_ids": ["SC-02"]},
+    {"id": "p06", "title": "劳动力峰值与逐日计划", "scoring_ids": ["SC-02"]},
+    {"id": "p07", "title": "质量控制与安全文明", "scoring_ids": ["SC-03"]},
+    {"id": "p08", "title": "验收移交与评分响应", "scoring_ids": ["SC-04"]}
+  ],
+  "commitments": {
+    "duration_calendar_days": 150,
+    "duration_old_calendar_days": 180,
+    "labor_peak": 12,
+    "work_packages": 6,
+    "source_note": "承诺值只允许合同工期（日历天）与劳动力峰值（人）两类带来源登记；其余数字须带块定位。旧工期 180 仅作补遗替换前历史值，批准后正文不得残留为现行承诺。"
+  },
+  "materials": [
+    {"material_id": "MAT-01", "subject_id": "subj-a", "kind": "certificate", "label": "合成特种作业证书", "expiry": "2027-06-01", "expect": "eligible"},
+    {"material_id": "MAT-02", "subject_id": "subj-a", "kind": "certificate", "label": "合成过期证书", "expiry": "2025-01-01", "expect": "expired_blocked"},
+    {"material_id": "MAT-03", "subject_id": "subj-b", "kind": "certificate", "label": "他企业合成证书", "expiry": "2027-06-01", "expect": "wrong_subject_blocked"},
+    {"material_id": "MAT-04", "subject_id": "subj-a", "kind": "qualification", "label": "缺件登记（无有效期）", "expiry": null, "expect": "pending"}
+  ],
+  "leak_terms": [
+    {"term": "SYN-LEAK-NAME-01", "category": "person_name", "severity": "P0"},
+    {"term": "SYN-CERT-LEAK-01", "category": "certificate_number", "severity": "P0"}
+  ],
+  "retrieval": {
+    "corpus": [
+      {"segment_id": "seg-s107-a", "text": "流水施工按施工段顺序组织，步距由首段排程开始差锁定，班组转场不得双重占用。", "scope": "主体结构", "review_status": "verified", "permission": "public", "synthetic": true},
+      {"segment_id": "seg-s107-b", "text": "劳动力峰值逐日汇总，持证岗位单列，峰值日人数与资源限额逐项核对。", "scope": "主体结构", "review_status": "verified", "permission": "public", "synthetic": true},
+      {"segment_id": "seg-s107-c", "text": "屋面防水卷材施工须核对基层含水率与搭接宽度，待核数值不得填经验值。", "scope": "屋面工程", "review_status": "verified", "permission": "public", "synthetic": true}
+    ],
+    "queries": [
+      {"id": "q-hit", "text": "流水施工 步距 班组转场", "relevant_segment_ids": ["seg-s107-a"], "filters": {"scope": "主体结构"}},
+      {"id": "q-misrecall", "text": "屋面防水 卷材", "relevant_segment_ids": ["seg-s107-b"], "filters": {"scope": "主体结构"}},
+      {"id": "q-unlabeled", "text": "进度计划 峰值", "relevant_segment_ids": []}
+    ]
+  },
+  "units": {
+    "known": ["工作日", "日历天", "天", "自然日", "日历日", "人", "人次", "分", "m2", "㎡", "万m2", "m3", "km", "m", "台班"],
+    "note": "量纲字典合成登记；字典外单位（如公顷）须拦截为 unknown_unit，不得静默放行。工作日与日历天分域：同数值跨域不得直接判一致，面积须按万m2→m2 换算后比对。"
+  },
+  "counterexamples": [
+    {"id": "CE-ADD-01", "domain": "补遗", "desc": "prepare 未 approve 时下游误用旧工期 180；approve 后须更新为 150 且旧矩阵哈希失效，删除项保留审计"},
+    {"id": "CE-ALIAS-01", "domain": "别名与单位", "desc": "同值异量纲（8工作日 vs 8人）、工作日/天别名混用、万m2与m2换算、m3与台班混用、字典外单位须逐项判定，不得因字面同值判一致或子串命中冒充同源"},
+    {"id": "CE-REORDER-01", "domain": "章序重排", "desc": "篡改 block-page-index 页码后旧矩阵 pdf_pages 须检出不一致并失效重算，旧哈希不得沿用"},
+    {"id": "CE-ORDER-01", "domain": "章序", "desc": "章序错位或 block 页码与矩阵行不一致须被定位"},
+    {"id": "CE-COMMIT-01", "domain": "承诺值", "desc": "无来源数字、单位混用（日历天与工作日直接相加）、工期自相矛盾、补遗旧值残留须逐项定位"},
+    {"id": "CE-MAT-01", "domain": "缺材料", "desc": "过期证书不得计合格、他企业证书不得串用、缺件须 pending"},
+    {"id": "CE-LEAK-01", "domain": "身份泄漏", "desc": "暗标术语注入 PDF 后匿名排查须逐项报告命中页与术语，不改原件"},
+    {"id": "CE-RETR-01", "domain": "检索误召回", "desc": "误召回查询命中率须显式低值、未标注须显式计数，不得静默放行"}
+  ]
+}
