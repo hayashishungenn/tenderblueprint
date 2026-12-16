@@ -86,12 +86,28 @@ def _real_call(cid='safety.slope_stability', params=None, stage=None):
 
 def _contract_params():
     p = _valid_contract()
+    # 水位在最大坑深以下：本合成正例为截水/干坑底口径，不触发降水覆盖门（有水工况见漏降水反例）；
+    # 同步加厚至7m使水位6m仍满足契约地下水比（总厚须覆盖水位与最大开挖深度5m）
+    p["groundwater_depth_m"] = 6
+    p["soil_layers"] = [{"thickness_m": 2, "unit_weight_kN_m3": 18}, {"thickness_m": 5, "unit_weight_kN_m3": 19}]
     p["construction_stages"] = [
         {"name": "open", "excavation_depth_m": 2, "support_state": "none", "water_state": "dry"},
         {"name": "strut", "excavation_depth_m": 4, "support_state": "strut", "water_state": "dry"},
         {"name": "cast", "excavation_depth_m": 5, "support_state": "cast", "water_state": "dry"},
     ]
     return p
+
+
+def _valid_calls():
+    """同工况真实正例：open 用 2m 边坡、strut 用钢撑、cast 用 5m 边坡（深度逐工况绑定）。"""
+    return {
+        "open": _real_call(params={**_slope_params(), 'slope_height_m': 2}),
+        "strut": _real_call(cid='safety.pit_support_steel_strut',
+                            params={'design_pressure_kPa': 20, 'horizontal_spacing_m': 4, 'vertical_spacing_m': 2,
+                                    'section_spec': 'HW200x200', 'strut_length_m': 10, 'lateral_support_spacing_m': 3,
+                                    'temperature_change_C': 10, 'prestress_force_kN': 100}),
+        "cast": _real_call(params={**_slope_params(), 'slope_height_m': 5}),
+    }
 
 
 def _base_sieve(schemes, contract=True):
@@ -102,15 +118,20 @@ def _base_sieve(schemes, contract=True):
 
 
 def test_sieving_hard_constraints_first():
-    # 正例用真实可核验调用：逐工况 params 实调边坡计算，results/checks 取真实信封
+    # 正例用同工况真实组合：深度逐工况绑定、支撑工况用支撑族，不得单项冒充
+    vc = _valid_calls()
     q = _base_sieve([
         {"scheme_id": "A", "quantity_m3": 100, "duration_d": 10, "construction_condition": "ok",
-         "stage_calls": {s: _real_call(stage=s) for s in ("open", "strut", "cast")}},
+         "stage_calls": vc},
         {"scheme_id": "B", "quantity_m3": 80, "duration_d": 9, "construction_condition": "ok",
-         "stage_calls": {"open": _real_call(), "strut": _real_call(params=_slope_fail_params()),
-                         "cast": _real_call()}},
+         "stage_calls": {"open": _real_call(params={**_slope_params(), 'slope_height_m': 2}),
+                         "strut": _real_call(cid='safety.pit_support_steel_strut',
+                                             params={'design_pressure_kPa': 200, 'horizontal_spacing_m': 8, 'vertical_spacing_m': 3,
+                                                     'section_spec': 'I36a', 'strut_length_m': 8, 'lateral_support_spacing_m': 8,
+                                                     'temperature_change_C': 10, 'prestress_force_kN': 0}),
+                         "cast": _real_call(params={**_slope_params(), 'slope_height_m': 5})}},
         {"scheme_id": "C", "quantity_m3": 90, "duration_d": 8,
-         "stage_calls": {"open": _real_call(), "strut": _real_call()}},
+         "stage_calls": {"open": vc["open"], "strut": vc["strut"]}},
     ])
     r = run_calculation("safety.pit_integration_sieving", q)
     assert r.passed is True
@@ -134,12 +155,13 @@ def test_sieving_fake_matrix_F1_F8_P1():
                              "construction_condition": "ok", "stage_calls": cid_calls}])
 
     def one(call):
-        return scheme({"open": call, "strut": _real_call(), "cast": _real_call()})
+        vc = _valid_calls()
+        return scheme({"open": call, "strut": vc["strut"], "cast": vc["cast"]})
 
     def feas(q):
         return run_calculation("safety.pit_integration_sieving", q).results["feasible_scheme_ids"]
 
-    real = _real_call()
+    real = _real_call(params={**_slope_params(), 'slope_height_m': 2})
     # F1 裸 passed+cid
     assert feas(one({"calc_id": "safety.slope_stability", "passed": True})) == []
     # F2 有 results 无 checks
@@ -149,9 +171,9 @@ def test_sieving_fake_matrix_F1_F8_P1():
     bad["results"] = {**bad["results"], "pending_items": ["x"], "contract_ready": False}
     assert feas(one(bad)) == []
     assert feas(one({**_real_call(), "calc_id": "safety.pit_integration_sieving", "params": _slope_params()})) == []
-    # F4/F5 对照保持不可行：passed=1 / 'true'
+    # F4/F5 对照保持不可行：passed=1 / 'true'（bool 混淆不得经 True==1 通过）
     for v in (1, "true"):
-        c = _real_call(); c["passed"] = v
+        c = _real_call(params={**_slope_params(), 'slope_height_m': 2}); c["passed"] = v
         assert feas(one(c)) == []
     # F6 checks 全失败但 passed 谎报 True（以 checks 为准）
     c6 = _real_call(); c6["checks"] = [{**c6["checks"][0], "passed": False}]; c6["passed"] = True
@@ -170,8 +192,8 @@ def test_sieving_fake_matrix_F1_F8_P1():
     assert feas(one(c8)) == []
     c8b = _real_call(); c8b["results"] = {**c8b["results"], "pending_items": ["待核"]}
     assert feas(one(c8b)) == []
-    # P1 完整真实形状可行
-    assert feas(one(_real_call())) == ["X"]
+    # P1 完整真实形状可行（深度与 open 2m 绑定）
+    assert feas(one(_real_call(params={**_slope_params(), 'slope_height_m': 2}))) == ["X"]
     # 空 pending_items / False 标志不误杀（R2 注）：但 results 多键与实调不一致仍须淘汰（签名严格）
     c9 = _real_call(); c9["results"] = {**c9["results"], "pending_items": [], "width_ratio_pending": False}
     assert feas(one(c9)) == []
@@ -193,31 +215,48 @@ def test_sieving_wrong_discipline_and_stage_and_tamper():
                                 _base_sieve([{"scheme_id": "X", "quantity_m3": 1, "duration_d": 1,
                                               "construction_condition": "ok", "stage_calls": calls}])
                                 ).results["feasible_scheme_ids"]
+
+    _VC = _valid_calls()
     # 错专业：非基坑已注册 ID（暖通）
     hv = run_calculation('hvac.duct_hydraulics',
                          {'airflow_m3_h': 1000, 'duct_width_mm': 400, 'duct_height_mm': 300, 'duct_length_m': 10}).to_dict()
     hv_call = {"calc_id": hv["calc_id"], "params": hv["params"], "results": dict(hv["results"]),
                "checks": [dict(c) for c in hv["checks"]], "passed": hv["passed"]}
-    assert feas({"open": hv_call, "strut": _real_call(), "cast": _real_call()}) == []
+    assert feas({"open": hv_call, "strut": _VC["strut"], "cast": _VC["cast"]}) == []
     # 错工况：stage 与键不一致
-    assert feas({"open": _real_call(stage="strut"), "strut": _real_call(), "cast": _real_call()}) == []
-    # 篡改签名：results 与实调不一致
-    tam = _real_call(); tam["results"] = {**tam["results"], "Ks": 999.0}
-    assert feas({"open": tam, "strut": _real_call(), "cast": _real_call()}) == []
+    assert feas({"open": _real_call(params={**_slope_params(), 'slope_height_m': 2}, stage="strut"),
+                 "strut": _VC["strut"], "cast": _VC["cast"]}) == []
+    # 篡改签名：results 与实调不一致（open 深度绑定 2m）
+    tam = _real_call(params={**_slope_params(), 'slope_height_m': 2}); tam["results"] = {**tam["results"], "Ks": 999.0}
+    assert feas({"open": tam, "strut": _VC["strut"], "cast": _VC["cast"]}) == []
+    # 错深度：坡高 6m 冒充 open 2m 工况
+    wrong_d = _real_call(params={**_slope_params(), 'slope_height_m': 6})
+    assert feas({"open": wrong_d, "strut": _VC["strut"], "cast": _VC["cast"]}) == []
+    # 支撑错用：strut 工况仍用边坡（深度不合且缺 support 族覆盖）
+    assert feas({"open": _VC["open"], "strut": _real_call(params={**_slope_params(), 'slope_height_m': 4}),
+                 "cast": _VC["cast"]}) == []
+    # 同结果三贴：逐字复制同一 params 跨工况（重复签名）
+    same = _real_call(params={**_slope_params(), 'slope_height_m': 2})
+    assert feas({"open": same, "strut": _real_call(params={**_slope_params(), 'slope_height_m': 2}),
+                 "cast": _real_call(params={**_slope_params(), 'slope_height_m': 2})}) == []
     # 编排三件套冒充（含 contract 本身）
     for cid in ("safety.pit_integration_contract", "safety.pit_integration_index"):
-        c = _real_call(); c["calc_id"] = cid
-        assert feas({"open": c, "strut": _real_call(), "cast": _real_call()}) == []
+        c = _real_call(params={**_slope_params(), 'slope_height_m': 2}); c["calc_id"] = cid
+        assert feas({"open": c, "strut": _VC["strut"], "cast": _VC["cast"]}) == []
     # 缺契约绑定：无 contract_params 时全待核不可行
     q = {"required_stages": ["open"], "schemes": [{"scheme_id": "X", "quantity_m3": 1, "duration_d": 1,
            "construction_condition": "ok", "stage_calls": {"open": _real_call()}}]}
     assert run_calculation("safety.pit_integration_sieving", q).results["feasible_scheme_ids"] == []
+    # 漏降水覆盖：水位 3m 在坑深以上但无 water 族校核 → 待核（不得单项放行）
+    wet = _contract_params(); wet["groundwater_depth_m"] = 3
+    qw = _base_sieve([{"scheme_id": "W", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                       "stage_calls": _valid_calls()}])
+    qw["contract_params"] = wet
+    assert run_calculation("safety.pit_integration_sieving", qw).results["feasible_scheme_ids"] == []
     # 重复 scheme_id 直接拒绝（稳定码）
     dup = _base_sieve([
-        {"scheme_id": "X", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
-         "stage_calls": {"open": _real_call(), "strut": _real_call(), "cast": _real_call()}},
-        {"scheme_id": "X", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
-         "stage_calls": {"open": _real_call(), "strut": _real_call(), "cast": _real_call()}},
+        {"scheme_id": "X", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok", "stage_calls": _valid_calls()},
+        {"scheme_id": "X", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok", "stage_calls": _valid_calls()},
     ])
     with pytest.raises(EngineeringCalcError):
         run_calculation("safety.pit_integration_sieving", dup)

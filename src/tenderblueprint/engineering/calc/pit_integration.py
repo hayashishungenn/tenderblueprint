@@ -213,6 +213,24 @@ _PENDING_KEYS = ("pending_items", "width_ratio_pending", "lock_pending", "contra
 _SIEVE_DESIGN_EXCLUDE = {
     "safety.pit_integration_contract", "safety.pit_integration_sieving", "safety.pit_integration_index",
 }
+# 深度可绑定字段（有明确映射才校验）：任一出现时须与契约工况 excavation_depth_m 一致；
+# spec_min_depth：边坡高度不得小于工况深度（坡高6冒充2m开挖不拦截改为：slope_height 须 ≈ 工况深度，差超容差按错深度淘汰）。
+_DEPTH_FIELDS = ("excavation_depth_m", "slope_height_m", "support_level_depth_m")
+# 分类与覆盖：按 calc_id 前缀归类，缺类控制工况不得只填子集放行
+_SUPPORT_PREFIXES = ("safety.pit_support_",)
+_WATER_PREFIXES = ("safety.pit_water_", "safety.excavation_dewatering", "safety.confined_water_heave")
+_GROUND_PREFIXES = ("safety.pit_ground_", "safety.slope_", "safety.cantilever_", "safety.soil_nail_",
+                    "safety.gravity_")
+
+
+def _calc_family(cid: str) -> str:
+    if cid.startswith(_SUPPORT_PREFIXES):
+        return "support"
+    if any(cid.startswith(p) for p in _WATER_PREFIXES):
+        return "water"
+    if any(cid.startswith(p) for p in _GROUND_PREFIXES):
+        return "ground"
+    return "other"
 
 
 def _claim_pending(call: dict) -> list[str]:
@@ -402,11 +420,31 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         unverified_records: list[str] = []
         if contract_pending:
             pending_reasons.extend(contract_pending)
-        contract_stages = set()
+        # 契约工况索引：名称→深度/支撑/水位状态（逐工况绑定依据，缺契约时为空）
+        contract_by_name: dict[str, dict] = {}
         if isinstance(contract_params, dict):
-            contract_stages = {x.get("name") for x in (contract_params.get("construction_stages") or []) if isinstance(x, dict)}
+            for _x in (contract_params.get("construction_stages") or []):
+                if isinstance(_x, dict) and isinstance(_x.get("name"), str):
+                    contract_by_name[_x["name"].strip()] = _x
+        contract_stages = set(contract_by_name)
         for est in extra_stages:
             unverified_records.append(f"额外工况{est}不在required_stages→未验证记录")
+        # B 判据：同方案内 (calc_id, params签名) 跨工况逐字重复标记（duplicate_call_groups 机读）
+        import hashlib as _hl, json as _json
+        sig_groups: dict[str, list[str]] = {}
+        for _st, _cl in (calls or {}).items():
+            if isinstance(_cl, dict):
+                _cp = _cl.get("params")
+                _cid = _cl.get("calc_id")
+                if isinstance(_cp, dict) and isinstance(_cid, str):
+                    _sig = _hl.sha256(_json.dumps([_cid.strip(), _cp], sort_keys=True, default=str).encode()).hexdigest()[:12]
+                    sig_groups.setdefault(_sig, []).append(str(_st))
+        duplicate_call_groups = [
+            {"signature": _sig, "stages": sorted(_sts)}
+            for _sig, _sts in sorted(sig_groups.items()) if len(_sts) > 1
+        ]
+        if duplicate_call_groups:
+            pending_reasons.append(f"同方案跨工况重复签名{duplicate_call_groups}（同结果冒充多工况）→待核淘汰")
 
         for st in required:
             tag = f"工况{st}"
@@ -445,6 +483,22 @@ def pit_integration_sieving(params: dict) -> CalcResult:
             if cstage is not None and (not isinstance(cstage, str) or cstage.strip() != st):
                 reject_reasons.append(f"{tag}声称工况{cstage!r}与控制工况不一致（错工况）→淘汰")
                 continue
+            # A 判据深度绑定：params 中可识别深度字段须与契约工况深度一致（容差 1e-6）；
+            # 无深度字段的计算器在此声明不可绑定，按工况支撑/水位状态做覆盖门（下文），不能据此放行冒充。
+            _cp_d = call.get("params") if isinstance(call.get("params"), dict) else {}
+            _cst = contract_by_name.get(st) or {}
+            _cdepth = _cst.get("excavation_depth_m")
+            if _cp_d and isinstance(_cdepth, (int, float)) and not isinstance(_cdepth, bool):
+                _bad_depth = False
+                for _df in _DEPTH_FIELDS:
+                    if _df in _cp_d:
+                        _v = _cp_d[_df]
+                        if not _is_finite_number(_v) or abs(float(_v) - float(_cdepth)) > 1e-6:
+                            reject_reasons.append(f"{tag}参数{_df}={_v!r}与契约深度{_cdepth:g}m不一致（错深度）→淘汰")
+                            _bad_depth = True
+                            break
+                if _bad_depth:
+                    continue
             # 旧格式（仅 calc_id+passed、无两袋）先记未验证再淘汰：兼容只留痕，绝不授予可行
             if "results" not in call and "checks" not in call and "params" not in call:
                 unverified_records.append(f"{tag}旧格式自报（calc_id={cid}, passed字段={call.get('passed')!r}）未经实调→未验证记录")
@@ -497,6 +551,32 @@ def pit_integration_sieving(params: dict) -> CalcResult:
             unverified_records.append(f"{tag}旧格式自报（calc_id={cid}, passed字段={call.get('passed')!r}）未经实调→未验证记录")
             pending_reasons.append(f"{tag}旧格式自报未验证→待核淘汰")
 
+        # 覆盖门：按契约工况支撑/水位状态要求对应族的真实校核已通过（单项不得冒充完整分析）
+        families_present: set[str] = set()
+        for _st in required:
+            _cl = (calls or {}).get(_st)
+            if isinstance(_cl, dict) and isinstance(_cl.get("calc_id"), str):
+                families_present.add(_calc_family(_cl["calc_id"].strip()))
+        need_support = any(
+            str((contract_by_name.get(_st) or {}).get("support_state") or "").strip().lower()
+            not in ("", "none", "无", "no_support")
+            for _st in required
+        )
+        cwater = str((contract_params or {}).get("groundwater_depth_m") or "") if isinstance(contract_params, dict) else ""
+        contract_gw = (contract_params or {}).get("groundwater_depth_m") if isinstance(contract_params, dict) else None
+        max_depth = max([(contract_by_name.get(_st) or {}).get("excavation_depth_m") for _st in required
+                         if isinstance((contract_by_name.get(_st) or {}).get("excavation_depth_m"), (int, float))], default=0)
+        need_water = isinstance(contract_gw, (int, float)) and float(contract_gw) < float(max_depth)
+        scope = "single_item_only"
+        if need_support and "support" not in families_present:
+            pending_reasons.append("契约含支撑工况但缺support族校核（单项冒充完整分析）→待核")
+        elif need_water and "water" not in families_present:
+            pending_reasons.append("地下水位在坑深以上但缺water族降水校核（单项冒充完整分析）→待核")
+        else:
+            scope = "multi_family"
+        if need_support and need_water:
+            scope = "multi_family" if ("support" in families_present and "water" in families_present) else "single_item_only"
+
         missing_dims = []
         if eng is None:
             missing_dims.append("工程量")
@@ -511,6 +591,9 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         rows.append({
             "scheme_id": sid,
             "feasible": feasible,
+            "scope": scope if feasible else scope,
+            "check_families": sorted(families_present),
+            "duplicate_call_groups": duplicate_call_groups,
             "reject_reasons": row_reasons,
             "unverified_records": unverified_records,
             "missing_dimensions": missing_dims,
@@ -531,9 +614,12 @@ def pit_integration_sieving(params: dict) -> CalcResult:
     ]
     assumptions = [
         "实调绑定：逐工况须给真实 params 由本函数复算（A路），或给可复算的结果签名（B路无参数仅记未验证）；旧格式 {calc_id,passed} 自报仅记未验证记录，绝不授予可行，不循环调度 sieving 自身。",
+        "深度绑定（A判据）：params 中可识别深度字段（excavation_depth_m/slope_height_m/support_level_depth_m）须与契约工况 excavation_depth_m 一致，不一致按错深度淘汰；无深度字段的计算器声明不可绑定，须由覆盖门与重复签名门把关。",
+        "重复签名（B判据）：同方案内 (calc_id, params) 签名跨工况逐字重复即待核淘汰，并以 duplicate_call_groups 机读列示；单项结果不得冒充多工况分别校核。",
+        "覆盖门：契约含支撑状态的工况须含 support 族真实校核，地下水位在坑深以上须含 water 族降水校核；缺类控制工况不得只填子集放行。feasible 行以 scope=multi_family/single_item_only 外显范围，无法完整分析时明示仅单项校核。",
         "适用域：仅 WD-01 基坑计算（taxonomy WD-01 登记）可充当逐工况设计计算；编排类 contract/sieving/index 三项与非基坑专业一律淘汰。",
         "passed 全挂：结果含 pending_items/width_ratio_pending/lock_pending/contract_ready=false 任一机读待核标志时，不得以 passed 推断整项通过，标待核淘汰；筛查级通过不冒充正式设计签认（条文待核）。",
-        "硬约束先于排序：任一控制工况缺实调、错专业、错工况、伪造签名、结果不一致或含待核标志即淘汰/待核，不进入排序；排序仅比较幸存方案工程量/工期，不自动报价。",
+        "硬约束先于排序：任一控制工况缺实调、错专业、错工况、错深度、伪造签名、结果不一致或含待核标志即淘汰/待核，不进入排序；排序仅比较幸存方案工程量/工期，不自动报价。",
         "筛选输入须绑定已核 S86 契约（contract_params 实调通过且覆盖全部 required_stages）；缺契约或契约待核则全部待核，不给出可行结论。",
     ]
     return CalcResult(
