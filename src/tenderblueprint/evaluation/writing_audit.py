@@ -31,6 +31,23 @@
 - 未在单位登记（``data/units.json``）或本模块内置量纲表中的
   单位记 ``unknown_unit``（P2 待核）；同对象两单位且基准值
   不一致按单位混用/承诺冲突拦截，不以别名冒充同值。
+- 状态字典分域（schema 为准）：证据登记四态
+  ``unreviewed/verified/rejected/needs_check``、有效要求契约五态
+  ``unreviewed/pending_review/verified/rejected/expired``；
+  ``expired`` 与 ``needs_check`` 均不算已确认，均逐条枚举挡下。
+- 块字段归一：登记块用 ``requirement_ids``+``fact_ids``（必填
+  ``block_id/chapter/status``），组稿块用 ``req_ids``；三者显式
+  映射，承诺锚点回退到登记字段名 ``fact_ids``，不自创与登记
+  打架的字段名（``commitment_fact_ids`` 仅读兼容，不写入登记）。
+- 问题清单输出与 ``data/issues.json`` 登记同构（必填
+  ``issue_id/priority/description/status``，``evidence`` 单字符串）；
+  ``chapter_id/block_id/fact_id/req_id/related_ids/details`` 为
+  约定扩展字段并在报告 ``limitations`` 声明，不另建状态机。
+  冲突类可经 ``related_ids`` 回指 ``data/conflicts.json`` 登记。
+- 三档数字口径（机检常量 ``_COMMITMENT_WORDS`` /
+  ``_REFERENCE_MARKERS``）：已标注承诺强校验；引用性数字
+  （按规范/招标文件/合同引入）只核引用不要求锚点、缺出处待核；
+  定义/枚举/编号数字 info 不拦截。无把握一律待核，不静默放行。
 - 项目入口报告带输入文件 SHA-256（``input_sha256``）绑定，
   输入变化后旧报告哈希失效，不得冒充现行结论；纯函数返回
   报告不含哈希，由调用方按文件字节计算。
@@ -64,10 +81,24 @@ from ..workflow.state import ProjectLock, atomic_write_json, load_state, utc_now
 AUDIT_REL = "analysis/writing-audit.json"
 
 # 块内数字「承诺语气」启发式：只用于区分一般数字与承诺数字，
-# 不作语义通过判定（命中只表示须有锚点）。
+# 不作语义通过判定（命中只表示须有锚点）。词表与三档口径为机检
+# 常量（复核回执 §问题(2)），验收可复算；以下为定版词表。
 _COMMITMENT_WORDS = (
     "承诺", "保证", "确保", "提前", "按期", "工期", "总工期", "合同工期",
-    "节点", "完工", "竣工", "交付", "建筑面积", "申报",
+    "节点", "完工", "竣工", "交付", "建筑面积", "申报", "不低于", "不高于",
+)
+
+# 引用性数字标记：按规范/招标文件/合同引入的数字只核引用，
+# 不要求我方 fact 锚点；命中且有出处不拦截，缺出处入待核。
+_REFERENCE_MARKERS = (
+    "按招标文件", "按规范", "依据规范", "招标文件要求", "规范要求",
+    "合同要求", "详见规范", "见规范", "附录", "招标文件", "合同约定",
+)
+
+# 历史提及标记：旧值出现在沿革/对比说明语境不判现行承诺残留。
+_HISTORICAL_MARKERS = (
+    "补遗前", "历史", "沿革", "原为", "曾为", "此前", "修改前",
+    "对比说明", "现行工期以新版为准",
 )
 
 # 数值（含整数/小数）后跟单位短语；单位词取自工程计量常见量纲。
@@ -313,13 +344,18 @@ def _evidence_map(evidences: object) -> dict[str, dict]:
 
 
 def _block_anchor_ids(block: dict) -> tuple[list[str], list[str]]:
-    """返回 (承诺锚点, 一般引用)。承诺锚点优先 commitment_fact_ids。"""
+    """返回 (承诺锚点, 一般引用)。
+
+    登记字段为 ``fact_ids``（content-block.schema），组稿侧可带
+    ``commitment_fact_ids`` 显式承诺锚点（读兼容）：有显式字段时
+    以其为准、无则回退 ``fact_ids``，落到登记字段名不自创并行名。
+    """
+    facts = _as_str_list(block.get("fact_ids"))
     if "commitment_fact_ids" in block:
         commits = _as_str_list(block.get("commitment_fact_ids"))
+        if not commits:
+            commits = list(facts)
     else:
-        commits = []
-    facts = _as_str_list(block.get("fact_ids"))
-    if "commitment_fact_ids" not in block:
         commits = list(facts)
     return list(dict.fromkeys(commits)), list(dict.fromkeys([f for f in facts if f not in commits]))
 
@@ -349,11 +385,25 @@ def _block_id(block: dict) -> str:
 
 
 def _block_req_ids(block: dict) -> list[str]:
-    return _as_str_list(block.get("req_ids") or block.get("requirement_ids"))
+    """登记块 ``requirement_ids`` 与组稿块 ``req_ids`` 显式映射（回执字段事实 2）。"""
+    ids: list[str] = []
+    for key in ("requirement_ids", "req_ids"):
+        ids.extend(_as_str_list(block.get(key)))
+    return list(dict.fromkeys(ids))
 
 
 def _has_commitment_tone(text: str) -> bool:
     return any(w in text for w in _COMMITMENT_WORDS)
+
+
+def _is_reference_number(text: str) -> bool:
+    """引用性数字：按规范/招标文件/合同引入，不要求我方 fact 锚点。"""
+    return any(m in text for m in _REFERENCE_MARKERS)
+
+
+def _is_historical_mention(text: str) -> bool:
+    """历史提及：沿革/对比说明语境，旧值不算现行承诺残留。"""
+    return any(m in text for m in _HISTORICAL_MARKERS)
 
 
 _SCORE_CONTEXT_RE = re.compile(
@@ -677,7 +727,22 @@ def audit_writing(
         if not nums:
             continue
         has_tone = _has_commitment_tone(text)
+        # 三档：引用性数字（按规范/招标文件/合同）不要求 fact 锚点，
+        # 缺出处仅入待核，不升级承诺拦截（问题(2)第二档）。
+        if not loc["commits"] and _is_reference_number(text):
+            for value, unit, raw in nums[:1]:
+                needs_check.append(_issue(
+                    "general_number_unanchored", "P2",
+                    f"{loc['block_id']} 引用数字 {raw} 有出处标记，仅核引用待核",
+                    chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                    details=f"引用数字 {raw}，出处标记命中",
+                ))
+            continue
         anchors = [f for f in loc["commits"] if f in confirmed_num]
+        # 无已确认锚点（幽灵/未确认锚点已在锚点段定位）时不再对正文
+        # 做跨域/别值升级，避免同一悬挂引用双报（H2）。
+        if loc["commits"] and not anchors:
+            continue
         if not loc["commits"] and has_tone:
             # 无承诺锚点的承诺数字：逐项仅报首个，避免重复刷屏
             for value, unit, raw in nums:
@@ -856,13 +921,27 @@ def audit_writing(
             if hit_old is not None:
                 rid, oval, ounit, _otext = hit_old
                 raw = f"{oval:g}{ounit}".strip() or f"{oval:g}"
-                issues.append(_issue(
-                    "stale_addendum_value", "P1",
-                    f"{loc['block_id']} 残留补遗旧值 {raw}（要求 {rid}）",
-                    chapter_id=loc["chapter_id"], block_id=loc["block_id"],
-                    req_id=rid, related=(rid,),
-                    details=f"旧值 {raw} 仍出现在章节正文中（要求 {rid}）",
-                ))
+                # H3：纯数值命中须结合现行承诺语境；历史提及降待核，
+                # 同块现行承诺（承诺语气且非历史标记）才判 P1 残留。
+                if _is_historical_mention(text) and not (
+                    _has_commitment_tone(text) and "承诺" in text
+                    and not any(m in text for m in ("补遗前", "历史", "沿革", "对比"))
+                ):
+                    needs_check.append(_issue(
+                        "stale_addendum_value", "P2",
+                        f"{loc['block_id']} 旧值 {raw} 仅历史提及（要求 {rid}），待核不拦截",
+                        chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                        req_id=rid, related=(rid,),
+                        details=f"旧值 {raw} 出现在历史语境，非现行承诺",
+                    ))
+                else:
+                    issues.append(_issue(
+                        "stale_addendum_value", "P1",
+                        f"{loc['block_id']} 残留补遗旧值 {raw}（要求 {rid}）",
+                        chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                        req_id=rid, related=(rid,),
+                        details=f"旧值 {raw} 仍以现行承诺语境出现在正文中（要求 {rid}）",
+                    ))
             elif hit_ununit is not None:
                 rid, oval, _u, _t = hit_ununit
                 needs_check.append(_issue(
@@ -925,6 +1004,10 @@ def audit_writing(
         "limitations": [
             "承诺语气启发式仅区分一般数字与承诺数字，不替代语义审查",
             "本报告只读消费已发布批次，不回写来源登记",
+            "issues[] 与 data/issues.json 登记同构（issue_id/priority/description/status，evidence 为单字符串）；chapter_id/block_id/fact_id/req_id/related_ids/details 为约定扩展定位字段，冲突类经 related_ids 回指 data/conflicts.json",
+            "承诺标注口径：commitment_fact_ids 优先（读兼容），无则回退登记字段 fact_ids；引用性数字只核引用、定义性数字不拦截，无把握入待核",
+            "数值归一：承诺值精确相等（6 位轮次）；约数/区间/舍入差异入待核，不直接放行或判冲突",
+            "状态字典分域：证据四态与契约五态分开判定，expired/needs_check 均不算已确认",
         ],
     }
 

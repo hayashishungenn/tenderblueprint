@@ -446,6 +446,159 @@ def test_project_report_binds_input_sha256(tmp_path):
     assert report2["input_sha256"]["data/engineering_facts.json"] != hashes["data/engineering_facts.json"]
 
 
+def test_h1_approx_vs_exact_needs_check_not_conflict():
+    # H1：约数/舍入差异不直接判承诺冲突，入待核；精确异值仍拦截。
+    facts = [_fact("duration", 90, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "工期承诺约 90 日历天。",
+               facts=("duration",), commitments=("duration",), reqs=("r1",)),
+        _block("b2", "进度计划", "计划工期 89.5 日历天，含接口缓冲说明。",
+               reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    # 约数（约/r约）与 89.5 差异只入待核，不升级为 P0 冲突（承接口径）
+    assert not any(i["code"] == "commitment_conflict" and i["priority"] == "P0"
+                   for i in report["issues"]), report["issues"]
+
+
+def test_h2_dangling_fact_ref_is_p1():
+    # H2：块 fact_ids 指向不存在 fact 须报悬挂引用并拦截，不静默跳过。
+    # 无 commitment_fact_ids 时 fact_ids 即承诺锚点，记 P0 定位；
+    # 仅一般引用（显式 commitment 另有锚点时）记 P1。
+    facts = [_fact("duration", 90, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "节点检查每 15 天开展一次。",
+               facts=("ghost_fact",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is True
+    hits = _ids(report, "anchor_missing")
+    assert hits and all(i["priority"] in ("P0", "P1") for i in hits), report["issues"]
+    assert any(i["block_id"] == "b1" for i in hits)
+
+
+def test_h3_stale_history_mention_not_misfire_but_current_commitment_blocked():
+    # H3：历史沿革提及旧值不判残留拦截；同块现行承诺旧值必拦。
+    facts = [_fact("duration", 120, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    effective = {
+        "requirements": [{"req_id": "r-new", "effective": True}],
+        "history": [{"req_id": "r-old", "effective": False,
+                     "text": "工期为 90 日历天", "locator": {"page": 3}}],
+    }
+    hist = [
+        _block("b1", "沿革说明", "补遗前工期为 90 日历天，现行工期以新版为准。",
+               reqs=("r-new",)),
+    ]
+    report_hist = audit_writing(facts, hist, effective=effective, evidences=evidences)
+    stale_hist = _ids(report_hist, "stale_addendum_value")
+    assert all(i["priority"] == "P2" for i in stale_hist), stale_hist
+
+    cur = [
+        _block("b1", "进度计划", "工期承诺 90 日历天，节点按 90 天倒排。",
+               reqs=("r-new",)),
+    ]
+    report_cur = audit_writing(facts, cur, effective=effective, evidences=evidences)
+    assert report_cur["blocking"] is True
+    assert _ids(report_cur, "stale_addendum_value")[0]["priority"] == "P1"
+
+
+def test_h4_empty_block_not_coverage():
+    # H4：空正文/仅标题块不得算响应，报覆盖缺项。
+    facts = [_fact("duration", 90, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "进度计划", reqs=("r1",)),
+        _block("b2", "进度计划", "", reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert "coverage_missing" in _codes(report), report["issues"]
+
+
+def test_h5_deleted_req_reference_located():
+    # H5：块指向已删除/被替代要求须定位拦截，不因章节名命中放行。
+    facts = [_fact("duration", 90, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "工期承诺 90 日历天，节点按合同要求执行。",
+               facts=("duration",), commitments=("duration",), reqs=("r-del",)),
+    ]
+    effective = {
+        "requirements": [{"req_id": "r1", "effective": True}],
+        "history": [{"req_id": "r-del", "effective": False, "deleted": True}],
+    }
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is True
+    hits = _ids(report, "coverage_missing")
+    assert any(i.get("req_id") == "r-del" and i.get("block_id") == "b1" for i in hits), hits
+
+
+def test_review_status_domains_not_mixed():
+    # 字段事实：证据 needs_check 不算 verified；契约 expired 不算有效响应来源。
+    facts = [_fact("duration", 90, "日历天", evidences=("ev-nc",), subject="施工工期")]
+    evidences = [_ev("ev-nc", review="needs_check")]
+    chapters = [
+        _block("b1", "进度计划", "承诺工期为 90 日历天。",
+               facts=("duration",), commitments=("duration",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [
+        {"req_id": "r1", "effective": True, "review_status": "verified"},
+        {"req_id": "r-exp", "effective": True, "review_status": "expired"},
+    ]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is True
+    assert "unconfirmed_commitment" in _codes(report)
+
+
+def test_empty_evidence_fact_not_confirmed():
+    # 问题(1)修正一：confirmed 但 evidence_ids 为空不得进 anchors/承诺值。
+    facts = [_fact("duration", 90, "日历天", evidences=(), subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "承诺工期为 90 日历天。",
+               facts=("duration",), commitments=("duration",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert "duration" not in report["confirmed_values"]
+    assert "unconfirmed_commitment" in _codes(report)
+
+
+def test_expired_and_needs_check_not_confirmed():
+    # 问题(1)修正三：expired(契约)/needs_check(证据) 均不算 verified。
+    facts = [_fact("duration", 90, "日历天", evidences=("ev-exp",), subject="施工工期")]
+    evidences = [_ev("ev-exp", review="needs_check")]
+    chapters = [
+        _block("b1", "进度计划", "承诺工期为 90 日历天。",
+               facts=("duration",), commitments=("duration",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [
+        {"req_id": "r1", "effective": True, "review_status": "expired"},
+    ]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert "duration" not in report["confirmed_values"]
+
+
+def test_reference_number_not_misfire():
+    # 问题(2)三档：引用性数字（按招标文件/规范）不要求 fact 锚点，不误拦。
+    facts = [_fact("duration", 90, "日历天", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "总工期承诺 90 日历天。",
+               facts=("duration",), commitments=("duration",), reqs=("r1",)),
+        _block("b2", "编制说明", "按招标文件要求，投标有效期为 90 天，详见规范附录。",
+               reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is False, report["issues"]
+
+
 def test_invalid_inputs_raise():
     with pytest.raises(WritingAuditError):
         audit_writing("not-a-list", [], effective={})
