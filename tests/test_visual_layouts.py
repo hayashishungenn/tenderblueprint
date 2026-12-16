@@ -58,7 +58,7 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-timeline([07 / 时间线], [阶段节点], (([第1月], [准备], [临设]), ([第3月], [主干管], [安装])))",
         "#import \"../layouts.typ\": *\n#tb-grid-2x2([08 / 四宫格], [管理要点], (([质量], [三检制]), ([安全], [作业许可]), ([进度], [周计划]), ([资源], [峰值控制])))",
         "#import \"../layouts.typ\": *\n#tb-image-gallery([09 / 三图], [工程图片], ([图一], [图二], [图三]))",
-        "#import \"../layouts.typ\": *\n#tb-big-number([10 / 数字], [关键数字], [420], [日历天], [总工期合成示例])",
+        "#import \"../layouts.typ\": *\n#tb-big-number([10 / 数字], [关键数字], \"420\", [日历天], [总工期合成示例])",
         "#import \"../layouts.typ\": *\n#tb-checklist([11 / 清单], [检查清单], ([临边防护], [漏保测试], [试压记录]))",
         "#import \"../layouts.typ\": *\n#tb-org([12 / 组织], [项目组织], [项目经理], ([技术负责人], [生产经理], [质量安全]))",
         "#import \"../layouts.typ\": *\n#tb-section-divider([13 / 章节], [施工部署], [总体安排])",
@@ -77,7 +77,7 @@ def test_visual_layouts_compile(tmp_path) -> None:
         "#import \"../layouts.typ\": *\n#tb-wide-table([26 / 宽表], [设备清单], ([序号], [名称], [规格], [数量]), (([1], [设备一], [A], [2]), ([2], [设备二], [B], [3])))",
         "#import \"../layouts.typ\": *\n#tb-checklist-grid([27 / 清单格], [检查项], ([临边], [漏保], [试压], [保温]))",
         "#import \"../layouts.typ\": *\n#tb-pyramid([28 / 层级], [管理层级], ([决策层], [管理层], [执行层]))",
-        "#import \"../layouts.typ\": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]))",
+        "#import \"../layouts.typ\": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]), cycle-note: [循环推进：计划→执行→检查→改进（页内步骤闭环口径）])",
         "#import \"../layouts.typ\": *\n#tb-summary-page([30 / 总结], [关键结论], ([工期可控], [质量合格], [安全受控]))",
     ]
     (tmp_path / "pages").mkdir(exist_ok=True)

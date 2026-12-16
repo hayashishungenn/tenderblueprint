@@ -12,7 +12,7 @@ typst compile main.typ
 ```
 
 - Typst 版本：0.15.1（`docs/compatibility.md` 已验证版本；其他版本未在本示例上验证）。
-- 输出：同目录 `main.pdf`，共 7 页，每页 960×540pt（33.867cm×19.05cm）。
+- 输出：同目录 `main.pdf`，共 7 页（默认入口），每页 960×540pt（33.867cm×19.05cm）；第八页 profile 对照页在 `main.typ` 末尾默认注释，取消注释后共 8 页。
 
 ## 字体与主题
 
@@ -39,7 +39,8 @@ template-visual-min/
 │   ├── 04-process.typ    # 工序拆解（tb-process）
 │   ├── 05-kpi.typ        # 指标页（tb-kpi）
 │   ├── 06-table.typ      # 表格页（tb-table-page）
-│   └── 07-bigimage.typ   # 整页大图（合成 SVG + 图注）
+│   ├── 07-bigimage.typ   # 整页大图（合成 SVG + 图注）
+│   └── 08-profile.typ    # 样式 profile v1 对照页（合成）
 ├── assets/
 │   └── site-overview.svg # 合成示意图（非施工图）
 └── README.md

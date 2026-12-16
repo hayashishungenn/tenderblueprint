@@ -27,6 +27,7 @@ from ..workflow.state import (
     save_state,
     utc_now,
 )
+from .album import resolve_visual_profile
 from .document import _font_check, _markdown_to_typst
 
 DEFAULTS = {
@@ -50,6 +51,27 @@ class VisualBuildError(RuntimeError):
         self.details = details or {}
 
 
+def _load_named_profile(root: Path, profile_name: str) -> dict:
+    """旧名称入口：data/visual_profiles/<name>.json（名称模式与路径包含校验）。"""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", profile_name):
+        raise VisualBuildError(
+            "style_profile_invalid", f"style_profile 不合法（须字母/数字/下划线/连字符）: {profile_name!r}"
+        )
+    profiles_dir = root / "data" / "visual_profiles"
+    profile_path = profiles_dir / f"{profile_name}.json"
+    try:
+        profile_resolved = profile_path.resolve()
+        base = profiles_dir.resolve() if profiles_dir.exists() else (root / "data").resolve()
+        profile_resolved.relative_to(base)
+    except (ValueError, OSError) as exc:
+        raise VisualBuildError(
+            "style_profile_invalid", f"style_profile 路径越界: {profile_name!r}"
+        ) from exc
+    if not profile_resolved.is_file():
+        raise VisualBuildError("style_profile_missing", f"视觉样式 profile 不存在: {profile_name}")
+    return json.loads(profile_resolved.read_text(encoding="utf-8"))
+
+
 def _load_config(root: Path) -> dict:
     path = root / "data" / "visual_config.json"
     if not path.is_file():
@@ -60,28 +82,25 @@ def _load_config(root: Path) -> dict:
         raise VisualBuildError("config_invalid_json", f"配置解析失败: {exc}") from exc
     if not isinstance(data, dict):
         raise VisualBuildError("config_invalid", "配置必须是对象")
-    profile = {}
+    profile: dict = {}
     profile_name = str(data.get("style_profile") or "").strip()
     if profile_name:
-        # R2.5.26：同 document 口径，强制名称模式与包含校验。
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", profile_name):
-            raise VisualBuildError(
-                "style_profile_invalid", f"style_profile 不合法（须字母/数字/下划线/连字符）: {profile_name!r}"
-            )
-        profiles_dir = root / "data" / "visual_profiles"
-        profile_path = profiles_dir / f"{profile_name}.json"
-        try:
-            profile_resolved = profile_path.resolve()
-            base = profiles_dir.resolve() if profiles_dir.exists() else (root / "data").resolve()
-            profile_resolved.relative_to(base)
-        except (ValueError, OSError) as exc:
-            raise VisualBuildError(
-                "style_profile_invalid", f"style_profile 路径越界: {profile_name!r}"
-            ) from exc
-        if not profile_resolved.is_file():
-            raise VisualBuildError("style_profile_missing", f"视觉样式 profile 不存在: {profile_name}")
-        profile = json.loads(profile_resolved.read_text(encoding="utf-8"))
+        profile = _load_named_profile(root, profile_name)
+    # 内联 v1 profile 优先于旧名称文件（S100 共享契约）；两者同给时内联生效。
+    inline_profile = data.get("profile")
+    if isinstance(inline_profile, dict):
+        profile = inline_profile
     config = {**DEFAULTS, **profile, **data}
+    # v1 契约校验：字段存在时必须合法，缺项按契约降级并在 config 标注；
+    # 旧 width_cm 等标量键与 v1 canvas/margin 并存时显式键优先（报告可见）。
+    raw_profile = config.get("profile") or profile or None
+    if raw_profile is not None:
+        try:
+            resolved = resolve_visual_profile(raw_profile if isinstance(raw_profile, dict) else {"version": raw_profile})
+        except ValueError as exc:
+            raise VisualBuildError("style_profile_invalid", str(exc)) from exc
+        config["_profile_resolved"] = resolved
+        config["_profile_degraded"] = list(resolved.get("_degraded_fields") or [])
     errors = validate_document(config, "visual_config")
     if errors:
         raise VisualBuildError(
@@ -182,7 +201,26 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         if not theme_resolved.is_file():
             raise VisualBuildError("theme_missing", f"主题不存在: {theme_name}")
         theme_path = theme_resolved
-        shutil.copyfile(theme_path, out_dir / "theme.typ")
+        # S100：v1 profile 色值生成 theme.typ（primary/text/background 对应
+        # accent/navy/light，muted 复用 text）；无 profile 时复制既有主题文件。
+        _resolved_profile = config.get("_profile_resolved")
+        if isinstance(_resolved_profile, dict) and _resolved_profile.get("_source") != "default":
+            _colors = _resolved_profile["colors"]
+            (out_dir / "theme.typ").write_text(
+                "\n".join(
+                    [
+                        f'#let accent = rgb("{_colors["primary"]}")',
+                        f'#let navy = rgb("{_colors["text"]}")',
+                        f'#let light = rgb("{_colors["background"]}")',
+                        f'#let muted = rgb("{_colors["text"]}")',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+                newline="\n",
+            )
+        else:
+            shutil.copyfile(theme_path, out_dir / "theme.typ")
         try:
             reset_project_output_directory(root, "typesetting/visual/pages")
         except ProjectError as exc:
@@ -207,6 +245,23 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
         layouts = resource_root("templates") / "visual" / "layouts.typ"
         if layouts.is_file():
             shutil.copyfile(layouts, out_dir / "layouts.typ")
+        # S100：v1 profile 几何/字体映射（显式 width_cm 等标量键优先；
+        # profile 单独给出时 pt→cm 换算）。显式键口径：config 中非默认
+        # 标量即视为显式给出（_load_config 已按 DEFAULTS 合并，此处以
+        # profile 是否含对应字段且标量仍为默认值为判据，不改旧入口语义）。
+        _rp = config.get("_profile_resolved")
+        _profile_applied = isinstance(_rp, dict) and _rp.get("_source") != "default"
+        if _profile_applied:
+            assert isinstance(_rp, dict)
+            _raw_profile = config.get("profile") if isinstance(config.get("profile"), dict) else {}
+            if "canvas" in _raw_profile and float(config.get("width_cm") or 0) == DEFAULTS["width_cm"]:
+                config["width_cm"] = float(_rp["canvas"]["width"]) * 2.54 / 72.0
+            if "canvas" in _raw_profile and float(config.get("height_cm") or 0) == DEFAULTS["height_cm"]:
+                config["height_cm"] = float(_rp["canvas"]["height"]) * 2.54 / 72.0
+            if "margin" in _raw_profile and float(config.get("margin_cm") or 0) == DEFAULTS["margin_cm"]:
+                config["margin_cm"] = float(_rp["margin"]["left"]) * 2.54 / 72.0
+            if "fonts" in _raw_profile and str(config.get("font_family")) == DEFAULTS["font_family"]:
+                config["font_family"] = str(_rp["fonts"]["body"][0])
         atomic_write_json(out_dir / "visual.json", config)
         main = [
             '#let config = json("visual.json")',
@@ -410,6 +465,32 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                     "message": "实际页面尺寸与配置不一致，页面文件可能覆盖了 #set page",
                 }
             )
+        # O1：profile 降级/未生效须进入报告可见（下游不得静默降级通过）。
+        _rp_report = config.get("_profile_resolved")
+        _profile_degraded = list(config.get("_profile_degraded") or [])
+        _profile_not_applied = (
+            list(_rp_report.get("_not_applied_fields") or [])
+            if isinstance(_rp_report, dict)
+            else []
+        )
+        if _profile_degraded:
+            issues.append(
+                {
+                    "code": "profile_degraded",
+                    "severity": "warning",
+                    "fields": _profile_degraded,
+                    "message": f"样式 profile 缺项降级（字段：{', '.join(_profile_degraded)}），几何以默认口径补齐，见报告 profile_degraded",
+                }
+            )
+        if _profile_not_applied:
+            issues.append(
+                {
+                    "code": "profile_not_applied",
+                    "severity": "warning",
+                    "fields": _profile_not_applied,
+                    "message": f"样式 profile 部分字段仅校验未生效：{'；'.join(_profile_not_applied)}",
+                }
+            )
         blockers = any(i["severity"] == "error" for i in issues)
 
         pdf_sha256 = None
@@ -431,6 +512,11 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             "page_index": page_index,
             "issues": issues,
             "blockers": blockers,
+            "profile_degraded": _profile_degraded,
+            "profile_not_applied": _profile_not_applied,
+            "profile_source": (
+                _rp_report.get("_source") if isinstance(_rp_report, dict) else None
+            ),
         }
         atomic_write_json(root / "build" / "visual" / "report.json", report)
         atomic_write_json(root / "build" / "visual" / "page-index.json", page_index)

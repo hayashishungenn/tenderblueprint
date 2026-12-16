@@ -109,7 +109,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 #tb-big-number([关键数字], [总工期], "420", [日历天（合成）], [说明正文……])
 ```
 
-- 左卡放 value（字号按长度自适应：>48 字 9pt、>28 字 14pt、>18 字 22pt、其余 42pt）+ label，右列 `body`。代码对非字符串 value 取 `.text` 推导字号——**必须传字符串**（传 content 块易在此取属性失败/字号误判，待修 R-V2）。示例：测试合成调用（`[420]` 形态，注意测试用 content 传入侥幸走通，不得仿照）。故障：超长 value 缩到 9pt 仍溢出卡宽时拆页，不再缩字。
+- 左卡放 value（字号按长度自适应：>48 字 9pt、>28 字 14pt、>18 字 22pt、其余 42pt）+ label，右列 `body`。**必须传字符串字面量**（S100 后非字符串 value 直接 `panic` 报错，R-V2 已闭合）。示例：测试合成调用已同步为字符串传法。故障：超长 value 缩到 9pt 仍溢出卡宽时拆页，不再缩字。
 
 #### V06 `tb-metric-bar(kicker, title, rows)` — PT-08 指标条
 
@@ -118,7 +118,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
   (("预埋", 80, 100), ("主干管", 55, 100)))
 ```
 
-- `rows` 为 `(label, value, max-value)` 数组；百分比钳制 [0%,100%]、`max-value=0` 时按 0%（防除零与越界溢出）。示例：测试合成调用。故障：钳制只防溢出不校验数据——value>max 仍属输入错误须在数据层拦截；label 长 token 靠断点。
+- `rows` 为 `(label, value, max-value)` 数组；`max-value` 须为正且 `0<=value<=max-value`，越界直接 `panic` 报错（S100 后不再钳制，R-V5 同口径）。示例：测试合成调用（合法行）。故障：label 长 token 靠断点。
 
 ### 图文 / 图片类
 
@@ -196,7 +196,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 
 #### V16 `tb-wide-table(kicker, title, header, rows)` — PT-08 宽表页
 
-与 V15 同签名、同实现（等分列），仅间距略小（12pt），并无真正的「宽表专属」列宽逻辑——按列数自然等分，列多时每列过窄（待修 R-V4：命名与实现不完全对应，选型以实际列宽为准）。示例：测试合成调用（设备清单 4 列）。
+与 V15 同签名（等分列，间距略小 12pt），差异为续页能力（S100 后 R-V4 已闭合，复核 B1 修正后）：`table.header(repeat: true)` 重复表头；编排层传 `rows_per_page` 时显式分片，**每片独立物理页**（片间 `#pagebreak()`）、续片标题加「（续）」，编译后物理页数等于片数，不靠 Typst 被动续流。单包装长表（不分片）超单页时仍由 Typst 续流、靠 `repeat: true` 重复表头（见 `test_wide_table_single_wrapper_passive_overflow_repeats_header`）。列多时每列仍按列数自然等分、列宽以实际渲染为准。示例：测试合成调用（设备清单 4 列）+ `tests/test_s100_visual_layout.py` 分片页数断言用例。
 
 #### V17 `tb-timeline(kicker, title, rows)` — PT-07/11 时间线表
 
@@ -209,7 +209,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
   (("准备", 0, 30), ("主干管", 60, 100), ("调试", 260, 130)), total-days: 420)
 ```
 
-- `rows` 为 `(label, start, duration)` 数值元组；轨道宽 1fr（标签列固定 3.2cm）。越界（start+duration>total-days）代码**钳制进轨道防溢出**，不报错——输入合法性须调用方保证（钳制掩盖错误，待修 R-V5）。
+- `rows` 为 `(label, start, duration)` 数值元组；轨道宽 1fr（标签列固定 3.2cm）。合法口径 `total-days>0` 且每行 `start>=0`、`duration>=0`、`start+duration<=total-days`；越界/负值直接 `panic` 报错（S100 后 R-V5 已闭合，不再钳制）。`duration=0` 零长行合法（不画条，仍占标签行）。
 - 示例：测试合成调用。注意与整页横道大图（V31 式 `image` 满宽）区分：本组件是粗略条带，不替代 CPM 横道图。
 
 #### V19 `tb-definition-table(kicker, title, rows)` — 术语定义表
@@ -350,19 +350,53 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 
 ## 7. 已知限制与待修（以代码为准）
 
-| 编号 | 项 | 现状 | 建议转交 |
+| 编号 | 项 | 现状（S100 后） | 说明 |
 |---|---|---|---|
-| R-V1 | `skills/tenderblueprint/references/authoring/typst-visual.md` §2/§7 仍称 PoC 6 种版式 | 与现行 31 版式不符（§9 S24 段已追加） | 文档维护 |
-| R-V2 | V05 非字符串 value 取 `.text` 推导字号 | content 传入行为未定，须传字符串 | 模板维护（收紧类型） |
-| R-V3 | V13 尾行「循环推进：计划→…」写死 | 与步骤语义无绑定 | 模板维护 |
-| R-V4 | V16 与 V15 实现同构，仅间距差 | 命名暗示宽表专属能力未实现 | 模板维护/文档标注（本册已注） |
-| R-V5 | V18 越界数据钳制进轨道不报错 | 输入错误被掩盖 | 编排层/模板维护 |
-| R-V6 | V25/V26 签名同构仅视觉差 | 选型靠约定 | 文档维护（本册已注） |
-| R-V7 | 述标备注/演示稿结构化备注字段 | 未实现（`page-types.md` P2），不得与递交图册混同 | 功能立项 |
-| R-V8 | 照片裁切/焦点封装、图面可读性自动判定 | 未实现，靠原生参数与人工看图 | 模板/工具立项 |
+| R-V1 | `typst-visual.md` §2/§7 版数口径 | 已闭合：§2/§7 均为 31 版式/5 主题，无 PoC 旧表述 | S100 核对 |
+| R-V2 | V05 非字符串 value | 已闭合：`tb-big-number` 非字符串 value 直接 `panic` 报错（要求字符串字面量），不再取 `.text` 侥幸走通；`tests/test_visual_layouts.py` 调用已同步为字符串 | 模板层显式报错 |
+| R-V3 | V13 尾行写死 | 已闭合：`tb-cycle` 必须传入 `cycle-note` 说明循环语义，缺失 `panic`；合法调用仍编译 | 模板层显式报错 |
+| R-V4 | V16 宽表续页 | 已闭合：`tb-wide-table` 用 `table.header(repeat: true)` 重复表头；编排层 `render_page_typ(rows_per_page=...)` 显式分片、续片标题加「（续）」，不靠被动续流丢表头 | 编排+模板 |
+| R-V5 | V18/V06 越界钳制 | 已闭合：`tb-gantt-strip` 与 `tb-metric-bar` 越界/非正上限直接 `panic` 报错，不再钳制画成合法图；`duration=0` 零长行合法 | 模板层显式报错 |
+| R-V6 | V25/V26 同构 | 保留：`tb-compare`（卡片底色）与 `tb-columns`（无卡底色）签名同构仅视觉差，选型判据见 §4 V25/V26；不新增同构组件 | 文档判据 |
+| R-V7 | 述标备注字段 | 未实现（`page-types.md` P2），不得与递交图册混同 | 功能立项 |
+| R-V8 | 图像裁切/焦点与可读性 | 部分闭合：大图页 `image_fit=cover` + `image_focus` 显式裁切并在图注写明；`tb-image-gallery` 超 4 图、`tb-contact-sheet` 超 6 图、`tb-node-index-page` 超 3 图、`tb-site-plan-page` 缺 note 口径均 `panic` 报错；细线条平面图仍须整页大图人工核可读性，无自动判定 | 显式参数+报错 |
 
-## 8. 验证状态
+样式 profile v1（S100）：`typesetting/album.py:resolve_visual_profile` 为
+契约入口，`render_main_typ/render_page_typ` 均有 `profile=None` 关键字。
+合法 profile（`version=1`、pt 单位、六位色值、非空字体数组、正画布、
+非负边距/留白、正列数）覆盖画布/四边距/主题色/正文字体且几何可验证
+（复核 O2 修正后：四边距经 `tb-visual-page` 四元组生效；标题字体仅
+大图页经 `tb-title font:` 真正透传生效，其余版式标题仍走全局正文字
+体链，已删除 `tb-visual-page` 的 `title-font` 死参数，7bcd9fb 复核
+退回后修正）；缺项显式降级并在入口注释与 `report.json` 的
+`profile_degraded`/`profile_not_applied` 及 warning issue 中可见
+（O1 修正后），不猜默认静默通过；非法值报错。`grid.columns/gutter`
+当前仅校验未生效，报告与入口注释显式标注，几何以其余生效字段为
+准。`profile=None` 保持 31 版式/5 主题既有默认路径不变。旧顶层
+标量键（`width_cm` 等）与 v1 `canvas/margin/fonts` 并存时标量显式值优先。
 
-- 覆盖数：`layouts.typ` 31 个组件/版式函数（不含 `tb-break-model`）+ `base.typ` 4 个函数（V00/V00a 三件）+ 4 颜色变量；S19 新增 V31，S24 复用 V01/V02/V11/V15/V22/V29/V04 与 V32 大图模式（编排 kind：cover/toc/section/process/checklist/table/kpi/bigimage）。
-- 结构性渲染：`tests/test_visual_layouts.py` 30 版式合成编译（主题 green）+ V29/V31 专项、两套最小示例仓外编译（7 页 960×540pt）、蒸馏图册 10 页（见 `tests/test_s24_album.py`）。验证状态：**结构性渲染通过（合成范围）**。
-- 人工视觉签认：未完成，维持待签认；机器预筛/结构检查通过不等于人工逐页通过。
+## 8. 编译前后对照（S100，基线 d886994）
+
+同一合成输入在改前基线与改后实现的编译行为差异（证据：`tests/test_s100_visual_layout.py`，仓外临时工程实编）：
+
+| 项 | 基线 d886994 | S100 改后 | 证据 |
+|---|---|---|---|
+| profile 非法值 | 无校验，旧合并静默接受 | `resolve_visual_profile` 报错（版本/单位/色值/空字体/负边距/列数等） | `test_profile_illegal_values_rejected` |
+| profile 缺 canvas | 静默回落默认画布 | `_degraded_fields` 标注 canvas，入口注释可见 | `test_profile_missing_canvas_not_silent_default` |
+| profile 合法非默认画布 | 不生效（恒 960×540） | PDF 尺寸随 profile 变（如 1280×720 可验证）；主题色写入 `theme.typ` | `test_profile_nondefault_canvas_geometry` |
+| big-number content | `[420]` 侥幸走通（`.text` 推导） | `panic` 命名 `tb-big-number`，须传字符串 | `test_template_out_of_range_explicit_panic[big_number_content]` |
+| gantt/metric 越界 | 钳制画成合法图 | `panic` 命名组件并给出越界行值 | 同上 gantt/metric 用例 |
+| cycle 无尾行说明 | 写死尾行冒充循环 | 缺 `cycle-note` 时 `panic` | 同上 cycle 用例 |
+| 多图超限 | 纵向溢出续流增页 | 超上限（gallery>4、contact>6）`panic` 报错 | 同上 gallery/contact 用例 |
+| 宽表续页 | 单页 table 被动续流丢表头 | 重复表头 + 编排分片每片独立物理页、续片加「（续）」，页数断言等于片数（B1 修正后） | `test_wide_table_*` 三用例 |
+| 大图裁切焦点 | 无封装，含糊留白 | `cover`+焦点显式透传、图注写明；非法 fit/focus 报错 | `test_bigimage_cover_focus_*` |
+| 大图图注来源 | 手工拼接可为空行 | 图号/题名/来源三段；缺来源显式标注「来源未登记」 | `test_bigimage_caption_*` |
+| 最小示例 | 7 页 960×540 | 默认仍 7 页不变；第八页 profile 对照页可选启用为 8 页 | `test_minimal_example_*` |
+
+兼容回归：`profile=None` 时 31 版式/5 主题、S24 图册再生（含已提交副本逐字一致）、最小示例七页均不变（`test_visual_layouts`/`test_s24_album`/`test_min_templates` 全绿）。
+
+## 9. 验证状态
+
+- 覆盖数：`layouts.typ` 31 个组件/版式函数（不含 `tb-break-model`）+ `base.typ` 4 个函数（V00/V00a 三件）+ 4 颜色变量；S19 新增 V31，S24 复用 V01/V02/V11/V15/V22/V29/V04 与 V32 大图模式（编排 kind：cover/toc/section/process/checklist/table/kpi/bigimage）。S100 新增 `tests/test_s100_visual_layout.py`（profile 反例/显式报错/续页/焦点/图注/示例对照）。
+- 结构性渲染：`tests/test_visual_layouts.py` 30 版式合成编译（主题 green）+ V29/V31 专项、两套最小示例仓外编译（7 页 960×540pt）、蒸馏图册 10 页（见 `tests/test_s24_album.py`）、S100 显式报错与几何对照用例。验证状态：**结构性渲染通过（合成范围）**。
+- 人工视觉签认：未完成，维持待签认；机器预筛/结构检查通过不等于人工逐页通过。细线条平面图可读性、照片裁切观感仍须人工逐页核。
