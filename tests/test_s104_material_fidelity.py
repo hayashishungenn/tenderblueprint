@@ -97,7 +97,8 @@ def test_expired_and_unknown_validity_not_counted():
     assert {r["code"] for r in unknown["rejected_candidates"]} == {"unknown_validity"}
 
     invalid = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "2099-13-40")])
-    assert {r["code"] for r in invalid["rejected_candidates"]} == {"unknown_validity"}
+    assert {r["code"] for r in invalid["rejected_candidates"]} == {"invalid_date"}
+    assert invalid["rejected_candidates"][0]["validity_status"] == "invalid_date"
 
 
 def test_missing_material_pending_not_fabricated():
@@ -461,6 +462,54 @@ def test_cert_name_exact_match_not_substring():
     report = assemble_materials(_request(slots), [_cert("m1", "ent-a", "二级建造师", "2027-06-30")])
     assert report["slots"][0]["status"] == "pending"
     assert report["rejected_candidates"][0]["code"] == "type_mismatch"
+
+
+def test_pending_structured_needed_and_code():
+    """P2/C1：缺件 pending 带 needed 与 code，不编造。"""
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    report = assemble_materials(_request(slots), [])
+    pend = report["pending"][0]
+    assert pend["code"] == "missing_material"
+    assert pend["needed"]["material_type"] == "certificate"
+    assert pend["needed"]["cert_name"] == "一级建造师"
+    assert pend["needed"]["subject_id"] == "subj-a"
+    assert "validity" in pend["needed"]
+
+    cross = assemble_materials(_request(slots), [_cert("m-b", "ent-b", "一级建造师", "2027-06-30", subject="subj-b")])
+    assert cross["pending"][0]["code"] == "cross_subject"
+
+
+def test_precheck_lists_all_metadata_including_empty(tmp_path):
+    """P4：干净件 core/app/custom 逐项列示（含空值），0 泄漏 0 外链。"""
+    path = _write_docx(tmp_path / "clean2.docx", text="普通合成正文")
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert r["ok"] is True and r["complete"] is True
+    assert r["issue_count"] == 0
+    assert "metadata_fields" in r
+    assert r["metadata_fields"]["custom"] == ["项目代号"]
+    assert r["custom_properties"]["项目代号"] == "SYN-104"
+
+
+def test_precheck_leak_located_to_part_and_rel_id(tmp_path):
+    """C4/C5：泄漏定位到部件，外链定位到关系 Id。"""
+    path = _write_docx(tmp_path / "part.docx", header_text="合成企业甲 页眉",
+                       rels_body=_ext_rel("https://example.invalid/x"))
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    leak_locs = [i["location"] for i in r["issues"] if i["code"] == "identity_leak"]
+    assert any("header1" in loc for loc in leak_locs)
+    ext = [i for i in r["issues"] if i["code"] == "external_relationship"][0]
+    assert ext["rel_id"] == "rId9"
+    assert "rId9" in ext["location"]
+
+
+def test_precheck_ole_unsupported(tmp_path):
+    """C7：OLE 旧格式标 unsupported_format，不冒充已扫。"""
+    ole = tmp_path / "old.doc"
+    ole.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64)
+    r = precheck_office_file(ole, identity_terms=[], bid_mode="bright")
+    assert r["ok"] is False
+    assert r["issues"][0]["code"] == "unsupported_format"
+    assert r["sha256_before"] == r["sha256_after"]
 
 
 def test_precheck_missing_and_corrupt(tmp_path):

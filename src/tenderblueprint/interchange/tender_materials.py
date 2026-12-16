@@ -414,7 +414,9 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
                                             {"expiry": expiry_text, "validity_status": status}))
                     continue
                 if status != "valid":
-                    code = "unknown_validity"
+                    # 与 personnel._cert_status 四态严格分码：missing→unknown_validity，
+                    # 非法日期→invalid_date（复核 C2 要求四例分标，不合并）。
+                    code = "unknown_validity" if status == "unknown" else "invalid_date"
                     reason = (f"材料 {cand.get('material_id')} 有效期缺失/无法解析（{expiry_text or '空'}），不计合格"
                               if status == "unknown"
                               else f"材料 {cand.get('material_id')} 有效期 {expiry_text!r} 非合法日期，不计合格")
@@ -440,6 +442,9 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
             matched.append(entry)
         else:
             reason = _slot_missing_reason(slot_id, slot_type, rejected)
+            pending_code, needed = _slot_pending_details(
+                slot_id, slot, rejected, slot_subject_id, slot_enterprise_id,
+            )
             entry = {
                 "slot_id": slot_id,
                 "status": "pending",
@@ -447,6 +452,8 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
                 "material": None,
                 "alternatives": [],
                 "reason": reason,
+                "code": pending_code,
+                "needed": needed,
             }
             pending.append(entry)
         entries.append(entry)
@@ -519,6 +526,35 @@ def _reject(slot_id: str, cand: dict, code: str, reason: str, extra: dict | None
     if extra:
         entry.update(extra)
     return entry
+
+
+def _slot_pending_details(slot_id: str, slot: dict, rejected: list[dict],
+                          slot_subject_id: str, slot_enterprise_id: str) -> tuple[str, dict]:
+    """pending 结构化明细（复核 P2）：主码 + needed（主体/类型/有效期依据）。
+
+    主码取首要阻断原因（串材>过期>类型>未知主体>不可读/缺哈希>缺件），
+    全部同码候选仍可在 rejected_candidates 逐项查。needed 明确写出补件须满足的
+    主体、类型、证书名与有效期依据类型，不编造材料。
+    """
+    own = [r for r in rejected if r["slot_id"] == slot_id]
+    order = ["cross_subject", "expired", "type_mismatch", "subject_unknown",
+             "not_readable", "hash_missing", "evidence_missing",
+             "unknown_validity", "invalid_date"]
+    code = "missing_material"
+    for want in order:
+        if any(r["code"] == want for r in own):
+            code = want
+            break
+    needed = {
+        "subject_id": slot_subject_id,
+        "enterprise_id": slot_enterprise_id,
+        "material_type": _norm_str(_first(slot, "material_type", "type")),
+        "cert_name": _norm_str(_first(slot, "cert_name", "certificate_name")),
+        "validity": ("基准日内存续的证书/证件（须登记 expiry 与依据，长期有效须 validity_basis）"
+                     if _first(slot, "require_validity", default=True) else "不要求有效期核对"),
+        "basis": "Source/Evidence 登记（主体、类型、有效期三要素可溯）",
+    }
+    return code, needed
 
 
 def _slot_missing_reason(slot_id: str, slot_type: str, rejected: list[dict]) -> str:
@@ -778,7 +814,8 @@ def _scan_relationships(zf: zipfile.ZipFile, base_path: Path) -> list[dict]:
             root = ET.fromstring(zf.read(name))
         except (ET.ParseError, KeyError, zipfile.BadZipFile):
             issues.append({"code": "rels_unparseable", "severity": "error",
-                           "location": f"package:{name}", "message": f"关系 part 无法解析: {name}"})
+                           "location": f"package:{name}", "rel_id": "",
+                           "message": f"关系 part 无法解析: {name}"})
             continue
         # 关系目标相对其源 part 目录解析，判断是否逃出包根。
         # word/_rels/document.xml.rels 的源 part 为 word/document.xml，
@@ -791,30 +828,46 @@ def _scan_relationships(zf: zipfile.ZipFile, base_path: Path) -> list[dict]:
             target = rel.get("Target") or ""
             mode = rel.get("TargetMode") or ""
             rel_type = rel.get("Type") or ""
+            rel_id = rel.get("Id") or ""
+            loc = f"package:{name}#{rel_id}" if rel_id else f"package:{name}"
             if mode in _EXTERNAL_TARGET_MODES:
                 issues.append({"code": "external_relationship", "severity": "error",
-                               "location": f"package:{name}", "target": target,
-                               "message": f"外链关系（Type={rel_type}）：{target[:120]}"})
+                               "location": loc, "rel_id": rel_id, "target": target,
+                               "message": f"外链关系（Id={rel_id}，Type={rel_type}）：{target[:120]}"})
             elif _ABSOLUTE_TARGET_RE.match(target):
                 issues.append({"code": "absolute_target", "severity": "error",
-                               "location": f"package:{name}", "target": target,
-                               "message": f"绝对路径目标：{target[:120]}"})
+                               "location": loc, "rel_id": rel_id, "target": target,
+                               "message": f"绝对路径目标（Id={rel_id}）：{target[:120]}"})
             elif _URL_TARGET_RE.match(target):
                 issues.append({"code": "external_relationship", "severity": "error",
-                               "location": f"package:{name}", "target": target,
-                               "message": f"URL 外链目标：{target[:120]}"})
+                               "location": loc, "rel_id": rel_id, "target": target,
+                               "message": f"URL 外链目标（Id={rel_id}）：{target[:120]}"})
             elif target.startswith("/") or target.startswith("\\"):
                 # OPC 关系目标本应为包相对路径（正斜杠分隔）；根绝对
                 # （/etc/passwd、\etc\passwd、/word/x）一律阻断。
                 issues.append({"code": "package_escape_target", "severity": "error",
-                               "location": f"package:{name}", "target": target,
-                               "message": f"根绝对关系目标逃出包内相对引用：{target[:120]}"})
+                               "location": loc, "rel_id": rel_id, "target": target,
+                               "message": f"根绝对关系目标逃出包内相对引用（Id={rel_id}）：{target[:120]}"})
             elif target:
                 resolved = posixpath.normpath(posixpath.join(source_dir, target))
                 if resolved.startswith("..") or resolved == "..":
                     issues.append({"code": "package_escape_target", "severity": "error",
-                                   "location": f"package:{name}", "target": target,
-                                   "message": f"关系目标逃出包根：{target[:120]}"})
+                                   "location": loc, "rel_id": rel_id, "target": target,
+                                   "message": f"关系目标逃出包根（Id={rel_id}）：{target[:120]}"})
+    return issues
+
+
+def _scan_identity_parts(part_texts: dict[str, str], terms: list[str], severity: str) -> list[dict]:
+    """逐部件扫身份术语（复核 C5）：定位到部件名，报告只给术语与计数不回显正文。"""
+    issues: list[dict] = []
+    for part, text in part_texts.items():
+        compact = re.sub(r"\s+", "", text or "")
+        for term in terms:
+            needle = re.sub(r"\s+", "", term)
+            if needle and needle in compact:
+                issues.append({"code": "identity_leak", "severity": severity,
+                               "location": f"package:{part}", "term": term,
+                               "message": f"{part} 检出身份术语：{term}"})
     return issues
 
 
@@ -909,6 +962,30 @@ def precheck_office_file(path, *, identity_terms: list[str] | None = None,
         return result
     result["sha256_before"] = before
 
+    # 旧格式 OLE 复合文档（.doc/.ppt/.xls）不是 ZIP 包：标 unsupported 不冒充已扫（C7）
+    _OLE_HEAD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    try:
+        with path_obj.open("rb") as _fh:
+            _head = _fh.read(8)
+    except OSError:
+        _head = b""
+    if _head.startswith(_OLE_HEAD) or result["file_type"] in ("doc", "ppt", "xls"):
+        # OLE 头即便扩展名伪装成 docx 也按 unsupported 报告（结构不符）
+        result["sha256_after"] = before
+        result["issues"].append({
+            "code": "unsupported_format", "severity": "error",
+            "location": "file",
+            "message": "旧格式 OLE 文档（.doc/.ppt/.xls）不是 OOXML ZIP 包，未扫描内容，需转换后重跑",
+        })
+        result["issue_count"] = 1
+        result["error_count"] = 1
+        result["warning_count"] = 0
+        result["core_properties"] = {}
+        result["app_properties"] = {}
+        result["custom_properties"] = {}
+        result["metadata_fields"] = {"core": [], "app": [], "custom": []}
+        return result
+
     issues: list[dict] = []
     core: dict[str, str] = {}
     try:
@@ -960,24 +1037,40 @@ def precheck_office_file(path, *, identity_terms: list[str] | None = None,
             result["unknowns"] = unknowns
             result["unknown_parts"] = unknown_names
             result["binary_parts"] = binary_names
-            # 身份术语：已知部件正文 + 未知部件文本 + 修订作者属性 + 元数据
-            blobs = _office_package_texts(zf, names)
-            body_text = _package_text(blobs)
-            unknown_text = _package_text([_read_part(zf, n) for n in unknown_names if n.endswith(".xml")])
+            # 身份术语逐部件定位（C5）：已知部件 + 未知 XML 部件 + 元数据 part
             revision_issues = _scan_revision_authors(zf, names, mode)
             issues.extend(revision_issues)
+            part_texts: dict[str, str] = {}
+            for blob_name in [n for n in known_names
+                              if n not in (CORE_PROPS_PART, APP_PROPS_PART, CUSTOM_PROPS_PART)]:
+                part_texts[blob_name] = _package_text([_read_part(zf, blob_name)])
+            for blob_name in unknown_names:
+                if blob_name.endswith(".xml"):
+                    part_texts[blob_name] = _package_text([_read_part(zf, blob_name)])
+            if core:
+                part_texts[CORE_PROPS_PART] = "\n".join(
+                    f"{k}: {v}" for k, v in sorted(core.items()))
+            if custom:
+                part_texts[CUSTOM_PROPS_PART] = "\n".join(
+                    f"custom:{k}: {v}" for k, v in sorted(custom.items()))
+            if app_props:
+                part_texts[APP_PROPS_PART] = "\n".join(
+                    f"app:{k}: {v}" for k, v in sorted(app_props.items()))
             author_text = "\n".join(
                 i.get("field", "") for i in revision_issues if i.get("field")
             )
-            meta_text = "\n".join(
-                [f"{k}: {v}" for k, v in sorted(core.items())]
-                + [f"custom:{k}: {v}" for k, v in sorted(custom.items())]
-                + [f"app:{k}: {v}" for k, v in sorted(app_props.items())]
-            )
-            issues.extend(_scan_identity_terms(
-                {"正文": body_text, "未知部件": unknown_text,
-                 "修订作者": author_text, "元数据": meta_text},
-                terms, identity_severity))
+            if author_text:
+                part_texts["word/document.xml#author"] = author_text
+            issues.extend(_scan_identity_parts(part_texts, terms, identity_severity))
+            # 元数据全量列示（P4：含空值逐项列示，不省略）
+            result["core_properties"] = dict(core)
+            result["app_properties"] = dict(app_props)
+            result["custom_properties"] = dict(custom)
+            result["metadata_fields"] = {
+                "core": sorted(core.keys()),
+                "app": sorted(app_props.keys()),
+                "custom": sorted(custom.keys()),
+            }
     except (zipfile.BadZipFile, OSError) as exc:
         issues.append({"code": "package_unreadable", "severity": "error",
                        "location": "package", "message": f"Office 包无法打开: {type(exc).__name__}"})
