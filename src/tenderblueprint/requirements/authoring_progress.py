@@ -35,12 +35,13 @@ import json
 from pathlib import Path
 
 from ..contracts import REVIEW_STATUSES, is_known
+from ..workflow.state import STAGES as WORKFLOW_STAGES
 from ..workflow.state import ProjectLock, atomic_write_json, utc_now
 from .addendum import _replay_lock
 
 PROGRESS_REL = "analysis/authoring-progress.json"
 
-# 九步序：索引即推进序，跳步判定以此为准。
+# 九步序：索引即推进序，跳步判定以此为准（常量钉死，禁 9/10 步并存）。
 STEPS = (
     "ingest",
     "parse",
@@ -52,7 +53,23 @@ STEPS = (
     "quality_review",
     "typeset",
 )
+assert len(STEPS) == 9, "S105 步序常量须恰为九步"
 STEP_INDEX = {name: i for i, name in enumerate(STEPS)}
+
+# 子步 → workflow.STAGES 粗阶段映射（只读对账，禁写子步名进 project-state stages 键）
+STEP_STAGE_MAP = {
+    "ingest": "ingest",
+    "parse": "analysis",
+    "baseline": "analysis",
+    "scoring_outline": "analysis",
+    "risk_ledger": "analysis",
+    "draft_chapters": "planning",
+    "merge": "evaluation",
+    "quality_review": "review",
+    "typeset": "typesetting",
+}
+assert set(STEP_STAGE_MAP.values()) <= set(WORKFLOW_STAGES), "子步映射须落在 STAGES 内"
+assert set(STEP_STAGE_MAP) == set(STEPS), "映射须覆盖全部子步"
 
 _DOWNSTREAM = {
     name: STEPS[i + 1:] for i, name in enumerate(STEPS)
@@ -177,6 +194,7 @@ def confirm_step(
     reviewer: str = "",
     input_digest: str = "",
     artifact_path: str = "",
+    synthetic: bool = False,
 ) -> dict:
     """确认一步推进：须带 reviewer 且全部前序已 verified，否则抛错阻断。
 
@@ -193,6 +211,11 @@ def confirm_step(
     if not reviewer_text:
         raise AuthoringProgressError(
             "reviewer_required", f"{name} 确认推进必须提供 reviewer"
+        )
+    if synthetic:
+        raise AuthoringProgressError(
+            "synthetic_not_confirmable",
+            f"{name} 合成确认不认作正式确认（synthetic=true），须真实 reviewer 复核后推进",
         )
     idx = STEP_INDEX[name]
     outline_idx = STEP_INDEX["scoring_outline"]
@@ -338,7 +361,12 @@ def progress_summary(progress: dict) -> dict:
 # 项目级落盘（原子写 + 项目锁，复用补遗重放锁口径）
 # ---------------------------------------------------------------------------
 
-def load_progress(project_dir: Path) -> dict | None:
+def load_progress(project_dir: Path, *, allow_new: bool = True) -> dict | None:
+    """加载进度；文件损坏抛 progress_invalid，禁静默新建覆盖。
+
+    allow_new=True（默认）时仅文件缺失返回 None，由调用方新建；
+    文件存在但结构损坏一律抛错，不静默覆盖留痕断点。
+    """
     root = Path(project_dir).expanduser().resolve()
     path = root / PROGRESS_REL
     if not path.is_file():
@@ -427,6 +455,7 @@ def invalidate_in_project(
 __all__ = [
     "PROGRESS_REL",
     "STEP_INDEX",
+    "STEP_STAGE_MAP",
     "STEPS",
     "AuthoringProgressError",
     "confirm_step",

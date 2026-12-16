@@ -45,6 +45,7 @@ import json
 from pathlib import Path
 
 from ..contracts import REVIEW_STATUSES, is_known
+from .candidates import MIN_EXCERPT_CHARS, _normalize
 from ..schema import RegistryError, load_registry_data
 from ..workflow.state import ProjectLock, atomic_write_json, utc_now
 from .addendum import _replay_lock
@@ -127,7 +128,11 @@ def _basis_of(rec: dict) -> dict:
 
 
 def _basis_complete(basis: dict) -> bool:
-    if not basis.get("source_id") or not str(basis.get("excerpt") or "").strip():
+    # 四锚点：source_id/source_version/locator/excerpt 任一空或摘录过短均不完整
+    if not basis.get("source_id") or not str(basis.get("source_version") or "").strip():
+        return False
+    excerpt = str(basis.get("excerpt") or "")
+    if len(_normalize(excerpt)) < MIN_EXCERPT_CHARS:
         return False
     locator = basis.get("locator") or {}
     page = locator.get("page")
@@ -168,6 +173,21 @@ def _effective_chapter(linked: list[dict]) -> str:
         if rec_chapters:
             return rec_chapters[0]
     return ""
+
+
+def _effective_chapter_list(linked: list[dict]) -> list[str]:
+    """该评分项关联有效要求的 chapters 去重保序枚举（主序真源序列）。"""
+    seen: list[str] = []
+    for rec in linked:
+        for key in ("target_section",):
+            value = str(rec.get(key) or "").strip()
+            if value and value not in seen:
+                seen.append(value)
+        for value in _as_str_list(rec.get("chapters") or rec.get("chapter_ids")):
+            label = str(value or "").strip()
+            if label and label not in seen:
+                seen.append(label)
+    return seen
 
 
 def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> str:
@@ -409,11 +429,12 @@ def build_scoring_outline(
         else:
             state = "missing_requirement"
         counts[state] += 1
+        # 作废区不占正文 chapter_seq：void 节点 seq=None，仅正文连续编号
         if state == "effective":
             body_seq += 1
             node_seq = body_seq
         else:
-            node_seq = seq
+            node_seq = None
 
         baseline_rec = _pick_baseline_req(linked)
         basis = _basis_of(baseline_rec) if baseline_rec else None
@@ -431,15 +452,16 @@ def build_scoring_outline(
         score_value = None
         score_range = None
         for rec in eff:
-            if rec.get("score_value") is not None:
+            if score_value is None and rec.get("score_value") is not None:
                 score_value = rec.get("score_value")
-                break
             if score_range is None and isinstance(rec.get("score_range"), dict):
                 score_range = copy.deepcopy(rec["score_range"])
+            if score_value is not None and score_range is not None:
+                break
         if score_value is None and baseline_rec is not None:
             score_value = baseline_rec.get("score_value")
-            if score_range is None and isinstance(baseline_rec.get("score_range"), dict):
-                score_range = copy.deepcopy(baseline_rec["score_range"])
+        if score_range is None and baseline_rec is not None and isinstance(baseline_rec.get("score_range"), dict):
+            score_range = copy.deepcopy(baseline_rec["score_range"])
 
         title = str(crit.get("rule_text") or "").strip()
         if not title and baseline_rec is not None:
@@ -447,8 +469,14 @@ def build_scoring_outline(
         if not title:
             title = cid
 
-        # 多章处置：主序位只允许一个，其余章入次级引用不重复计分
+        # 多章处置：主序位只允许一个，其余章入次级引用不重复计分。
+        # 有效要求 chapters 去重序列为真源（第一项占主 seq，其余次级），
+        # 登记 chapter_id/chapter_ids 仅补缺与对账，不反向覆盖。
+        eff_chapters = _effective_chapter_list(eff)
         secondary_refs: list[str] = []
+        for label in eff_chapters[1:]:
+            if label and label != chapter_id and label not in secondary_refs:
+                secondary_refs.append(label)
         for label in _as_str_list(crit.get("chapter_ids")):
             if label and label != chapter_id and label not in secondary_refs:
                 secondary_refs.append(label)
@@ -456,6 +484,12 @@ def build_scoring_outline(
             for label in _as_str_list(crit.get("chapter_id")):
                 if label and label != chapter_id and label not in secondary_refs:
                     secondary_refs.append(label)
+        if not eff_chapters and state == "effective":
+            issues.append(_issue(
+                "chapter_order_missing", "warning",
+                f"评分项 {cid} 的有效要求 chapters 为空，章序回退登记顺序待核",
+                criterion_id=cid,
+            ))
 
         node = {
             "criterion_id": cid,
@@ -534,6 +568,30 @@ def build_scoring_outline(
                 f"评分项 {cid} 无章标签（chapter_id/章节目标/矩阵 target 均缺），章序悬空待核",
                 criterion_id=cid,
             ))
+        # 分值冲突：同评分项多条有效要求分值不一致或超出区间
+        _eff_vals = sorted({
+            float(r["score_value"]) for r in eff
+            if isinstance(r.get("score_value"), (int, float))
+            and not isinstance(r.get("score_value"), bool)
+        })
+        if len(_eff_vals) > 1:
+            issues.append(_issue(
+                "conflicting_effective_score", "error",
+                f"评分项 {cid} 多条有效要求给出不同满分 {_eff_vals}，需人工裁决",
+                criterion_id=cid,
+            ))
+        _sv = score_value
+        _sr = score_range
+        if isinstance(_sv, (int, float)) and not isinstance(_sv, bool) and isinstance(_sr, dict):
+            _low, _high = _sr.get("low"), _sr.get("high")
+            if (isinstance(_low, (int, float)) and float(_sv) < float(_low)) or (
+                isinstance(_high, (int, float)) and float(_sv) > float(_high)
+            ):
+                issues.append(_issue(
+                    "score_out_of_range", "error",
+                    f"评分项 {cid} 有效分值 {_sv} 不在区间 {_sr} 内",
+                    criterion_id=cid,
+                ))
         if state == "effective" and score_value is None:
             issues.append(_issue(
                 "score_unverified", "warning",

@@ -195,6 +195,53 @@ def test_duplicate_req_id_reported():
     assert "duplicate_req_id" in _codes(outline)
 
 
+def test_void_nodes_do_not_occupy_chapter_seq():
+    report = {"requirements": [_scoring_req("req-a", "crit-a"), _scoring_req("req-b", "crit-b")]}
+    frozen = _scoring_req("req-c", "crit-c")
+    frozen["frozen"] = True
+    frozen["effective"] = False
+    report["frozen"] = [frozen]
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a", "crit-b", "crit-c"))
+    assert [n["chapter_seq"] for n in outline["nodes"]] == [1, 2]
+    assert outline["void_nodes"][0]["chapter_seq"] is None
+
+
+def test_basis_requires_source_version_and_min_excerpt():
+    rec = _scoring_req("req-a", "crit-a")
+    rec["source_version"] = ""
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=_criteria("crit-a"))
+    assert "criterion_without_basis" in _codes(outline)
+    rec2 = _scoring_req("req-a", "crit-a", excerpt="短")
+    outline2 = build_scoring_outline({"requirements": [rec2]}, criteria_items=_criteria("crit-a"))
+    assert "criterion_without_basis" in _codes(outline2)
+
+
+def test_conflicting_score_and_out_of_range_blocked():
+    r1 = _scoring_req("req-a1", "crit-a", score_value=10)
+    r2 = _scoring_req("req-a2", "crit-a", score_value=6)
+    outline = build_scoring_outline({"requirements": [r1, r2]}, criteria_items=_criteria("crit-a"))
+    assert "conflicting_effective_score" in _codes(outline)
+    r3 = _scoring_req("req-b", "crit-b", score_value=99)
+    r3["score_range"] = {"low": 0, "high": 10}
+    outline2 = build_scoring_outline({"requirements": [r3]}, criteria_items=_criteria("crit-b"))
+    assert "score_out_of_range" in _codes(outline2)
+
+
+def test_steps_and_stage_map_pinned():
+    from tenderblueprint.requirements.authoring_progress import STEP_STAGE_MAP, STEPS
+    from tenderblueprint.workflow.state import STAGES as WF_STAGES
+    assert len(STEPS) == 9
+    assert set(STEP_STAGE_MAP) == set(STEPS)
+    assert set(STEP_STAGE_MAP.values()) <= set(WF_STAGES)
+
+
+def test_synthetic_not_confirmable():
+    prog = new_progress()
+    with pytest.raises(AuthoringProgressError) as exc:
+        confirm_step(prog, "ingest", reviewer="rev-1", synthetic=True)
+    assert exc.value.code == "synthetic_not_confirmable"
+
+
 def test_chapter_conflict_effective_wins():
     # 章标签真源：有效要求 target_section 优先于 criteria chapter_id，
     # 两侧不一致记 chapter_conflict(warning) 且保留两侧取值。
