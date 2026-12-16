@@ -195,10 +195,16 @@ def confirm_step(
     input_digest: str = "",
     artifact_path: str = "",
     synthetic: bool = False,
+    outline_ready: bool | None = None,
 ) -> dict:
     """确认一步推进：须带 reviewer 且全部前序已 verified，否则抛错阻断。
 
     确认时绑定当次 ``input_digest``（缺省沿用进度 ``current_digest``）。
+    outline 真源（钉死）：进度 ``outline_ready`` 仅为本地缓存，真源是
+    目录文件的 ``summary.outline_ready``；确认 ``scoring_outline`` 步时
+    必须显式传入 ``outline_ready=True``（调用方以目录核验结果为准），
+    未传或 False 均抛 ``outline_not_ready``，禁止以确认动作自证就绪。
+    本步确认成功后才把该核验结果同步进进度缓存。
     重复确认语义（钉死）：同一 reviewer 且 digest、artifact_path 均不变
     时幂等返回；三者任一变化（换 reviewer、改 digest、改 artifact_path）
     更新本步后级联重置全部下游已确认步至 pending_review 并清空确认
@@ -218,6 +224,14 @@ def confirm_step(
             f"{name} 合成确认不认作正式确认（synthetic=true），须真实 reviewer 复核后推进",
         )
     idx = STEP_INDEX[name]
+    # outline 步本身：真源在目录文件，禁止本地自证
+    if name == "scoring_outline" and outline_ready is not True:
+        raise AuthoringProgressError(
+            "outline_not_ready",
+            "门禁阻断：确认 scoring_outline 须显式传入 outline_ready=True"
+            "（真源为目录文件 summary.outline_ready，进度布尔仅缓存）",
+            {"step": name},
+        )
     outline_idx = STEP_INDEX["scoring_outline"]
     # outline 门禁：越过 scoring_outline 的推进须本轮 outline_ready
     if idx > outline_idx:
@@ -269,8 +283,7 @@ def confirm_step(
     rec["input_digest"] = digest
     rec["artifact_path"] = str(artifact_path or "")
     if name == "scoring_outline":
-        # outline 步确认即声明本轮目录就绪（门禁以 outline_ready 为准，
-        # 后续以目录文件重算结果为准；此处只置位不冒充核验）
+        # 同步目录核验结果进本地缓存（真源仍在目录文件，非自证）
         progress["outline_ready"] = True
         progress["downstream_stale"] = False
         if digest:
@@ -414,18 +427,41 @@ def confirm_step_in_project(
     reviewer: str = "",
     input_digest: str = "",
     artifact_path: str = "",
+    outline_ready: bool | None = None,
     _lock: ProjectLock | None = None,
 ) -> dict:
-    """项目级确认一步：加载（或新建）进度 → confirm → 原子落盘。"""
+    """项目级确认一步：加载（或新建）进度 → confirm → 原子落盘。
+
+    确认 scoring_outline 时 outline_ready 缺省由目录文件
+    summary.outline_ready 核验；显式传 False 仍阻断，禁自证。
+    """
     root = Path(project_dir).expanduser().resolve()
     with _replay_lock(root, "authoring-progress", _lock) as lock:
         progress = _load_or_new(lock.root)
+        ready = outline_ready
+        if str(step or "").strip() == "scoring_outline" and ready is None:
+            ready = _outline_ready_from_file(lock.root)
         updated = confirm_step(
             progress, step, reviewer=reviewer,
             input_digest=input_digest, artifact_path=artifact_path,
+            outline_ready=ready,
         )
         atomic_write_json(lock.root / PROGRESS_REL, copy.deepcopy(updated))
         return updated
+
+
+def _outline_ready_from_file(root: Path) -> bool | None:
+    path = root / "analysis" / "scoring-outline.json"
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    summary = doc.get("summary") if isinstance(doc, dict) else None
+    if isinstance(summary, dict):
+        return summary.get("outline_ready") is True
+    return doc.get("summary", {}).get("outline_ready") is True if isinstance(doc, dict) else None
 
 
 def reject_step_in_project(

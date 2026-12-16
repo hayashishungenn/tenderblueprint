@@ -278,7 +278,9 @@ def test_invalid_structure_raises():
 
 def _confirm_n(progress, n, digest="dg-1"):
     for step in STEPS[:n]:
-        confirm_step(progress, step, reviewer="rev-1", input_digest=digest)
+        # scoring_outline 步须显式传入目录真源核验结果（禁本地自证）
+        ready = True if step == "scoring_outline" else None
+        confirm_step(progress, step, reviewer="rev-1", input_digest=digest, outline_ready=ready)
     return progress
 
 
@@ -290,6 +292,21 @@ def test_sequential_confirm_and_resume():
     _confirm_n(prog, 9)
     assert progress_summary(prog)["completed"] is True
     assert resume_step(prog) is None
+
+
+def test_outline_step_requires_directory_ready_not_self_proof():
+    # 分块3 保留项收口：outline 步本地布尔不自证，真源在目录文件
+    prog = new_progress()
+    confirm_step(prog, "ingest", reviewer="rev-1", input_digest="dg-1")
+    confirm_step(prog, "parse", reviewer="rev-1", input_digest="dg-1")
+    confirm_step(prog, "baseline", reviewer="rev-1", input_digest="dg-1")
+    with pytest.raises(AuthoringProgressError) as exc:
+        confirm_step(prog, "scoring_outline", reviewer="rev-1", input_digest="dg-1")
+    assert exc.value.code == "outline_not_ready"
+    with pytest.raises(AuthoringProgressError):
+        confirm_step(prog, "scoring_outline", reviewer="rev-1", input_digest="dg-1", outline_ready=False)
+    confirm_step(prog, "scoring_outline", reviewer="rev-1", input_digest="dg-1", outline_ready=True)
+    assert prog["outline_ready"] is True
 
 
 def test_skip_blocked():
