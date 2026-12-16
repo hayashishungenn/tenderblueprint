@@ -4,11 +4,18 @@
 ``data/criteria.json`` 登记与可选的响应矩阵报告），不重写摘录/页码语义
 校验，不另建状态机。节点状态口径与 ``scoring_effect.py`` 一致：
 
-- ``effective``：至少一条有效要求链到该评分项（补遗核准后新版在此）；
+目录正文（``nodes``）只含有效评分节点；冻结/删除/已替代/悬空节点单列
+于 ``void_nodes`` 作废区，不进正文、不计覆盖分母：
+
+- ``effective``：至少一条有效要求（``class=scoring``、`criterion_refs``
+  非空、`review_status=verified`）链到该评分项（补遗核准后新版在此）；
 - ``frozen``：仅冻结记录链到（补遗待审未核准，旧值隔离不进分母）；
-- ``deleted``：仅删除记录链到（补遗删除后退出）；
-- ``superseded``：仅已被替代的历史版本链到（链尾不在有效组）；
-- ``missing_requirement``：无任何要求链到（评分项悬空）。
+- ``deleted``：仅删除记录链到（补遗删除后退出正文，留作废区历史）；
+- ``superseded``：仅已被替代的历史版本链到（链尾以 _active_requirements
+  为准，断链由上游 requirement_chain_invalid 阻断，本层不自行宽容）；
+- ``missing_requirement``：无任何要求链到（评分项悬空）；
+- ``unverified``：链到要求 review_status 非 verified（pending_review 等），
+  不得冒充已核正文，与作废区单列并记 ``criterion_unverified``。
 
 重复/失效 ID、无依据、全无评分项等以稳定问题码进入 ``issues`` 并标
 ``outline_ready=false``，不静默放行。章标签以有效要求为准（真源）：
@@ -19,7 +26,10 @@
 ``chapter_conflict``（warning，消息保留两侧取值，目录取有效要求章）。
 ``chapter_seq`` 按有效评分要求首次出现顺序编号（1 起），criteria 登记
 顺序仅作回退排序，与章标签来源贯穿一致，不按 pdf_page 或节点枚举
-外推章序；冻结/删除节点在同一全序内保留编号不重排。
+外推章序；作废区节点 ``chapter_seq`` 保留原排序位但不占正文序号。
+criteria 的 ``chapter_id`` 与 ``chapter_ids`` 并存时只允许一个主序位
+（主序章取有效要求章或登记 chapter_id），其余列入节点 ``secondary_chapter_refs``
+作次级引用，不重复计分、不冒充主序；分值 0 单列 ``score_zero`` 待核。
 
 流程形态借鉴 railwise-cn/tender-master（MIT，固定 SHA
 ``d294415de623e858182d60a1df50e36548e772d9``）评分镜像目录与九步步序，
@@ -34,7 +44,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from ..contracts import is_known
+from ..contracts import REVIEW_STATUSES, is_known
 from ..schema import RegistryError, load_registry_data
 from ..workflow.state import ProjectLock, atomic_write_json, utc_now
 from .addendum import _replay_lock
@@ -43,7 +53,9 @@ from .effective import load_effective_report
 OUTLINE_REL = "analysis/scoring-outline.json"
 MATRIX_REL = "analysis/response-matrix.json"
 
-_NODE_STATES = ("effective", "frozen", "deleted", "superseded", "missing_requirement")
+_NODE_STATES = (
+    "effective", "frozen", "deleted", "superseded", "missing_requirement", "unverified",
+)
 
 
 class ScoringOutlineError(RuntimeError):
@@ -86,13 +98,19 @@ def _is_scoring_req(rec: dict) -> bool:
 
 
 def _req_state(rec: dict, group: str) -> str:
-    """单条要求在目录中的归类（与 scoring_effect 的冻结/删除优先级一致）。"""
+    """单条要求在目录中的归类（与 scoring_effect 的冻结/删除优先级一致）。
+
+    有效组内 review_status 非 verified 的评分要求归 ``unverified``，
+    不得冒充已核正文；冻结/删除优先于审核状态判定。
+    """
     if rec.get("deleted") or rec.get("deleted_by_addendum"):
         return "deleted"
     if rec.get("frozen") or group == "frozen":
         return "frozen"
     if group == "history" or rec.get("effective") is False:
         return "superseded"
+    if _is_scoring_req(rec) and str(rec.get("review_status") or "") != "verified":
+        return "unverified"
     return "effective"
 
 
@@ -170,6 +188,7 @@ def _input_digest(
     req_rows: list[dict],
     criteria_items: list[dict] | None,
     matrix_report: dict | None,
+    pending_diff: object = None,
 ) -> str:
     materials = {
         "requirements": [
@@ -198,6 +217,8 @@ def _input_digest(
             for c in criteria_items
         ],
         "matrix_input_sha256": (matrix_report or {}).get("input_sha256"),
+        # pending 状态进摘要：驳回/核准后摘要必变，触发下游失效（不复用忽略标记的 _snapshot_digest）
+        "pending_diff": copy.deepcopy(pending_diff) if isinstance(pending_diff, dict) else pending_diff,
     }
     return _json_digest(materials)
 
@@ -362,9 +383,11 @@ def build_scoring_outline(
                     criterion_id=cid,
                 ))
 
-    # --- 节点生成 ---
+    # --- 节点生成：正文只含 effective 节点，作废区单列 void_nodes ---
     nodes: list[dict] = []
+    void_nodes: list[dict] = []
     counts = {name: 0 for name in _NODE_STATES}
+    body_seq = 0
     for seq, cid in enumerate(universe, start=1):
         crit = crit_by_id.get(cid) or {}
         linked = by_criterion.get(cid) or []
@@ -372,6 +395,7 @@ def build_scoring_outline(
         fro = [r for r in linked if r.get("_outline_state") == "frozen"]
         dele = [r for r in linked if r.get("_outline_state") == "deleted"]
         sup = [r for r in linked if r.get("_outline_state") == "superseded"]
+        unver = [r for r in linked if r.get("_outline_state") == "unverified"]
         if eff:
             state = "effective"
         elif fro:
@@ -380,9 +404,16 @@ def build_scoring_outline(
             state = "deleted"
         elif sup:
             state = "superseded"
+        elif unver:
+            state = "unverified"
         else:
             state = "missing_requirement"
         counts[state] += 1
+        if state == "effective":
+            body_seq += 1
+            node_seq = body_seq
+        else:
+            node_seq = seq
 
         baseline_rec = _pick_baseline_req(linked)
         basis = _basis_of(baseline_rec) if baseline_rec else None
@@ -416,11 +447,22 @@ def build_scoring_outline(
         if not title:
             title = cid
 
-        nodes.append({
+        # 多章处置：主序位只允许一个，其余章入次级引用不重复计分
+        secondary_refs: list[str] = []
+        for label in _as_str_list(crit.get("chapter_ids")):
+            if label and label != chapter_id and label not in secondary_refs:
+                secondary_refs.append(label)
+        if isinstance(crit.get("chapter_id"), list):
+            for label in _as_str_list(crit.get("chapter_id")):
+                if label and label != chapter_id and label not in secondary_refs:
+                    secondary_refs.append(label)
+
+        node = {
             "criterion_id": cid,
             "title": title,
             "chapter_id": chapter_id,
-            "chapter_seq": seq,
+            "chapter_seq": node_seq,
+            "secondary_chapter_refs": secondary_refs,
             "state": state,
             "criterion_status": str(crit.get("status") or ""),
             "max_score": crit.get("max_score"),
@@ -430,8 +472,10 @@ def build_scoring_outline(
             "frozen_req_ids": [str(r.get("req_id") or "") for r in fro],
             "deleted_req_ids": [str(r.get("req_id") or "") for r in dele],
             "superseded_req_ids": [str(r.get("req_id") or "") for r in sup],
+            "unverified_req_ids": [str(r.get("req_id") or "") for r in unver],
             "basis": basis,
-        })
+        }
+        (nodes if state == "effective" else void_nodes).append(node)
 
         if state == "missing_requirement":
             issues.append(_issue(
@@ -463,6 +507,27 @@ def build_scoring_outline(
                 f"评分项 {cid} 仅剩已被替代的历史要求链到，无有效链尾待核",
                 criterion_id=cid,
             ))
+        elif state == "unverified":
+            issues.append(_issue(
+                "criterion_unverified", "error",
+                f"评分项 {cid} 的链到要求 review_status 非 verified，不得冒充已核正文，单列作废区",
+                criterion_id=cid,
+            ))
+        _max = crit.get("max_score")
+        if (isinstance(_max, (int, float)) and not isinstance(_max, bool) and float(_max) == 0) or (
+            isinstance(score_value, (int, float)) and not isinstance(score_value, bool) and float(score_value) == 0
+        ):
+            issues.append(_issue(
+                "score_zero", "warning",
+                f"评分项 {cid} 分值为 0（登记满分与有效分值），单列待核不默认吞并",
+                criterion_id=cid,
+            ))
+        if secondary_refs:
+            issues.append(_issue(
+                "chapter_secondary_refs", "warning",
+                f"评分项 {cid} 多章登记：主序章为 {chapter_id or '(无)'}，次级引用 {secondary_refs} 不计主序",
+                criterion_id=cid,
+            ))
         if not chapter_id:
             issues.append(_issue(
                 "chapter_missing", "warning",
@@ -479,7 +544,7 @@ def build_scoring_outline(
     if not nodes:
         issues.append(_issue(
             "no_scoring_items", "error",
-            "无任何评分项可建目录：有效评分与 criteria 登记均为空，目录为空不放行",
+            "无任何有效评分节点：有效评分集为空或 criteria 登记缺失，目录正文为空停在 outline 步不放行",
         ))
 
     # 清除内部标记，避免落盘污染下游契约
@@ -488,24 +553,33 @@ def build_scoring_outline(
 
     errors = sum(1 for i in issues if i["severity"] == "error")
     summary = {
-        "total": len(nodes),
+        "total": len(nodes) + len(void_nodes),
+        "body": len(nodes),
+        "void": len(void_nodes),
         "effective": counts["effective"],
         "frozen": counts["frozen"],
         "deleted": counts["deleted"],
         "superseded": counts["superseded"],
         "missing_requirement": counts["missing_requirement"],
+        "unverified": counts["unverified"],
         "errors": errors,
         "warnings": len(issues) - errors,
         "outline_ready": errors == 0 and counts["effective"] > 0,
     }
+    pending_diff = report.get("pending_diff")
+    downstream_stale = bool(pending_diff) or errors > 0
     return {
         "format": "tenderblueprint-scoring-outline",
         "generated_at": utc_now(),
         "project_id": str(report.get("project_id") or ""),
         "input_digest": _input_digest(
-            req_rows=req_rows, criteria_items=criteria_items, matrix_report=matrix_report
+            req_rows=req_rows, criteria_items=criteria_items,
+            matrix_report=matrix_report, pending_diff=pending_diff,
         ),
         "nodes": nodes,
+        "void_nodes": void_nodes,
+        "downstream_stale": downstream_stale,
+        "pending_diff_status": str((pending_diff or {}).get("status") or "") if isinstance(pending_diff, dict) else "",
         "issues": issues,
         "summary": summary,
     }
@@ -540,17 +614,59 @@ def build_scoring_outline_from_project(
         return _outline_locked(lock, write)
 
 
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def project_input_hashes(root: Path) -> dict[str, str | None]:
+    """文件级输入 SHA 清单（登记/effective/pending 任一变更均使摘要变化）。"""
+    return {
+        rel: _file_sha256(root / rel)
+        for rel in (
+            "data/requirements.json",
+            "data/criteria.json",
+            "data/scoring_rules.json",
+            "data/sources.json",
+            "data/evidence.json",
+            "analysis/effective-requirements.json",
+            "analysis/effective-diff-pending.json",
+            "analysis/response-matrix.json",
+        )
+    }
+
+
 def _outline_locked(lock: ProjectLock, write: bool) -> dict:
     root = lock.root
     effective_report = load_effective_report(root)
     if effective_report is None:
         from .effective import build_effective_report_from_project
         effective_report = build_effective_report_from_project(root, write=True, _lock=lock)
+    # pending 状态并入目录构建：待审存在时节点冻结且摘要含 pending
+    pending_path = root / "analysis" / "effective-diff-pending.json"
+    if pending_path.is_file() and effective_report.get("pending_diff") is None:
+        try:
+            pending_doc = json.loads(pending_path.read_text(encoding="utf-8"))
+            if isinstance(pending_doc, dict):
+                effective_report = {**effective_report, "pending_diff": pending_doc.get("diff")}
+        except json.JSONDecodeError as exc:
+            raise ScoringOutlineError("pending_invalid_json", f"待审差异解析失败: {exc}") from exc
     outline = build_scoring_outline(
         effective_report,
         criteria_items=_load_criteria(root),
         matrix_report=_load_matrix(root),
     )
+    # 文件级绑定：登记/effective/pending 任一变更后重算摘要必变（勿只绑目录自身）
+    outline["input_hashes"] = project_input_hashes(root)
+    outline["input_digest"] = _json_digest({
+        "outline": outline["input_digest"],
+        "files": outline["input_hashes"],
+    })
     if write:
         atomic_write_json(root / OUTLINE_REL, copy.deepcopy(outline))
     return outline

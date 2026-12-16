@@ -53,18 +53,22 @@ def test_project_confirm_resume_and_reject(tmp_path):
 def test_project_outline_from_s43_fixture(tmp_path):
     root = make_project(tmp_path)
     outline = build_scoring_outline_from_project(root)
-    # 三评分项：方案/进度有效、质量分值未核（仍有效链）
+    # S43 旧登记派生为 pending_review：按新契约未核不得进正文，
+    # 三项单列作废区待核，目录正文为空显式阻断（非静默放行）。
     assert outline["summary"]["total"] == 3
-    assert outline["summary"]["effective"] == 3
-    assert outline["summary"]["outline_ready"] is True
+    assert outline["summary"]["unverified"] == 3
+    assert outline["summary"]["effective"] == 0
+    assert outline["summary"]["outline_ready"] is False
+    assert outline["nodes"] == []
+    void = {n["criterion_id"]: n for n in outline["void_nodes"]}
+    assert void["crit-schedule"]["score_value"] == 20
+    assert void["crit-quality"]["score_value"] is None
+    assert "criterion_unverified" in _codes(outline)
+    assert "no_scoring_items" in _codes(outline)
+    # 章标签来自有效要求 target_section（施工方案/进度计划/工程质量）
+    assert void["crit-scheme"]["chapter_id"] == "施工方案"
     persisted = load_scoring_outline(root)
     assert persisted["input_digest"] == outline["input_digest"]
-    nodes = {n["criterion_id"]: n for n in outline["nodes"]}
-    assert nodes["crit-schedule"]["score_value"] == 20
-    assert nodes["crit-quality"]["score_value"] is None
-    assert "score_unverified" in _codes(outline)
-    # 章标签来自有效要求 target_section（施工方案/进度计划/工程质量）
-    assert nodes["crit-scheme"]["chapter_id"] == "施工方案"
 
 
 def test_supplement_replace_recomputes_outline_and_invalidates(tmp_path):
@@ -80,9 +84,13 @@ def test_supplement_replace_recomputes_outline_and_invalidates(tmp_path):
     assert effective["stats"]["scoring_unverified"] == 1
     after = build_scoring_outline_from_project(root)
     assert after["input_digest"] != before["input_digest"]
-    scheme = next(n for n in after["nodes"] if n["criterion_id"] == "crit-scheme")
-    assert scheme["state"] == "effective"
+    # 补遗核准后旧链进 history、新链为登记派生 pending_review：
+    # 节点由 superseded 历史链主导仍单列作废区，未核状态见 issues/unverified 计数；
+    # 有效分值取链到要求口径为 6（旧 10 已退出正文）
+    scheme = next(n for n in after["void_nodes"] if n["criterion_id"] == "crit-scheme")
+    assert scheme["state"] in ("superseded", "unverified")
     assert scheme["score_value"] == 6
+    assert scheme["req_ids"] == []
     # 输入摘要变化 → 已确认步失效待重做
     prog = invalidate_in_project(root, current_digest=after["input_digest"], reason="补遗改分")
     steps = {s["step"]: s for s in prog["steps"]}
@@ -105,9 +113,10 @@ def test_supplement_delete_marks_node_deleted(tmp_path):
     prepared2 = prepare_addendum_replay(root, [write_addendum_batch2(root, new_scheme_id)])
     approve_addendum_replay(root, prepared2)
     outline = build_scoring_outline_from_project(root)
-    nodes = {n["criterion_id"]: n for n in outline["nodes"]}
-    # criteria 登记仍含 crit-scheme，但链已删除 → 节点标 deleted
-    assert nodes["crit-scheme"]["state"] == "deleted"
+    # 删除后节点退出正文，留作废区历史
+    assert "crit-scheme" not in {n["criterion_id"] for n in outline["nodes"]}
+    void = {n["criterion_id"]: n for n in outline["void_nodes"]}
+    assert void["crit-scheme"]["state"] == "deleted"
     assert "criterion_deleted" in _codes(outline)
 
 

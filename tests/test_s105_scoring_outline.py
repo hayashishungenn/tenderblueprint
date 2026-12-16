@@ -108,11 +108,13 @@ def test_delete_addendum_marks_node_deleted():
     deleted["deleted_by_addendum"] = "add-2"
     report = {"requirements": [], "history": [deleted]}
     outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
-    node = outline["nodes"][0]
-    assert node["state"] == "deleted"
+    # 删除后节点退出正文，留作废区历史
+    assert outline["nodes"] == []
+    assert outline["void_nodes"][0]["state"] == "deleted"
     assert outline["summary"]["effective"] == 0
     assert outline["summary"]["outline_ready"] is False
     assert "criterion_deleted" in _codes(outline)
+    assert "no_scoring_items" in _codes(outline)
 
 
 def test_frozen_pending_addendum_marks_node_frozen():
@@ -121,8 +123,30 @@ def test_frozen_pending_addendum_marks_node_frozen():
     frozen["effective"] = False
     report = {"requirements": [], "frozen": [frozen]}
     outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
-    assert outline["nodes"][0]["state"] == "frozen"
+    assert outline["nodes"] == []
+    assert outline["void_nodes"][0]["state"] == "frozen"
     assert "criterion_frozen" in _codes(outline)
+
+
+def test_unverified_scoring_req_not_in_body():
+    rec = _scoring_req("req-a", "crit-a", review_status="pending_review")
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=_criteria("crit-a"))
+    assert outline["nodes"] == []
+    assert outline["void_nodes"][0]["state"] == "unverified"
+    assert "criterion_unverified" in _codes(outline)
+    assert outline["summary"]["outline_ready"] is False
+
+
+def test_score_zero_and_multi_chapter_disposed():
+    rec = _scoring_req("req-a", "crit-a", score_value=0)
+    crits = _criteria("crit-a")
+    crits[0].update(max_score=0, chapter_id="甲章", chapter_ids=["乙章", "丙章"])
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=crits)
+    assert "score_zero" in _codes(outline)
+    node = outline["nodes"][0]
+    assert node["chapter_id"] == "甲章"
+    assert node["secondary_chapter_refs"] == ["乙章", "丙章"]
+    assert "chapter_secondary_refs" in _codes(outline)
 
 
 def test_duplicate_criterion_id_blocked():

@@ -7,14 +7,22 @@ draft_chapters → merge → quality_review → typeset``，与
 ``workflow.state.STAGES`` 语义对齐（ingest/analysis/planning/
 evaluation/typesetting 的本地中间步骤），不另建平行状态机。
 
-状态语义复用 ``contracts.REVIEW_STATUSES``（每步 status 取值）与
-``evaluation/review.py`` 的确认口径：``verified``（确认推进）必须带
-``reviewer``；驳回经 ``reject_step`` 进 ``rejected`` 并清空该步及其
-全部下游确认。跳步（未确认前序直接确认后序）抛 ``step_skip``。
+状态语义只用 ``contracts.REVIEW_STATUSES`` 五值（unreviewed/
+pending_review/verified/rejected/expired），禁止混入
+``evaluation/review.TASK_STATUSES`` 的 approved；``verified``（确认推进）
+必须带 ``reviewer``；驳回经 ``reject_step`` 进 ``rejected`` 并清空该步
+及其全部下游确认（不删旧目录产物，置 downstream_stale）。跳步（未确认
+前序直接确认后序）抛 ``step_skip``。
+
+门禁：推进到 ``scoring_outline`` 之后任一步须先有本轮 outline 产物
+且 ``outline_ready``，否则抛 ``outline_not_ready``，不得越 outline 步。
 
 输入绑定：每步记录 ``input_digest``（由调用方传入，通常取评分目录
-``input_digest``）；输入摘要变化时，``invalidate_stale`` 把摘要不一致的
-已确认步级联置为 ``pending_review``（失效待重做），不静默沿用旧确认。
+``input_digest``，后者已含 pending 与登记文件级摘要）；输入摘要变化时，
+``invalidate_stale`` 把摘要不一致的已确认步级联置为 ``pending_review``
+（失效待重做），不静默沿用旧确认。断点续跑仅当进度 current_digest 与
+传入摘要一致；不一致由 ``resume_step`` 回退到 scoring_outline 步重建，
+禁止续旧步。
 
 落盘文件 ``analysis/authoring-progress.json``，经 ``atomic_write_json``
 原子写；项目写路径走 ``ProjectLock``（复用补遗重放锁口径）。
@@ -77,6 +85,8 @@ def new_progress(project_id: str = "") -> dict:
         "project_id": str(project_id or ""),
         "generated_at": utc_now(),
         "current_digest": "",
+        "downstream_stale": False,
+        "outline_ready": False,
         "steps": [_blank_step(name) for name in STEPS],
     }
 
@@ -108,6 +118,15 @@ def _check_progress_shape(progress: dict) -> None:
         raise AuthoringProgressError(
             "progress_invalid", "进度 steps 须恰含九步齐全且无重复"
         )
+    for rec in steps:
+        if not isinstance(rec, dict):
+            continue
+        status = str(rec.get("status") or "")
+        if not is_known(status, REVIEW_STATUSES):
+            raise AuthoringProgressError(
+                "progress_invalid",
+                f"步骤 {rec.get('step')} 状态 {status!r} 不在 REVIEW_STATUSES 内（禁止混入 approved 等字典）",
+            )
 
 
 def _touch(progress: dict) -> dict:
@@ -137,9 +156,17 @@ def _first_pending(progress: dict) -> str | None:
     return None
 
 
-def resume_step(progress: dict) -> str | None:
-    """断点续跑入口：返回第一个未确认步（全部确认返回 None）。"""
+def resume_step(progress: dict, *, current_digest: str = "") -> str | None:
+    """断点续跑入口：返回第一个未确认步（全部确认返回 None）。
+
+    传入 ``current_digest`` 且与进度 ``current_digest`` 不一致时，
+    回退到 scoring_outline 步重建，禁止续旧步（失效语义见
+    ``invalidate_stale``，本函数只定位不改写）。
+    """
     _check_progress_shape(progress)
+    digest = str(current_digest or "").strip()
+    if digest and str(progress.get("current_digest") or "") != digest:
+        return "scoring_outline"
     return _first_pending(progress)
 
 
@@ -168,6 +195,21 @@ def confirm_step(
             "reviewer_required", f"{name} 确认推进必须提供 reviewer"
         )
     idx = STEP_INDEX[name]
+    outline_idx = STEP_INDEX["scoring_outline"]
+    # outline 门禁：越过 scoring_outline 的推进须本轮 outline_ready
+    if idx > outline_idx:
+        outline_rec = _step_record(progress, "scoring_outline")
+        if outline_rec.get("status") != "verified" or not progress.get("outline_ready"):
+            raise AuthoringProgressError(
+                "outline_not_ready",
+                f"门禁阻断：{name} 位于 scoring_outline 之后，须 outline 步 verified 且 outline_ready=true",
+                {"step": name},
+            )
+    if progress.get("downstream_stale") and idx > outline_idx:
+        raise AuthoringProgressError(
+            "outline_not_ready",
+            f"门禁阻断：下游已标 downstream_stale，{name} 不得推进，须重算目录并重确认"
+        )
     for prev in STEPS[:idx]:
         prev_rec = _step_record(progress, prev)
         if prev_rec.get("status") != "verified":
@@ -203,6 +245,13 @@ def confirm_step(
     rec["reject_reason"] = ""
     rec["input_digest"] = digest
     rec["artifact_path"] = str(artifact_path or "")
+    if name == "scoring_outline":
+        # outline 步确认即声明本轮目录就绪（门禁以 outline_ready 为准，
+        # 后续以目录文件重算结果为准；此处只置位不冒充核验）
+        progress["outline_ready"] = True
+        progress["downstream_stale"] = False
+        if digest:
+            progress["current_digest"] = digest
     return _touch(progress)
 
 
@@ -223,6 +272,10 @@ def reject_step(progress: dict, step: str, *, reason: str = "") -> dict:
     rec["input_digest"] = ""
     rec["artifact_path"] = ""
     _reset_downstream(progress, name)
+    # 驳回不删旧目录产物，但置 downstream_stale 并阻止越 outline 推进
+    progress["downstream_stale"] = True
+    if STEP_INDEX[name] <= STEP_INDEX["scoring_outline"]:
+        progress["outline_ready"] = False
     return _touch(progress)
 
 
