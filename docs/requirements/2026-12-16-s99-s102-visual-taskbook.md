@@ -4,15 +4,16 @@ Claude Code 并行执行。4 工作树各两名 CC：一写一读互相复核。
 
 ## 输入与隔离
 
-- 本机输入根（只读）：`D:/BaiduSyncdisk/工作参考资料/技术标模板`，已查 257 文件含 18 份 16:9 PPTX 共 3865 页（单份 37 至 442 页）。本地脚本只输出脱敏几何统计，不展示原文、文件名、图像；不改源、不下载、不 OCR、不触发 Office 宏或外链；跳过云占位与重解析点。
+- 本机输入根（只读）由环境变量 `TB_VISUAL_TEMPLATE_ROOT` 指向（实际地址不写入任务书、代码或日志，仅 S99 本机脚本在进程级读取），已查 257 文件含 18 份 16:9 PPTX 共 3865 页（单份 37 至 442 页）。本地脚本只输出脱敏几何统计，不展示原文、文件名、图像；不改源、不下载、不 OCR、不触发 Office 宏或外链；跳过云占位与重解析点。
 - 私有资料严禁进入 API、日志、仓库或示例。私有输出限 `D:/tenderblueprint/out/visual-s99-s102/` 各自编号目录。低负载串行渲染。PDF 仅作版式交叉参考，不重解析原文。
 - 样式为可选：无样式参数时走既有 31 版式与 5 主题默认路径，不得把旧 PPT 整包当无泄露模板分发。
 
 ## 共享契约
 
-- 样式 profile v1 用 JSON 定义：单位、色值、画布尺寸、字体、页边距与缺失降级规则。字段至少含 canvas（宽高与单位）、margin、colors（主题色与文字色）、fonts（标题/正文回退链）、grid（列数与留白）。缺失字段按契约降级并显式标注，不猜值。
-- 页面复用现有计划：图册页计划（album/visual）为单一事实源，PPTX 适配器与 Typst 编排读同一计划，不各自定义页序。
-- S99 私有脱敏文件固定位置：`out/visual-s99-s102/S99/` 下 profile JSON 与匿名统计；S101 入口供 S102 调用（公开可调用适配器，签名稳定，S102 不直调 S99 私有文件）。
+- 样式 profile v1 用 JSON 定义，必备字段：`version=1`、`canvas={unit:pt,width:960,height:540}`、`margin={top,right,bottom,left}`（均为 pt）、`colors={primary,text,background}`（均为 `#RRGGBB`）、`fonts={title,body}`（为字体名数组）、`grid={columns,gutter}`。长度单位 pt；缺项显式降级并标注，非法值（色值格式、非正数尺寸、字体非数组等）报错，不猜值。
+- 页面复用现有计划：以主工作树 `out/visual-s99-s102` 为四支共享根（各支子目录自管，禁交叉写）；`S99/profile.json` 仅含匿名几何样式参数。复用 `typesetting.delivery.build_visual_pages` 的 `list[dict]` 与稳定页序为单一事实源，PPTX 适配器与 Typst 编排读同一计划，不各自定义页序。
+- 入口约定（模块相对 `src/tenderblueprint/`）：`typesetting.album.render_main_typ` 与 `render_page_typ` 增加可选关键字 `profile=None`；`interchange.visual_pptx.write_visual_pptx(pages, output_path, *, profile=None, asset_root=None, mode='bid')`，述标用 `mode='presentation'`。S101 入口供 S102 调用（公开可调用适配器，签名稳定，S102 不直调 S99 私有文件）。
+- 仅 S99 读取参考原件，其他组先用合成数据，再用脱敏 profile；禁止把旧 PPT 整包当模板分发。
 - 暗标与隔离：选用模板版式时隔离旧页与私有备注、外链与身份信息；述标备注与投标版分离；公开产物不得含真实路径、文件名与原文片段。
 
 ## 分工（不交叉文件）
@@ -40,6 +41,11 @@ Claude Code 并行执行。4 工作树各两名 CC：一写一读互相复核。
 独占：`scripts/e2e/s102*`、`examples/s102-visual/**`、`tests/test_s102*`、`docs/audit/s102*.md`。
 
 构建同源合成工程样稿不少于 12 页，含密集施工工艺、图纸、横道、宽表；检查 PDF 与 PPTX 内容与页序、16:9、缺图、越界、遮挡、重复、图文错配、暗标泄漏及错误注入；跑 150 页低负载压力测试。输出仓外双格式样稿、逐页缩略图与异常页定位。先基线后在独立临时整合副本复验，不修改他组文件，人工签认单列。
+
+## 双人复核要求
+
+- 每支执行者手工核对复核员给出的反例（异常包、外链、非 16:9、越界、缺图、错配、泄漏与错误注入）；复核员只读独立核对最终提交与合成渲染页，不写执行文件、不用自动签认。
+- 双方分歧标待核：执行者复现实证、修正后再请复核；禁止以模板命中、关键词通过或合成自填冒充实测。复核按新批唤醒，working 不重复唤醒。
 
 ## 验收条件
 
