@@ -1423,8 +1423,34 @@ def _query_filters(query: dict) -> dict:
 
 
 def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5,
-                   adoption_coverage: float = 0.5) -> dict:
-    """按标注计算前五命中率/首条相关排名/误召回/无解误采纳；无标注只报运行结果。"""
+                   adoption_coverage: float = 0.5, hit_threshold: float = 0.9,
+                   recall_threshold: float = 0.9, mrr_threshold: float = 0.9) -> dict:
+    """离线检索评测（兼容既有输出，S106 扩展）。
+
+    既有键（``hit_at_k``/``target_hit_at_k``/``target_met`` 等）语义不变；
+    新增 ``recall_at_k``（可解标注查询的召回均值，相关集含去重后
+    ``merged_segment_ids``）、``mrr``（首相关 reciprocal rank 均值，
+    ``limit`` 外未命中计 0）、``annotated_count``/``unannotated_count``、
+    ``thresholds``/``threshold_met``/``passed``/``failures``。未标注查询
+    不计入任何指标且使 ``passed=false``；无可解标注时指标为 ``None`` 且
+    ``passed=false``，不静默放行；禁用材料被采纳或无解查询被误采纳同样
+    使 ``passed=false``（与 ``scripts/retrieval_eval.py --strict`` 同一
+    verdict，S107 接线须保留三阈值而非仅读 ``target_hit_at_k``）。每条查询的
+    ``evidence`` 保留命中段的来源引用（source_id/摘要/章路径/页码段号）。
+    逐条 ``hit_at_k`` 与汇总
+    同口径：首相关名次超出 ``limit`` 记未命中（真实索引结果已按 limit
+    截断，此改动只影响替身/未截断输入）。
+    """
+    for _name, _value in (("hit_at_k", hit_threshold), ("recall_at_k", recall_threshold),
+                          ("mrr", mrr_threshold)):
+        if isinstance(_value, bool) or not isinstance(_value, (int, float)) \
+                or not (0.0 <= float(_value) <= 1.0):
+            raise RetrievalError("threshold_invalid",
+                                 f"阈值 {_name} 必须在 [0,1]: {_value!r}",
+                                 {"threshold": _name, "value": _value})
+    hit_threshold = float(hit_threshold)
+    recall_threshold = float(recall_threshold)
+    mrr_threshold = float(mrr_threshold)
     per_query: list[dict] = []
     annotated_solvable = 0
     hit5 = 0
@@ -1437,6 +1463,10 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
     nosolution_count = 0
     nosolution_misadopted = 0
     runtime_hits = 0
+    annotated_count = 0
+    unannotated_count = 0
+    reciprocal_ranks: list[float] = []
+    recalls: list[float] = []
     families_by_split: dict[str, set[str]] = {}
     categories: dict[str, dict] = {}
     for query in queries:
@@ -1484,16 +1514,49 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
             if not (({h["segment_id"]} | set(h.get("merged_segment_ids") or [])) & relevant_set)
         )
         adopted = bool(topk) and topk[0].get("has_context", True) and float(topk[0].get("coverage") or 0) >= adoption_coverage
+        # S106：Recall@k 与 MRR 口径。相关集按 segment_id 集合比对，命中池含
+        # 去重 merged_segment_ids；rank 超出 limit 视为未命中（与 hit_at_k 一致）。
+        hit_pool: set[str] = set()
+        for h in topk:
+            hit_pool.add(str(h["segment_id"]))
+            hit_pool.update(str(s) for s in (h.get("merged_segment_ids") or []))
+        relevant_hit_count = len(hit_pool & relevant_set)
+        reciprocal_rank = (1.0 / rank) if (rank is not None and rank <= limit) else 0.0
+        recall_at_k = (relevant_hit_count / len(relevant_set)) if annotated and relevant else None
+        evidence = [
+            {
+                "segment_id": h.get("segment_id", ""),
+                "source_id": h.get("source_id", ""),
+                "source_digest": h.get("source_digest", ""),
+                "chapter_path": list(h.get("chapter_path") or []),
+                "page": h.get("page"),
+                "paragraph_no": h.get("paragraph_no"),
+            }
+            for h in topk
+        ]
         entry = {
             "id": qid, "category": category, "type": qtype, "split": split,
             "annotated": annotated, "hit_count": len(hits),
             "top_segment_ids": [h["segment_id"] for h in hits],
             "first_relevant_rank": rank,
-            "hit_at_k": (rank is not None) if annotated and relevant else None,
+            "hit_at_k": ((rank is not None and rank <= limit)
+                         if annotated and relevant else None),
+            "recall_at_k": (round(recall_at_k, 4) if recall_at_k is not None else None),
+            "relevant_hit_count": relevant_hit_count if annotated and relevant else None,
+            "relevant_count": len(relevant_set) if annotated and relevant else None,
+            "reciprocal_rank": (round(reciprocal_rank, 4) if annotated and relevant else None),
+            "evidence": evidence,
             "forbidden_hits": forb_hits,
             "misrecall_hits": misrecall if annotated else None,
             "adopted_top": adopted,
         }
+        if annotated:
+            annotated_count += 1
+            if relevant:
+                reciprocal_ranks.append(reciprocal_rank)
+                recalls.append(recall_at_k if recall_at_k is not None else 0.0)
+        else:
+            unannotated_count += 1
         if annotated:
             misrecall_total += misrecall
             misrecall_slots += len(topk)
@@ -1516,6 +1579,30 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
         per_query.append(entry)
     any_annotated = any(q.get("annotated") for q in per_query)
     hit_rate = (round(hit5 / annotated_solvable, 4) if annotated_solvable else None)
+    thresholds = {"hit_at_k": hit_threshold, "recall_at_k": recall_threshold,
+                  "mrr": mrr_threshold}
+    recall_rate = (round(sum(recalls) / len(recalls), 4) if recalls else None)
+    mrr_rate = (round(sum(reciprocal_ranks) / len(reciprocal_ranks), 4)
+                if reciprocal_ranks else None)
+    failures: list[str] = []
+    if unannotated_count:
+        failures.append(f"unannotated_present:{unannotated_count}")
+    if not annotated_solvable:
+        failures.append("no_solvable_annotations")
+    if hit_rate is None or hit_rate < hit_threshold:
+        failures.append(f"hit_at_k_below_threshold:{hit_rate}<{hit_threshold}")
+    if recall_rate is None or recall_rate < recall_threshold:
+        failures.append(f"recall_at_k_below_threshold:{recall_rate}<{recall_threshold}")
+    if mrr_rate is None or mrr_rate < mrr_threshold:
+        failures.append(f"mrr_below_threshold:{mrr_rate}<{mrr_threshold}")
+    # 门禁与 scripts/retrieval_eval.py --strict 统一 verdict：禁用材料被采纳
+    # 或无解查询被误采纳时同样判失败，不再出现 passed=true 而 --strict 退出 1。
+    # 无标注查询不计 forbidden/nosolution（既有口径），此处仅在有标注时纳入。
+    if any_annotated and forbidden_adopted > 0:
+        failures.append(f"forbidden_adopted_present:{forbidden_adopted}")
+    if any_annotated and nosolution_misadopted > 0:
+        failures.append(f"nosolution_misadopted_present:{nosolution_misadopted}")
+    passed = not failures
     cat_report = {
         name: {"count": info["count"], "types": sorted(info["types"])}
         for name, info in sorted(categories.items())
@@ -1531,11 +1618,20 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
         "query_count": len(per_query),
         "runtime_hit_count": runtime_hits,
         "annotated": bool(any_annotated),
+        "annotated_count": annotated_count,
+        "unannotated_count": unannotated_count,
         "solvable_count": annotated_solvable,
         "hit_at_k": hit_rate,
+        "recall_at_k": recall_rate,
+        "mrr": mrr_rate,
+        "thresholds": thresholds,
+        "threshold_met": (passed if any_annotated else None),
+        "passed": passed,
+        "failures": failures,
         "limit": limit,
-        "target_hit_at_k": 0.9,
-        "target_met": (hit_rate >= 0.9) if hit_rate is not None else None,
+        "k": limit,
+        "target_hit_at_k": hit_threshold,
+        "target_met": (hit_rate >= hit_threshold) if hit_rate is not None else None,
         "first_relevant_rank_mean": (round(sum(first_ranks) / len(first_ranks), 4) if first_ranks else None),
         "first_relevant_rank_hits": len(first_ranks),
         "forbidden_adopted_count": forbidden_adopted if any_annotated else None,
