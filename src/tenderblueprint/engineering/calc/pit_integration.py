@@ -616,7 +616,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         "实调绑定：逐工况须给真实 params 由本函数复算（A路），或给可复算的结果签名（B路无参数仅记未验证）；旧格式 {calc_id,passed} 自报仅记未验证记录，绝不授予可行，不循环调度 sieving 自身。",
         "深度绑定（A判据）：params 中可识别深度字段（excavation_depth_m/slope_height_m/support_level_depth_m）须与契约工况 excavation_depth_m 一致，不一致按错深度淘汰；无深度字段的计算器声明不可绑定，须由覆盖门与重复签名门把关。",
         "重复签名（B判据）：同方案内 (calc_id, params) 签名跨工况逐字重复即待核淘汰，并以 duplicate_call_groups 机读列示；单项结果不得冒充多工况分别校核。",
-        "覆盖门：契约含支撑状态的工况须含 support 族真实校核，地下水位在坑深以上须含 water 族降水校核；缺类控制工况不得只填子集放行。feasible 行以 scope=multi_family/single_item_only 外显范围，无法完整分析时明示仅单项校核。",
+        "覆盖门：契约含支撑状态的工况须含 support 族真实校核，地下水位在坑深以上须含 water 族降水校核；缺类控制工况不得只填子集放行。feasible 行以 scope=multi_family/single_item_only 外显范围，无法完整分析时明示仅单项校核。注记：覆盖门下纯边坡三深度与边坡加排桩嵌固均待核淘汰，完整多工况正例须 ground+support+water 三族齐备；feasible 含义以本 assumptions 四条（实调绑定/深度绑定/重复签名/覆盖门）为准，不得读作单项校核完整性断言，单工况合法形状以 scope/multi_family 区分。",
         "适用域：仅 WD-01 基坑计算（taxonomy WD-01 登记）可充当逐工况设计计算；编排类 contract/sieving/index 三项与非基坑专业一律淘汰。",
         "passed 全挂：结果含 pending_items/width_ratio_pending/lock_pending/contract_ready=false 任一机读待核标志时，不得以 passed 推断整项通过，标待核淘汰；筛查级通过不冒充正式设计签认（条文待核）。",
         "硬约束先于排序：任一控制工况缺实调、错专业、错工况、错深度、伪造签名、结果不一致或含待核标志即淘汰/待核，不进入排序；排序仅比较幸存方案工程量/工期，不自动报价。",
