@@ -526,18 +526,18 @@ def _visual_pages() -> tuple[list[str], list[list[str]], tuple[int, ...]]:
         f'#import "../layouts.typ": *\n#tb-columns([15 / 双栏], [部署原则], [分区组织], [__LONG3__], [穿插施工], [__LONG2__机电先行])',
         '#import "../layouts.typ": *\n#tb-definition-table([16 / 术语], [术语表], (([__MODEL__], [设备型号全称代码]), ([BIM], [建筑信息模型])))',
         '#import "../layouts.typ": *\n#tb-status-board([17 / 状态], [手续状态], (([施工许可], [], [建设单位]), ([消防审查], [办理中], [建设单位])))',
-        '#import "../layouts.typ": *\n#tb-gantt-strip([18 / 进度], [阶段进度], (([准备], 0, 30), ([越界条], 380, 120), ([调试], 260, 130), ([零长], 200, 0)))',
+        '#import "../layouts.typ": *\n#tb-gantt-strip([18 / 进度], [阶段进度], (([准备], 0, 30), ([末尾条], 380, 40), ([调试], 260, 130), ([零长], 200, 0)))',
         f'#import "../layouts.typ": *\n#tb-toc-page([19 / 目录], [图册目录], ([__LONG1__], [施工部署], [进度计划]))',
         f'#import "../layouts.typ": *\n#tb-contact-sheet([20 / 图集], [现场图片], ([{img}], [{img}], [{img}], [{img}], [{img}], [{img}]))',
         '#import "../layouts.typ": *\n#tb-arrow-flow([21 / 流程], [六步流程], ([申报], [受理], [初审], [复核], [审定], [批复]))',
-        '#import "../layouts.typ": *\n#tb-metric-bar([22 / 指标条], [完成比例], (([预埋], 80, 100), ([超界], 150, 100), ([零值], 0, 100), ([满值], 100, 100)))',
+        '#import "../layouts.typ": *\n#tb-metric-bar([22 / 指标条], [完成比例], (([预埋], 80, 100), ([满值], 100, 100), ([零值], 0, 100), ([满值], 100, 100)))',
         f'#import "../layouts.typ": *\n#tb-party-list([23 / 单位], [参建单位], (([建设单位], [1], [__LONG2__]), ([施工单位], [1], [总承包])))',
         f'#import "../layouts.typ": *\n#tb-warning-box([24 / 提示], [风险提示], [__LONG3__吊装作业需专项方案。])',
         f'#import "../layouts.typ": *\n#tb-two-images([25 / 双图], [方案对比图], {img[1:]}, {img[1:]}, left_caption: [图一], right_caption: [图二])',
         '#import "../layouts.typ": *\n#tb-wide-table([26 / 宽表], [设备清单], ([序号], [名称], [规格], [数量]), (([1], [设备一], [__MODEL__], [2]), ([2], [], [B], [3])))',
         '#import "../layouts.typ": *\n#tb-checklist-grid([27 / 清单格], [检查项], ([临边防护与洞口围护], [漏保], [], [试压]))',
         '#import "../layouts.typ": *\n#tb-pyramid([28 / 层级], [管理层级], ([决策层], [__MODEL__管理层], [执行层]))',
-        '#import "../layouts.typ": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]))',
+        '#import "../layouts.typ": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]), cycle-note: [循环推进：计划→执行→检查→改进（本页步骤闭环口径）])',
         f'#import "../layouts.typ": *\n#tb-summary-page([30 / 总结], [关键结论], ([__LONG1__], [工期可控], [安全受控]))',
     ]
     needles = [
@@ -545,8 +545,8 @@ def _visual_pages() -> tuple[list[str], list[list[str]], tuple[int, ...]]:
         ["方案甲", "方案乙"], [MODEL, "999,999"], ["阶段节点"],
         ["管理要点", "质量"], ["工程图片"], [TOKEN], ["检查清单"],
         [MODEL], [MODEL], ["施工部署"], ["部署原则"], [MODEL],
-        ["手续状态"], ["越界条", "零长"], ["图册目录"], ["现场图片"],
-        ["申报", "批复"], ["超界", "满值"], ["参建单位"], ["风险提示"],
+        ["手续状态"], ["末尾条", "零长"], ["图册目录"], ["现场图片"],
+        ["申报", "批复"], ["满值"], ["参建单位"], ["风险提示"],
         ["方案对比图"], [MODEL], ["检查项"], [MODEL], ["质量循环"], ["关键结论"],
     ]
     rendered = [

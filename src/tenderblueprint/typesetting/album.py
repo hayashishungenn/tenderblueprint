@@ -17,13 +17,31 @@ import re
 
 from ..distill.modules import escape_typst_literal
 
-# 与 templates/visual 最小工程一致的页面常量（16:9、边距、字体回退）。
+# 既有默认样式（profile=None 时的兼容口径，与 templates/visual 最小工程一致）。
+# profile 注入只覆盖传入字段；单个常量不直接冒充完整 profile，缺项经
+# resolve_visual_profile 显式标注降级（见下方契约说明）。
 PAGE_WIDTH_CM = 33.867
 PAGE_HEIGHT_CM = 19.05
 PAGE_MARGIN_CM = 1.2
 FONT_FALLBACK = ("Source Han Sans", "Noto Sans SC", "SimHei", "DejaVu Sans")
+DEFAULT_PROFILE = {
+    "version": 1,
+    "canvas": {"unit": "pt", "width": 960, "height": 540},
+    "margin": {"top": 34.0157, "right": 34.0157, "bottom": 34.0157, "left": 34.0157},
+    "colors": {"primary": "#E8A33D", "text": "#12304A", "background": "#FFFFFF"},
+    "fonts": {
+        "title": list(FONT_FALLBACK),
+        "body": list(FONT_FALLBACK),
+    },
+    "grid": {"columns": 12, "gutter": 14},
+}
+# 渲染时 profile 实际生效字段的标注键；缺项降级在生成注释与返回值中可见。
+PROFILE_FIELDS = ("canvas", "margin", "colors", "fonts", "grid")
 
 _SLUG_RE = re.compile(r"[^a-z0-9-]+")
+_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_CM_PER_PT = 2.54 / 72.0
+_PT_PER_CM = 72.0 / 2.54
 
 
 def slugify(value: str) -> str:
@@ -102,12 +120,207 @@ def _require(page: dict, *fields: str) -> None:
         raise ValueError(f"图册页 {page.get('page_id')!r} 缺少必填字段: {', '.join(missing)}")
 
 
-def render_page_typ(page: dict) -> str:
+def _profile_number(value: object, *, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"样式 profile 字段 {field} 须为数值（pt）: {value!r}")
+    return float(value)
+
+
+def _profile_color(value: object, *, field: str) -> str:
+    text = str(value or "")
+    if not _COLOR_RE.match(text):
+        raise ValueError(f"样式 profile 字段 {field} 须为 #RRGGBB 色值: {value!r}")
+    return text
+
+
+def _profile_fonts(value: object, *, field: str) -> list[str]:
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError(f"样式 profile 字段 {field} 须为非空字体名数组: {value!r}")
+    names = [str(v).strip() for v in value]
+    if any(not n for n in names):
+        raise ValueError(f"样式 profile 字段 {field} 含空字体名: {value!r}")
+    return names
+
+
+def resolve_visual_profile(profile: dict | None) -> dict:
+    """样式 profile v1 解析：合法值覆盖默认，缺项显式降级，非法值报错。
+
+    契约（S99–S102 共享）：``version=1``、``canvas={unit:pt,width,height}``、
+    ``margin={top,right,bottom,left}``、``colors={primary,text,background}``
+    （``#RRGGBB``）、``fonts={title,body}``（字体名数组）、
+    ``grid={columns,gutter}``；所有长度单位为 pt。字段缺失时回落默认并在
+    结果 ``_degraded_fields`` 列出，不猜值静默通过；字段存在但非法（版本、
+    单位、类型、色值、空字体、非正尺寸、负边距、列数非正）直接报错。
+    ``profile=None`` 返回默认口径且 ``_degraded_fields`` 为空（兼容既有路径）。
+    """
+    if profile is None:
+        resolved = json.loads(json.dumps(DEFAULT_PROFILE))
+        resolved["_degraded_fields"] = []
+        resolved["_source"] = "default"
+        return resolved
+    if not isinstance(profile, dict):
+        raise ValueError(f"样式 profile 必须是对象: {type(profile).__name__}")
+    version = profile.get("version")
+    if version != 1 or isinstance(version, bool):
+        raise ValueError(f"样式 profile 版本不支持（须 version=1）: {version!r}")
+    resolved: dict = {"version": 1}
+    degraded: list[str] = []
+
+    canvas = profile.get("canvas")
+    if canvas is None:
+        degraded.append("canvas")
+        resolved["canvas"] = dict(DEFAULT_PROFILE["canvas"])
+    elif not isinstance(canvas, dict):
+        raise ValueError(f"样式 profile 字段 canvas 必须是对象: {canvas!r}")
+    else:
+        unit = str(canvas.get("unit") or "")
+        if unit != "pt":
+            raise ValueError(f"样式 profile 字段 canvas.unit 须为 pt: {unit!r}")
+        width = _profile_number(canvas.get("width"), field="canvas.width")
+        height = _profile_number(canvas.get("height"), field="canvas.height")
+        if width <= 0 or height <= 0:
+            raise ValueError(f"样式 profile 字段 canvas 宽高须为正数（pt）: {width}x{height}")
+        resolved["canvas"] = {"unit": "pt", "width": width, "height": height}
+
+    margin = profile.get("margin")
+    if margin is None:
+        degraded.append("margin")
+        resolved["margin"] = dict(DEFAULT_PROFILE["margin"])
+    elif not isinstance(margin, dict):
+        raise ValueError(f"样式 profile 字段 margin 必须是对象: {margin!r}")
+    else:
+        sides = {}
+        for side in ("top", "right", "bottom", "left"):
+            value = _profile_number(margin.get(side), field=f"margin.{side}")
+            if value < 0:
+                raise ValueError(f"样式 profile 字段 margin.{side} 不得为负数（pt）: {value}")
+            sides[side] = value
+        resolved["margin"] = sides
+
+    colors = profile.get("colors")
+    if colors is None:
+        degraded.append("colors")
+        resolved["colors"] = dict(DEFAULT_PROFILE["colors"])
+    elif not isinstance(colors, dict):
+        raise ValueError(f"样式 profile 字段 colors 必须是对象: {colors!r}")
+    else:
+        resolved["colors"] = {
+            key: _profile_color(colors.get(key), field=f"colors.{key}")
+            for key in ("primary", "text", "background")
+        }
+
+    fonts = profile.get("fonts")
+    if fonts is None:
+        degraded.append("fonts")
+        resolved["fonts"] = {
+            "title": list(DEFAULT_PROFILE["fonts"]["title"]),
+            "body": list(DEFAULT_PROFILE["fonts"]["body"]),
+        }
+    elif not isinstance(fonts, dict):
+        raise ValueError(f"样式 profile 字段 fonts 必须是对象: {fonts!r}")
+    else:
+        resolved["fonts"] = {
+            key: _profile_fonts(fonts.get(key), field=f"fonts.{key}")
+            for key in ("title", "body")
+        }
+
+    grid = profile.get("grid")
+    if grid is None:
+        degraded.append("grid")
+        resolved["grid"] = dict(DEFAULT_PROFILE["grid"])
+    elif not isinstance(grid, dict):
+        raise ValueError(f"样式 profile 字段 grid 必须是对象: {grid!r}")
+    else:
+        columns_obj = grid.get("columns")
+        if isinstance(columns_obj, bool) or not isinstance(columns_obj, (int, float)):
+            raise ValueError(f"样式 profile 字段 grid.columns 须为正整数: {columns_obj!r}")
+        columns = int(columns_obj)
+        if columns != columns_obj or columns <= 0:
+            raise ValueError(f"样式 profile 字段 grid.columns 须为正整数: {columns_obj!r}")
+        gutter = _profile_number(grid.get("gutter"), field="grid.gutter")
+        if gutter < 0:
+            raise ValueError(f"样式 profile 字段 grid.gutter 不得为负数（pt）: {gutter}")
+        resolved["grid"] = {"columns": columns, "gutter": gutter}
+
+    resolved["_degraded_fields"] = degraded
+    resolved["_source"] = "profile" if not degraded else "profile_degraded"
+    return resolved
+
+
+def _profile_geometry(resolved: dict, *, width_cm=None, height_cm=None, margin_cm=None) -> tuple[float, float, float]:
+    canvas_w_pt = float(resolved["canvas"]["width"])
+    canvas_h_pt = float(resolved["canvas"]["height"])
+    page_w = float(width_cm) if width_cm is not None else canvas_w_pt * _CM_PER_PT
+    page_h = float(height_cm) if height_cm is not None else canvas_h_pt * _CM_PER_PT
+    cm = float(resolved["margin"]["left"]) if margin_cm is None else float(margin_cm)
+    if margin_cm is None:
+        page_m = cm * _CM_PER_PT
+    else:
+        page_m = cm
+    return page_w, page_h, page_m
+
+
+def _profile_theme_typ(resolved: dict) -> str:
+    """profile 色值 → theme.typ 四变量（primary/text/background 对应主题口径）。"""
+    colors = resolved["colors"]
+    return "\n".join(
+        [
+            f'#let accent = rgb({_string(colors["primary"])})',
+            f'#let navy = rgb({_string(colors["text"])})',
+            f'#let light = rgb({_string(colors["background"])})',
+            f'#let muted = rgb({_string(colors["text"])})',
+            "",
+        ]
+    )
+
+
+def _figure_caption_parts(page: dict) -> tuple[str, str, str]:
+    """大图页图注结构：图号（figure_id/number）、题名（caption）、来源（source）。
+
+    既有 S24 图册页的 caption 已内嵌「图 X-Y」图号与「数据来源：…」口径，
+    不再重复拼接 FIG 号或追加缺失标记（保持再生一致）；caption 未含来源
+    且无独立 source 字段时显式标注「来源未登记」，不以空行冒充。
+    """
+    number = str(page.get("figure_id") or page.get("number") or "").strip()
+    caption = str(page.get("caption") or "").strip()
+    source = str(page.get("source") or page.get("source_note") or "").strip()
+    if not number and not caption:
+        raise ValueError(f"图册页 {page.get('page_id')!r} 大图页缺少图号与图题（figure_id/caption）")
+    if not caption:
+        caption = number
+    has_embedded_number = bool(re.search(r"图\s*\S+-\d+", caption))
+    has_embedded_source = "来源" in caption
+    if number and number not in caption and not has_embedded_number:
+        caption = f"{number}　{caption}"
+    if not source and not has_embedded_source:
+        source = "来源未登记（图注缺失项显式标注，不以空行通过）"
+    return number, caption, source
+
+
+def _focus_image_typ(asset: str, *, fit: str = "contain", focus: str = "center") -> str:
+    """图像适配：contain 等比完整显示；cover 按焦点裁切并在图注说明（显式参数）。"""
+    if fit not in ("contain", "cover"):
+        raise ValueError(f"图像适配方式不支持（须 contain/cover）: {fit!r}")
+    if focus not in ("center", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"):
+        raise ValueError(f"图像裁切焦点不支持: {focus!r}")
+    safe = _validate_asset_ref(str(asset))
+    rel = f"../{safe}" if safe.startswith("assets/") else safe
+    if fit == "contain":
+        return f'#image({_string(rel)}, width: 100%)'
+    # cover：图槽固定高时满槽裁切，焦点经 place 对齐控制（非静默裁切）。
+    return (
+        f'place({focus})[image({_string(rel)}, width: 100%, height: 100%, fit: "cover")]'
+    )
+
+
+def render_page_typ(page: dict, *, profile: dict | None = None) -> str:
     """按页计划渲染单个页面文件文本（首行为生成说明注释）。
 
     ``page`` 形状见 ``distill.album.plan_album_pages``；未知 kind 显式
-    抛错，不产出半成品页面。
+    抛错，不产出半成品页面。``profile`` 为 v1 样式参数（缺项显式降级、
+    非法值报错，见 ``resolve_visual_profile``）；``None`` 走既有默认口径。
     """
+    resolved = resolve_visual_profile(profile)
     kind = str(page.get("kind") or "")
     lines = [
         f"// 图册页「{_comment_safe(page.get('title', ''))}」（{_comment_safe(page.get('component', ''))}，"
@@ -118,15 +331,20 @@ def render_page_typ(page: dict) -> str:
         lines.append("")
         lines.append(f"#tb-kicker{_content(page.get('kicker', ''))}")
         lines.append(f"#tb-title{_content(page.get('title', ''))}")
-        asset = _validate_asset_ref(str(page["asset"]))
-        # 页面文件位于 pages/，资产位于工程根 assets/：引用须回退一层（自包含相对路径）。
-        asset_rel = f"../{asset}" if asset.startswith("assets/") else asset
-        lines.append(f'#image({_string(asset_rel)}, width: 100%)')
+        fit = str(page.get("image_fit") or page.get("fit") or "contain")
+        focus = str(page.get("image_focus") or page.get("focus") or "center")
+        lines.append(_focus_image_typ(str(page["asset"]), fit=fit, focus=focus))
         lines.append("#v(8pt)")
+        number, caption, source = _figure_caption_parts(page)
+        caption_text = caption
+        if fit == "cover":
+            caption_text = f"{caption_text}；图像适配：cover 裁切（焦点 {focus}）"
+        caption_full = caption_text if not source else f"{caption_text}；{source}"
         lines.append(
             '#align(center)[#text(size: 9pt, fill: rgb("#5B6B7C"))'
-            f'{_content(page.get("caption", ""))}]'
+            f'{_content(caption_full)}]'
         )
+        _ = resolved  # 几何/字体已由 render_main_typ 的包装与字体回退承担
         lines.extend(_note_typst(str(page.get("note") or "")))
         lines.append("")
         return "\n".join(lines)
@@ -193,15 +411,49 @@ def render_page_typ(page: dict) -> str:
         rows = list(page.get("rows") or [])
         # R2.5.25：单元素数组补尾逗号（Typst 单元素须 (x,) 才是 array）。
         rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in rows) + ("," if len(rows) == 1 else "") + ")"
-        lines.append(
-            "#tb-table-page(\n"
-            f"  {_content(page.get('kicker', '参数与检查'))},\n"
-            f"  {_content(page.get('title', ''))},\n"
-            f"  {header},\n"
-            f"  {rows_typ},\n"
-            ")"
-        )
-        lines.extend(_note_typst(str(page.get("note") or "")))
+        # 宽表续页：长表在编排层按行显式分片，不靠 Typst 被动续流丢表头；
+        # 每片标题带「（续）」并重复表头（模板 table.header(repeat: true)）。
+        per_page = page.get("rows_per_page")
+        if per_page is not None:
+            if isinstance(per_page, bool) or not isinstance(per_page, int) or per_page <= 0:
+                raise ValueError(f"图册页 {page.get('page_id')!r} rows_per_page 须为正整数: {per_page!r}")
+            if len(rows) > per_page:
+                chunks = [rows[i : i + per_page] for i in range(0, len(rows), per_page)]
+                for part_index, chunk in enumerate(chunks):
+                    chunk_typ = "(" + ", ".join(_content_tuple(list(r)) for r in chunk) + ("," if len(chunk) == 1 else "") + ")"
+                    title_text = str(page.get('title', ''))
+                    if part_index > 0:
+                        title_text = f"{title_text}（续）"
+                    lines.append(
+                        "#tb-wide-table(\n"
+                        f"  {_content(page.get('kicker', '参数与检查'))},\n"
+                        f"  {_content(title_text)},\n"
+                        f"  {header},\n"
+                        f"  {chunk_typ},\n"
+                        ")"
+                    )
+                    lines.append("#v(10pt)")
+                lines.extend(_note_typst(str(page.get("note") or "")))
+            else:
+                lines.append(
+                    "#tb-wide-table(\n"
+                    f"  {_content(page.get('kicker', '参数与检查'))},\n"
+                    f"  {_content(page.get('title', ''))},\n"
+                    f"  {header},\n"
+                    f"  {rows_typ},\n"
+                    ")"
+                )
+                lines.extend(_note_typst(str(page.get("note") or "")))
+        else:
+            lines.append(
+                "#tb-table-page(\n"
+                f"  {_content(page.get('kicker', '参数与检查'))},\n"
+                f"  {_content(page.get('title', ''))},\n"
+                f"  {header},\n"
+                f"  {rows_typ},\n"
+                ")"
+            )
+            lines.extend(_note_typst(str(page.get("note") or "")))
     elif kind == "kpi":
         items = [(str(v), str(l)) for v, l in (page.get("items") or [])]
         items_typ = "(" + ", ".join(f"({_string(v)}, {_string(l)})" for v, l in items) + ("," if len(items) == 1 else "") + ")"
@@ -339,31 +591,57 @@ def render_page_typ(page: dict) -> str:
     return "\n".join(lines)
 
 
-def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float | None = None, height_cm: float | None = None, margin_cm: float | None = None) -> str:
-    """渲染图册入口：指定纸型/比例画布（16:9 为缺省选项）＋逐页包装＋目录锚点。"""
+def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float | None = None, height_cm: float | None = None, margin_cm: float | None = None, profile: dict | None = None) -> str:
+    """渲染图册入口：指定纸型/比例画布（16:9 为缺省选项）＋逐页包装＋目录锚点。
+
+    ``profile`` 为 v1 样式参数：画布/边距/字体以 profile 为准（显式
+    ``width_cm`` 等参数优先）；缺项降级在首行注释标注，不猜值静默通过；
+    非法值报错。``profile=None`` 保持既有 16:9 默认口径不变。
+    """
     from .delivery import paper_size
 
+    resolved = resolve_visual_profile(profile)
     default_w, default_h = paper_size(paper)
-    page_w = float(width_cm) if width_cm is not None else default_w
-    page_h = float(height_cm) if height_cm is not None else default_h
-    page_m = float(margin_cm) if margin_cm is not None else PAGE_MARGIN_CM
-    fonts = "(" + ", ".join(_string(f) for f in FONT_FALLBACK) + ")"
+    if profile is not None and width_cm is None and height_cm is None:
+        page_w, page_h, page_m = _profile_geometry(
+            resolved, margin_cm=margin_cm
+        )
+    else:
+        page_w = float(width_cm) if width_cm is not None else default_w
+        page_h = float(height_cm) if height_cm is not None else default_h
+        page_m = float(margin_cm) if margin_cm is not None else PAGE_MARGIN_CM
+    body_fonts = resolved["fonts"]["body"] if profile is not None else list(FONT_FALLBACK)
+    fonts = "(" + ", ".join(_string(f) for f in body_fonts) + ")"
+    degraded = resolved.get("_degraded_fields") or []
     lines = [
         "// TenderBlueprint 图册型工程入口（S24，可复制到仓库外，只需 Typst 与系统字体）",
         "// 编译：在本目录执行 `typst compile main.typ`。每页一个 tb-visual-page 包装，",
         "// 包装处 metadata 锚点供目录页以 query 取实际物理页（增删页面后自动更新）。",
-        "",
-        '#import "base.typ": tb-visual-page',
-        "",
-        "#set text(",
-        f"  font: {fonts},",
-        "  size: 10pt,",
-        '  lang: "zh",',
-        '  region: "cn",',
-        ")",
-        "#set par(leading: 1.2em)",
-        "",
     ]
+    if profile is not None:
+        lines.append(
+            f"// 样式 profile v1 已接入（来源 {resolved.get('_source')}；"
+            f"降级字段：{', '.join(degraded) if degraded else '无'}）。"
+        )
+        lines.append(
+            f"// 画布 {resolved['canvas']['width']}x{resolved['canvas']['height']}pt；"
+            f"正文字体回退：{'、'.join(body_fonts)}。"
+        )
+    lines.extend(
+        [
+            "",
+            '#import "base.typ": tb-visual-page',
+            "",
+            "#set text(",
+            f"  font: {fonts},",
+            "  size: 10pt,",
+            '  lang: "zh",',
+            '  region: "cn",',
+            ")",
+            "#set par(leading: 1.2em)",
+            "",
+        ]
+    )
     for page in pages:
         slug = slugify(str(page.get("page_id") or "page"))
         fname = str(page.get("file") or f"{slug}.typ")
@@ -404,12 +682,15 @@ def render_document_figure_snippet(
 
 
 __all__ = [
+    "DEFAULT_PROFILE",
     "FONT_FALLBACK",
     "PAGE_HEIGHT_CM",
     "PAGE_MARGIN_CM",
     "PAGE_WIDTH_CM",
+    "PROFILE_FIELDS",
     "render_document_figure_snippet",
     "render_main_typ",
     "render_page_typ",
+    "resolve_visual_profile",
     "slugify",
 ]

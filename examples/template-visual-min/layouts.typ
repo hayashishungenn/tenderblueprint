@@ -50,6 +50,11 @@
   )
 ]
 
+// S100 图像适配（R-V8）：图槽组件的 visual/images 参数传 image() 内容时
+// 应显式给 width: 100%（contain 等比完整显示、不拉伸）；需要裁切时调用方
+// 传 cover 图并在图注写明焦点与裁切口径（见 docs/components/visual.md V32）。
+// 竖图入横槽、细长平面图入小槽等比例不适配不得静默缩至不可认：改用
+// tb-image-text 整图槽、整页大图或在图注显式标注裁切。
 #let tb-image-text(kicker, title, body, visual: none, image_left: true) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
@@ -132,6 +137,11 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
+  // 多图网格上限（S100）：单排最多 4 图；更多图每列过窄不可认时显式报错，
+  // 改 tb-contact-sheet（缩略对照）或拆页，不得列宽过窄静默通过。
+  #if images.len() > 4 {
+    panic("tb-image-gallery: 单排图数 " + str(images.len()) + " 超过上限 4，列宽过窄不可认；请改 tb-contact-sheet 或拆页")
+  }
   #grid(columns: (1fr,) * images.len(), gutter: 10pt,
     ..images.map(item => block(fill: tb-light, radius: 5pt, inset: 10pt, height: 11cm, item)).flatten(),
   )
@@ -142,7 +152,10 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(18pt)
-  #let raw-value = if type(value) == str { value } else if value.has("text") { str(value.text) } else { str(value) }
+  // R-V2：value 必须是字符串。非字符串（content 块）直接报错，不再取 .text
+  // 推导字号后侥幸走通（旧行为字号误判且无诊断）。调用方传字符串字面量。
+  #if type(value) != str { panic("tb-big-number: value 必须是字符串字面量（非 content 块），收到 " + repr(type(value))) }
+  #let raw-value = value
   #let value-size = if raw-value.len() > 48 { 9pt } else if raw-value.len() > 28 { 14pt } else if raw-value.len() > 18 { 22pt } else { 42pt }
   #grid(columns: (1fr, 1.4fr), gutter: 18pt,
     block(fill: tb-light, radius: 8pt, inset: 18pt, [
@@ -243,12 +256,19 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
+  // R-V5：排程数据越界显式报错，不再钳制进轨道静默画成合法图。
+  // 合法口径：total-days > 0 且每行 start >= 0、duration >= 0、
+  // start+duration <= total-days。duration=0 的零长行合法（不画条）。
+  #if total-days <= 0 { panic("tb-gantt-strip: total-days 必须为正数，收到 " + repr(total-days)) }
+  #for (label, start, duration) in rows {
+    if start < 0 or duration < 0 or start + duration > total-days {
+      panic("tb-gantt-strip: 排程越界（" + str(label) + " start=" + repr(start) + " duration=" + repr(duration) + " total-days=" + repr(total-days) + "），不得钳制画图")
+    }
+  }
   #grid(columns: (3.2cm, 1fr), row-gutter: 8pt,
     ..rows.map(((label, start, duration)) => {
-      // 越界数据（start+duration 超过 total-days）原会把条块画出轨道直至页外；
-      // 钳制到轨道内仅防溢出，数据本身越界仍属输入错误，调用方应保证范围合法。
-      let dx-pct = if total-days <= 0 { 0% } else { calc.min(calc.max(start, 0) / total-days * 100%, 100%) }
-      let w-pct = if total-days <= 0 { 0% } else { calc.max(0%, calc.min(duration / total-days * 100%, 100% - dx-pct)) }
+      let dx-pct = start / total-days * 100%
+      let w-pct = duration / total-days * 100%
       (
         [#text(fill: tb-navy, size: 10pt)[#tb-break-model(label)]],
         [#block(width: 100%, height: 12pt, fill: tb-light)[
@@ -298,6 +318,11 @@
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(12pt)
+  // 多图网格上限（S100）：3 列 × 2 行 = 6 图封顶；超限纵向溢出续流，
+  // 显式报错改拆页或改 tb-image-gallery，不得被动增页。
+  #if images.len() > 6 {
+    panic("tb-contact-sheet: 图数 " + str(images.len()) + " 超过上限 6（3列2行），纵向将溢出续页；请拆页或改 tb-image-gallery")
+  }
   #grid(columns: (1fr, 1fr, 1fr), gutter: 8pt,
     ..images.map(item => block(fill: tb-light, radius: 4pt, inset: 8pt, height: 4.8cm, item)).flatten(),
   )
@@ -332,8 +357,12 @@
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
   #for (label, value, max-value) in rows {
-    // 百分比钳制到 [0%,100%] 并防 max-value 为 0 除零：越界值原会画出轨道溢出页外。
-    let pct = if max-value == 0 { 0% } else { calc.max(0%, calc.min(value / max-value * 100%, 100%)) }
+    // 越界显式报错（与 tb-gantt-strip 同口径）：max-value 须为正，
+    // value 须在 [0, max-value] 内；不再钳制 0%–100% 静默通过。
+    if max-value <= 0 or value < 0 or value > max-value {
+      panic("tb-metric-bar: 指标越界（" + str(label) + " value=" + repr(value) + " max-value=" + repr(max-value) + "），max-value 须为正且 0<=value<=max-value")
+    }
+    let pct = value / max-value * 100%
     grid(columns: (3cm, 1fr), gutter: 10pt,
       [#text(fill: tb-navy, size: 10pt)[#tb-break-model(label)]],
       [#block(width: 100%, height: 14pt, fill: tb-light)[
@@ -381,12 +410,15 @@
   )
 ]
 
+// R-V4 / S100 宽表续页：重复表头（repeat: true）保证长表跨页/分片续页时
+// 每页/每片均有表头；编排层（render_page_typ）按 rows_per_page 显式分片
+// 并给续片标题加「（续）」，表头与题行同步，不靠 Typst 被动续流丢表头。
 #let tb-wide-table(kicker, title, header, rows) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(12pt)
-  #table(columns: header.len(), table.header(..header), ..rows.flatten())
+  #table(columns: header.len(), table.header(repeat: true, ..header), ..rows.flatten())
 ]
 
 #let tb-checklist-grid(kicker, title, items) = [
@@ -419,18 +451,22 @@
   }
 ]
 
-#let tb-cycle(kicker, title, steps) = [
+// R-V3：尾行不再写死「计划→执行→检查→改进」。调用方必须显式传入
+// cycle-note（说明本页循环语义与闭环口径）；缺失时显式报错，
+// 不以无绑定尾行冒充循环结构（步数本身须确为环路内容）。
+#let tb-cycle(kicker, title, steps, cycle-note: none) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
+  #if cycle-note == none { panic("tb-cycle: 必须传入 cycle-note 说明循环语义（如环节闭环口径），不得写死尾行冒充") }
   #for (i, step) in steps.enumerate() {
     block(fill: tb-light, radius: 5pt, inset: 10pt, width: 100%)[
       #text(fill: tb-accent, weight: "bold")[#(i + 1)] #h(6pt) #text(fill: tb-navy, size: 11pt)[#step]
     ]
     v(5pt)
   }
-  #text(fill: tb-muted, size: 9pt)[循环推进：计划→执行→检查→改进]
+  #text(fill: tb-muted, size: 9pt)[#cycle-note]
 ]
 
 #let tb-summary-page(kicker, title, points) = [
@@ -496,11 +532,15 @@
   )
 ]
 
+// 节点详图可读性（S100）：多图等分时单图过窄不可认须显式报错改单图放大页。
 #let tb-node-index-page(kicker, title, images, missing: ()) = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(14pt)
+  #if images.len() > 3 {
+    panic("tb-node-index-page: 节点图 " + str(images.len()) + " 张超过单排上限 3，单图过窄不可读；请改单图放大详图页或整页大图")
+  }
   #if images.len() == 0 {
     block(fill: rgb("#FDF1E7"), radius: 5pt, inset: 14pt, width: 100%)[
       #text(fill: rgb("#7A3E12"), size: 11pt, weight: "bold")[缺图清单]
@@ -522,11 +562,16 @@
   }
 ]
 
+// 平面大图可读性（S100）：有图时必须给出 note 口径（比例/待核/来源），
+// 缺口径不以空行通过；细线条小字平面图须整页大图放大，本槽仅示意口径。
 #let tb-site-plan-page(kicker, title, image: none, missing: (), legend: (), note: "") = [
   #text(fill: tb-accent, size: 10pt, weight: "bold")[#kicker]
   #v(4pt)
   #text(fill: tb-navy, size: 22pt, weight: "bold")[#title]
   #v(12pt)
+  #if image != none and note == "" {
+    panic("tb-site-plan-page: 平面图页缺少 note 口径（比例/待核/来源须写明），不得空行通过；细线条小字平面图请改整页大图放大")
+  }
   #if image != none {
     block(fill: tb-light, radius: 5pt, inset: 10pt, height: 11cm, width: 100%)[#image]
   } else {
