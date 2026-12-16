@@ -380,7 +380,22 @@ def blasting_safety(params: dict) -> CalcResult:
 
 # ---------------------------------------------------------------- C10-27 危大判定器
 _CATEGORY_CALCS = {
-    "excavation": ["safety.slope_stability", "safety.cantilever_pile", "safety.soil_nail_wall", "safety.gravity_retaining", "safety.confined_water_heave", "safety.excavation_dewatering"],
+    "excavation": ["safety.slope_stability", "safety.cantilever_pile", "safety.soil_nail_wall", "safety.gravity_retaining", "safety.confined_water_heave", "safety.excavation_dewatering",
+                   "safety.pit_integration_contract", "safety.pit_integration_sieving", "safety.pit_integration_index",
+                   "safety.pit_support_section_capacity", "safety.pit_support_embedment", "safety.pit_support_anchor",
+                   "safety.pit_support_steel_strut", "safety.pit_support_brace_rc", "safety.pit_support_corner_brace",
+                   "safety.pit_support_column", "safety.pit_support_strut_assembly", "safety.pit_support_stacked",
+                   "safety.pit_water_sump_inflow", "safety.pit_water_sump_volume", "safety.pit_water_curtain_seepage",
+                   "safety.pit_water_large_well_yield", "safety.pit_water_wellpoint_spacing",
+                   "safety.pit_water_confined_depressurization", "safety.pit_water_heave_staged",
+                   "safety.pit_water_dewatering_settlement", "safety.pit_water_recharge_recovery",
+                   "safety.pit_water_theis_drawdown", "safety.pit_water_piping_gradient",
+                   "safety.pit_ground_cement_soil_wall", "safety.pit_ground_deformation_interface",
+                   "safety.pit_ground_gravity_stability", "safety.pit_ground_layered_pressure",
+                   "safety.pit_ground_manual_dug_pile", "safety.pit_ground_pit_heave",
+                   "safety.pit_ground_prestressed_anchor", "safety.pit_ground_rock_anchor_shotcrete",
+                   "safety.pit_ground_slope_circular", "safety.pit_ground_slope_foldline",
+                   "safety.pit_ground_slope_planar", "safety.pit_ground_soil_nail_composite"],
     "formwork": ["safety.formwork", "safety.formwork_beam", "safety.formwork_column", "safety.formwork_wall", "safety.basement_roof_reshore", "safety.scaffold_disklock"],
     "scaffold": ["safety.scaffold_fastener", "safety.scaffold_bowl", "safety.scaffold_portal", "safety.climbing_scaffold", "safety.suspended_basket", "safety.unloading_platform", "safety.cantilever_scaffold"],
     "crane": ["safety.tower_crane_foundation", "safety.tower_crane_pile", "safety.tower_crane_crossbeam", "safety.tower_crane_attachment", "safety.hoist_foundation", "safety.dual_crane_lift", "safety.hoisting_rigging"],
