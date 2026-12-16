@@ -1,0 +1,392 @@
+"""S104 材料保真合成测试：主体 × 类型 × 有效期、固定格式件、Office 预检。
+
+全部合成样本（tmp_path 内构造 DOCX/PPTX ZIP 包），不读真实资料、
+不联网、不 OCR。覆盖任务书反例：跨企业串材、过期证书计合格、
+格式件被改、外链/身份残留，并断言预检不改原件。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from tenderblueprint.interchange.tender_materials import (
+    assemble_materials,
+    cert_validity_status,
+    materials_from_persons,
+    materials_from_reflib_index,
+    materials_from_sources,
+    precheck_office_file,
+    verify_fixed_form,
+)
+from tenderblueprint.requirements.personnel import _cert_status
+
+BASE = "2026-12-01"
+SUBJECT = {"subject_id": "subj-a", "enterprise_id": "ent-a", "name": "合成企业甲"}
+
+
+def _cert(mid, ent, name, expiry, subject="subj-a", **kw):
+    return {
+        "material_id": mid,
+        "subject_id": subject,
+        "enterprise_id": ent,
+        "material_type": "certificate",
+        "cert_name": name,
+        "expiry": expiry,
+        **kw,
+    }
+
+
+def _request(slots, **kw):
+    req = {"subject": SUBJECT, "base_date": BASE, "slots": slots}
+    req.update(kw)
+    return req
+
+
+# ---------------------------------------------------------------------------
+# 有效期语义与既有人员证书状态一致
+# ---------------------------------------------------------------------------
+
+
+def test_validity_status_matches_personnel_semantics():
+    from datetime import date
+
+    base = date(2026, 12, 1)
+    cases = [
+        ({"expiry": "2027-06-30"}, "valid"),
+        ({"expiry": "2026-11-30"}, "expired"),
+        ({"expiry": ""}, "unknown"),
+        ({"expiry": "not-a-date"}, "invalid_date"),
+        ({"expiry": "长期有效"}, "unknown"),
+        ({"expiry": "长期有效", "validity_basis": "注册证书载明"}, "valid"),
+    ]
+    for cert, expected in cases:
+        assert cert_validity_status(cert, base) == expected
+        assert _cert_status(cert, base) == expected
+
+
+# ---------------------------------------------------------------------------
+# 材料组装正反例
+# ---------------------------------------------------------------------------
+
+
+def test_cross_subject_rejected_and_slot_pending():
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    mats = [_cert("m-b", "ent-b", "一级建造师", "2027-06-30", subject="subj-b")]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert report["pending"][0]["slot_id"] == "s1"
+    codes = {r["code"] for r in report["rejected_candidates"]}
+    assert "cross_subject" in codes
+    assert report["complete"] is False
+    assert report["blocked"] is True
+
+
+def test_expired_and_unknown_validity_not_counted():
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    expired = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "2026-11-30")])
+    assert expired["slots"][0]["status"] == "pending"
+    assert {r["code"] for r in expired["rejected_candidates"]} == {"expired"}
+
+    unknown = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "长期有效")])
+    assert unknown["slots"][0]["status"] == "pending"
+    assert {r["code"] for r in unknown["rejected_candidates"]} == {"unknown_validity"}
+
+    invalid = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "2099-13-40")])
+    assert {r["code"] for r in invalid["rejected_candidates"]} == {"unknown_validity"}
+
+
+def test_missing_material_pending_not_fabricated():
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    report = assemble_materials(_request(slots), [])
+    assert report["slots"][0]["status"] == "pending"
+    assert report["slots"][0]["material"] is None
+    assert "无同类型候选登记" in report["slots"][0]["reason"]
+
+
+def test_subject_unknown_index_entry_not_matched():
+    index = {"entries": [{
+        "sample_id": "ref-1", "root_id": "root-a", "rel_path": "x/证书.pdf",
+        "file_name": "证书.pdf", "file_type": "pdf", "category_hint": "certificate",
+        "readable_status": "readable", "sha256": "a" * 64,
+    }]}
+    mats = materials_from_reflib_index(index)
+    assert mats[0]["subject_id"] == "" and mats[0]["enterprise_id"] == ""
+    slots = [{"slot_id": "s1", "material_type": "certificate"}]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert {r["code"] for r in report["rejected_candidates"]} == {"subject_unknown"}
+
+
+def test_valid_match_and_optional_slot():
+    mats = [_cert("m1", "ent-a", "一级建造师", "2027-06-30")]
+    slots = [
+        {"slot_id": "req", "material_type": "certificate", "cert_name": "一级建造师"},
+        {"slot_id": "opt", "material_type": "certificate", "cert_name": "注册安全工程师",
+         "required": False},
+    ]
+    report = assemble_materials(_request(slots), mats)
+    assert report["ok"] is True and report["complete"] is True
+    assert report["matched"][0]["material"]["material_id"] == "m1"
+    assert report["pending"][0]["slot_id"] == "opt"
+
+
+def test_type_mismatch_rejected():
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "消防工程师"}]
+    mats = [_cert("m1", "ent-a", "一级建造师", "2027-06-30")]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert report["rejected_candidates"][0]["code"] == "type_mismatch"
+
+
+def test_persons_adapter_evidence_gate():
+    persons = [{
+        "person_id": "p1", "name": "合成人员甲", "role": "项目经理",
+        "enterprise_id": "ent-a",
+        "certificates": [{"name": "一级建造师", "number": "SYN-001",
+                          "expiry": "2027-06-30", "evidence_id": "ev-1"}],
+    }]
+    mats = materials_from_persons(persons, {})
+    assert mats[0]["evidence_registered"] is False
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师",
+              "subject_id": "p1"}]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert report["rejected_candidates"][0]["code"] == "evidence_missing"
+
+    mats2 = materials_from_persons(persons, {"ev-1": {"evidence_id": "ev-1"}})
+    report2 = assemble_materials(_request(slots), mats2)
+    assert report2["slots"][0]["status"] == "satisfied"
+
+
+def test_sources_adapter():
+    mats = materials_from_sources([{
+        "source_id": "src-1", "path": "data/x.pdf", "type": "pdf",
+        "sha256": "b" * 64, "status": "verified",
+        "enterprise_id": "ent-a", "subject_id": "subj-a",
+    }])
+    assert mats[0]["material_id"] == "src-1"
+    assert mats[0]["sha256"] == "b" * 64
+
+
+def test_request_guards():
+    with pytest.raises(Exception):
+        assemble_materials({"slots": [{"slot_id": "s"}]}, [])
+    with pytest.raises(Exception):
+        assemble_materials({"subject": SUBJECT, "base_date": "bad",
+                            "slots": [{"slot_id": "s"}]}, [])
+    with pytest.raises(Exception):
+        assemble_materials({"subject": SUBJECT, "base_date": BASE, "slots": []}, [])
+
+
+# ---------------------------------------------------------------------------
+# DOCX/PPTX 合成包工具
+# ---------------------------------------------------------------------------
+
+_CORE = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+ xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">{body}</cp:coreProperties>"""
+
+_APP = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended">{body}</Properties>"""
+
+_CUSTOM = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"
+ xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">{body}</Properties>"""
+
+_DOC = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>"""
+
+_DOC_RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>"""
+
+
+def _core_creator(name: str) -> str:
+    return _CORE.format(body=f"<dc:creator>{name}</dc:creator>")
+
+
+def _write_docx(path: Path, *, text="合成正文", creator="", company="",
+                rels_body="", header_text=None, comments_text=None) -> Path:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", _DOC.format(text=text))
+        if header_text is not None:
+            zf.writestr(
+                "word/header1.xml",
+                _DOC.format(text=header_text).replace("w:document", "w:hdr").replace(
+                    "w:body", "w:p"),
+            )
+        if comments_text is not None:
+            zf.writestr("word/comments.xml", _DOC.format(text=comments_text))
+        zf.writestr("word/_rels/document.xml.rels", _DOC_RELS.format(body=rels_body))
+        zf.writestr("docProps/core.xml", _core_creator(creator) if creator else _CORE.format(body=""))
+        zf.writestr("docProps/app.xml", _APP.format(body=f"<Company>{company}</Company>" if company else ""))
+        zf.writestr("docProps/custom.xml", _CUSTOM.format(body=(
+            '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="项目代号">'
+            "<vt:lpwstr>SYN-104</vt:lpwstr></property>"
+        )))
+    return path
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _ext_rel(target: str) -> str:
+    return (
+        '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        f'relationships/hyperlink" Target="{target}" TargetMode="External"/>'
+    )
+
+
+# ---------------------------------------------------------------------------
+# 固定格式件：哈希与受保护字段
+# ---------------------------------------------------------------------------
+
+
+def test_fixed_form_ok_and_tamper_detected(tmp_path):
+    path = _write_docx(tmp_path / "form.docx", text="投标函合成文本", creator="模板维护人")
+    digest = _sha(path)
+    spec = {
+        "form_id": "f1", "path": str(path), "expected_sha256": digest,
+        "protected_core_properties": {"creator": "模板维护人"},
+        "protected_custom_properties": {"项目代号": "SYN-104"},
+        "protected_text": ["投标函合成文本"],
+    }
+    before = path.read_bytes()
+    result = verify_fixed_form(spec)
+    assert result["ok"] is True
+    assert result["sha256_ok"] is True
+    assert result["sha256_before"] == result["sha256_after"] == digest
+    assert all(c["ok"] for c in result["checks"])
+    assert path.read_bytes() == before  # 只读校验，不改原件
+
+    tampered = _write_docx(tmp_path / "form2.docx", text="被篡改文本", creator="别人")
+    bad = verify_fixed_form({**spec, "path": str(tampered)})
+    assert bad["ok"] is False and bad["sha256_ok"] is False
+    failed_fields = {c["field"] for c in bad["checks"] if not c["ok"]}
+    assert "core:creator" in failed_fields
+
+
+def test_fixed_form_missing_file(tmp_path):
+    result = verify_fixed_form({"form_id": "f1", "path": str(tmp_path / "nope.docx"),
+                                "expected_sha256": "0" * 64})
+    assert result["ok"] is False
+    assert result["issues"]
+
+
+# ---------------------------------------------------------------------------
+# Office 预检：外链、绝对目标、身份泄漏、原件不变
+# ---------------------------------------------------------------------------
+
+
+def test_precheck_clean_bright_ok(tmp_path):
+    path = _write_docx(tmp_path / "clean.docx", text="普通合成正文")
+    before = path.read_bytes()
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="bright")
+    assert r["ok"] is True and r["error_count"] == 0
+    assert r["sha256_before"] == r["sha256_after"]
+    assert path.read_bytes() == before
+
+
+def test_precheck_external_and_absolute_targets_blocked(tmp_path):
+    ext = _write_docx(tmp_path / "ext.docx", rels_body=_ext_rel("https://example.invalid/x"))
+    r = precheck_office_file(ext, identity_terms=[], bid_mode="bright")
+    assert r["ok"] is False
+    assert any(i["code"] == "external_relationship" for i in r["issues"])
+
+    abs_path = _write_docx(tmp_path / "abs.docx", rels_body=_ext_rel(r"C:\Users\synthetic\secret.docx"))
+    r2 = precheck_office_file(abs_path, identity_terms=[], bid_mode="bright")
+    assert r2["ok"] is False
+    assert any(i["code"] in ("external_relationship", "absolute_target") for i in r2["issues"])
+
+
+def test_precheck_anonymous_identity_leak_blocked(tmp_path):
+    path = _write_docx(tmp_path / "leak.docx", text="由合成企业甲编制", creator="张三（合成）",
+                       company="合成企业甲",
+                       comments_text="联系人合成企业甲")
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert r["ok"] is False
+    codes = {i["code"] for i in r["issues"]}
+    assert "identity_leak" in codes
+    assert "metadata_identity" in codes
+
+    bright = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="bright")
+    assert bright["ok"] is True  # 亮标仅提示，不阻断；泄漏项仍逐项报告
+    assert any(i["code"] == "identity_leak" and i["severity"] == "warning" for i in bright["issues"])
+
+
+def test_precheck_header_leak(tmp_path):
+    path = _write_docx(tmp_path / "hdr.docx", header_text="合成企业甲 页眉")
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert any(i["code"] == "identity_leak" for i in r["issues"])
+
+
+def test_precheck_pptx_notes_leak(tmp_path):
+    path = tmp_path / "deck.pptx"
+    slide = ('<?xml version="1.0" encoding="UTF-8"?>'
+             '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+             "<p:cSld><p:spTree/></p:cSld></p:sld>")
+    notes = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        "<p:cSld><p:spTree><p:sp><p:txBody>"
+        '<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        "<a:r><a:t>备注含合成企业甲身份</a:t></a:r></a:p>"
+        "</p:txBody></p:sp></p:spTree></p:cSld></p:notes>"
+    )
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("ppt/slides/slide1.xml", slide)
+        zf.writestr("ppt/notesSlides/notesSlide1.xml", notes)
+        zf.writestr("ppt/_rels/slide1.xml.rels", _DOC_RELS.format(body=_ext_rel("https://example.invalid/img.png")))
+        zf.writestr("docProps/core.xml", _core_creator("合成企业甲"))
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert r["ok"] is False
+    assert any(i["code"] == "external_relationship" for i in r["issues"])
+    assert any(i["code"] == "identity_leak" for i in r["issues"])
+
+
+def test_precheck_missing_and_corrupt(tmp_path):
+    missing = precheck_office_file(tmp_path / "nope.docx")
+    assert missing["ok"] is False
+    assert missing["issues"][0]["code"] == "file_missing"
+
+    corrupt = tmp_path / "bad.docx"
+    corrupt.write_bytes(b"not a zip")
+    r = precheck_office_file(corrupt)
+    assert r["ok"] is False
+    assert r["issues"][0]["code"] == "package_unreadable"
+    assert corrupt.read_bytes() == b"not a zip"
+
+
+# ---------------------------------------------------------------------------
+# 集成：assemble_materials 汇总固定格式件与 Office 预检
+# ---------------------------------------------------------------------------
+
+
+def test_assemble_with_fixed_form_and_office(tmp_path):
+    form = _write_docx(tmp_path / "form.docx", text="格式件合成文本", creator="维护人")
+    office = _write_docx(tmp_path / "out.docx", text="合成企业甲外链件",
+                         rels_body=_ext_rel("https://example.invalid/a"))
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    mats = [_cert("m1", "ent-a", "一级建造师", "2027-06-30")]
+    req = _request(
+        slots,
+        fixed_forms=[{"form_id": "f1", "path": str(form), "expected_sha256": _sha(form),
+                      "protected_text": ["格式件合成文本"]}],
+        office_files=[str(office)],
+        identity_terms=["合成企业甲"],
+        bid_mode="anonymous",
+    )
+    report = assemble_materials(req, mats)
+    assert report["slots"][0]["status"] == "satisfied"
+    assert report["fixed_forms"][0]["ok"] is True
+    assert report["office_prechecks"][0]["ok"] is False  # 外链 + 身份泄漏阻断
+    assert report["blocked"] is True
+    assert report["summary"]["office_blocked"] == 1
+    # 输出可序列化（供 S107 落盘/比对）
+    json.dumps(report, ensure_ascii=False)
