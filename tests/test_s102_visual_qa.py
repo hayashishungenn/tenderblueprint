@@ -49,21 +49,25 @@ def test_injection_checks_detect_all() -> None:
     assert {"page_order_swap", "missing_and_duplicate_figure", "identity_leak", "schedule_out_of_range", "profile_illegal"} <= names
 
 
-def test_pptx_geometry_out_of_bounds_detected_when_present() -> None:
-    """仓外 visual.pptx 若由回落路径生成，应检出第5/15页图注越界/重叠（只在产物存在时）。"""
+def test_pptx_geometry_zero_when_visual_pptx_present() -> None:
+    """S101 visual_pptx 落盘后 19 页几何须清零（不断言旧缺陷，不弱化）。产物缺失时跳过。"""
     from pathlib import Path
 
     pptx = Path("D:/tenderblueprint/out/visual-s99-s102/S102/visual.pptx")
     if not pptx.exists():
         pytest.skip("仓外 visual.pptx 未生成，跳过几何复检")
     issues = qa.check_pptx_geometry(pptx)
-    pages = {i["page"] for i in issues}
-    assert pages, issues
-    assert 5 in pages or 15 in pages
+    assert issues == [], issues
 
 
-def test_stress_150_serial_single_instance() -> None:
+def test_stress_150_real_compile_page_count() -> None:
+    """150 页须真实 Typst 编译并以 PDF 页数核对（非字符串渲染列表）。"""
+    import shutil as _sh
+
+    if _sh.which("typst") is None:
+        pytest.skip("需要 typst")
     from pathlib import Path
 
     result = qa.run_stress_150(Path("D:/tenderblueprint/out/visual-s99-s102/S102"), Path(__file__).resolve().parents[1] / "examples" / "s102-visual")
-    assert result["pages"] == 150 and result["rendered"] == 150 and result["ok"]
+    assert result["pages"] == 150 and result["pdf_pages"] == 150 and result["ok"], result
+    assert result["mode"] == "serial_low_load_single_instance_real_compile"

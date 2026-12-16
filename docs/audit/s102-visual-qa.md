@@ -1,21 +1,33 @@
-# S102 跨格式验收审计（合成范围）
+# S102 跨格式验收审计（合成范围，联测更新）
 
-基线：HEAD d886994，`test_s47_layout` 与 `test_native_formats` 全过（1 skipped）。签名缺口与复核支初审一致：`render_main_typ/render_page_typ` 无 `profile` 关键字，`interchange.visual_pptx` 不存在，`pptx_native.write_pptx(slides,output_path,template_path,slide_numbers,sixteen_by_nine)` 无 `profile/asset_root/mode`。S99 `profile.json` 未就位，本支用仓内合成 `examples/s102-visual/profile.json` 与脱敏几何，不读私有原件。
+基线：HEAD d886994，`test_s47_layout` 与 `test_native_formats` 全过（1 skipped）。
 
-## 实测（仓外 D:/tenderblueprint/out/visual-s99-s102/S102）
+提交链：S102 `84ff4ad`（同源样稿回落路径）→ `a150d09`（几何检出）→ 本轮联测提交（切公开适配器，见下）。
+
+联测基线：S99 `acb5952`、S100 `9a42283`、S101 `422895b`。独立临时整合副本复验（`C:/Users/Hayas/AppData/Local/Temp/s102-integrated3`），未改他组文件于本支提交。
+
+## 实测（仓外 D:/tenderblueprint/out/visual-s99-s102/S102 及整合副本输出）
 
 - 同源计划 `examples/s102-visual/plan.json`（密集工艺 blocks、节点图纸 figures、横道 schedule 9 行、宽表 materials 8 行、对比/缺陷/总平面）经 `build_visual_pages(paper=16:9, toc_per_page=14)` 得 19 页稳定页序。
-- PDF：Typst 编出 19 页，960×540pt，逐页标题与计划一致；PPTX：`pptx_native.write_pptx` 回落生成 19 页、16:9、图片独立对象、表格可编辑，页数/页序一致。形状几何复检（`check_pptx_geometry`）真实报出回落路径缺陷：第5页（节点与索引图）与第15页（总平面图）图注 TEXT_BOX top≈16.00cm、height≈12.45cm，底边≈28.45cm 超页高 19.05cm 约 9.4cm，且与同页 PICTURE 大面积重叠。根因为 `pptx_native` 图注布局按整页高计算图注框，属 S101 `visual_pptx` 范围；S102 只检出定位，不冒充无越界，S101 落盘后切公开适配器复跑应清零。
+- PDF：`album.render_main_typ/render_page_typ(profile=...)`（S100 新签名）Typst 编出 19 页，960×540pt，逐页标题与计划一致；PPTX：`interchange.visual_pptx.write_visual_pptx(pages, out, profile=, asset_root=, mode='bid')`（S101 公开适配器）19 页、16:9、图片独立对象、表格可编辑，页数/页序一致。
+- 19 页几何清零：`check_pptx_geometry` 对 S101 产物 issues=[]（此前回落路径第5/15页 TEXT_BOX 底边 28.45cm 超页高问题已随切适配器消除；断言改为清零口径，不弱化）。
 - 19≠18 定位：`toc_per_page=18/16` 时目录 16 条溢到第 3 页（探针逐页文本证实），收紧到 14 后目录两页、总数 19 页闭合，PDF 与 PPTX 同序。
-- SVG 直喂 PPTX 崩溃 `PIL.UnidentifiedImageError` 已复现；改合成 PNG（`node.png/node2.png/site.png`）供 PPTX，SVG 仍供 Typst。不得以 SVG 直喂 `add_picture`。
-- 缺图注入：第一项 figures 加 `required=True` 后同时检出 `figure_missing_asset` 与 `figure_number_duplicate`（原断言缺标志时只有重复一项）。
-- 页序注入：真调换第 2/3 页后 `check_cross_format` 给出 `title_mismatch` 落页；实名注入检出 `figure_identity_leak`；排程越界在 `validate_bound_plan` 与 `render_page_typ` 双检出。
-- profile v1：合法值 ok；缺 `margin/grid` 只进 degraded 不报错；`version≠1`、颜色非 `#RRGGBB`、单位非 pt、负边距报错。`canvas` 缺失同时 errors+degraded，双标已在脚本注释与报告字段说清。
-- 150 页压力：串行单实例仅渲染 150 页 Typst 字符串列表 150/150，0 错误，日志在 `qa-report.json` 的 `stress150`（elapsed 为字符串渲染耗时，本机实测约 0.003s 量级）。此为字符串渲染压力，非整本 150 页 Typst 编译压测，不得表述为整本编译。
-- 缩略图：`thumbnails/page-001.png` 至 `page-019.png`（pypdfium2）已生成，异常页定位看 `qa-report.json` 的 `cross_format.issues`（当前为空）。
+- SVG：python-pptx 不能直读 SVG（`PIL.UnidentifiedImageError`，S101 `_fit_picture` 同样崩溃已复现）；S102 侧把计划资产引用映射到同名合成 PNG 再喂适配器（Typst 仍用 SVG），资产同源。
+- S99 profile：仓外 `S99/profile.json`（version=1、960×540pt、margin/colors/fonts/grid，degraded 含 margin/colors.text/colors.background/grid）脱敏几何已确认；`--s99-profile` 复跑 ok=true。`TB_VISUAL_TEMPLATE_ROOT` 仅 S99 进程级读取，S102 不硬编码本机路径、不读原件。
+- 暗标与备注分离：bid 模式无 notesSlide 且不含哨兵；presentation 写入 `notes` 哨兵（`check_notes_separation`）；`identity_leak` 身份字段在 S101 侧拒绝渲染，S102 侧真实路径形态 token 定位到页。
+- 缺图注入：第一项 figures 加 `required=True` 后同时检出 `figure_missing_asset` 与 `figure_number_duplicate`。
+- 页序注入：真调换第 2/3 页后 `check_cross_format` 给出 `title_mismatch` 落页；实名注入检出 `figure_identity_leak`；排程越界在 `validate_bound_plan` 与 `render_page_typ` 双检出；宽表 20 列由 S101 `table_too_wide` 显式拒绝。
+- profile v1：合法值 ok；缺 `margin/grid` 只进 degraded 不报错；`version≠1`、颜色非 `#RRGGBB`、单位非 pt、负边距、4:3 画布报错。`canvas` 缺失同时 errors+degraded，双标已在脚本说明。
+- 150 页压力：串行单实例真实 Typst 编译 150 页计划，PdfReader 页数 150，日志在 `qa-report.json` 的 `stress150`（`mode=serial_low_load_single_instance_real_compile`，elapsed 约 0.6s 量级）。此为整本编译页数检查，非字符串渲染列表。
+- 缩略图：`thumbnails/page-001.png` 至 `page-019.png`（pypdfium2）已生成，异常页定位看 `qa-report.json` 的 `cross_format.issues`。
+
+## 联测发现（归属他支，不在本支修复）
+
+- S101 `inspect_visual_pptx` 目录回读对账：多目录页时行序重置（`row_idx` 未跨页累计）导致 `toc_page_mismatch` 误报。整合副本内最小修复（全局行计数）后联测全绿；主线修复待 S101 本支提交，S102 不改他组文件。
+- S101 `_render_toc` 标题查图分支：`toc_page_map` 键为 page_id，标题查图恒 None 走锚点分支，实际渲染正确；回读行序问题见上。
 
 ## 待核（不冒充完成）
 
-- S100/S101 落盘后切公开适配器：`render_main_typ/render_page_typ(profile=...)` 与 `interchange.visual_pptx.write_visual_pptx(pages,output_path,profile=None,asset_root=None,mode='bid')`，复跑双格式并补 `mode='presentation'` 述标备注与 bid 分离负例、暗标真实路径/文件名泄漏负例。
 - 人工逐页视觉签认 pending 单列，机器预筛不替代人工。
-- 遮挡为结构近似（图片张数/表格列数），非像素级遮挡检测；像素级逐页签认待人工。
+- 遮挡为结构近似（形状越界/图片-文本重叠几何），非像素级遮挡检测；像素级逐页签认待人工。
+- S101 目录回读行序修复合入后，仓外默认输出需以修复版适配器复跑确认几何仍清零。
