@@ -465,6 +465,32 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
                     "message": "实际页面尺寸与配置不一致，页面文件可能覆盖了 #set page",
                 }
             )
+        # O1：profile 降级/未生效须进入报告可见（下游不得静默降级通过）。
+        _rp_report = config.get("_profile_resolved")
+        _profile_degraded = list(config.get("_profile_degraded") or [])
+        _profile_not_applied = (
+            list(_rp_report.get("_not_applied_fields") or [])
+            if isinstance(_rp_report, dict)
+            else []
+        )
+        if _profile_degraded:
+            issues.append(
+                {
+                    "code": "profile_degraded",
+                    "severity": "warning",
+                    "fields": _profile_degraded,
+                    "message": f"样式 profile 缺项降级（字段：{', '.join(_profile_degraded)}），几何以默认口径补齐，见报告 profile_degraded",
+                }
+            )
+        if _profile_not_applied:
+            issues.append(
+                {
+                    "code": "profile_not_applied",
+                    "severity": "warning",
+                    "fields": _profile_not_applied,
+                    "message": f"样式 profile 部分字段仅校验未生效：{'；'.join(_profile_not_applied)}",
+                }
+            )
         blockers = any(i["severity"] == "error" for i in issues)
 
         pdf_sha256 = None
@@ -486,6 +512,11 @@ def build_visual(project_dir: Path, compile_pdf: bool = True) -> dict:
             "page_index": page_index,
             "issues": issues,
             "blockers": blockers,
+            "profile_degraded": _profile_degraded,
+            "profile_not_applied": _profile_not_applied,
+            "profile_source": (
+                _rp_report.get("_source") if isinstance(_rp_report, dict) else None
+            ),
         }
         atomic_write_json(root / "build" / "visual" / "report.json", report)
         atomic_write_json(root / "build" / "visual" / "page-index.json", page_index)

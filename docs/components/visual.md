@@ -196,7 +196,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 
 #### V16 `tb-wide-table(kicker, title, header, rows)` — PT-08 宽表页
 
-与 V15 同签名（等分列，间距略小 12pt），差异为续页能力（S100 后 R-V4 已闭合）：`table.header(repeat: true)` 重复表头；编排层传 `rows_per_page` 时显式分片、续片标题加「（续）」。列多时每列仍按列数自然等分、列宽以实际渲染为准。示例：测试合成调用（设备清单 4 列）+ `tests/test_s100_visual_layout.py` 续页用例。
+与 V15 同签名（等分列，间距略小 12pt），差异为续页能力（S100 后 R-V4 已闭合，复核 B1 修正后）：`table.header(repeat: true)` 重复表头；编排层传 `rows_per_page` 时显式分片，**每片独立物理页**（片间 `#pagebreak()`）、续片标题加「（续）」，编译后物理页数等于片数，不靠 Typst 被动续流。单包装长表（不分片）超单页时仍由 Typst 续流、靠 `repeat: true` 重复表头（见 `test_wide_table_single_wrapper_passive_overflow_repeats_header`）。列多时每列仍按列数自然等分、列宽以实际渲染为准。示例：测试合成调用（设备清单 4 列）+ `tests/test_s100_visual_layout.py` 分片页数断言用例。
 
 #### V17 `tb-timeline(kicker, title, rows)` — PT-07/11 时间线表
 
@@ -364,10 +364,15 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 样式 profile v1（S100）：`typesetting/album.py:resolve_visual_profile` 为
 契约入口，`render_main_typ/render_page_typ` 均有 `profile=None` 关键字。
 合法 profile（`version=1`、pt 单位、六位色值、非空字体数组、正画布、
-非负边距/留白、正列数）覆盖画布/边距/字体/主题色且几何可验证；缺项
-显式降级并在入口注释与报告标注，不猜默认静默通过；非法值报错。
-`profile=None` 保持 31 版式/5 主题既有默认路径不变。旧顶层标量键
-（`width_cm` 等）与 v1 `canvas/margin/fonts` 并存时标量显式值优先。
+非负边距/留白、正列数）覆盖画布/四边距/主题色/标题与正文字体且几何
+可验证（复核 O2 修正后：四边距经 `tb-visual-page` 四元组生效、title
+字体经 `tb-title font:` 参数生效）；缺项显式降级并在入口注释与
+`report.json` 的 `profile_degraded`/`profile_not_applied` 及 warning
+issue 中可见（O1 修正后），不猜默认静默通过；非法值报错。
+`grid.columns/gutter` 当前仅校验未生效，报告与入口注释显式标注，
+几何以其余生效字段为准。`profile=None` 保持 31 版式/5 主题既有默认
+路径不变。旧顶层标量键（`width_cm` 等）与 v1 `canvas/margin/fonts`
+并存时标量显式值优先。
 
 ## 8. 编译前后对照（S100，基线 d886994）
 
@@ -382,7 +387,7 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 | gantt/metric 越界 | 钳制画成合法图 | `panic` 命名组件并给出越界行值 | 同上 gantt/metric 用例 |
 | cycle 无尾行说明 | 写死尾行冒充循环 | 缺 `cycle-note` 时 `panic` | 同上 cycle 用例 |
 | 多图超限 | 纵向溢出续流增页 | 超上限（gallery>4、contact>6）`panic` 报错 | 同上 gallery/contact 用例 |
-| 宽表续页 | 单页 table 被动续流丢表头 | 重复表头 + 编排分片续片加「（续）」 | `test_wide_table_*` 两用例 |
+| 宽表续页 | 单页 table 被动续流丢表头 | 重复表头 + 编排分片每片独立物理页、续片加「（续）」，页数断言等于片数（B1 修正后） | `test_wide_table_*` 三用例 |
 | 大图裁切焦点 | 无封装，含糊留白 | `cover`+焦点显式透传、图注写明；非法 fit/focus 报错 | `test_bigimage_cover_focus_*` |
 | 大图图注来源 | 手工拼接可为空行 | 图号/题名/来源三段；缺来源显式标注「来源未登记」 | `test_bigimage_caption_*` |
 | 最小示例 | 7 页 960×540 | 默认仍 7 页不变；第八页 profile 对照页可选启用为 8 页 | `test_minimal_example_*` |

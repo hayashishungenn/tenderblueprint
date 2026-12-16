@@ -229,11 +229,65 @@ def test_wide_table_explicit_sharding_with_continuation_title() -> None:
     typ = render_page_typ(page)
     assert "（续）" in typ
     assert typ.count("#tb-wide-table(") == 3
+    # B1：每片独立物理页（片间 #pagebreak()），物理页数等于片数，
+    # 不以同页竖排被动续流冒充续页。
+    assert typ.count("#pagebreak()") == 2
     assert "表头" not in typ  # 标题不冒充表头；重复表头在模板层
 
 
 @pytest.mark.skipif(TYPST is None, reason="需要 typst")
-def test_wide_table_continuation_pages_have_repeated_header(tmp_path: Path) -> None:
+def test_wide_table_sharded_pages_each_have_title_and_header(tmp_path: Path) -> None:
+    """B1 编译后断言：9 行×rows_per_page=3 编译为 3 物理页，每页含标题（含续）
+    与表头；第二页起标题带「（续）」，表头每页重复。"""
+    from pypdf import PdfReader
+
+    page = {
+        "page_id": "wide-shard-01",
+        "kind": "table",
+        "title": "生肖设备清单续页验证",
+        "kicker": "宽表",
+        "header": ["列一填充", "列二填充"],
+        "rows": [[f"行{i}填充", f"说明{i}填充"] for i in range(9)],
+        "rows_per_page": 3,
+    }
+    page_typ = render_page_typ(page)
+    # 与真实生成同构：页面文件位于 pages/（导入 ../layouts.typ），
+    # 入口在工程根逐页包装；分片 3 片须为 3 物理页。
+    work = tmp_path / "wide_shard"
+    work.mkdir(parents=True, exist_ok=True)
+    for fname in ("base.typ", "layouts.typ"):
+        shutil.copyfile(REPO / "templates" / "visual" / fname, work / fname)
+    shutil.copyfile(REPO / "templates" / "visual" / "themes" / "engineering.typ", work / "theme.typ")
+    (work / "pages").mkdir(exist_ok=True)
+    (work / "pages" / "01.typ").write_text(page_typ, encoding="utf-8")
+    (work / "main.typ").write_text(
+        '#import "base.typ": tb-visual-page\n'
+        '#tb-visual-page(width: 33.867, height: 19.05, margin: 1.2)[\n'
+        '#include "pages/01.typ"\n]',
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [TYPST, "compile", str(work / "main.typ"), str(work / "main.pdf")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+    )
+    assert proc.returncode == 0, proc.stderr
+    reader = PdfReader(str(tmp_path / "wide_shard" / "main.pdf"))
+    assert len(reader.pages) == 3, "分片物理页数须等于片数（每片独立物理页）"
+    page_texts = [(p.extract_text() or "") for p in reader.pages]
+    for idx, text in enumerate(page_texts):
+        assert "列一填充" in text, f"第 {idx+1} 页缺重复表头"
+        assert "生肖设备" in text, f"第 {idx+1} 页缺标题"
+    assert "（续）" in page_texts[1] and "（续）" in page_texts[2]
+
+
+@pytest.mark.skipif(TYPST is None, reason="需要 typst")
+def test_wide_table_single_wrapper_passive_overflow_repeats_header(tmp_path: Path) -> None:
+    """单包装 30 行被动续流时模板 repeat 表头仍重复（与分片续页无关，
+    命名与实现一致：单包装长表靠模板重复表头，不靠编排分片）。"""
     rows = ",\n".join(f"([行{i}], [说明{i}])" for i in range(30))
     header = "([列一填充], [列二填充])"
     page1 = (
@@ -400,3 +454,54 @@ def test_profile_nondefault_canvas_geometry(tmp_path: Path) -> None:
     assert abs(report["page_size_pt"][0] - 1280.0) <= 2.0
     assert abs(report["page_size_pt"][1] - 720.0) <= 2.0
     assert "#123456" in (tmp_path / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
+    # O1/O2：合法全字段无降级；grid 仅校验未生效须在报告显式标注。
+    assert report["profile_degraded"] == []
+    assert any("grid" in f for f in report["profile_not_applied"])
+    assert any(i["code"] == "profile_not_applied" for i in report["issues"])
+
+
+@pytest.mark.skipif(TYPST is None, reason="需要 typst")
+def test_profile_report_shows_degradation(tmp_path: Path) -> None:
+    """O1：仅给 colors 的 profile 时 report.json 含降级字段与 warning，
+    不再静默降级通过（issues 非空、profile_degraded 可见）。"""
+    from tenderblueprint.typesetting.visual import build_visual
+
+    init_project(tmp_path, name="降级报告测试")
+    (tmp_path / "pages").mkdir(exist_ok=True)
+    (tmp_path / "pages" / "01.typ").write_text(
+        '#import "../layouts.typ": *\n#tb-kpi([01 / 指标], [关键指标], (("1", "测试"),))',
+        encoding="utf-8",
+    )
+    _write_json(
+        tmp_path / "data" / "visual_config.json",
+        {
+            "title": "降级报告测试",
+            "profile": {
+                "version": 1,
+                "colors": {"primary": "#123456", "text": "#223344", "background": "#FFFFFF"},
+            },
+            "pages": [{"id": "1", "title": "指标", "path": "pages/01.typ"}],
+        },
+    )
+    report = build_visual(tmp_path)
+    assert set(report["profile_degraded"]) == {"canvas", "margin", "fonts", "grid"}
+    assert report["profile_source"] == "profile_degraded"
+    assert any(i["code"] == "profile_degraded" and i["severity"] == "warning" for i in report["issues"])
+    on_disk = json.loads((tmp_path / "build" / "visual" / "report.json").read_text(encoding="utf-8"))
+    assert on_disk["profile_degraded"] == report["profile_degraded"]
+
+
+def test_profile_four_margins_applied_in_wrapper() -> None:
+    """O2：四边距经四元组进入 tb-visual-page 包装, 不再仅 left 生效。"""
+    profile = _valid_profile()
+    profile["margin"] = {"top": 10, "right": 200, "bottom": 10, "left": 10}
+    main = render_main_typ(
+        [{"page_id": "cover", "file": "01-cover.typ"}], profile=profile,
+    )
+    # 200pt right 边距换算后须出现在 margin 四元组中（不再被忽略）。
+    assert "7.0556" in main or "7.055" in main
+    assert "margin: (" in main
+    # grid 未生效须显式标注（入口注释 + 解析结果）。
+    resolved = resolve_visual_profile(profile)
+    assert any("grid" in f for f in resolved["_not_applied_fields"])
+    assert "未生效字段" in main

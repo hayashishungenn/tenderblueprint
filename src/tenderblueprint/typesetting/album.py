@@ -244,6 +244,13 @@ def resolve_visual_profile(profile: dict | None) -> dict:
 
     resolved["_degraded_fields"] = degraded
     resolved["_source"] = "profile" if not degraded else "profile_degraded"
+    # O2 未生效标注：grid 列数/留白当前仅校验未进入布局；其余字段（画布/
+    # 四边距/主题色/标题与正文字体）自 S100 修正后真正生效。四边距经
+    # tb-visual-page 四元组、title 字体经 tb-title font 参数生效。
+    not_applied: list[str] = []
+    if "grid" not in degraded and "grid" in profile:
+        not_applied.append("grid（仅校验未生效，列数/留白不改变网格布局）")
+    resolved["_not_applied_fields"] = not_applied
     return resolved
 
 
@@ -411,8 +418,10 @@ def render_page_typ(page: dict, *, profile: dict | None = None) -> str:
         rows = list(page.get("rows") or [])
         # R2.5.25：单元素数组补尾逗号（Typst 单元素须 (x,) 才是 array）。
         rows_typ = "(" + ", ".join(_content_tuple(list(r)) for r in rows) + ("," if len(rows) == 1 else "") + ")"
-        # 宽表续页：长表在编排层按行显式分片，不靠 Typst 被动续流丢表头；
-        # 每片标题带「（续）」并重复表头（模板 table.header(repeat: true)）。
+        # 宽表续页（B1 修正）：长表在编排层按行显式分片，每片独立物理页
+        # （片间 #pagebreak()）、续片标题带「（续）」、每片重复表头
+        # （模板 table.header(repeat: true)）。物理页数等于片数，不靠
+        # Typst 被动续流丢标题/表头；一页一包装口径下目录页码不漂移。
         per_page = page.get("rows_per_page")
         if per_page is not None:
             if isinstance(per_page, bool) or not isinstance(per_page, int) or per_page <= 0:
@@ -420,6 +429,8 @@ def render_page_typ(page: dict, *, profile: dict | None = None) -> str:
             if len(rows) > per_page:
                 chunks = [rows[i : i + per_page] for i in range(0, len(rows), per_page)]
                 for part_index, chunk in enumerate(chunks):
+                    if part_index > 0:
+                        lines.append("#pagebreak()")
                     chunk_typ = "(" + ", ".join(_content_tuple(list(r)) for r in chunk) + ("," if len(chunk) == 1 else "") + ")"
                     title_text = str(page.get('title', ''))
                     if part_index > 0:
@@ -432,7 +443,6 @@ def render_page_typ(page: dict, *, profile: dict | None = None) -> str:
                         f"  {chunk_typ},\n"
                         ")"
                     )
-                    lines.append("#v(10pt)")
                 lines.extend(_note_typst(str(page.get("note") or "")))
             else:
                 lines.append(
@@ -625,8 +635,14 @@ def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float |
         )
         lines.append(
             f"// 画布 {resolved['canvas']['width']}x{resolved['canvas']['height']}pt；"
-            f"正文字体回退：{'、'.join(body_fonts)}。"
+            f"正文字体回退：{'、'.join(body_fonts)}；"
+            f"标题字体回退：{'、'.join(resolved['fonts']['title'])}。"
         )
+        _not_applied = resolved.get("_not_applied_fields") or []
+        if _not_applied:
+            lines.append(
+                f"// 未生效字段（仅校验，几何以其余生效字段为准）：{'；'.join(_not_applied)}。"
+            )
     lines.extend(
         [
             "",
@@ -642,15 +658,31 @@ def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float |
             "",
         ]
     )
+    # O2：profile 四边距经四元组真正生效（tb-visual-page 支持数组 margin）；
+    # 显式 margin_cm 参数优先时保持单数值口径。
+    if profile is not None and margin_cm is None:
+        _m = resolved["margin"]
+        margin_typ = (
+            f"({_m['top'] * _CM_PER_PT:.4f}, {_m['right'] * _CM_PER_PT:.4f}, "
+            f"{_m['bottom'] * _CM_PER_PT:.4f}, {_m['left'] * _CM_PER_PT:.4f})"
+        )
+    else:
+        margin_typ = str(page_m)
+    title_fonts = resolved["fonts"]["title"] if profile is not None else None
+    title_font_typ = (
+        "(" + ", ".join(_string(f) for f in title_fonts) + ")" if title_fonts else "none"
+    )
     for page in pages:
         slug = slugify(str(page.get("page_id") or "page"))
         fname = str(page.get("file") or f"{slug}.typ")
         # R2.5.25：fname 禁止路径遍历（相对 pages/ 的单文件名）。
         if "/" in fname or "\\" in fname or fname in (".", "..") or ".." in fname.split("/"):
             raise ValueError(f"页面文件名不得含路径穿越: {fname!r}")
+        # 默认路径不输出 title-font（保持 S24 再生逐字不变）；profile 时输出。
+        _tf_suffix = f', title-font: {title_font_typ}' if profile is not None else ''
         lines.append(
             f'#tb-visual-page(width: {page_w}, height: {page_h}, '
-            f'margin: {page_m}, number: "1")[ '
+            f'margin: {margin_typ}, number: "1"{_tf_suffix})[ '
         )
         lines.append(f'  #metadata({_string(str(page.get("page_id", slug)))}) <pg-{slug}>')
         lines.append(f'  #include {_string("pages/" + fname)}')
