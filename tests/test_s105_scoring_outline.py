@@ -227,6 +227,27 @@ def test_conflicting_score_and_out_of_range_blocked():
     assert "score_out_of_range" in _codes(outline2)
 
 
+def test_unlocated_blocks_outline_ready():
+    # 反例E 收口：unlocated 正文节点不得 outline_ready（seq=null 且 ready=false）
+    rec = _scoring_req("req-a", "crit-a")
+    crits = _criteria("crit-a")
+    crits[0]["location_status"] = "unlocated"
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=crits)
+    assert outline["summary"]["unlocated"] == 1
+    assert outline["summary"]["outline_ready"] is False
+
+
+def test_split_digests_independent():
+    # 反例B/G：requirements 与 scoring 双摘要独立，重算后单类变化只变对应摘要
+    base = build_scoring_outline({"requirements": [_scoring_req("req-a", "crit-a")]},
+                                 criteria_items=_criteria("crit-a"))
+    changed_score = build_scoring_outline({"requirements": [_scoring_req("req-a", "crit-a", score_value=99)]},
+                                          criteria_items=_criteria("crit-a"))
+    assert changed_score["digests"]["scoring"] != base["digests"]["scoring"]
+    assert changed_score["digests"]["requirements"] == base["digests"]["requirements"]
+    assert changed_score["input_digest"] != base["input_digest"]
+
+
 def test_chapter_source_and_unlocated_seq():
     rec = _scoring_req("req-a", "crit-a")
     crits = _criteria("crit-a")

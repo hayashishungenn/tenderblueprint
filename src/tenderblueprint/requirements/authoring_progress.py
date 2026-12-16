@@ -103,6 +103,8 @@ class AuthoringProgressError(RuntimeError):
 def _blank_step(name: str) -> dict:
     return {
         "step": name,
+        "stage": STEP_STAGE_MAP.get(name, ""),
+        "skill_step": SKILL_STEP_MAP.get(name, ""),
         "status": "pending_review",
         "reviewer": "",
         "reviewed_at": None,

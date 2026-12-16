@@ -246,6 +246,63 @@ def _input_digest(
     return _json_digest(materials)
 
 
+def _split_digests(
+    *,
+    req_rows: list[dict],
+    criteria_items: list[dict] | None,
+    matrix_report: dict | None,
+    pending_diff: object = None,
+    combined: str = "",
+) -> dict:
+    """双摘要分列（requirements 类 / scoring 类），与 skill DIGEST_CATEGORIES 同粒度。
+
+    requirements 摘要只绑有效组要求状态与章序；scoring 摘要只绑评分登记、
+    分值与矩阵清单。combined 保持现行单摘要消费面（fail-closed 全失效），
+    双摘要供类别级局部失效对账（requirements 变不误失效 scoring 专属步之外的确认）。
+    """
+    req_materials = [
+        {
+            "req_id": row["req_id"],
+            "state": row["state"],
+            "class": row["rec"].get("class") or row["rec"].get("legacy_category") or "",
+            "criterion_refs": sorted(_as_str_list(row["rec"].get("criterion_refs"))),
+            "target_section": str(row["rec"].get("target_section") or ""),
+            "chapters": _as_str_list(row["rec"].get("chapters") or row["rec"].get("chapter_ids")),
+            "superseded_by": str(row["rec"].get("superseded_by") or ""),
+            "deleted_by_addendum": str(row["rec"].get("deleted_by_addendum") or ""),
+            "pending_diff": copy.deepcopy(pending_diff) if isinstance(pending_diff, dict) else pending_diff,
+        }
+        for row in req_rows
+    ]
+    scoring_materials = {
+        "criteria": None if criteria_items is None else [
+            {
+                "criterion_id": str(c.get("criterion_id") or ""),
+                "max_score": c.get("max_score"),
+                "status": str(c.get("status") or ""),
+                "chapter_id": str(c.get("chapter_id") or ""),
+                "chapter_ids": _as_str_list(c.get("chapter_ids")),
+                "location_status": str(c.get("location_status") or ""),
+            }
+            for c in criteria_items
+        ],
+        "matrix_input_sha256": (matrix_report or {}).get("input_sha256"),
+        "score_values": [
+            {
+                "req_id": row["req_id"],
+                "score_value": row["rec"].get("score_value"),
+                "score_range": row["rec"].get("score_range"),
+            }
+            for row in req_rows
+        ],
+    }
+    return {
+        "requirements": _json_digest(req_materials),
+        "scoring": _json_digest(scoring_materials),
+        "combined": combined,
+    }
+
+
 def build_scoring_outline(
     effective_report: dict | None,
     *,
@@ -625,6 +682,8 @@ def build_scoring_outline(
         rec.pop("_outline_state", None)
 
     errors = sum(1 for i in issues if i["severity"] == "error")
+    located = sum(1 for n in nodes if n.get("location_status") == "located")
+    unlocated = sum(1 for n in nodes if n.get("location_status") == "unlocated")
     summary = {
         "total": len(nodes) + len(void_nodes),
         "body": len(nodes),
@@ -635,19 +694,28 @@ def build_scoring_outline(
         "superseded": counts["superseded"],
         "missing_requirement": counts["missing_requirement"],
         "unverified": counts["unverified"],
+        "located": located,
+        "unlocated": unlocated,
         "errors": errors,
         "warnings": len(issues) - errors,
-        "outline_ready": errors == 0 and counts["effective"] > 0,
+        # 就绪须含定位：任一正文节点 unlocated 不得 outline_ready
+        "outline_ready": errors == 0 and counts["effective"] > 0 and unlocated == 0,
     }
     pending_diff = report.get("pending_diff")
     downstream_stale = bool(pending_diff) or errors > 0
+    combined = _input_digest(
+        req_rows=req_rows, criteria_items=criteria_items,
+        matrix_report=matrix_report, pending_diff=pending_diff,
+    )
     return {
         "format": "tenderblueprint-scoring-outline",
         "generated_at": utc_now(),
         "project_id": str(report.get("project_id") or ""),
-        "input_digest": _input_digest(
+        "input_digest": combined,
+        "digests": _split_digests(
             req_rows=req_rows, criteria_items=criteria_items,
             matrix_report=matrix_report, pending_diff=pending_diff,
+            combined=combined,
         ),
         "nodes": nodes,
         "void_nodes": void_nodes,
