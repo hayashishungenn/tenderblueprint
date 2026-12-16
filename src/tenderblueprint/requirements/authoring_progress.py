@@ -35,6 +35,7 @@ import json
 from pathlib import Path
 
 from ..contracts import REVIEW_STATUSES, is_known
+from ..skill.state import STEPS as SKILL_STEPS
 from ..workflow.state import STAGES as WORKFLOW_STAGES
 from ..workflow.state import ProjectLock, atomic_write_json, utc_now
 from .addendum import _replay_lock
@@ -70,6 +71,22 @@ STEP_STAGE_MAP = {
 }
 assert set(STEP_STAGE_MAP.values()) <= set(WORKFLOW_STAGES), "子步映射须落在 STAGES 内"
 assert set(STEP_STAGE_MAP) == set(STEPS), "映射须覆盖全部子步"
+
+# 既有 Skill 一句话八步映射（只读对账，不替换上行九步确认语义；待复核裁决是否切换）：
+# scoring_outline 为 outline_and_length 子产物，其余子步按语义归位。
+SKILL_STEP_MAP = {
+    "ingest": "input_registration",
+    "parse": "effective_requirements",
+    "baseline": "effective_requirements",
+    "scoring_outline": "outline_and_length",
+    "risk_ledger": "standard_check",
+    "draft_chapters": "content_and_figures",
+    "merge": "compile_review",
+    "quality_review": "compile_review",
+    "typeset": "delivery_record",
+}
+assert set(SKILL_STEP_MAP.values()) <= set(SKILL_STEPS), "Skill 映射须落在既有八步内"
+assert set(SKILL_STEP_MAP) == set(STEPS), "Skill 映射须覆盖全部子步"
 
 _DOWNSTREAM = {
     name: STEPS[i + 1:] for i, name in enumerate(STEPS)

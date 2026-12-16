@@ -190,17 +190,20 @@ def _effective_chapter_list(linked: list[dict]) -> list[str]:
     return seen
 
 
-def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> str:
-    """章标签真源：有效要求 > criteria 登记（补缺）> 矩阵 target（回退）。"""
+def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> tuple[str, str]:
+    """章标签真源：有效要求 > criteria 登记（补缺）> 矩阵 target（回退）。
+
+    返回 (标签, chapter_source)；来源逐节点留痕供章序反例定位。
+    """
     effective_label = _effective_chapter(linked)
     if effective_label:
-        return effective_label
+        return effective_label, "effective"
     registered = _registered_chapter(crit)
     if registered:
-        return registered
+        return registered, "registry"
     if matrix_row and str(matrix_row.get("target") or "").strip():
-        return str(matrix_row["target"]).strip()
-    return ""
+        return str(matrix_row["target"]).strip(), "matrix"
+    return "", "missing"
 
 
 def _input_digest(
@@ -438,7 +441,16 @@ def build_scoring_outline(
 
         baseline_rec = _pick_baseline_req(linked)
         basis = _basis_of(baseline_rec) if baseline_rec else None
-        chapter_id = _chapter_label(crit, linked, matrix_rows.get(cid))
+        chapter_id, chapter_source = _chapter_label(crit, linked, matrix_rows.get(cid))
+        location_status = str(crit.get("location_status") or "")
+        # 未定位节点不编造序号：location_status=unlocated 时 seq 置空
+        if location_status == "unlocated" and state == "effective":
+            node_seq = None
+            issues.append(_issue(
+                "criterion_without_basis", "error",
+                f"评分项 {cid} location_status=unlocated，位置待核不编造 chapter_seq",
+                criterion_id=cid,
+            ))
         registered_chapter = _registered_chapter(crit)
         effective_chapter = _effective_chapter(linked)
         if registered_chapter and effective_chapter and registered_chapter != effective_chapter:
@@ -496,6 +508,9 @@ def build_scoring_outline(
             "title": title,
             "chapter_id": chapter_id,
             "chapter_seq": node_seq,
+            "chapter_source": chapter_source,
+            "location_status": location_status,
+            "excluded_from_denominator": state != "effective",
             "secondary_chapter_refs": secondary_refs,
             "state": state,
             "criterion_status": str(crit.get("status") or ""),

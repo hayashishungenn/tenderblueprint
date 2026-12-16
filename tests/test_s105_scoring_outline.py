@@ -227,6 +227,26 @@ def test_conflicting_score_and_out_of_range_blocked():
     assert "score_out_of_range" in _codes(outline2)
 
 
+def test_chapter_source_and_unlocated_seq():
+    rec = _scoring_req("req-a", "crit-a")
+    crits = _criteria("crit-a")
+    crits[0]["location_status"] = "unlocated"
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=crits)
+    node = outline["nodes"][0]
+    assert node["chapter_source"] == "registry"
+    assert node["chapter_seq"] is None
+    assert node["excluded_from_denominator"] is False
+
+
+def test_void_excluded_from_denominator_flag():
+    frozen = _scoring_req("req-a", "crit-a")
+    frozen["frozen"] = True
+    frozen["effective"] = False
+    outline = build_scoring_outline({"requirements": [], "frozen": [frozen]},
+                                    criteria_items=_criteria("crit-a"))
+    assert outline["void_nodes"][0]["excluded_from_denominator"] is True
+
+
 def test_steps_and_stage_map_pinned():
     from tenderblueprint.requirements.authoring_progress import STEP_STAGE_MAP, STEPS
     from tenderblueprint.workflow.state import STAGES as WF_STAGES
