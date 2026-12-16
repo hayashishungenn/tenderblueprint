@@ -183,6 +183,24 @@ def test_custom_thresholds_and_invalid() -> None:
         evaluate_index(idx, [], mrr_threshold=-0.1)
 
 
+def test_passed_includes_forbidden_and_nosolution_adoption() -> None:
+    # 禁用采纳：top 命中 forbidden → passed=false（与 --strict 同 verdict）
+    idx = _StubIndex([_hit("a")])
+    report = evaluate_index(idx, [
+        {"id": "q1", "text": "t", "relevant": ["z"], "forbidden": ["a"]},
+    ], limit=5, hit_threshold=0.0, recall_threshold=0.0, mrr_threshold=0.0)
+    assert report["forbidden_adopted_count"] == 1
+    assert report["passed"] is False
+    assert "forbidden_adopted_present:1" in report["failures"]
+    # 无解误采纳：relevant 为空但 top 被采纳 → passed=false
+    report2 = evaluate_index(idx, [
+        {"id": "q2", "text": "t", "relevant": []},
+    ], limit=5, hit_threshold=0.0, recall_threshold=0.0, mrr_threshold=0.0)
+    assert report2["nosolution_misadopted_count"] == 1
+    assert report2["passed"] is False
+    assert "nosolution_misadopted_present:1" in report2["failures"]
+
+
 def test_existing_keys_semantics_unchanged(tmp_path: Path) -> None:
     idx = _corpus(tmp_path)
     report = evaluate_index(idx, [

@@ -1433,8 +1433,11 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
     ``limit`` 外未命中计 0）、``annotated_count``/``unannotated_count``、
     ``thresholds``/``threshold_met``/``passed``/``failures``。未标注查询
     不计入任何指标且使 ``passed=false``；无可解标注时指标为 ``None`` 且
-    ``passed=false``，不静默放行。每条查询的 ``evidence`` 保留命中段的
-    来源引用（source_id/摘要/章路径/页码段号）。逐条 ``hit_at_k`` 与汇总
+    ``passed=false``，不静默放行；禁用材料被采纳或无解查询被误采纳同样
+    使 ``passed=false``（与 ``scripts/retrieval_eval.py --strict`` 同一
+    verdict，S107 接线须保留三阈值而非仅读 ``target_hit_at_k``）。每条查询的
+    ``evidence`` 保留命中段的来源引用（source_id/摘要/章路径/页码段号）。
+    逐条 ``hit_at_k`` 与汇总
     同口径：首相关名次超出 ``limit`` 记未命中（真实索引结果已按 limit
     截断，此改动只影响替身/未截断输入）。
     """
@@ -1592,6 +1595,13 @@ def evaluate_index(index: RetrievalIndex, queries: list[dict], *, limit: int = 5
         failures.append(f"recall_at_k_below_threshold:{recall_rate}<{recall_threshold}")
     if mrr_rate is None or mrr_rate < mrr_threshold:
         failures.append(f"mrr_below_threshold:{mrr_rate}<{mrr_threshold}")
+    # 门禁与 scripts/retrieval_eval.py --strict 统一 verdict：禁用材料被采纳
+    # 或无解查询被误采纳时同样判失败，不再出现 passed=true 而 --strict 退出 1。
+    # 无标注查询不计 forbidden/nosolution（既有口径），此处仅在有标注时纳入。
+    if any_annotated and forbidden_adopted > 0:
+        failures.append(f"forbidden_adopted_present:{forbidden_adopted}")
+    if any_annotated and nosolution_misadopted > 0:
+        failures.append(f"nosolution_misadopted_present:{nosolution_misadopted}")
     passed = not failures
     cat_report = {
         name: {"count": info["count"], "types": sorted(info["types"])}
