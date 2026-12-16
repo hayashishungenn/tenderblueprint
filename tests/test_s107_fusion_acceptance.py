@@ -56,6 +56,7 @@ def test_baseline_seed_is_synthetic_and_complete() -> None:
     assert {c["id"] for c in baseline["counterexamples"]} == {
         "CE-ADD-01", "CE-ORDER-01", "CE-COMMIT-01",
         "CE-MAT-01", "CE-LEAK-01", "CE-RETR-01",
+        "CE-ALIAS-01", "CE-REORDER-01",
     }
     assert baseline["commitments"]["duration_calendar_days"] == 150
     assert baseline["commitments"]["duration_old_calendar_days"] == 180
@@ -85,6 +86,9 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
     assert residue["old_in_effective_reqs"] == []
     assert residue["old_req_superseded_by"] == approved["new_req_id"]
     assert checks["materials"]["all_match"] is True
+    assert checks["alias_units"]["all_match"] is True
+    assert [r["verdict"] for r in checks["alias_units"]["rows"]] == [
+        "conflict", "conflict", "consistent_after_conversion", "conflict", "unknown_unit"]
     assert checks["retrieval"]["q_hit"] is True
     assert checks["retrieval"]["q_misrecall_hit"] is False
     # 接口可用性按环境自适应：基线环境四支未合入须显式 unavailable，

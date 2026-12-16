@@ -213,8 +213,14 @@
       {"id": "q-unlabeled", "text": "进度计划 峰值", "relevant_segment_ids": []}
     ]
   },
+  "units": {
+    "known": ["工作日", "日历天", "天", "自然日", "日历日", "人", "人次", "分", "m2", "㎡", "万m2", "m3", "km", "m", "台班"],
+    "note": "量纲字典合成登记；字典外单位（如公顷）须拦截为 unknown_unit，不得静默放行。工作日与日历天分域：同数值跨域不得直接判一致，面积须按万m2→m2 换算后比对。"
+  },
   "counterexamples": [
     {"id": "CE-ADD-01", "domain": "补遗", "desc": "prepare 未 approve 时下游误用旧工期 180；approve 后须更新为 150 且旧矩阵哈希失效，删除项保留审计"},
+    {"id": "CE-ALIAS-01", "domain": "别名与单位", "desc": "同值异量纲（8工作日 vs 8人）、工作日/天别名混用、万m2与m2换算、m3与台班混用、字典外单位须逐项判定，不得因字面同值判一致或子串命中冒充同源"},
+    {"id": "CE-REORDER-01", "domain": "章序重排", "desc": "篡改 block-page-index 页码后旧矩阵 pdf_pages 须检出不一致并失效重算，旧哈希不得沿用"},
     {"id": "CE-ORDER-01", "domain": "章序", "desc": "章序错位或 block 页码与矩阵行不一致须被定位"},
     {"id": "CE-COMMIT-01", "domain": "承诺值", "desc": "无来源数字、单位混用（日历天与工作日直接相加）、工期自相矛盾、补遗旧值残留须逐项定位"},
     {"id": "CE-MAT-01", "domain": "缺材料", "desc": "过期证书不得计合格、他企业证书不得串用、缺件须 pending"},

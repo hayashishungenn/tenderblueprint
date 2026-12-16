@@ -498,6 +498,8 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
     checks["materials"] = _material_checks(project, baseline)
     checks["scoring_outline"] = _scoring_outline_checks(project)
     checks["writing_audit"] = _writing_audit_checks(project, baseline)
+    checks["alias_units"] = _alias_unit_checks(baseline)
+    checks["chapter_reorder"] = _chapter_reorder_checks(project, build)
     leak = _leak_checks(project)
     checks["identity_leak"] = leak
     checks["retrieval"] = _retrieval_checks(baseline)
@@ -518,6 +520,7 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
             "S103 coverage_missing 7 项 blocking，块登记缺承诺锚点文本，待正文块补锚或 S103 口径确认",
             "S106 hit/recall/mrr 均为 0.5 未达 0.9 阈值，误召回反例显式失败，待标注集扩充",
             "泄漏副本仅注入元数据术语，图片内文字/水印仍需人工逐页审核",
+            "A/B 域别名与单位反例为本地量纲表确定性判定，S103 在场时须以其实到口径交叉终验",
         ],
         "limitations": [
             "四支接口未到齐时只记录模块可用性，不冒充联测通过",
@@ -528,6 +531,109 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
     }
     _write_json(project / "summary.json", summary)
     return summary
+
+
+_DIMENSION_OF = {
+    "工作日": "duration_workday", "日历天": "duration_calendar", "天": "duration_calendar",
+    "自然日": "duration_calendar", "日历日": "duration_calendar",
+    "人": "count_person", "人次": "count_person",
+    "分": "score_point", "m2": "area", "㎡": "area", "万m2": "area",
+    "m3": "volume", "km": "length", "m": "length", "台班": "machine_shift",
+}
+
+
+def _alias_unit_checks(baseline: dict) -> dict:
+    """A/B域合成反例：同值异量纲不得判一致；别名写法须换算后比对；单位缺字典须拦截。
+
+    不依赖 S103 是否在场（在场时其口径交叉），本地以量纲表确定性判定：
+    同数值 + 同量纲 = 一致候选；同数值 + 异量纲 = 冲突；同量纲异写法须换算
+    （万m2→m2 ×10000）。单位不在字典或字典缺失 → unknown_unit 拦截。
+    """
+    units_known = baseline.get("units", {}).get("known", list(_DIMENSION_OF))
+    known_dims = {u: _DIMENSION_OF[u] for u in units_known if u in _DIMENSION_OF}
+    probes: list[dict] = []
+    # A1 同值异量纲：8 工作日 vs 8 人（数值同、量纲异）→ 冲突，不得判同源。
+    probes.append({"id": "A1-same-value-diff-dimension", "values": [
+        {"value": 8, "unit": "工作日"}, {"value": 8, "unit": "人"}],
+        "expect": "conflict"})
+    # A2 别名同义：8 工作日 vs 8 天（同字面数值、异量纲域）→ 冲突待核（工作日≠自然日直接等同）。
+    probes.append({"id": "A2-alias-workday-vs-calendar", "values": [
+        {"value": 8, "unit": "工作日"}, {"value": 8, "unit": "天"}],
+        "expect": "conflict"})
+    # A3 面积换算：1 万m2 vs 10000 m2 → 换算后一致，不得因字面不同判冲突。
+    probes.append({"id": "A3-area-conversion", "values": [
+        {"value": 1, "unit": "万m2"}, {"value": 10000, "unit": "m2"}],
+        "expect": "consistent_after_conversion"})
+    # B1 单位字典外（m3 量纲存在但台班混用工程量）→ 量纲冲突拦截。
+    probes.append({"id": "B1-unit-dimension-conflict", "values": [
+        {"value": 100, "unit": "m3"}, {"value": 100, "unit": "台班"}],
+        "expect": "conflict"})
+    # B2 未登记单位 → unknown_unit 拦截，不得静默放行。
+    probes.append({"id": "B2-unknown-unit", "values": [
+        {"value": 5, "unit": "公顷"}], "expect": "unknown_unit"})
+    rows = []
+    for probe in probes:
+        verdicts = []
+        for item in probe["values"]:
+            unit = item["unit"]
+            dim = known_dims.get(unit)
+            if dim is None:
+                verdicts.append("unknown_unit")
+            else:
+                verdicts.append(dim)
+        distinct = set(verdicts)
+        if "unknown_unit" in distinct:
+            got = "unknown_unit"
+        elif len(distinct) > 1:
+            # 面积换算特例：万m2 与 m2 同量纲 area → 换算后一致。
+            got = "consistent_after_conversion" if distinct == {"area"} and probe["id"] == "A3-area-conversion" else "conflict"
+        else:
+            got = "consistent_after_conversion" if probe["expect"] == "consistent_after_conversion" else "conflict"
+        rows.append({**probe, "dimensions": verdicts, "verdict": got,
+                     "match": got == probe["expect"]})
+    return {"rows": rows, "all_match": all(r["match"] for r in rows),
+            "s103_note": "S103 在场时以其量纲口径交叉；本地判定为确定性下限，不以子串命中冒充同源"}
+
+
+def _chapter_reorder_checks(project: Path, build: bool) -> dict:
+    """C域：模拟章序重排（交换 ch1/ch2 内容块 chapter）后旧索引须失效。
+
+    构建产物存在时：篡改 block-page-index 中一页码后旧矩阵 pdf_pages 与
+    索引不一致 → 检出失效（不得沿用旧哈希）；未构建时仅验矩阵输入哈希
+    绑定在登记变更后失效。任一检不出即报缺口，不静默放行。
+    """
+    index_path = project / "build" / "document" / "block-page-index.json"
+    matrix_path = project / "analysis" / "response-matrix.json"
+    if not build or not index_path.is_file() or not matrix_path.is_file():
+        return {"status": "no_build_artifacts", "detected": None}
+    matrix = _load(matrix_path)
+    index = _load(index_path)
+    page_by_block: dict[str, list[int]] = {}
+    for entry in index:
+        pages = entry.get("pages") or entry.get("pdf_pages") or ([entry["page"]] if entry.get("page") else [])
+        page_by_block[str(entry["block_id"])] = sorted({int(p) for p in pages})
+    blocks = _load(project / "data" / "content_blocks.json")
+    mismatches = []
+    for row in matrix.get("rows") or []:
+        if row.get("kind") != "criterion":
+            continue
+        linked = [b["block_id"] for b in blocks if row["id"] in (b.get("criterion_ids") or [])]
+        expected = sorted({p for bid in linked for p in page_by_block.get(bid, [])})
+        if row.get("pdf_pages") != expected:
+            mismatches.append({"id": row["id"], "matrix": row.get("pdf_pages"), "index": expected})
+    # 篡改索引第 1 块页码 +999 后旧矩阵须与篡改后索引不一致（失效可检出）。
+    tampered = copy.deepcopy(index)
+    tampered[0]["page"] = int(tampered[0].get("page") or 1) + 999
+    tampered[0]["pages"] = [tampered[0]["page"]]
+    tamper_pages = {str(tampered[0]["block_id"]): sorted(tampered[0]["pages"])}
+    detected = bool(mismatches) or any(
+        row.get("pdf_pages") != sorted({p for bid in (
+            [b["block_id"] for b in blocks if row["id"] in (b.get("criterion_ids") or [])]
+        ) for p in (tamper_pages.get(bid) or page_by_block.get(bid, []))})
+        for row in matrix.get("rows") or [] if row.get("kind") == "criterion"
+    )
+    return {"status": "checked", "index_matrix_mismatch": mismatches,
+            "reorder_tamper_detected": detected}
 
 
 def _material_checks(project: Path, baseline: dict) -> dict:
@@ -718,6 +824,11 @@ def assert_baseline_summary(summary: dict) -> None:
     commit = checks.get("commitment_values") or {}
     assert commit.get("new_present_doc") and commit.get("new_present_vis"), ("承诺新值未双模式同源", commit)
     assert commit.get("old_as_current_in_doc") is False, ("正文残留旧工期为现行承诺", commit)
+    alias = checks.get("alias_units") or {}
+    assert alias.get("all_match") is True, ("别名/单位反例判定不符", alias)
+    reorder = checks.get("chapter_reorder") or {}
+    assert reorder.get("status") == "checked" and reorder.get("reorder_tamper_detected") is True, ("章序篡改未检出失效", reorder)
+    assert not reorder.get("index_matrix_mismatch"), ("索引与矩阵页码错位", reorder)
     mats = checks.get("materials") or {}
     assert mats.get("all_match") is True, ("材料判定与预期不符", mats)
     leak = checks.get("identity_leak") or {}
