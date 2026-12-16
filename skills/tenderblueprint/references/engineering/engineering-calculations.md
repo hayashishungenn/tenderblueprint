@@ -61,4 +61,5 @@ tenderblueprint calc --standards [--standard-query <关键词>] [--standard-kind
 - SVG 简图为计算模型示意（几何关系/受力简图），无比例或尺寸待核时必须在图注中明示，不得冒充施工详图。
 - 基坑待核语义保留意见：`pit_ground_cement_soil_wall` 宽度比待核时 `passed=True` 仅代表强度筛查项通过；调用方（含 `pit_integration_sieving`）须显式检查 `width_ratio_pending`，不得以 `passed` 推断宽度比通过，待核时标待核淘汰或降级。
 - passed 语义全挂声明：passed 仅代表已给校核项通过；凡 `pending_items`/`width_ratio_pending`/`contract_ready=false`/`lock_pending` 等机读待核标志非空，S93 筛选与端到端不得以 passed 推断整项通过，须显式检查并标待核淘汰或降级。
+- S93 实调绑定（`pit_integration_sieving`）：逐工况须绑定已核 S86 契约（`contract_params` 实调通过且覆盖全部 `required_stages`）与真实 `params` 复算，`results`/`checks` 完整信封须与实调逐键一致（NaN/Inf、bool 与数值混淆、额外键均判不一致）；仅 WD-01 基坑计算可充当设计证据，编排类 contract/sieving/index 三项与非基坑专业一律淘汰；缺契约、错工况、错专业、重复 ID、待核标志、签名不一致均淘汰或待核，旧 `{calc_id, passed}` 自报仅记未验证记录。合同结果（`contract_result`）若与实调不一致同样降级待核。
 - 基坑专项缺口逐项保留：弹性地基梁内力求解、三维渗流、降水耦合沉降、群井叠加、部分穿透、定水头/定流量边界修正、圆弧浅层漏检专项例、隆起分母分层复核、条文逐条核原文；均标未实现/待核/需专项，禁止自动判定安全或正式签认。
