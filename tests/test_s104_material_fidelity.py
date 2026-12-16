@@ -316,7 +316,8 @@ def test_precheck_anonymous_identity_leak_blocked(tmp_path):
     assert "metadata_identity" in codes
 
     bright = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="bright")
-    assert bright["ok"] is True  # 亮标仅提示，不阻断；泄漏项仍逐项报告
+    assert bright["error_count"] == 0  # 亮标仅提示，不产生 error；泄漏项仍逐项报告
+    assert bright["ok"] is True
     assert any(i["code"] == "identity_leak" and i["severity"] == "warning" for i in bright["issues"])
 
 
@@ -348,6 +349,99 @@ def test_precheck_pptx_notes_leak(tmp_path):
     assert r["ok"] is False
     assert any(i["code"] == "external_relationship" for i in r["issues"])
     assert any(i["code"] == "identity_leak" for i in r["issues"])
+
+
+def test_precheck_root_absolute_and_escape_targets_blocked(tmp_path):
+    """B1 回归：根绝对 /etc/passwd 与 ../ 逃逸关系目标不得放行。"""
+    internal_rel = (
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/image" Target="/etc/passwd"/>'
+    )
+    path = _write_docx(tmp_path / "rootabs.docx", rels_body=internal_rel)
+    r = precheck_office_file(path, identity_terms=[], bid_mode="bright")
+    assert r["ok"] is False and r["complete"] is False
+    assert any(i["code"] == "package_escape_target" for i in r["issues"])
+
+    escape_rel = (
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/image" Target="../../etc/passwd"/>'
+    )
+    path2 = _write_docx(tmp_path / "escape.docx", rels_body=escape_rel)
+    r2 = precheck_office_file(path2, identity_terms=[], bid_mode="bright")
+    assert r2["ok"] is False
+    assert any(i["code"] == "package_escape_target" for i in r2["issues"])
+
+
+def test_precheck_custom_xml_and_unknown_parts_not_silent(tmp_path):
+    """B2 回归：customXml/未知部件/缩略图含术语须报告且 complete=false。"""
+    path = tmp_path / "custom.docx"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", _DOC.format(text="普通正文"))
+        zf.writestr("customXml/item1.xml",
+                    '<?xml version="1.0"?><root><v>合成企业甲藏在自定义XML</v></root>')
+        zf.writestr("docProps/thumbnail.jpeg", b"\xff\xd8\xff\xe0synthetic")
+        zf.writestr("word/_rels/document.xml.rels", _DOC_RELS.format(body=""))
+        zf.writestr("docProps/core.xml", _CORE.format(body=""))
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert r["ok"] is False and r["complete"] is False
+    assert any(i["code"] == "identity_leak" for i in r["issues"])
+    assert any(u["code"] == "binary_part_unscanned" for u in r["unknowns"])
+    assert "docProps/thumbnail.jpeg" in r["binary_parts"]
+
+
+def test_precheck_revision_author_blocked(tmp_path):
+    """待核：修订作者属性 w:author 含身份术语，暗标须阻断并定位。"""
+    path = tmp_path / "rev.docx"
+    doc = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body><w:p>"
+        '<w:ins w:id="1" w:author="合成企业甲" w:date="2026-01-01T00:00:00Z">'
+        "<w:r><w:t>修订插入文本</w:t></w:r></w:ins>"
+        "</w:p></w:body></w:document>"
+    )
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", doc)
+        zf.writestr("word/_rels/document.xml.rels", _DOC_RELS.format(body=""))
+        zf.writestr("docProps/core.xml", _CORE.format(body=""))
+    r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="anonymous")
+    assert r["ok"] is False
+    assert any(i["code"] == "revision_author" for i in r["issues"])
+
+
+def test_unreadable_index_entry_not_matched():
+    """B3 回归：readable=False 或无哈希的 reflib 条目不计命中。"""
+    mats = materials_from_reflib_index({"entries": [{
+        "sample_id": "ref-bad", "rel_path": "x/证.pdf", "file_name": "证.pdf",
+        "file_type": "pdf", "category_hint": "certificate",
+        "readable_status": "placeholder", "sha256": None,
+        "subject_id": "subj-a", "enterprise_id": "ent-a",
+    }]})
+    slots = [{"slot_id": "s1", "material_type": "certificate"}]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert report["rejected_candidates"][0]["code"] == "not_readable"
+
+
+def test_hash_missing_reflib_entry_not_matched():
+    mats = materials_from_reflib_index({"entries": [{
+        "sample_id": "ref-nohash", "rel_path": "x/证.pdf", "file_name": "证.pdf",
+        "file_type": "pdf", "category_hint": "certificate",
+        "readable_status": "readable", "sha256": None,
+        "subject_id": "subj-a", "enterprise_id": "ent-a",
+    }]})
+    slots = [{"slot_id": "s1", "material_type": "certificate"}]
+    report = assemble_materials(_request(slots), mats)
+    assert report["slots"][0]["status"] == "pending"
+    assert report["rejected_candidates"][0]["code"] == "hash_missing"
+
+
+def test_cert_name_exact_match_not_substring():
+    """证书名口径：精确相等；「二级建造师」不得命中「一级建造师」槽位。"""
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    report = assemble_materials(_request(slots), [_cert("m1", "ent-a", "二级建造师", "2027-06-30")])
+    assert report["slots"][0]["status"] == "pending"
+    assert report["rejected_candidates"][0]["code"] == "type_mismatch"
 
 
 def test_precheck_missing_and_corrupt(tmp_path):

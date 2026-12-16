@@ -12,10 +12,13 @@
 - 固定格式件只比对不修改：校验文件哈希与受保护字段（core/custom
   元数据与正文关键文本），报告逐项结果；原件字节在校验前后不变。
 - Office 交付预检扫描 DOCX/PPTX 的元数据（core/app/custom）、全部
-  ``.rels`` 外链与绝对路径目标、正文/页眉页脚/批注/备注中的身份术语
-  泄漏，给报告不静默改原件。暗标下泄漏为 error 阻断；亮标降为
-  warning 仅报告。DOCX/PPTX 只作预检与参考，不进入 Typst 主链，
-  文字型 A4 与图文 16:9 两条 Typst 原生输出保持不变。
+  ``.rels`` 外链与绝对路径目标（含根绝对与包逃逸）、已知 XML 部件
+  （正文/页眉页脚/批注/备注/脚注尾注/图表/customXml/修订作者属性）
+  中的身份术语泄漏，给报告不静默改原件。暗标下泄漏为 error 阻断；
+  亮标降为 warning 仅报告。未知部件与二进制部件（图片/缩略图）不
+  静默放行，记 ``unknowns`` 并置 ``complete=false``。索引标不可读或
+  无哈希的材料不计命中。DOCX/PPTX 只作预检与参考，不进入 Typst
+  主链，文字型 A4 与图文 16:9 两条 Typst 原生输出保持不变。
 
 纯标准库实现（zipfile + xml.etree），不依赖 python-docx/python-pptx，
 不联网、不 OCR、不写原件。已有 ``interchange`` 导出面
@@ -130,8 +133,13 @@ def _norm_type(value) -> str:
 
 
 def _cert_name_match(required: str, candidate: str) -> bool:
-    a, b = _norm_type(required), _norm_type(candidate)
-    return bool(a and b) and (a in b or b in a)
+    """证书名匹配口径：精确相等（归一化空白/大小写后）。
+
+    不使用子串包含：如槽位要「一级建造师」不得命中「二级建造师」或
+    「一级建造师（建筑工程）」之外的类别名混淆件。登记写法与槽位要求
+    不完全一致时作 ``type_mismatch`` 拒绝，由登记方改准后重跑。
+    """
+    return _norm_type(required) == _norm_type(candidate) and bool(_norm_type(required))
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +356,16 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
 
         qualified: list[dict] = []
         for cand in normalized:
+            # 可读与哈希闸：索引标不可读、或无文件哈希的材料不计命中
+            # （reflib 占位/损坏件 sha256 为空，必须显式挡在门外）。
+            if cand.get("readable") is False:
+                rejected.append(_reject(slot_id, cand, "not_readable",
+                                        f"材料 {cand.get('material_id')} 在索引中不可读（占位/损坏/未解析），不计命中"))
+                continue
+            if _norm_str(cand.get("sha256")) == "" and cand.get("source_ref", "").startswith("reflib:"):
+                rejected.append(_reject(slot_id, cand, "hash_missing",
+                                        f"材料 {cand.get('material_id')} 无文件哈希（索引未登记），不能确认本体，不计命中"))
+                continue
             # 主体闸：先判归属，再判类型与有效期（跨企业材料不以任何理由命中）。
             cand_subject = cand.get("subject_id") or ""
             cand_enterprise = cand.get("enterprise_id") or ""
@@ -434,7 +452,8 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
 
     required_pending = [p for p in pending if p["required"]]
     fixed_failed = [f for f in fixed_results if not f["ok"]]
-    office_blocked = [p for p in prechecks if not p["ok"]]
+    # ok=false 含 error 与 unknowns 未扫完（complete=false）两种阻断
+    office_blocked = [p for p in prechecks if not p["ok"] or not p.get("complete", False)]
     blocked = bool(required_pending or fixed_failed or office_blocked)
     complete = not blocked
     return {
@@ -583,22 +602,58 @@ def _read_part(zf: zipfile.ZipFile, name: str) -> bytes:
         return b""
 
 
-def _office_package_texts(zf: zipfile.ZipFile, names: list[str]) -> list[bytes]:
-    """收集正文/页眉页脚/批注/备注 part 的 XML 字节供泄漏扫描。"""
-    blobs: list[bytes] = []
+# 已知可扫部件（含 OPC 标准部件）：正文/页眉页脚/批注/备注/脚注尾注/
+# 修订与人员/图表与绘图/主题与样式/字体表/customXml 与包结构声明。
+_KNOWN_SCAN_RE = re.compile(
+    r"(^\[Content_Types\]\.xml$|^_rels/\.rels$"
+    r"|^word/document\.xml$"
+    r"|^word/(header|footer|footnotes|endnotes|comments|commentsExtended|people)\w*\.xml$"
+    r"|^word/(settings|styles|fontTable|theme/theme1)\w*\.xml$"
+    r"|^word/charts/chart\d*\.xml$|^word/drawings/drawing\d*\.xml$"
+    r"|^word/embeddings/[^/]+\.xml$"
+    r"|^ppt/slides/slide\d+\.xml$"
+    r"|^ppt/notesSlides/notesSlide\d+\.xml$"
+    r"|^ppt/comments/comment\d+\.xml$"
+    r"|^ppt/charts/chart\d*\.xml$|^ppt/theme/theme\d*\.xml$"
+    r"|^customXml/[^/]+\.xml$|^customXml/itemProps\d*\.xml$"
+    r"|^docProps/(core|app|custom)\.xml$)"
+)
+_RELS_PART_RE = re.compile(r"(^|/)_rels/[^/]+\.rels$")
+# 二进制/媒体部件：不解析正文，但必须显式记 unknowns（图片文字不扫）
+_BINARY_PART_RE = re.compile(
+    r"\.(png|jpe?g|gif|bmp|webp|tiff?|emf|wmf|bin|ole|vml)$", re.IGNORECASE
+)
+
+
+def _scannable_parts(names: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """把包部件分三类：(已知 XML 全文扫描, 未知部件, 二进制/媒体部件)。
+
+    未知部件不静默放行：由调用方记 ``unknown_part`` warning 并置
+    ``complete=false``；二进制（含缩略图/图片）记 ``binary_part_unscanned``。
+    """
+    known: list[str] = []
+    unknown: list[str] = []
+    binary: list[str] = []
     for name in names:
         if name.endswith("/"):
             continue
-        if (
-            name == "word/document.xml"
-            or re.match(r"word/(header|footer)\d*\.xml$", name)
-            or name == "word/comments.xml"
-            or re.match(r"ppt/slides/slide\d+\.xml$", name)
-            or re.match(r"ppt/notesSlides/notesSlide\d+\.xml$", name)
-            or re.match(r"ppt/comments/comment\d+\.xml$", name)
-        ):
-            blobs.append(_read_part(zf, name))
-    return blobs
+        if _BINARY_PART_RE.search(name) or name == "docProps/thumbnail.jpeg":
+            binary.append(name)
+        elif _KNOWN_SCAN_RE.match(name) or _RELS_PART_RE.search(name):
+            known.append(name)
+        elif name.endswith(".xml") or name.endswith(".rels"):
+            unknown.append(name)
+        else:
+            unknown.append(name)
+    return known, unknown, binary
+
+
+def _office_package_texts(zf: zipfile.ZipFile, names: list[str]) -> list[bytes]:
+    """收集已知 XML 部件字节供泄漏扫描（调用方另行处理未知/二进制部件）。"""
+    known, _unknown, _binary = _scannable_parts(names)
+    # core/app/custom 由元数据路径单独扫描，不重复进正文文本
+    known = [n for n in known if n not in (CORE_PROPS_PART, APP_PROPS_PART, CUSTOM_PROPS_PART)]
+    return [_read_part(zf, n) for n in known]
 
 
 def verify_fixed_form(spec: dict) -> dict:
@@ -713,8 +768,11 @@ def _scan_relationships(zf: zipfile.ZipFile, base_path: Path) -> list[dict]:
             issues.append({"code": "rels_unparseable", "severity": "error",
                            "location": f"package:{name}", "message": f"关系 part 无法解析: {name}"})
             continue
-        # 关系目标相对其源 part 目录解析，判断是否逃出包根
-        source_dir = posixpath.dirname(name[:-len(_RELS_SUFFIX)])  # e.g. word/document.xml.rels → word
+        # 关系目标相对其源 part 目录解析，判断是否逃出包根。
+        # word/_rels/document.xml.rels 的源 part 为 word/document.xml，
+        # 其目录为 word/；_rels/.rels 的源在包根。
+        rels_dir = posixpath.dirname(name)  # word/_rels
+        source_dir = posixpath.dirname(rels_dir)  # word（包根 _rels 时为空）
         for rel in root:
             if _local_name(rel.tag) != "Relationship":
                 continue
@@ -733,9 +791,14 @@ def _scan_relationships(zf: zipfile.ZipFile, base_path: Path) -> list[dict]:
                 issues.append({"code": "external_relationship", "severity": "error",
                                "location": f"package:{name}", "target": target,
                                "message": f"URL 外链目标：{target[:120]}"})
+            elif target.startswith("/"):
+                # OPC 关系目标本应为包相对路径；根绝对（如 /etc/passwd、/word/x）一律阻断
+                issues.append({"code": "package_escape_target", "severity": "error",
+                               "location": f"package:{name}", "target": target,
+                               "message": f"根绝对关系目标逃出包内相对引用：{target[:120]}"})
             elif target:
-                resolved = posixpath.normpath(posixpath.join(source_dir, target)) if not target.startswith("/") else target.lstrip("/")
-                if resolved.startswith(".."):
+                resolved = posixpath.normpath(posixpath.join(source_dir, target))
+                if resolved.startswith("..") or resolved == "..":
                     issues.append({"code": "package_escape_target", "severity": "error",
                                    "location": f"package:{name}", "target": target,
                                    "message": f"关系目标逃出包根：{target[:120]}"})
@@ -755,17 +818,54 @@ def _scan_identity_terms(texts: dict[str, str], terms: list[str], severity: str)
     return issues
 
 
+def _scan_revision_authors(zf: zipfile.ZipFile, names: list[str], mode: str) -> list[dict]:
+    """扫描修订/批注作者属性（w:author、w:ins/w:del、w:comment 的 author）。
+
+    暗标下作者属性非空记 error（``revision_author``）；亮标记 warning。
+    另把作者属性值并入术语扫描文本由调用方统一检出（见返回值第二路）。
+    """
+    severity = "error" if mode == "anonymous" else "warning"
+    issues: list[dict] = []
+    for name in names:
+        if not (
+            name == "word/document.xml"
+            or re.match(r"word/(comments|people)\w*\.xml$", name)
+            or re.match(r"ppt/comments/comment\d+\.xml$", name)
+        ):
+            continue
+        root = _parse_xml_part(zf, name)
+        if root is None:
+            continue
+        seen: set[str] = set()
+        for el in root.iter():
+            author = el.attrib.get("author") or el.attrib.get("w:author")
+            # ElementTree 展开命名空间时属性键为 {ns}author
+            if not author:
+                for key, value in el.attrib.items():
+                    if _local_name(key) == "author" and value:
+                        author = value
+                        break
+            if author and author not in seen:
+                seen.add(author)
+                issues.append({"code": "revision_author", "severity": severity,
+                               "location": f"package:{name}", "field": author,
+                               "message": f"{name} 含修订/批注作者属性：{author}"})
+    return issues
+
+
 def precheck_office_file(path, *, identity_terms: list[str] | None = None,
                          bid_mode: str = "bright") -> dict:
     """预检单个 DOCX/PPTX 交付件（只读，给报告不改原件）。
 
     检查：包可读性；core/app/custom 元数据（暗标下作者/公司等身份字段
-    非空为 error）；全部 ``.rels`` 外链与绝对目标；正文/页眉页脚/
-    批注/备注中的身份术语泄漏（暗标 error，亮标 warning）。
-    报告含 ``sha256_before/after``（不变）与 ``issue_count``；``ok``
-    在存在 error 级问题时为假。非 DOCX/PPTX 扩展名同样按 ZIP 包扫描
-    并在 ``file_type`` 标注。文件缺失/包损坏以 ``ok=false`` 报告，
-    不抛异常、不修改原件。
+    非空为 error）；全部 ``.rels`` 外链与绝对目标（根绝对与逃逸一律
+    error）；已知 XML 部件（正文/页眉页脚/批注/备注/脚注尾注/图表/
+    customXml/修订作者属性）中的身份术语泄漏（暗标 error，亮标
+    warning）。未知部件与二进制部件（图片/缩略图等）不静默放行：
+    记入 ``unknowns`` 并置 ``complete=false``，未知含术语时另有
+    ``identity_leak`` issue。报告含 ``sha256_before/after``（不变）；
+    ``ok`` 仅在无 error 且 ``complete`` 时为真。机器未扫部件不得据此
+    宣称已全量排查，逐页视觉审核仍不可省略。
     """
     terms = _normalize_terms(identity_terms or [])
     mode = "anonymous" if _norm_str(bid_mode).lower() in ("anonymous", "暗标") else "bright"
@@ -777,6 +877,8 @@ def precheck_office_file(path, *, identity_terms: list[str] | None = None,
         "sha256_before": "",
         "sha256_after": "",
         "issues": [],
+        "unknowns": [],
+        "complete": False,
         "ok": False,
         "bid_mode": mode,
     }
@@ -830,18 +932,39 @@ def precheck_office_file(path, *, identity_terms: list[str] | None = None,
                         issues.append({"code": "metadata_identity", "severity": "warning",
                                        "location": f"metadata:core/{field}", "field": field,
                                        "message": f"core 元数据字段 {field} 非空（亮标仅提示）"})
-            # 外链与绝对目标
+            # 外链与绝对目标（含根绝对/逃逸）
             issues.extend(_scan_relationships(zf, path_obj))
-            # 身份术语：正文/页眉页脚/批注/备注 + 元数据文本
+            # 部件三分：已知 XML 全扫；未知部件除记 unknowns 外也取文本扫术语，
+            # 避免 customXml 等已知命名外部件藏术语静默放行。
+            known_names, unknown_names, binary_names = _scannable_parts(names)
+            unknowns: list[dict] = []
+            for part in unknown_names:
+                unknowns.append({"code": "unknown_part", "location": f"package:{part}",
+                                 "message": f"未识别部件未全文扫描: {part}"})
+            for part in binary_names:
+                unknowns.append({"code": "binary_part_unscanned", "location": f"package:{part}",
+                                 "message": f"二进制/媒体部件未扫描内容（图片文字需视觉审核）: {part}"})
+            result["unknowns"] = unknowns
+            result["unknown_parts"] = unknown_names
+            result["binary_parts"] = binary_names
+            # 身份术语：已知部件正文 + 未知部件文本 + 修订作者属性 + 元数据
             blobs = _office_package_texts(zf, names)
             body_text = _package_text(blobs)
+            unknown_text = _package_text([_read_part(zf, n) for n in unknown_names if n.endswith(".xml")])
+            revision_issues = _scan_revision_authors(zf, names, mode)
+            issues.extend(revision_issues)
+            author_text = "\n".join(
+                i.get("field", "") for i in revision_issues if i.get("field")
+            )
             meta_text = "\n".join(
                 [f"{k}: {v}" for k, v in sorted(core.items())]
                 + [f"custom:{k}: {v}" for k, v in sorted(custom.items())]
                 + [f"app:{k}: {v}" for k, v in sorted(app_props.items())]
             )
             issues.extend(_scan_identity_terms(
-                {"正文": body_text, "元数据": meta_text}, terms, identity_severity))
+                {"正文": body_text, "未知部件": unknown_text,
+                 "修订作者": author_text, "元数据": meta_text},
+                terms, identity_severity))
     except (zipfile.BadZipFile, OSError) as exc:
         issues.append({"code": "package_unreadable", "severity": "error",
                        "location": "package", "message": f"Office 包无法打开: {type(exc).__name__}"})
@@ -858,7 +981,8 @@ def precheck_office_file(path, *, identity_terms: list[str] | None = None,
     result["error_count"] = sum(1 for i in issues if i.get("severity") == "error")
     result["warning_count"] = sum(1 for i in issues if i.get("severity") == "warning")
     result["core_properties"] = core
-    result["ok"] = result["error_count"] == 0
+    result["complete"] = not result.get("unknowns") and result["error_count"] == 0
+    result["ok"] = bool(result["complete"] and result["error_count"] == 0)
     return result
 
 
