@@ -310,8 +310,10 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
 
     判定顺序（逐槽位）：主体不符 → ``cross_subject`` 拒绝；主体未登记 →
     ``subject_unknown`` 拒绝；类型/证书名不符 → ``type_mismatch`` 拒绝；
-    要求有效期且证书过期 → ``expired``；有效期未知/非法/长期无依据 →
-    ``unknown_validity``；证书证据未登记 → ``evidence_missing``。
+    要求有效期且证书过期 → ``expired``；有效期缺失/长期无依据 →
+    ``unknown_validity``，非法日期 → ``invalid_date``（与
+    ``personnel._cert_status`` 四态分码一致）；证书证据未登记 →
+    ``evidence_missing``。
     同槽位有合格候选取登记序第一个，其余合格者记 ``alternatives``。
     必填槽位缺件使报告 ``complete=false`` 且 ``blocked=true``。
     """
@@ -868,19 +870,6 @@ def _scan_identity_parts(part_texts: dict[str, str], terms: list[str], severity:
                 issues.append({"code": "identity_leak", "severity": severity,
                                "location": f"package:{part}", "term": term,
                                "message": f"{part} 检出身份术语：{term}"})
-    return issues
-
-
-def _scan_identity_terms(texts: dict[str, str], terms: list[str], severity: str) -> list[dict]:
-    issues: list[dict] = []
-    for location, text in texts.items():
-        compact = re.sub(r"\s+", "", text or "")
-        for term in terms:
-            needle = re.sub(r"\s+", "", term)
-            if needle and needle in compact:
-                issues.append({"code": "identity_leak", "severity": severity,
-                               "location": location, "term": term,
-                               "message": f"{location} 检出身份术语：{term}"})
     return issues
 
 

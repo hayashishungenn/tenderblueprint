@@ -288,10 +288,12 @@ def test_fixed_form_missing_file(tmp_path):
 def test_precheck_clean_bright_ok(tmp_path):
     path = _write_docx(tmp_path / "clean.docx", text="普通合成正文")
     before = path.read_bytes()
+    mtime_before = path.stat().st_mtime_ns
     r = precheck_office_file(path, identity_terms=["合成企业甲"], bid_mode="bright")
     assert r["ok"] is True and r["error_count"] == 0
     assert r["sha256_before"] == r["sha256_after"]
     assert path.read_bytes() == before
+    assert path.stat().st_mtime_ns == mtime_before  # C6：预检不改原件 mtime
 
 
 def test_precheck_external_and_absolute_targets_blocked(tmp_path):
