@@ -1,0 +1,257 @@
+"""S105 评分镜像目录与流程状态合成测试。
+
+构造全部为内存合成字典与 tmp_path 合成项目，不读私有资料、无 OCR。
+正例：每有效评分项至少一目录节点带依据与章序，补遗替换后旧值退出、
+新值进入有效组；反例：重复/失效 ID、无评分项、跳步、输入变化不失效
+均须显式报错或待核。
+"""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from tenderblueprint.requirements.authoring_progress import (
+    STEPS,
+    AuthoringProgressError,
+    confirm_step,
+    invalidate_stale,
+    new_progress,
+    progress_summary,
+    reject_step,
+    resume_step,
+)
+from tenderblueprint.requirements.scoring_outline import (
+    ScoringOutlineError,
+    build_scoring_outline,
+)
+
+
+def _scoring_req(req_id, cid, *, score_value=10, state_group="requirements",
+                 page=3, **extra):
+    rec = {
+        "req_id": req_id,
+        "source_id": "src-tender",
+        "source_version": "v1",
+        "locator": {"page": page, "table": "scoring-t1", "row": 1},
+        "excerpt": f"{req_id} 评分条目原文摘录足够长",
+        "text": f"{req_id} 评分条目原文摘录足够长",
+        "class": "scoring",
+        "obligation": "must",
+        "object": cid,
+        "scope": "技术标",
+        "exceptions": [],
+        "criterion_refs": [cid] if cid else [],
+        "review_status": "verified",
+        "score_value": score_value,
+        "score_range": {"low": score_value, "high": score_value} if score_value is not None else {"low": 0, "high": 10},
+        "target_section": "",
+        "chapters": [],
+        "effective": True,
+        "evidence_ids": [],
+    }
+    rec.update(extra)
+    return rec
+
+
+def _criteria(*cids):
+    return [
+        {"criterion_id": c, "rule_text": c, "max_score": 10, "kind": "subjective",
+         "chapter_id": f"CH{c}"}
+        for c in cids
+    ]
+
+
+def _codes(outline):
+    return [i["code"] for i in outline["issues"]]
+
+
+def test_positive_every_scoring_item_has_node_with_basis_and_seq():
+    report = {"requirements": [_scoring_req("req-a", "crit-a"), _scoring_req("req-b", "crit-b")]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a", "crit-b"))
+    assert outline["summary"]["outline_ready"] is True
+    assert outline["summary"]["effective"] == 2
+    nodes = {n["criterion_id"]: n for n in outline["nodes"]}
+    assert nodes["crit-a"]["chapter_seq"] == 1 and nodes["crit-b"]["chapter_seq"] == 2
+    for node in nodes.values():
+        assert node["state"] == "effective"
+        assert node["basis"]["source_id"] == "src-tender"
+        assert node["basis"]["locator"]["page"] >= 1
+        assert node["chapter_id"]
+
+
+def test_replace_addendum_superseded_old_value_out_of_denominator():
+    # 补遗 replace：旧版进 history + 新版进有效组（6 分覆盖旧 10 分）
+    new_rec = _scoring_req("req-a2", "crit-a", score_value=6, page=1)
+    new_rec["supersedes"] = "req-a"
+    old_rec = _scoring_req("req-a", "crit-a", score_value=10)
+    old_rec["effective"] = False
+    old_rec["superseded_by"] = "req-a2"
+    report = {
+        "requirements": [new_rec],
+        "history": [old_rec],
+    }
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
+    node = outline["nodes"][0]
+    assert node["state"] == "effective"
+    assert node["req_ids"] == ["req-a2"]
+    assert node["superseded_req_ids"] == ["req-a"]
+    assert node["score_value"] == 6
+    assert "stale_criterion_ref" not in _codes(outline)
+
+
+def test_delete_addendum_marks_node_deleted():
+    deleted = _scoring_req("req-a", "crit-a")
+    deleted["effective"] = False
+    deleted["deleted"] = True
+    deleted["deleted_by_addendum"] = "add-2"
+    report = {"requirements": [], "history": [deleted]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
+    node = outline["nodes"][0]
+    assert node["state"] == "deleted"
+    assert outline["summary"]["effective"] == 0
+    assert outline["summary"]["outline_ready"] is False
+    assert "criterion_deleted" in _codes(outline)
+
+
+def test_frozen_pending_addendum_marks_node_frozen():
+    frozen = _scoring_req("req-a", "crit-a")
+    frozen["frozen"] = True
+    frozen["effective"] = False
+    report = {"requirements": [], "frozen": [frozen]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
+    assert outline["nodes"][0]["state"] == "frozen"
+    assert "criterion_frozen" in _codes(outline)
+
+
+def test_duplicate_criterion_id_blocked():
+    report = {"requirements": [_scoring_req("req-a", "crit-a")]}
+    crits = _criteria("crit-a") + _criteria("crit-a")
+    outline = build_scoring_outline(report, criteria_items=crits)
+    assert "duplicate_criterion_id" in _codes(outline)
+    assert outline["summary"]["outline_ready"] is False
+
+
+def test_stale_criterion_ref_blocked():
+    # 有效评分要求指向登记中不存在的评分项（失效 ID）
+    report = {"requirements": [_scoring_req("req-a", "crit-ghost")]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
+    assert "stale_criterion_ref" in _codes(outline)
+    assert outline["summary"]["outline_ready"] is False
+    # crit-a 无要求链到 → 悬空
+    assert "criterion_without_requirement" in _codes(outline)
+
+
+def test_no_scoring_items_blocked():
+    outline = build_scoring_outline({"requirements": []}, criteria_items=[])
+    assert "no_scoring_items" in _codes(outline)
+    assert outline["summary"]["outline_ready"] is False
+    assert outline["nodes"] == []
+
+
+def test_scoring_requirement_without_criterion_ref_blocked():
+    rec = _scoring_req("req-a", "")
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=_criteria("crit-a"))
+    assert "requirement_without_criterion" in _codes(outline)
+
+
+def test_missing_basis_blocked():
+    rec = _scoring_req("req-a", "crit-a")
+    rec["locator"] = {}
+    rec["excerpt"] = ""
+    outline = build_scoring_outline({"requirements": [rec]}, criteria_items=_criteria("crit-a"))
+    assert "criterion_without_basis" in _codes(outline)
+
+
+def test_duplicate_req_id_reported():
+    rec = _scoring_req("req-a", "crit-a")
+    report = {"requirements": [rec, copy.deepcopy(rec)]}
+    outline = build_scoring_outline(report, criteria_items=_criteria("crit-a"))
+    assert "duplicate_req_id" in _codes(outline)
+
+
+def test_invalid_structure_raises():
+    with pytest.raises(ScoringOutlineError):
+        build_scoring_outline({"requirements": "not-a-list"})
+    with pytest.raises(ScoringOutlineError):
+        build_scoring_outline("not-a-dict")
+
+
+# ---------------------------------------------------------------------------
+# 流程状态：确认、驳回、断点、跳步、失效
+# ---------------------------------------------------------------------------
+
+def _confirm_n(progress, n, digest="dg-1"):
+    for step in STEPS[:n]:
+        confirm_step(progress, step, reviewer="rev-1", input_digest=digest)
+    return progress
+
+
+def test_sequential_confirm_and_resume():
+    prog = new_progress("p1")
+    assert resume_step(prog) == "ingest"
+    confirm_step(prog, "ingest", reviewer="rev-1", input_digest="dg-1")
+    assert resume_step(prog) == "parse"
+    _confirm_n(prog, 9)
+    assert progress_summary(prog)["completed"] is True
+    assert resume_step(prog) is None
+
+
+def test_skip_blocked():
+    prog = new_progress()
+    with pytest.raises(AuthoringProgressError) as exc:
+        confirm_step(prog, "baseline", reviewer="rev-1")
+    assert exc.value.code == "step_skip"
+
+
+def test_confirm_requires_reviewer():
+    prog = new_progress()
+    with pytest.raises(AuthoringProgressError) as exc:
+        confirm_step(prog, "ingest", reviewer="  ")
+    assert exc.value.code == "reviewer_required"
+
+
+def test_reject_resets_downstream():
+    prog = _confirm_n(new_progress(), 5)
+    reject_step(prog, "risk_ledger", reason="风控台账未闭合")
+    summary = progress_summary(prog)
+    # risk_ledger 被驳回、draft_chapters 下游级联重置回 pending
+    assert summary["rejected"] == 1
+    steps = {s["step"]: s for s in prog["steps"]}
+    assert steps["draft_chapters"]["status"] == "pending_review"
+    assert steps["risk_ledger"]["status"] == "rejected"
+    assert steps["risk_ledger"]["reject_reason"] == "风控台账未闭合"
+    assert resume_step(prog) == "risk_ledger"
+
+
+def test_reject_requires_reason():
+    prog = new_progress()
+    with pytest.raises(AuthoringProgressError) as exc:
+        reject_step(prog, "ingest", reason="")
+    assert exc.value.code == "reject_reason_required"
+
+
+def test_digest_change_invalidates_confirmed_downstream():
+    prog = _confirm_n(new_progress(), 6, digest="dg-old")
+    updated = invalidate_stale(prog, current_digest="dg-new", reason="补遗已核准输入变化")
+    steps = {s["step"]: s for s in updated["steps"]}
+    # 最早确认步与全部下游失效，确认人清空
+    assert steps["ingest"]["status"] == "pending_review"
+    assert steps["ingest"]["reviewer"] == ""
+    assert steps["draft_chapters"]["status"] == "pending_review"
+    assert resume_step(updated) == "ingest"
+    assert "补遗已核准输入变化" in steps["ingest"]["reject_reason"]
+
+
+def test_digest_unchanged_keeps_confirmations():
+    prog = _confirm_n(new_progress(), 3, digest="dg-1")
+    updated = invalidate_stale(prog, current_digest="dg-1")
+    assert progress_summary(updated)["verified"] == 3
+
+
+def test_unknown_step_blocked():
+    prog = new_progress()
+    with pytest.raises(AuthoringProgressError) as exc:
+        confirm_step(prog, "publish", reviewer="rev-1")
+    assert exc.value.code == "step_unknown"

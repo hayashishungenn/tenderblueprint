@@ -1,0 +1,539 @@
+"""评分镜像目录（S105）：有效评分与响应矩阵 → 带评分 ID、依据与章序的目录。
+
+本模块只消费已校验产物（``requirements/effective.py`` 的有效要求报告、
+``data/criteria.json`` 登记与可选的响应矩阵报告），不重写摘录/页码语义
+校验，不另建状态机。节点状态口径与 ``scoring_effect.py`` 一致：
+
+- ``effective``：至少一条有效要求链到该评分项（补遗核准后新版在此）；
+- ``frozen``：仅冻结记录链到（补遗待审未核准，旧值隔离不进分母）；
+- ``deleted``：仅删除记录链到（补遗删除后退出）；
+- ``superseded``：仅已被替代的历史版本链到（链尾不在有效组）；
+- ``missing_requirement``：无任何要求链到（评分项悬空）。
+
+重复/失效 ID、无依据、全无评分项等以稳定问题码进入 ``issues`` 并标
+``outline_ready=false``，不静默放行。章序 ``chapter_seq`` 按评分项登记
+（criteria）顺序或有效要求首次出现顺序稳定编号（1 起，含冻结/删除
+节点不重排）；章标签优先 criteria 的 ``chapter_id(s)``，其次链到要求
+的 ``target_section/chapters``，再次响应矩阵行 ``target``。
+
+流程形态借鉴 railwise-cn/tender-master（MIT，固定 SHA
+``d294415de623e858182d60a1df50e36548e772d9``）评分镜像目录与九步步序，
+本实现自研，未复制其样例正文、模板或脚本。九步确认/驳回状态见
+``authoring_progress.py``。
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+from ..contracts import is_known
+from ..schema import RegistryError, load_registry_data
+from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from .addendum import _replay_lock
+from .effective import load_effective_report
+
+OUTLINE_REL = "analysis/scoring-outline.json"
+MATRIX_REL = "analysis/response-matrix.json"
+
+_NODE_STATES = ("effective", "frozen", "deleted", "superseded", "missing_requirement")
+
+
+class ScoringOutlineError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def _issue(code: str, severity: str, message: str,
+           criterion_id: str = "", req_id: str = "") -> dict:
+    item = {"code": code, "severity": severity, "message": message}
+    if criterion_id:
+        item["criterion_id"] = criterion_id
+    if req_id:
+        item["req_id"] = req_id
+    return item
+
+
+def _json_digest(value: object) -> str:
+    raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _as_str_list(value: object) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value if str(v).strip()]
+    return [str(value)]
+
+
+def _is_scoring_req(rec: dict) -> bool:
+    if str(rec.get("class") or "") == "scoring":
+        return True
+    category = str(rec.get("legacy_category") or rec.get("category") or "").strip().upper()
+    return category == "SCORE" and not rec.get("class")
+
+
+def _req_state(rec: dict, group: str) -> str:
+    """单条要求在目录中的归类（与 scoring_effect 的冻结/删除优先级一致）。"""
+    if rec.get("deleted") or rec.get("deleted_by_addendum"):
+        return "deleted"
+    if rec.get("frozen") or group == "frozen":
+        return "frozen"
+    if group == "history" or rec.get("effective") is False:
+        return "superseded"
+    return "effective"
+
+
+def _basis_of(rec: dict) -> dict:
+    locator = rec.get("locator") if isinstance(rec.get("locator"), dict) else {}
+    return {
+        "source_id": str(rec.get("source_id") or ""),
+        "source_version": str(rec.get("source_version") or ""),
+        "locator": copy.deepcopy(locator),
+        "excerpt": str(rec.get("excerpt") or rec.get("text") or ""),
+        "object": str(rec.get("object") or ""),
+        "req_id": str(rec.get("req_id") or ""),
+    }
+
+
+def _basis_complete(basis: dict) -> bool:
+    if not basis.get("source_id") or not str(basis.get("excerpt") or "").strip():
+        return False
+    locator = basis.get("locator") or {}
+    page = locator.get("page")
+    if isinstance(page, int) and not isinstance(page, bool) and page >= 1:
+        return True
+    if isinstance(page, str) and page.strip().isdecimal() and int(page.strip()) >= 1:
+        return True
+    return bool((locator.get("table") or locator.get("sheet")) and locator.get("row") is not None)
+
+
+def _pick_baseline_req(linked: list[dict]) -> dict | None:
+    """依据来源优先级：有效评分要求 > 有效要求 > 冻结 > 删除 > 历史。"""
+    if not linked:
+        return None
+    def rank(rec: dict) -> tuple[int, int]:
+        state_rank = {"effective": 0, "frozen": 1, "deleted": 2, "superseded": 3}.get(
+            str(rec.get("_outline_state") or "superseded"), 3
+        )
+        return (state_rank, 0 if _is_scoring_req(rec) else 1)
+    return min(linked, key=rank)
+
+
+def _chapter_label(crit: dict | None, linked: list[dict], matrix_row: dict | None) -> str:
+    crit = crit or {}
+    if str(crit.get("chapter_id") or "").strip():
+        return str(crit["chapter_id"]).strip()
+    chapters = _as_str_list(crit.get("chapter_ids"))
+    if chapters:
+        return chapters[0]
+    for rec in linked:
+        title = str(rec.get("target_section") or "").strip()
+        if title:
+            return title
+        rec_chapters = _as_str_list(rec.get("chapters") or rec.get("chapter_ids"))
+        if rec_chapters:
+            return rec_chapters[0]
+    if matrix_row and str(matrix_row.get("target") or "").strip():
+        return str(matrix_row["target"]).strip()
+    return ""
+
+
+def _input_digest(
+    *,
+    req_rows: list[dict],
+    criteria_items: list[dict] | None,
+    matrix_report: dict | None,
+) -> str:
+    materials = {
+        "requirements": [
+            {
+                "req_id": row["req_id"],
+                "state": row["state"],
+                "class": row["rec"].get("class") or row["rec"].get("legacy_category") or "",
+                "criterion_refs": sorted(_as_str_list(row["rec"].get("criterion_refs"))),
+                "score_value": row["rec"].get("score_value"),
+                "score_range": row["rec"].get("score_range"),
+                "target_section": str(row["rec"].get("target_section") or ""),
+                "chapters": _as_str_list(row["rec"].get("chapters") or row["rec"].get("chapter_ids")),
+                "superseded_by": str(row["rec"].get("superseded_by") or ""),
+                "deleted_by_addendum": str(row["rec"].get("deleted_by_addendum") or ""),
+            }
+            for row in req_rows
+        ],
+        "criteria": None if criteria_items is None else [
+            {
+                "criterion_id": str(c.get("criterion_id") or ""),
+                "max_score": c.get("max_score"),
+                "status": str(c.get("status") or ""),
+                "chapter_id": str(c.get("chapter_id") or ""),
+                "chapter_ids": _as_str_list(c.get("chapter_ids")),
+            }
+            for c in criteria_items
+        ],
+        "matrix_input_sha256": (matrix_report or {}).get("input_sha256"),
+    }
+    return _json_digest(materials)
+
+
+def build_scoring_outline(
+    effective_report: dict | None,
+    *,
+    criteria_items: list[dict] | None = None,
+    matrix_report: dict | None = None,
+) -> dict:
+    """由有效报告（+ criteria 登记 + 可选响应矩阵）生成评分镜像目录（纯函数）。
+
+    ``effective_report`` 形如 effective 报告：``requirements`` 为有效组，
+    ``frozen``/``history`` 为冻结/历史组；``build_effective_requirements``
+    的输出（仅 requirements 组）同样可直接消费。``criteria_items`` 为
+    None 时由链到要求与矩阵行推导评分项全集（顺序为首次出现顺序）；
+    给出（含空列表）时以登记为准，链到不存在评分项记
+    ``stale_criterion_ref``。内容问题（含重复/失效 ID、无评分项）以
+    ``issues`` 与 ``summary.outline_ready`` 显式表达，不抛异常；
+    结构非法（非 dict/非列表）抛 ``ScoringOutlineError``。
+    """
+    report = effective_report or {}
+    if not isinstance(report, dict):
+        raise ScoringOutlineError("invalid_structure", "有效要求报告必须是对象")
+    for key in ("requirements", "frozen", "history"):
+        if key in report and report[key] is not None and not isinstance(report[key], list):
+            raise ScoringOutlineError("invalid_structure", f"有效要求报告 {key} 必须是数组")
+    criteria_list: list[dict] = []
+    if criteria_items is not None:
+        if not isinstance(criteria_items, list):
+            raise ScoringOutlineError("invalid_structure", "criteria 登记必须是数组")
+        criteria_list = [dict(c) for c in criteria_items if isinstance(c, dict)]
+
+    issues: list[dict] = []
+
+    # --- 要求归类：按组顺序扫描，重复 req_id 显式报错并保留首条归类 ---
+    req_rows: list[dict] = []
+    seen_req: dict[str, str] = {}
+    all_reqs: list[dict] = []
+    for group in ("requirements", "frozen", "history"):
+        for raw in report.get(group) or []:
+            if not isinstance(raw, dict):
+                continue
+            rec = copy.deepcopy(raw)
+            rid = str(rec.get("req_id") or "")
+            state = _req_state(rec, group)
+            rec["_outline_state"] = state
+            if rid and rid in seen_req:
+                issues.append(_issue(
+                    "duplicate_req_id", "error",
+                    f"要求 {rid} 在有效报告中重复出现（{seen_req[rid]} 与 {group}），目录归类保留首条",
+                    req_id=rid,
+                ))
+                continue
+            if rid:
+                seen_req[rid] = group
+            row = {"rec": rec, "state": state, "group": group, "req_id": rid}
+            req_rows.append(row)
+            all_reqs.append(rec)
+
+    by_criterion: dict[str, list[dict]] = {}
+    for rec in all_reqs:
+        for cid in _as_str_list(rec.get("criterion_refs")):
+            by_criterion.setdefault(cid, []).append(rec)
+
+    # --- 评分项全集与顺序 ---
+    crit_by_id: dict[str, dict] = {}
+    universe: list[str] = []
+    if criteria_items is not None:
+        for item in criteria_list:
+            cid = str(item.get("criterion_id") or "").strip()
+            if not cid:
+                issues.append(_issue(
+                    "criterion_id_missing", "error",
+                    "criteria 登记存在缺少 criterion_id 的条目，无法建目录节点",
+                ))
+                continue
+            if cid in crit_by_id:
+                issues.append(_issue(
+                    "duplicate_criterion_id", "error",
+                    f"评分项 {cid} 在 criteria 登记中重复，目录仅保留首条",
+                    criterion_id=cid,
+                ))
+                continue
+            crit_by_id[cid] = item
+            universe.append(cid)
+    else:
+        for rec in all_reqs:
+            for cid in _as_str_list(rec.get("criterion_refs")):
+                if cid not in crit_by_id:
+                    crit_by_id[cid] = {}
+                    universe.append(cid)
+
+    # 冻结/删除链评分项补入全集（登记已同步移除时仍保留节点留痕）
+    if criteria_items is not None:
+        for rec in all_reqs:
+            if rec.get("_outline_state") not in ("deleted", "frozen"):
+                continue
+            for cid in _as_str_list(rec.get("criterion_refs")):
+                if cid not in universe:
+                    universe.append(cid)
+                    crit_by_id.setdefault(cid, {})
+
+    matrix_rows: dict[str, dict] = {}
+    matrix_order: list[str] = []
+    if matrix_report is not None:
+        if not isinstance(matrix_report, dict):
+            raise ScoringOutlineError("invalid_structure", "响应矩阵报告必须是对象")
+        for row in matrix_report.get("rows") or []:
+            if not isinstance(row, dict) or row.get("kind") != "criterion":
+                continue
+            cid = str(row.get("id") or "")
+            if cid and cid not in matrix_rows:
+                matrix_rows[cid] = row
+                matrix_order.append(cid)
+        if criteria_items is None:
+            for cid in matrix_order:
+                if cid not in crit_by_id:
+                    crit_by_id[cid] = {}
+                    universe.append(cid)
+
+    # 失效判定基准为评分项全集（含冻结/删除节点）：有效链指向不存在的
+    # 评分项才记 stale；冻结/删除链已补入全集留痕，不算失效引用。
+    universe_set = set(universe)
+    for rec in all_reqs:
+        if rec.get("_outline_state") != "effective" or not _is_scoring_req(rec):
+            continue
+        rid = str(rec.get("req_id") or "")
+        refs = _as_str_list(rec.get("criterion_refs"))
+        if not refs:
+            issues.append(_issue(
+                "requirement_without_criterion", "error",
+                f"有效评分要求 {rid} 未关联任何评分项，无法映射到目录节点",
+                req_id=rid,
+            ))
+        for cid in refs:
+            if cid not in universe_set:
+                issues.append(_issue(
+                    "stale_criterion_ref", "error",
+                    f"有效评分要求 {rid} 引用不存在的评分项 {cid}（失效 ID）",
+                    criterion_id=cid, req_id=rid,
+                ))
+    if matrix_report is not None and criteria_items is not None:
+        for cid in matrix_order:
+            if cid not in universe_set:
+                issues.append(_issue(
+                    "stale_criterion_ref", "error",
+                    f"响应矩阵评分行 {cid} 在 criteria 登记中不存在（失效 ID）",
+                    criterion_id=cid,
+                ))
+
+    # --- 节点生成 ---
+    nodes: list[dict] = []
+    counts = {name: 0 for name in _NODE_STATES}
+    for seq, cid in enumerate(universe, start=1):
+        crit = crit_by_id.get(cid) or {}
+        linked = by_criterion.get(cid) or []
+        eff = [r for r in linked if r.get("_outline_state") == "effective"]
+        fro = [r for r in linked if r.get("_outline_state") == "frozen"]
+        dele = [r for r in linked if r.get("_outline_state") == "deleted"]
+        sup = [r for r in linked if r.get("_outline_state") == "superseded"]
+        if eff:
+            state = "effective"
+        elif fro:
+            state = "frozen"
+        elif dele:
+            state = "deleted"
+        elif sup:
+            state = "superseded"
+        else:
+            state = "missing_requirement"
+        counts[state] += 1
+
+        baseline_rec = _pick_baseline_req(linked)
+        basis = _basis_of(baseline_rec) if baseline_rec else None
+        chapter_id = _chapter_label(crit, linked, matrix_rows.get(cid))
+
+        score_value = None
+        score_range = None
+        for rec in eff:
+            if rec.get("score_value") is not None:
+                score_value = rec.get("score_value")
+                break
+            if score_range is None and isinstance(rec.get("score_range"), dict):
+                score_range = copy.deepcopy(rec["score_range"])
+        if score_value is None and baseline_rec is not None:
+            score_value = baseline_rec.get("score_value")
+            if score_range is None and isinstance(baseline_rec.get("score_range"), dict):
+                score_range = copy.deepcopy(baseline_rec["score_range"])
+
+        title = str(crit.get("rule_text") or "").strip()
+        if not title and baseline_rec is not None:
+            title = str(baseline_rec.get("object") or "").strip()
+        if not title:
+            title = cid
+
+        nodes.append({
+            "criterion_id": cid,
+            "title": title,
+            "chapter_id": chapter_id,
+            "chapter_seq": seq,
+            "state": state,
+            "criterion_status": str(crit.get("status") or ""),
+            "max_score": crit.get("max_score"),
+            "score_value": score_value,
+            "score_range": score_range,
+            "req_ids": [str(r.get("req_id") or "") for r in eff],
+            "frozen_req_ids": [str(r.get("req_id") or "") for r in fro],
+            "deleted_req_ids": [str(r.get("req_id") or "") for r in dele],
+            "superseded_req_ids": [str(r.get("req_id") or "") for r in sup],
+            "basis": basis,
+        })
+
+        if state == "missing_requirement":
+            issues.append(_issue(
+                "criterion_without_requirement", "error",
+                f"评分项 {cid} 无任何要求链到，目录节点悬空待核",
+                criterion_id=cid,
+            ))
+        elif basis is None or not _basis_complete(basis):
+            issues.append(_issue(
+                "criterion_without_basis", "error",
+                f"评分项 {cid} 的链到要求缺少完整依据（source_id/摘录/定位），不得放行",
+                criterion_id=cid,
+            ))
+        if state == "frozen":
+            issues.append(_issue(
+                "criterion_frozen", "warning",
+                f"评分项 {cid} 处于补遗待审冻结状态，目录节点标 frozen 不进有效分母",
+                criterion_id=cid,
+            ))
+        elif state == "deleted":
+            issues.append(_issue(
+                "criterion_deleted", "warning",
+                f"评分项 {cid} 已被补遗删除，目录节点标 deleted 退出有效分母",
+                criterion_id=cid,
+            ))
+        elif state == "superseded":
+            issues.append(_issue(
+                "criterion_superseded_only", "error",
+                f"评分项 {cid} 仅剩已被替代的历史要求链到，无有效链尾待核",
+                criterion_id=cid,
+            ))
+        if not chapter_id:
+            issues.append(_issue(
+                "chapter_missing", "warning",
+                f"评分项 {cid} 无章标签（chapter_id/章节目标/矩阵 target 均缺），章序悬空待核",
+                criterion_id=cid,
+            ))
+        if state == "effective" and score_value is None:
+            issues.append(_issue(
+                "score_unverified", "warning",
+                f"评分项 {cid} 分值未核（保留 score_range 待核区间）",
+                criterion_id=cid,
+            ))
+
+    if not nodes:
+        issues.append(_issue(
+            "no_scoring_items", "error",
+            "无任何评分项可建目录：有效评分与 criteria 登记均为空，目录为空不放行",
+        ))
+
+    # 清除内部标记，避免落盘污染下游契约
+    for rec in all_reqs:
+        rec.pop("_outline_state", None)
+
+    errors = sum(1 for i in issues if i["severity"] == "error")
+    summary = {
+        "total": len(nodes),
+        "effective": counts["effective"],
+        "frozen": counts["frozen"],
+        "deleted": counts["deleted"],
+        "superseded": counts["superseded"],
+        "missing_requirement": counts["missing_requirement"],
+        "errors": errors,
+        "warnings": len(issues) - errors,
+        "outline_ready": errors == 0 and counts["effective"] > 0,
+    }
+    return {
+        "format": "tenderblueprint-scoring-outline",
+        "generated_at": utc_now(),
+        "project_id": str(report.get("project_id") or ""),
+        "input_digest": _input_digest(
+            req_rows=req_rows, criteria_items=criteria_items, matrix_report=matrix_report
+        ),
+        "nodes": nodes,
+        "issues": issues,
+        "summary": summary,
+    }
+
+
+def _load_criteria(root: Path) -> list[dict]:
+    try:
+        return load_registry_data(root / "data" / "criteria.json", "criterion")["items"]
+    except RegistryError as exc:
+        raise ScoringOutlineError(exc.code, str(exc), exc.details) from exc
+
+
+def _load_matrix(root: Path) -> dict | None:
+    path = root / MATRIX_REL
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ScoringOutlineError("matrix_invalid_json", f"响应矩阵报告解析失败: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ScoringOutlineError("matrix_invalid_json", "响应矩阵报告结构无效")
+    return data
+
+
+def build_scoring_outline_from_project(
+    project_dir: Path, *, write: bool = True, _lock: ProjectLock | None = None,
+) -> dict:
+    """由项目登记 + 有效要求报告生成评分镜像目录（可选写盘，内容问题不抛异常）。"""
+    root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "scoring-outline", _lock) as lock:
+        return _outline_locked(lock, write)
+
+
+def _outline_locked(lock: ProjectLock, write: bool) -> dict:
+    root = lock.root
+    effective_report = load_effective_report(root)
+    if effective_report is None:
+        from .effective import build_effective_report_from_project
+        effective_report = build_effective_report_from_project(root, write=True, _lock=lock)
+    outline = build_scoring_outline(
+        effective_report,
+        criteria_items=_load_criteria(root),
+        matrix_report=_load_matrix(root),
+    )
+    if write:
+        atomic_write_json(root / OUTLINE_REL, copy.deepcopy(outline))
+    return outline
+
+
+def load_scoring_outline(project_dir: Path) -> dict | None:
+    root = Path(project_dir).expanduser().resolve()
+    path = root / OUTLINE_REL
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ScoringOutlineError("outline_invalid_json", f"评分目录解析失败: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ScoringOutlineError("outline_invalid_json", "评分目录结构无效")
+    return data
+
+
+__all__ = [
+    "MATRIX_REL",
+    "OUTLINE_REL",
+    "ScoringOutlineError",
+    "build_scoring_outline",
+    "build_scoring_outline_from_project",
+    "load_scoring_outline",
+]

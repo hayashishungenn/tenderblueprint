@@ -1,0 +1,379 @@
+"""流程步序状态（S105）：九步确认、驳回、断点续跑与输入变化失效。
+
+步序形态借鉴 railwise-cn/tender-master（MIT，固定 SHA
+``d294415de623e858182d60a1df50e36548e772d9``）九步流程，本实现自研：
+``ingest → parse → baseline → scoring_outline → risk_ledger →
+draft_chapters → merge → quality_review → typeset``，与
+``workflow.state.STAGES`` 语义对齐（ingest/analysis/planning/
+evaluation/typesetting 的本地中间步骤），不另建平行状态机。
+
+状态语义复用 ``contracts.REVIEW_STATUSES``（每步 status 取值）与
+``evaluation/review.py`` 的确认口径：``verified``（确认推进）必须带
+``reviewer``；驳回经 ``reject_step`` 进 ``rejected`` 并清空该步及其
+全部下游确认。跳步（未确认前序直接确认后序）抛 ``step_skip``。
+
+输入绑定：每步记录 ``input_digest``（由调用方传入，通常取评分目录
+``input_digest``）；输入摘要变化时，``invalidate_stale`` 把摘要不一致的
+已确认步级联置为 ``pending_review``（失效待重做），不静默沿用旧确认。
+
+落盘文件 ``analysis/authoring-progress.json``，经 ``atomic_write_json``
+原子写；项目写路径走 ``ProjectLock``（复用补遗重放锁口径）。
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+from ..contracts import REVIEW_STATUSES, is_known
+from ..workflow.state import ProjectLock, atomic_write_json, utc_now
+from .addendum import _replay_lock
+
+PROGRESS_REL = "analysis/authoring-progress.json"
+
+# 九步序：索引即推进序，跳步判定以此为准。
+STEPS = (
+    "ingest",
+    "parse",
+    "baseline",
+    "scoring_outline",
+    "risk_ledger",
+    "draft_chapters",
+    "merge",
+    "quality_review",
+    "typeset",
+)
+STEP_INDEX = {name: i for i, name in enumerate(STEPS)}
+
+_DOWNSTREAM = {
+    name: STEPS[i + 1:] for i, name in enumerate(STEPS)
+}
+
+
+class AuthoringProgressError(RuntimeError):
+    def __init__(self, code: str, message: str, details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def _blank_step(name: str) -> dict:
+    return {
+        "step": name,
+        "status": "pending_review",
+        "reviewer": "",
+        "reviewed_at": None,
+        "reject_reason": "",
+        "input_digest": "",
+        "artifact_path": "",
+    }
+
+
+def new_progress(project_id: str = "") -> dict:
+    """空进度（九步全部 pending_review），供纯函数路径与项目路径共用。"""
+    return {
+        "format": "tenderblueprint-authoring-progress",
+        "project_id": str(project_id or ""),
+        "generated_at": utc_now(),
+        "current_digest": "",
+        "steps": [_blank_step(name) for name in STEPS],
+    }
+
+
+def _require_step_name(step: str) -> str:
+    name = str(step or "").strip()
+    if name not in STEP_INDEX:
+        raise AuthoringProgressError(
+            "step_unknown", f"未知步骤 {name!r}；允许步骤: {list(STEPS)}"
+        )
+    return name
+
+
+def _step_record(progress: dict, name: str) -> dict:
+    for rec in progress.get("steps") or []:
+        if isinstance(rec, dict) and rec.get("step") == name:
+            return rec
+    raise AuthoringProgressError("progress_invalid", f"进度缺少步骤记录: {name}")
+
+
+def _check_progress_shape(progress: dict) -> None:
+    if not isinstance(progress, dict):
+        raise AuthoringProgressError("progress_invalid", "进度记录必须是对象")
+    steps = progress.get("steps")
+    if not isinstance(steps, list):
+        raise AuthoringProgressError("progress_invalid", "进度 steps 必须是数组")
+    names = [str(s.get("step") or "") for s in steps if isinstance(s, dict)]
+    if len(names) != len(STEPS) or set(names) != set(STEPS):
+        raise AuthoringProgressError(
+            "progress_invalid", "进度 steps 须恰含九步齐全且无重复"
+        )
+
+
+def _touch(progress: dict) -> dict:
+    progress["generated_at"] = utc_now()
+    return progress
+
+
+def _reset_downstream(progress: dict, name: str) -> list[str]:
+    """驳回/失效时重置 name 之后的全部已确认步，返回被重置步名。"""
+    reset: list[str] = []
+    for later in _DOWNSTREAM[name]:
+        rec = _step_record(progress, later)
+        if rec.get("status") == "verified":
+            rec["status"] = "pending_review"
+            rec["reviewer"] = ""
+            rec["reviewed_at"] = None
+            rec["input_digest"] = ""
+            rec["artifact_path"] = ""
+            reset.append(later)
+    return reset
+
+
+def _first_pending(progress: dict) -> str | None:
+    for rec in progress.get("steps") or []:
+        if isinstance(rec, dict) and rec.get("status") != "verified":
+            return str(rec.get("step") or "")
+    return None
+
+
+def resume_step(progress: dict) -> str | None:
+    """断点续跑入口：返回第一个未确认步（全部确认返回 None）。"""
+    _check_progress_shape(progress)
+    return _first_pending(progress)
+
+
+def confirm_step(
+    progress: dict,
+    step: str,
+    *,
+    reviewer: str = "",
+    input_digest: str = "",
+    artifact_path: str = "",
+) -> dict:
+    """确认一步推进：须带 reviewer 且全部前序已 verified，否则抛错阻断。
+
+    确认时绑定当次 ``input_digest``（缺省沿用进度 ``current_digest``）。
+    已确认步重复确认（同一 reviewer）幂等返回；换 reviewer 视为重新
+    确认（更新 reviewer 与时间，不清空下游，因为下游在重确认时仍以
+    旧确认执行过，须由驳回或失效显式处理，此处不静默改流程）。
+    """
+    _check_progress_shape(progress)
+    name = _require_step_name(step)
+    reviewer_text = str(reviewer or "").strip()
+    if not reviewer_text:
+        raise AuthoringProgressError(
+            "reviewer_required", f"{name} 确认推进必须提供 reviewer"
+        )
+    idx = STEP_INDEX[name]
+    for prev in STEPS[:idx]:
+        prev_rec = _step_record(progress, prev)
+        if prev_rec.get("status") != "verified":
+            raise AuthoringProgressError(
+                "step_skip",
+                f"跳步阻断：{name} 的前序 {prev} 未确认（状态 {prev_rec.get('status')!r}）",
+                {"step": name, "unfinished": prev},
+            )
+    rec = _step_record(progress, name)
+    digest = str(input_digest or "").strip() or str(progress.get("current_digest") or "")
+    if rec.get("status") == "verified":
+        if rec.get("reviewer") == reviewer_text:
+            return progress
+        rec["reviewer"] = reviewer_text
+        rec["reviewed_at"] = utc_now()
+        if digest:
+            rec["input_digest"] = digest
+        if artifact_path:
+            rec["artifact_path"] = str(artifact_path)
+        return _touch(progress)
+    rec["status"] = "verified"
+    rec["reviewer"] = reviewer_text
+    rec["reviewed_at"] = utc_now()
+    rec["reject_reason"] = ""
+    rec["input_digest"] = digest
+    rec["artifact_path"] = str(artifact_path or "")
+    return _touch(progress)
+
+
+def reject_step(progress: dict, step: str, *, reason: str = "") -> dict:
+    """驳回一步：该步进 rejected（须带理由），并级联重置全部下游确认。"""
+    _check_progress_shape(progress)
+    name = _require_step_name(step)
+    reason_text = str(reason or "").strip()
+    if not reason_text:
+        raise AuthoringProgressError(
+            "reject_reason_required", f"{name} 驳回必须提供 reason"
+        )
+    rec = _step_record(progress, name)
+    rec["status"] = "rejected"
+    rec["reviewer"] = ""
+    rec["reviewed_at"] = utc_now()
+    rec["reject_reason"] = reason_text
+    rec["input_digest"] = ""
+    rec["artifact_path"] = ""
+    _reset_downstream(progress, name)
+    return _touch(progress)
+
+
+def invalidate_stale(
+    progress: dict, *, current_digest: str, reason: str = ""
+) -> dict:
+    """输入变化失效：摘要与已确认步绑定的 digest 不一致时级联失效。
+
+    ``current_digest`` 为当前输入摘要（评分目录 input_digest）。最早的
+    摘要不一致已确认步及其全部下游一并回退 pending_review，返回更新后
+    的进度；无变化时原样返回（仅刷新时间戳的副本不写盘）。摘要为空
+    时无法证明一致性，全部已确认步失效（fail-closed）。
+    """
+    _check_progress_shape(progress)
+    digest = str(current_digest or "").strip()
+    progress = copy.deepcopy(progress)
+    progress["current_digest"] = digest
+    reason_text = str(reason or "输入摘要变化，下游确认失效待重做")
+    changed = False
+    for name in STEPS:
+        rec = _step_record(progress, name)
+        if rec.get("status") != "verified":
+            continue
+        bound = str(rec.get("input_digest") or "")
+        if not bound or bound != digest:
+            rec["status"] = "pending_review"
+            rec["reviewer"] = ""
+            rec["reviewed_at"] = None
+            rec["reject_reason"] = reason_text
+            rec["input_digest"] = ""
+            rec["artifact_path"] = ""
+            _reset_downstream(progress, name)
+            changed = True
+            break
+    if changed:
+        _touch(progress)
+    return progress
+
+
+def progress_summary(progress: dict) -> dict:
+    _check_progress_shape(progress)
+    counts = {status: 0 for status in REVIEW_STATUSES}
+    for rec in progress.get("steps") or []:
+        status = str(rec.get("status") or "")
+        if is_known(status, REVIEW_STATUSES):
+            counts[status] += 1
+    resume = _first_pending(progress)
+    done = counts.get("verified", 0) == len(STEPS)
+    return {
+        "verified": counts.get("verified", 0),
+        "pending_review": counts.get("pending_review", 0),
+        "rejected": counts.get("rejected", 0),
+        "resume_step": resume,
+        "completed": done,
+        "current_digest": str(progress.get("current_digest") or ""),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 项目级落盘（原子写 + 项目锁，复用补遗重放锁口径）
+# ---------------------------------------------------------------------------
+
+def load_progress(project_dir: Path) -> dict | None:
+    root = Path(project_dir).expanduser().resolve()
+    path = root / PROGRESS_REL
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise AuthoringProgressError(
+            "progress_invalid_json", f"流程进度解析失败: {exc}"
+        ) from exc
+    _check_progress_shape(data)
+    return data
+
+
+def _project_id_of(root: Path) -> str:
+    from ..workflow.state import load_state
+    try:
+        return str(load_state(root).get("project_id") or "")
+    except Exception:  # noqa: BLE001 - 无状态文件时进度仍可独立落盘
+        return ""
+
+
+def _load_or_new(root: Path) -> dict:
+    existing = load_progress(root)
+    if existing is not None:
+        return existing
+    return new_progress(_project_id_of(root))
+
+
+def save_progress(project_dir: Path, progress: dict, *, _lock: ProjectLock | None = None) -> dict:
+    root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "authoring-progress", _lock) as lock:
+        _check_progress_shape(progress)
+        saved = copy.deepcopy(progress)
+        if not saved.get("project_id"):
+            saved["project_id"] = _project_id_of(lock.root)
+        atomic_write_json(lock.root / PROGRESS_REL, saved)
+        return saved
+
+
+def confirm_step_in_project(
+    project_dir: Path,
+    step: str,
+    *,
+    reviewer: str = "",
+    input_digest: str = "",
+    artifact_path: str = "",
+    _lock: ProjectLock | None = None,
+) -> dict:
+    """项目级确认一步：加载（或新建）进度 → confirm → 原子落盘。"""
+    root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "authoring-progress", _lock) as lock:
+        progress = _load_or_new(lock.root)
+        updated = confirm_step(
+            progress, step, reviewer=reviewer,
+            input_digest=input_digest, artifact_path=artifact_path,
+        )
+        atomic_write_json(lock.root / PROGRESS_REL, copy.deepcopy(updated))
+        return updated
+
+
+def reject_step_in_project(
+    project_dir: Path, step: str, *, reason: str = "", _lock: ProjectLock | None = None
+) -> dict:
+    """项目级驳回一步：加载（或新建）进度 → reject → 原子落盘。"""
+    root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "authoring-progress", _lock) as lock:
+        progress = _load_or_new(lock.root)
+        updated = reject_step(progress, step, reason=reason)
+        atomic_write_json(lock.root / PROGRESS_REL, copy.deepcopy(updated))
+        return updated
+
+
+def invalidate_in_project(
+    project_dir: Path, *, current_digest: str, reason: str = "", _lock: ProjectLock | None = None
+) -> dict:
+    """项目级输入失效：加载进度 → 失效级联 → 原子落盘（无变化也落盘以留痕）。"""
+    root = Path(project_dir).expanduser().resolve()
+    with _replay_lock(root, "authoring-progress", _lock) as lock:
+        progress = _load_or_new(lock.root)
+        updated = invalidate_stale(progress, current_digest=current_digest, reason=reason)
+        atomic_write_json(lock.root / PROGRESS_REL, copy.deepcopy(updated))
+        return updated
+
+
+__all__ = [
+    "PROGRESS_REL",
+    "STEP_INDEX",
+    "STEPS",
+    "AuthoringProgressError",
+    "confirm_step",
+    "confirm_step_in_project",
+    "invalidate_in_project",
+    "invalidate_stale",
+    "load_progress",
+    "new_progress",
+    "progress_summary",
+    "reject_step",
+    "reject_step_in_project",
+    "resume_step",
+    "save_progress",
+]
