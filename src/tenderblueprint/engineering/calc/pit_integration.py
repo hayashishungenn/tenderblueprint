@@ -584,22 +584,27 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         # support_state: none/无 → 无支撑要求；strut/strutted/支撑/已装撑 → 须 support 族；
         #   cast/cast_removed/permanent/回筑/拆撑后 → 回筑永久受力，须 support 围檩冠梁装拆族或 ground 永久结构族，
         #   边坡单项不得冒充回筑校核。
-        # water_state: dry/无水/已疏干且水位深于坑深 → 无降水要求；dewatered/降水/疏干/减压 或水位在坑深以上 → 须 water 族。
+        # water_state: dry/无水 仅当水位深于坑深（gw>=坑深）才无降水要求；
+        #   dry+浅水位（gw<坑深）为自相矛盾，必须要求 water 族或待核，禁止以 dry 自报豁免；
+        #   dewatered/降水/疏干/减压 一律须 water 族。未知状态（拼错/未声明）一律待核，禁止拼错放行。
         _SUP_NEED = {"strut", "strutted", "支撑", "已装撑", "installed", "braced"}
         _CAST_NEED = {"cast", "cast_removed", "permanent", "回筑", "拆撑后", "removed"}
+        _SUP_NONE = {"none", "无", "no_support", ""}
         _WET_NEED = {"dewatered", "降水", "疏干", "减压", "wet", "dewatering"}
-        _WET_NONE = {"dry", "无水", "none", ""}
+        _WET_DRY = {"dry", "无水"}
         for _st in required:
             _cst = contract_by_name.get(_st) or {}
             _sup = str(_cst.get("support_state") or "").strip().lower()
             _wat = str(_cst.get("water_state") or "").strip().lower()
             _depth_st = _cst.get("excavation_depth_m")
+            _shallow = (isinstance(contract_gw, (int, float)) and isinstance(_depth_st, (int, float))
+                        and float(contract_gw) < float(_depth_st))
+            _unknown_sup = _sup not in _SUP_NEED and _sup not in _CAST_NEED and _sup not in _SUP_NONE
+            _unknown_wat = _wat not in _WET_NEED and _wat not in _WET_DRY and _wat != ""
             _need_sup = _sup in _SUP_NEED
             _need_cast = _sup in _CAST_NEED
-            _need_wat = (_wat in _WET_NEED) or (
-                _wat not in _WET_NONE
-                and isinstance(contract_gw, (int, float)) and isinstance(_depth_st, (int, float))
-                and float(contract_gw) < float(_depth_st))
+            # dry 只在不浅水时豁免；浅水位恒要求 water（矛盾待核）；未知水状态恒待核
+            _need_wat = (_wat in _WET_NEED) or _shallow or _unknown_wat or _wat == ""
             _fams = per_stage_families.get(_st, set())
             _missing: list[str] = []
             if _need_sup and "support" not in _fams:
@@ -611,6 +616,12 @@ def pit_integration_sieving(params: dict) -> CalcResult:
                 _missing.append("support装拆族（回筑拆撑路径）")
             if _need_wat and "water" not in _fams:
                 _missing.append("water族（降水）")
+            if _unknown_sup:
+                _missing.append(f"未知支撑状态{_sup!r}待核（拼错/未声明不得放行）")
+            if _unknown_wat:
+                _missing.append(f"未知水状态{_wat!r}待核（拼错/未声明不得放行）")
+            if _wat in _WET_DRY and _shallow and "water" not in _fams:
+                _missing.append("dry自报与浅水位矛盾（gw<坑深时dry不豁免，须water族或待核）")
             if _missing:
                 pending_reasons.append(f"工况{_st}（支撑={_sup or '未声明'},水位={_wat or '未声明'}）缺{_missing}→待核（逐工况受力不匹配，禁止并集凑数）")
         # scope：仅一种族不得标 multi_family；须存在跨族多工况真实校核才标多族
@@ -657,7 +668,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         "实调绑定：逐工况须给真实 params 由本函数复算（A路），或给可复算的结果签名（B路无参数仅记未验证）；旧格式 {calc_id,passed} 自报仅记未验证记录，绝不授予可行，不循环调度 sieving 自身。",
         "深度绑定（A判据）：params 中可识别开挖深度字段（excavation_depth_m/slope_height_m）须与契约工况 excavation_depth_m 一致，不一致按错深度淘汰；support_level_depth_m 为支撑层标高（小于开挖深度）语义不同，不参与等值比对；无深度字段的计算器声明不可绑定，须由覆盖门与重复签名门把关。",
         "重复签名（B判据）：同方案内 (calc_id, params) 签名跨工况逐字重复即待核淘汰，并以 duplicate_call_groups 机读列示；单项结果不得冒充多工况分别校核。",
-        "覆盖门（逐工况）：每工况按其 support_state/water_state 受力状态单独要求对应族实质校核（none 无支撑要求、strut 须 support 族、cast 回筑须 support 装拆或 ground 永久结构且边坡单项不算、dewatered 或水位在坑深以上须 water 族），不得以全方案并集错位通过；单一调用无法同时满足同工况多族需求时显式待核，或在该工况下追加多项调用（stage_calls 值可为列表）。feasible 行以 stage_families 逐工况外显、scope=multi_family/single_item_only 外显（仅一种族不得标 multi_family），无法完整分析时明示仅单项校核；feasible 含义以本 assumptions 四条（实调绑定/深度绑定/重复签名/覆盖门）为准，不得读作单项校核完整性断言。",
+        "覆盖门（逐工况）：每工况按其 support_state/water_state 受力状态单独要求对应族实质校核（none 无支撑要求、strut 须 support 族、cast 回筑须 support 装拆或 ground 永久结构且边坡单项不算、dewatered 或水位在坑深以上须 water 族；dry 仅当水位深于坑深才豁免，dry+浅水位为矛盾待核/须 water，未知状态拼错/未声明一律待核），不得以全方案并集错位通过；单一调用无法同时满足同工况多族需求时显式待核，或在该工况下追加多项调用（stage_calls 值可为列表）。feasible 行以 stage_families 逐工况外显、scope=multi_family/single_item_only 外显（仅一种族不得标 multi_family），无法完整分析时明示仅单项校核；feasible 含义以本 assumptions 四条（实调绑定/深度绑定/重复签名/覆盖门）为准，不得读作单项校核完整性断言。",
         "适用域：仅 WD-01 基坑计算（taxonomy WD-01 登记）可充当逐工况设计计算；编排类 contract/sieving/index 三项与非基坑专业一律淘汰。",
         "passed 全挂：结果含 pending_items/width_ratio_pending/lock_pending/contract_ready=false 任一机读待核标志时，不得以 passed 推断整项通过，标待核淘汰；筛查级通过不冒充正式设计签认（条文待核）。",
         "硬约束先于排序：任一控制工况缺实调、错专业、错工况、错深度、伪造签名、结果不一致或含待核标志即淘汰/待核，不进入排序；排序仅比较幸存方案工程量/工期，不自动报价。",

@@ -268,7 +268,11 @@ def test_sieving_wrong_discipline_and_stage_and_tamper():
                               'channel_bottom_width_m': 0.5, 'channel_side_slope': 1,
                               'channel_depth_m': 0.5, 'channel_length_m': 50})
     q2 = _base_sieve([{"scheme_id": "D", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
-                       "stage_calls": {"open": _VC["open"], "strut": [_VC["strut"], sump], "cast": _VC["cast"]}}])
+                       "stage_calls": {"open": _VC["open"], "strut": [_VC["strut"], sump],
+                                       "cast": [_VC["cast"], _real_call(cid='safety.pit_water_sump_inflow',
+                                                    params={'catchment_area_m2': 1200, 'rainfall_intensity_m_d': 0.05,
+                                                            'channel_bottom_width_m': 0.5, 'channel_side_slope': 1,
+                                                            'channel_depth_m': 0.5, 'channel_length_m': 60})]}}])
     q2["contract_params"] = wet2
     r2 = run_calculation("safety.pit_integration_sieving", q2)
     assert r2.results["feasible_scheme_ids"] == ["D"]
@@ -294,6 +298,39 @@ def test_sieving_wrong_discipline_and_stage_and_tamper():
                        "stage_calls": _valid_calls()}])
     qw["contract_params"] = wet
     assert run_calculation("safety.pit_integration_sieving", qw).results["feasible_scheme_ids"] == []
+    # dry+浅水位矛盾：自报 dry 不得豁免 gw<坑深（须 water 或待核）
+    dry_shallow = _contract_params(); dry_shallow["groundwater_depth_m"] = 3
+    qd = _base_sieve([{"scheme_id": "DS", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                       "stage_calls": _valid_calls()}])
+    qd["contract_params"] = dry_shallow
+    rd = run_calculation("safety.pit_integration_sieving", qd)
+    assert rd.results["feasible_scheme_ids"] == []
+    assert any("dry自报与浅水位矛盾" in s for s in rd.results["scheme_rows"][0]["reject_reasons"])
+    # 未知状态拼错待核：支撑/水状态拼写错误不得放行
+    for field, bad in (("support_state", "strtu"), ("water_state", "dewaterng")):
+        badc = _contract_params()
+        for _s in badc["construction_stages"]:
+            if _s["name"] == "strut":
+                _s[field] = bad
+        qb = _base_sieve([{"scheme_id": "B1", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                           "stage_calls": _valid_calls()}])
+        qb["contract_params"] = badc
+        rb = run_calculation("safety.pit_integration_sieving", qb)
+        assert rb.results["feasible_scheme_ids"] == []
+        assert any("未知" in s and "待核" in s for s in rb.results["scheme_rows"][0]["reject_reasons"])
+    # 合法 dry 深水位（W2b）：gw=5（总厚7内、>=最大坑深5）时 dry 不触发降水要求且可行
+    deep = _contract_params(); deep["groundwater_depth_m"] = 5
+    qdeep = _base_sieve([{"scheme_id": "DP", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                          "stage_calls": _valid_calls()}])
+    qdeep["contract_params"] = deep
+    assert run_calculation("safety.pit_integration_sieving", qdeep).results["feasible_scheme_ids"] == ["DP"]
+    # gw 超总厚形状不可用（契约覆盖失败致 contract_verified=False，手册声明，不得冒充水门通过）
+    over = _contract_params(); over["groundwater_depth_m"] = 9
+    qo = _base_sieve([{"scheme_id": "OV", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok",
+                       "stage_calls": _valid_calls()}])
+    qo["contract_params"] = over
+    ro = run_calculation("safety.pit_integration_sieving", qo)
+    assert ro.results["feasible_scheme_ids"] == [] and ro.results["contract_verified"] is False
     # 重复 scheme_id 直接拒绝（稳定码）
     dup = _base_sieve([
         {"scheme_id": "X", "quantity_m3": 1, "duration_d": 1, "construction_condition": "ok", "stage_calls": _valid_calls()},
