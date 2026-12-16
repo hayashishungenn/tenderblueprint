@@ -337,7 +337,15 @@ def render_page_typ(page: dict, *, profile: dict | None = None) -> str:
         lines.append('#import "../base.typ": tb-kicker, tb-title')
         lines.append("")
         lines.append(f"#tb-kicker{_content(page.get('kicker', ''))}")
-        lines.append(f"#tb-title{_content(page.get('title', ''))}")
+        # O2 残余修正：大图标题真正透传 profile 标题字体链（tb-title font:）；
+        # 无 profile 时 font=None 走全局正文字体回退（既有口径不变）。
+        if profile is not None:
+            _title_fonts = "(" + ", ".join(_string(f) for f in resolved["fonts"]["title"]) + ")"
+            lines.append(
+                f"#tb-title({_content(page.get('title', ''))}, font: {_title_fonts})"
+            )
+        else:
+            lines.append(f"#tb-title{_content(page.get('title', ''))}")
         fit = str(page.get("image_fit") or page.get("fit") or "contain")
         focus = str(page.get("image_focus") or page.get("focus") or "center")
         lines.append(_focus_image_typ(str(page["asset"]), fit=fit, focus=focus))
@@ -668,21 +676,17 @@ def render_main_typ(pages: list[dict], *, paper: str = "16:9", width_cm: float |
         )
     else:
         margin_typ = str(page_m)
-    title_fonts = resolved["fonts"]["title"] if profile is not None else None
-    title_font_typ = (
-        "(" + ", ".join(_string(f) for f in title_fonts) + ")" if title_fonts else "none"
-    )
     for page in pages:
         slug = slugify(str(page.get("page_id") or "page"))
         fname = str(page.get("file") or f"{slug}.typ")
         # R2.5.25：fname 禁止路径遍历（相对 pages/ 的单文件名）。
         if "/" in fname or "\\" in fname or fname in (".", "..") or ".." in fname.split("/"):
             raise ValueError(f"页面文件名不得含路径穿越: {fname!r}")
-        # 默认路径不输出 title-font（保持 S24 再生逐字不变）；profile 时输出。
-        _tf_suffix = f', title-font: {title_font_typ}' if profile is not None else ''
+        # 标题字体经 tb-title font: 透传（大图页），包装层不设 title-font
+        # （已删除死参数，复核 7bcd9fb 退回修正）；其余版式标题走正文链。
         lines.append(
             f'#tb-visual-page(width: {page_w}, height: {page_h}, '
-            f'margin: {margin_typ}, number: "1"{_tf_suffix})[ '
+            f'margin: {margin_typ}, number: "1")[ '
         )
         lines.append(f'  #metadata({_string(str(page.get("page_id", slug)))}) <pg-{slug}>')
         lines.append(f'  #include {_string("pages/" + fname)}')

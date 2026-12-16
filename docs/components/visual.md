@@ -364,15 +364,16 @@ S24 第三条路径（编排生成，不新增 CLI）：`distill.album.write_alb
 样式 profile v1（S100）：`typesetting/album.py:resolve_visual_profile` 为
 契约入口，`render_main_typ/render_page_typ` 均有 `profile=None` 关键字。
 合法 profile（`version=1`、pt 单位、六位色值、非空字体数组、正画布、
-非负边距/留白、正列数）覆盖画布/四边距/主题色/标题与正文字体且几何
-可验证（复核 O2 修正后：四边距经 `tb-visual-page` 四元组生效、title
-字体经 `tb-title font:` 参数生效）；缺项显式降级并在入口注释与
-`report.json` 的 `profile_degraded`/`profile_not_applied` 及 warning
-issue 中可见（O1 修正后），不猜默认静默通过；非法值报错。
-`grid.columns/gutter` 当前仅校验未生效，报告与入口注释显式标注，
-几何以其余生效字段为准。`profile=None` 保持 31 版式/5 主题既有默认
-路径不变。旧顶层标量键（`width_cm` 等）与 v1 `canvas/margin/fonts`
-并存时标量显式值优先。
+非负边距/留白、正列数）覆盖画布/四边距/主题色/正文字体且几何可验证
+（复核 O2 修正后：四边距经 `tb-visual-page` 四元组生效；标题字体仅
+大图页经 `tb-title font:` 真正透传生效，其余版式标题仍走全局正文字
+体链，已删除 `tb-visual-page` 的 `title-font` 死参数，7bcd9fb 复核
+退回后修正）；缺项显式降级并在入口注释与 `report.json` 的
+`profile_degraded`/`profile_not_applied` 及 warning issue 中可见
+（O1 修正后），不猜默认静默通过；非法值报错。`grid.columns/gutter`
+当前仅校验未生效，报告与入口注释显式标注，几何以其余生效字段为
+准。`profile=None` 保持 31 版式/5 主题既有默认路径不变。旧顶层
+标量键（`width_cm` 等）与 v1 `canvas/margin/fonts` 并存时标量显式值优先。
 
 ## 8. 编译前后对照（S100，基线 d886994）
 

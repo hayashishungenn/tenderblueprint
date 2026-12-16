@@ -9,15 +9,15 @@
 #let tb-muted = muted
 
 // S100 O2：margin 可为单数值（四边等距，旧口径）或 (top,right,bottom,left)
-// 四元组（单位 cm）；title-font 可选标题字体链（数组），传入时覆盖 title 字体。
-// 旧调用（单数值 margin、无 title-font）行为不变，31 版式兼容。
+// 四元组（单位 cm）。标题字体经 tb-title 的 font 参数透传（大图页），
+// 不再保留未被函数体引用的 title-font 死参数（复核 7bcd9fb 退回修正）。
+// 旧调用（单数值 margin）行为不变，31 版式兼容。
 #let tb-visual-page(
   body,
   width: 33.867,
   height: 19.05,
   margin: 1.2,
   number: none,
-  title-font: none,
 ) = {
   let page-margin = if type(margin) == array {
     (top: margin.at(0) * 1cm, right: margin.at(1) * 1cm, bottom: margin.at(2) * 1cm, left: margin.at(3) * 1cm)

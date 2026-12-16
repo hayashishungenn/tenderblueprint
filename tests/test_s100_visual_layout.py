@@ -505,3 +505,29 @@ def test_profile_four_margins_applied_in_wrapper() -> None:
     resolved = resolve_visual_profile(profile)
     assert any("grid" in f for f in resolved["_not_applied_fields"])
     assert "未生效字段" in main
+
+
+def test_bigimage_title_font_passed_through() -> None:
+    """O2 残余修正：大图标题真正透传 profile 标题字体链（tb-title font:），
+    且 tb-visual-page 不再保留未被引用的 title-font 死参数。"""
+    profile = _valid_profile()
+    page = {
+        "page_id": "big-font-01",
+        "kind": "bigimage",
+        "title": "节点详图标题字体验证",
+        "kicker": "整页大图",
+        "asset": "assets/node.svg",
+        "figure_id": "FIG-FONT",
+        "caption": "节点详图（合成）",
+        "source": "来源：合成节点图",
+    }
+    typ = render_page_typ(page, profile=profile)
+    assert "font:" in typ and "Source Han Sans" in typ
+    assert "title-font" not in typ
+    # 无 profile 时保持缺省 font 分支（既有口径），标题仍可渲染。
+    plain = render_page_typ(page)
+    assert "#tb-title[" in plain
+    # 模板层死参数已删除：tb-visual-page 签名参数行无 title-font（注释提及不算参数）。
+    base_text = (REPO / "templates" / "visual" / "base.typ").read_text(encoding="utf-8")
+    sig_block = base_text.split("#let tb-visual-page(")[1].split(") = {")[0]
+    assert "title-font" not in sig_block
