@@ -50,6 +50,10 @@ report2 = inspect_visual_pptx(path, expected_page_ids=[...])  # 回读对账
 
 图片等比放入内容区（只限宽高不拉伸），不超出画布（回读逐形状坐标在页内校验，越界 `shape_out_of_bounds`）。超宽表（单列宽 <24pt）显式报错 `table_too_wide`，不静默溢出。`bigimage` 页图为独立 Picture、图注为独立可编辑文本（分离）。缺图声明（`missing_assets`）页面渲染为缺图清单文本，不静默跳过。`schedule_resource` 的 `(label,start,duration)` 任一行 `start+duration>total_days` 报错 `schedule_out_of_range`（与 album 口径一致）。
 
+## SVG 资产（安全子集）
+
+S102 同源计划的资产引用为 `.svg`（`node_index`/`site_plan`/`bigimage`）：本地相对路径的 SVG 经 `interchange/visual_svg.svg_to_png_bytes` 受限光栅化为内存 PNG，再以独立 Picture 嵌入（无外部链接、不写回源文件）。只支持 `rect`（fill/x/y/width/height）与 `text`（x/y/fill/font-size）子集，其余元素忽略并计数，不猜测渲染；根尺寸非法、XML 非法、超限（2MiB/4096px）显式报错。含外部引用（`http:`/`file:`/`href`/`xlink:href`/`@import`/`<image`/`<use`/`<foreignObject`/`<script`/`url(`，标准 `xmlns` 声明除外）时拒绝 `svg_external_ref` 且不产出文件。旧 `write_pptx` 的 `image_path`/`image_bytes` 为 SVG 时走同一转换。S102 仍可按 PNG 口径供图，两条路径互不影响。
+
 ## 目录页码口径（CE14）
 
 以 PPTX 实际页序为准（封面为第 1 页），每条目录项在报告 `toc_checks[]` 给出期望页号（按 anchor 在实际页序中的位置）与写入页码并逐项判定 `ok`；不沿用 Typst 的 `expected_pdf_page`（`build_visual_pages` 对 toc 页不设该字段）。目录项与锚点顺序对应 `paginate_toc` 的输入顺序（去掉 cover/toc 后的内容页序）。

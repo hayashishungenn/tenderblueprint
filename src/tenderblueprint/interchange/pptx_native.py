@@ -127,15 +127,44 @@ def _add_body_textbox(slide, prs, items: list[str], top_in: float = 1.6, height_
     return tx_box
 
 
+def _svg_source_to_png(source, asset_label: str):
+    """旧 API 的 SVG 兼容：.svg 路径/字节经受限光栅化转 PNG 字节（无外链）。
+
+    非 SVG 原样返回。SVG 含外部引用或非法时显式报错（svg_external_ref 等）。
+    """
+    raw: bytes | None = None
+    label = str(asset_label or "svg")
+    if isinstance(source, (bytes, bytearray)):
+        raw = bytes(source)
+    elif isinstance(source, str) and source.lower().endswith(".svg"):
+        p = Path(source)
+        if not p.exists():
+            raise PptxNativeError("image_missing", f"SVG 图片不存在: {source}", {"path": source})
+        raw = p.read_bytes()
+    if raw is None:
+        return source
+    if not raw.lstrip().startswith(b"<"):
+        return source
+    from .visual_svg import svg_to_png_bytes
+    png_bytes, _info = svg_to_png_bytes(raw, ref_label=label)
+    return png_bytes
+
+
 def _fit_picture_in_box(slide, source, left_in: float, top_in: float, max_w_in: float, max_h_in: float):
     """等比放入盒（只限宽高不拉伸），返回 picture 形状。
 
     只限宽会让高图溢出页底（S102 第5/15页图注重叠即此成因）：此处按
-    源图比例      同时限宽限高，保证形状底边不超出可用区。
+    源图比例同时限宽限高，保证形状底边不超出可用区。SVG 源经
+    _svg_source_to_png 转内存 PNG（独立图片部件，无外部链接）。
     """
     from pptx.util import Inches
 
-    pic = slide.shapes.add_picture(source, Inches(left_in), Inches(top_in), width=Inches(max_w_in))
+    source = _svg_source_to_png(source, str(source) if isinstance(source, str) else "svg-bytes")
+    if isinstance(source, (bytes, bytearray)):
+        import io as _io2
+        pic = slide.shapes.add_picture(_io2.BytesIO(bytes(source)), Inches(left_in), Inches(top_in), width=Inches(max_w_in))
+    else:
+        pic = slide.shapes.add_picture(source, Inches(left_in), Inches(top_in), width=Inches(max_w_in))
     try:
         iw = float(pic.image.size[0])
         ih = float(pic.image.size[1])

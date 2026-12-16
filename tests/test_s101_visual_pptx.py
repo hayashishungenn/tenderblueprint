@@ -474,6 +474,66 @@ def test_profile_json_string_still_works(tmp_path: Path) -> None:
 
 
 @needs_pptx
+def test_svg_assets_embedded_as_independent_pictures(tmp_path: Path) -> None:
+    """S102 SVG 直喂：本地 .svg 经受限光栅化为独立 Picture（无外链），真实计划同源。
+
+    SVG 子集仅 rect/text；含 http/file 外链的 SVG 显式拒绝且不产出文件。
+    """
+    from tenderblueprint.interchange.visual_pptx import VisualPptxError, write_visual_pptx
+    from pptx import Presentation
+    from pptx.util import Emu
+
+    root = tmp_path / "svgroot"
+    (root / "assets").mkdir(parents=True)
+    (root / "assets" / "node.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60">'
+        '<rect width="100" height="60" fill="#12304A"/>'
+        '<text x="6" y="34" fill="#FFFFFF" font-size="10">基础节点合成示意</text></svg>',
+        encoding="utf-8",
+    )
+    (root / "assets" / "site.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">'
+        '<rect width="200" height="120" fill="#E8EEF2"/>'
+        '<rect x="10" y="10" width="60" height="30" fill="#12304A"/>'
+        '<text x="14" y="90" fill="#12304A" font-size="9">总平面合成示意 无比例</text></svg>',
+        encoding="utf-8",
+    )
+    pages = [
+        {"page_id": "n1", "kind": "node_index", "kicker": "节点", "title": "节点合成",
+         "assets": ["assets/node.svg"], "missing_assets": []},
+        {"page_id": "sp", "kind": "site_plan", "kicker": "现场平面", "title": "总平面",
+         "asset": "assets/site.svg", "missing_assets": [], "legend": ["办公室"], "note": "未核尺寸不推算"},
+    ]
+    out = tmp_path / "svg.pptx"
+    report = write_visual_pptx(pages, out, asset_root=root, mode="bid")
+    assert report["ok"] is True and report["slide_count"] == 2
+    assert report["zip_scan"]["external_rels"] == 0
+    assert report["zip_scan"]["absolute_targets"] == 0
+    prs = Presentation(str(out))
+    page_h = float(Emu(prs.slide_height).cm)
+    pic_count = 0
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if str(shape.shape_type) == "PICTURE (13)":
+                pic_count += 1
+                assert float(Emu(shape.top).cm + Emu(shape.height).cm) <= page_h + 0.05
+    assert pic_count == 2
+    # 外链 SVG 拒绝且不产出
+    (root / "assets" / "evil.svg").write_bytes(
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+        b'<image href="https://example.invalid/x.png"/></svg>'
+    )
+    bad_out = tmp_path / "evil.pptx"
+    with pytest.raises(VisualPptxError) as excinfo:
+        write_visual_pptx(
+            [{"page_id": "b", "kind": "bigimage", "kicker": "K", "title": "T", "asset": "assets/evil.svg", "caption": "图注"}],
+            bad_out, asset_root=root, mode="bid",
+        )
+    assert excinfo.value.code == "svg_external_ref"
+    assert not bad_out.exists()
+
+
+@needs_pptx
 def test_write_pptx_caption_in_bounds_no_overlap(tmp_path: Path) -> None:
     """S102 第5/15页回归：旧 write_pptx 图注框须落页内且不与图大面积重叠。
 

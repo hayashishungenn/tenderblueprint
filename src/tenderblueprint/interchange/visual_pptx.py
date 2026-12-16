@@ -363,15 +363,40 @@ def _require(page: dict, *fields: str) -> None:
                               {"page_id": page.get("page_id")})
 
 
+def _asset_image_source(page: dict, ref: str, asset_root: Path | None) -> tuple[object, dict]:
+    """解析图片资产为可嵌入源：PNG/JPG 直给路径；SVG 转内存 PNG 字节（独立图片）。
+
+    SVG 只接受本地相对引用且无外部引用（见 visual_svg 口径）；转换失败显式报错，
+    不产出文件。返回 (source, info)，info 含 svg 标记与 ignored 计数。
+    """
+    path = _resolve_asset(ref, asset_root, page_id=str(page.get("page_id") or "?"))
+    if path.suffix.lower() == ".svg":
+        from .visual_svg import VisualSvgError, svg_to_png_bytes
+
+        try:
+            png_bytes, info = svg_to_png_bytes(path.read_bytes(), ref_label=ref)
+        except VisualSvgError as exc:
+            raise VisualPptxError(exc.code, str(exc), {"page_id": str(page.get("page_id") or "?"), **(getattr(exc, "details", {}) or {})}) from exc
+        return png_bytes, {"svg": True, "asset": ref, **info}
+    return str(path), {"svg": False, "asset": ref}
+
+
 def _asset_image_path(page: dict, ref: str, asset_root: Path | None) -> Path:
     return _resolve_asset(ref, asset_root, page_id=str(page.get("page_id") or "?"))
 
 
-def _fit_picture(slide, asset_path: Path, left_pt: float, top_pt: float, max_w_pt: float, max_h_pt: float, *, name: str) -> None:
-    """等比放入内容区（只限宽高，不拉伸），保证不越界（CE12）。"""
+def _fit_picture(slide, asset_source, left_pt: float, top_pt: float, max_w_pt: float, max_h_pt: float, *, name: str) -> None:
+    """等比放入内容区（只限宽高，不拉伸），保证不越界（CE12）。
+
+    asset_source 可为路径字符串或内存 PNG 字节（SVG 转换结果）。
+    """
     from pptx.util import Pt
 
-    pic = slide.shapes.add_picture(str(asset_path), Pt(left_pt), Pt(top_pt), width=Pt(max_w_pt), height=Pt(max_h_pt))
+    if isinstance(asset_source, (bytes, bytearray)):
+        import io as _io
+        pic = slide.shapes.add_picture(_io.BytesIO(bytes(asset_source)), Pt(left_pt), Pt(top_pt), width=Pt(max_w_pt), height=Pt(max_h_pt))
+    else:
+        pic = slide.shapes.add_picture(str(asset_source), Pt(left_pt), Pt(top_pt), width=Pt(max_w_pt), height=Pt(max_h_pt))
     try:
         pic.name = name
     except Exception:
@@ -642,8 +667,8 @@ def _render_node_index(slide, prs, page: dict, cfg: dict, asset_root: Path | Non
         raise VisualPptxError("page_invalid", f"页 {page.get('page_id')!r} 内容区高度不足", {"page_id": page.get("page_id")})
     per_h = avail_h / max(len(assets), 1) if assets else 0
     for i, ref in enumerate(assets):
-        path = _asset_image_path(page, ref, asset_root)
-        _fit_picture(slide, path, left, top + i * per_h, width, per_h - 6, name=f"node-img-{i}")
+        source, _info = _asset_image_source(page, ref, asset_root)
+        _fit_picture(slide, source, left, top + i * per_h, width, per_h - 6, name=f"node-img-{i}")
     if missing:
         box, tf = _textbox(slide, Pt(left), Pt(top + (avail_h if not assets else float(cfg["_content_height_pt"]) - 24)), Pt(int(width)), Pt(24), name="missing")
         _set_paragraph(tf.paragraphs[0], "缺图清单：" + "、".join(missing),
@@ -664,8 +689,8 @@ def _render_site_plan(slide, prs, page: dict, cfg: dict, asset_root: Path | None
     width = float(cfg["_content_width_pt"])
     avail_h = float(cfg["_content_height_pt"]) - (top - float(cfg["margin"]["top"])) - 30
     if asset:
-        path = _asset_image_path(page, asset, asset_root)
-        _fit_picture(slide, path, left, top, width, avail_h - 24, name="site-plan-img")
+        source, _info = _asset_image_source(page, asset, asset_root)
+        _fit_picture(slide, source, left, top, width, avail_h - 24, name="site-plan-img")
     else:
         box, tf = _textbox(slide, Pt(left), Pt(top), Pt(int(width)), Pt(40), name="missing")
         _set_paragraph(tf.paragraphs[0], "缺图清单：" + "、".join(missing),
@@ -778,8 +803,8 @@ def _render_bigimage(slide, prs, page: dict, cfg: dict, asset_root: Path | None)
     avail_h = float(cfg["_content_height_pt"]) - (top - float(cfg["margin"]["top"])) - caption_h - note_h - 8
     if avail_h <= 0:
         raise VisualPptxError("page_invalid", f"页 {page.get('page_id')!r} 大图区高度不足", {"page_id": page.get("page_id")})
-    path = _asset_image_path(page, asset, asset_root)
-    _fit_picture(slide, path, left, top, width, avail_h, name="big-image")
+    source, _info = _asset_image_source(page, asset, asset_root)
+    _fit_picture(slide, source, left, top, width, avail_h, name="big-image")
     y = top + avail_h + 6
     if page.get("caption"):
         box, tf = _textbox(slide, Pt(left), Pt(y), Pt(int(width)), Pt(int(caption_h)), name="caption")
