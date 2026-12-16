@@ -207,6 +207,12 @@ def resolve_profile(profile) -> tuple[dict, list[str]]:
         raise VisualProfileError("profile_invalid", f"profile.grid 留白合计 {gutter_total} 与 margin 冲突（画布宽 {canvas_w}）")
     content_w = canvas_w - margin_w
     content_h = canvas_h - margin_h
+    # S101 16:9 硬约束：profile 画布比例须为 16:9，否则在写盘前显式拒绝（不静默保留非 16:9）
+    if canvas_h <= 0 or abs(canvas_w / canvas_h - 16 / 9) >= 0.02:
+        raise VisualProfileError(
+            "profile_invalid",
+            f"profile.canvas 须为 16:9（960x540 基准），收到 {canvas_w:g}x{canvas_h:g}pt（宽高比 {canvas_w / canvas_h if canvas_h else 0:.4f}）",
+        )
     if content_w < _MIN_CONTENT_WIDTH_PT or content_h < _MIN_CONTENT_WIDTH_PT * 0.5:
         raise VisualProfileError("profile_invalid", f"profile 内容区过小（宽 {content_w:g}pt 高 {content_h:g}pt）")
 

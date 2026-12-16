@@ -247,6 +247,7 @@ def test_profile_degraded_and_ea_font(tmp_path: Path) -> None:
     {"version": 1, "canvas": {"unit": "pt", "width": "960", "height": 540}},
     {"version": 1, "canvas": {"unit": "cm", "width": 33.867, "height": 19.05}},
     {"version": 2, "canvas": {"unit": "pt", "width": 960, "height": 540}},
+    {"version": 1, "canvas": {"unit": "pt", "width": 720, "height": 540}},  # 4:3 画布，S101 须 16:9
 ])
 def test_profile_invalid_values_rejected(tmp_path: Path, bad_profile: dict) -> None:
     from tenderblueprint.interchange.visual_pptx import VisualPptxError, write_visual_pptx
