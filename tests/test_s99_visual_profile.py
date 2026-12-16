@@ -219,5 +219,6 @@ def test_profile_json_no_identity_fields(tmp_path):
     blob = json.dumps(profile, ensure_ascii=False)
     assert "ident.pptx" not in blob
     assert str(tmp_path) not in blob
-    assert "C:\\" not in blob and "D:/" not in blob
+    drive = tmp_path.drive  # e.g. "C:" —不得出现在 profile 中
+    assert drive not in blob
     assert profile["source"] == "synthetic-or-anonymous"

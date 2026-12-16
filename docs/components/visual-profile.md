@@ -21,8 +21,9 @@
   （junction/symlink）与云端占位文件（offline 属性）；跳过计数列入台账。
 - 只读源文件，不改源、不下载、不 OCR、不触发 Office 宏或外链；不读取
   备注/演讲者笔记正文与图片像素。
-- 输出限 `D:/tenderblueprint/out/visual-s99-s102/S99/` 下的
-  `ledger.json`（匿名台账）与 `profile.json`（样式参数）。仓库内不存放
+- 输出限共享根 `out/visual-s99-s102/S99/` 下的
+  `ledger.json`（匿名台账）与 `profile.json`（样式参数），由 `--output`
+  显式指定，不在代码中写死任何盘符或目录。仓库内不存放
   私有扫描产物；合成样例只在测试与文档中出现。
 
 ## profile v1 契约
@@ -101,7 +102,7 @@ S99 只定义参数与值域，不改动上述入口实现（分工边界）。
 
 ```powershell
 $env:TB_VISUAL_TEMPLATE_ROOT = "<本机模板根>"
-uv run python scripts/visual_profile.py --output D:/tenderblueprint/out/visual-s99-s102/S99
+uv run python scripts/visual_profile.py --output "<共享根>/S99"
 uv run pytest tests/test_s99_visual_profile.py -q
 ```
 

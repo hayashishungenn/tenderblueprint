@@ -2,7 +2,7 @@
 
 用法（Windows pwsh7）：
   $env:TB_VISUAL_TEMPLATE_ROOT = "<本机模板根路径>"
-  uv run python scripts/visual_profile.py --output D:/tenderblueprint/out/visual-s99-s102/S99
+  uv run python scripts/visual_profile.py --output "<共享根>/S99"
 
 约束：
 - 输入根只从进程环境变量 TB_VISUAL_TEMPLATE_ROOT 读取；缺失即报错退出，
