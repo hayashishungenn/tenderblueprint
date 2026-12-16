@@ -49,6 +49,19 @@ def test_injection_checks_detect_all() -> None:
     assert {"page_order_swap", "missing_and_duplicate_figure", "identity_leak", "schedule_out_of_range", "profile_illegal"} <= names
 
 
+def test_pptx_geometry_out_of_bounds_detected_when_present() -> None:
+    """仓外 visual.pptx 若由回落路径生成，应检出第5/15页图注越界/重叠（只在产物存在时）。"""
+    from pathlib import Path
+
+    pptx = Path("D:/tenderblueprint/out/visual-s99-s102/S102/visual.pptx")
+    if not pptx.exists():
+        pytest.skip("仓外 visual.pptx 未生成，跳过几何复检")
+    issues = qa.check_pptx_geometry(pptx)
+    pages = {i["page"] for i in issues}
+    assert pages, issues
+    assert 5 in pages or 15 in pages
+
+
 def test_stress_150_serial_single_instance() -> None:
     from pathlib import Path
 

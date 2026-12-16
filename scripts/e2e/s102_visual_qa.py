@@ -221,7 +221,52 @@ def _pptx_texts(report: dict) -> list[str]:
     return out
 
 
-def check_cross_format(pages: list[dict], pdf: Path, pptx_report: dict, *, bid_mode: str = "bright", tenderer: str = "") -> dict:
+def check_pptx_geometry(pptx_path: Path) -> list[dict]:
+    """PPTX 形状几何验收：left/top/width/height 对页尺寸，越界与图片-文本框重叠定位到页。
+
+    python-pptx 回落路径的已知缺陷：图注文本框按整页高计算（top≈页高-1.2in,
+    height≈页高-2.6in），底边超出页高且与同页 PICTURE 大面积重叠。此处只检出
+    并定位，不在 S102 侧改生成方式（S101 visual_pptx 落盘后复跑应清零）。
+    """
+    from pptx import Presentation
+    from pptx.util import Emu
+
+    issues: list[dict] = []
+    prs = Presentation(str(pptx_path))
+    page_w = float(Emu(prs.slide_width).cm) if prs.slide_width else 0.0
+    page_h = float(Emu(prs.slide_height).cm) if prs.slide_height else 0.0
+    tol = 0.05
+    for idx, slide in enumerate(prs.slides, 1):
+        shapes = []
+        for shape in slide.shapes:
+            try:
+                left = float(Emu(shape.left).cm) if shape.left is not None else 0.0
+                top = float(Emu(shape.top).cm) if shape.top is not None else 0.0
+                width = float(Emu(shape.width).cm) if shape.width else 0.0
+                height = float(Emu(shape.height).cm) if shape.height else 0.0
+            except Exception:  # noqa: BLE001
+                continue
+            shapes.append((shape, left, top, width, height))
+            if left < -tol or top < -tol or left + width > page_w + tol or top + height > page_h + tol:
+                issues.append({
+                    "code": "shape_out_of_bounds", "severity": "error", "page": idx,
+                    "message": f"PPTX 第{idx}页形状 {shape.shape_type} left={left:.2f} top={top:.2f} w={width:.2f} h={height:.2f}cm，底边 {top + height:.2f}cm 超页高 {page_h:.2f}cm",
+                })
+        pics = [(s, l, t, w, h) for s, l, t, w, h in shapes if str(s.shape_type) == "PICTURE (13)"]
+        texts = [(s, l, t, w, h) for s, l, t, w, h in shapes if str(s.shape_type) != "PICTURE (13)" and getattr(s, "has_text_frame", False) and s.text_frame.text.strip()]
+        for _ps, pl, pt, pw_, ph_ in pics:
+            for _ts, tl, tt, tw, th in texts:
+                ox = max(0.0, min(pl + pw_, tl + tw) - max(pl, tl))
+                oy = max(0.0, min(pt + ph_, tt + th) - max(pt, tt))
+                if ox > 0.5 and oy > 0.5:
+                    issues.append({
+                        "code": "shape_overlap", "severity": "error", "page": idx,
+                        "message": f"PPTX 第{idx}页图片与文本框重叠 {ox:.2f}×{oy:.2f}cm",
+                    })
+    return issues
+
+
+def check_cross_format(pages: list[dict], pdf: Path, pptx_report: dict, *, bid_mode: str = "bright", tenderer: str = "", pptx_path: Path | None = None) -> dict:
     issues: list[dict] = []
 
     def add(code: str, page: int | None, message: str, severity: str = "error") -> None:
@@ -285,6 +330,9 @@ def check_cross_format(pages: list[dict], pdf: Path, pptx_report: dict, *, bid_m
     pdf_blobs = [_norm(t) for t in pdf_texts]
     if len(set(pdf_blobs)) < len(pdf_blobs):
         add("duplicate_pages", None, "PDF 存在整页重复文本")
+    if pptx_path is not None and Path(pptx_path).exists():
+        for issue in check_pptx_geometry(Path(pptx_path)):
+            issues.append(issue)
     return {"issues": issues, "ok": not any(i["severity"] == "error" for i in issues),
             "pdf_pages": n_pdf, "pptx_pages": n_pptx, "plan_pages": n_plan}
 
@@ -351,7 +399,11 @@ def make_thumbnails(pdf: Path, out_dir: Path, max_pages: int = 20) -> list[str]:
 
 
 def run_stress_150(out_dir: Path, example_dir: Path) -> dict:
-    """150 页低负载单实例压力：同源计划复制 150 页标题校验（不启多进程，串行）。"""
+    """150 页低负载单实例压力：仅串行渲染 150 页 Typst 字符串列表并校验可渲染性。
+
+    口径：不是整本 150 页 Typst 编译压测（elapsed 为字符串渲染耗时，
+    不含编译/排版），报告与审计文档不得表述为整本编译压测。
+    """
     import time
 
     plan = _load_json(example_dir / "plan.json")
@@ -399,7 +451,8 @@ def main(argv: list[str] | None = None) -> int:
     pptx_report = render_pptx(pages, out / "visual.pptx", example_dir)
     cross = check_cross_format(pages, out / "visual.pdf", pptx_report,
                                  bid_mode=str(plan.get("bid_mode") or "bright"),
-                                 tenderer=str(plan.get("tenderer") or ""))
+                                 tenderer=str(plan.get("tenderer") or ""),
+                                 pptx_path=out / "visual.pptx")
     inj = injection_checks(plan, pages, out / "visual.pdf", pptx_report)
     thumbs = make_thumbnails(out / "visual.pdf", out / "thumbnails")
     stress = run_stress_150(out, example_dir) if args.stress else {"skipped": True}

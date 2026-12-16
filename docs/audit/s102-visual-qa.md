@@ -5,13 +5,13 @@
 ## 实测（仓外 D:/tenderblueprint/out/visual-s99-s102/S102）
 
 - 同源计划 `examples/s102-visual/plan.json`（密集工艺 blocks、节点图纸 figures、横道 schedule 9 行、宽表 materials 8 行、对比/缺陷/总平面）经 `build_visual_pages(paper=16:9, toc_per_page=14)` 得 19 页稳定页序。
-- PDF：Typst 编出 19 页，960×540pt，逐页标题与计划一致；PPTX：`pptx_native.write_pptx` 回落生成 19 页、16:9、图片独立对象、表格可编辑，页数/页序一致，issues=[]。
+- PDF：Typst 编出 19 页，960×540pt，逐页标题与计划一致；PPTX：`pptx_native.write_pptx` 回落生成 19 页、16:9、图片独立对象、表格可编辑，页数/页序一致。形状几何复检（`check_pptx_geometry`）真实报出回落路径缺陷：第5页（节点与索引图）与第15页（总平面图）图注 TEXT_BOX top≈16.00cm、height≈12.45cm，底边≈28.45cm 超页高 19.05cm 约 9.4cm，且与同页 PICTURE 大面积重叠。根因为 `pptx_native` 图注布局按整页高计算图注框，属 S101 `visual_pptx` 范围；S102 只检出定位，不冒充无越界，S101 落盘后切公开适配器复跑应清零。
 - 19≠18 定位：`toc_per_page=18/16` 时目录 16 条溢到第 3 页（探针逐页文本证实），收紧到 14 后目录两页、总数 19 页闭合，PDF 与 PPTX 同序。
 - SVG 直喂 PPTX 崩溃 `PIL.UnidentifiedImageError` 已复现；改合成 PNG（`node.png/node2.png/site.png`）供 PPTX，SVG 仍供 Typst。不得以 SVG 直喂 `add_picture`。
 - 缺图注入：第一项 figures 加 `required=True` 后同时检出 `figure_missing_asset` 与 `figure_number_duplicate`（原断言缺标志时只有重复一项）。
 - 页序注入：真调换第 2/3 页后 `check_cross_format` 给出 `title_mismatch` 落页；实名注入检出 `figure_identity_leak`；排程越界在 `validate_bound_plan` 与 `render_page_typ` 双检出。
 - profile v1：合法值 ok；缺 `margin/grid` 只进 degraded 不报错；`version≠1`、颜色非 `#RRGGBB`、单位非 pt、负边距报错。`canvas` 缺失同时 errors+degraded，双标已在脚本注释与报告字段说清。
-- 150 页压力：串行单实例渲染 150/150，0 错误，日志在 `qa-report.json` 的 `stress150`（elapsed 约 0.003s 量级，本机实测）。
+- 150 页压力：串行单实例仅渲染 150 页 Typst 字符串列表 150/150，0 错误，日志在 `qa-report.json` 的 `stress150`（elapsed 为字符串渲染耗时，本机实测约 0.003s 量级）。此为字符串渲染压力，非整本 150 页 Typst 编译压测，不得表述为整本编译。
 - 缩略图：`thumbnails/page-001.png` 至 `page-019.png`（pypdfium2）已生成，异常页定位看 `qa-report.json` 的 `cross_format.issues`（当前为空）。
 
 ## 待核（不冒充完成）
