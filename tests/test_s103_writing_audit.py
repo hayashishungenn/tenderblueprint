@@ -357,6 +357,33 @@ def test_ununit_old_score_in_score_context_is_stale():
     assert _ids(report, "stale_addendum_value")[0]["priority"] == "P1"
 
 
+def test_workday_same_domain_same_value_released():
+    # 复验探针 R1d：工作日锚点同域同值正文应放行（正例口径）。
+    facts = [_fact("dur_w", 90, "工作日", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "工期承诺 90 工作日，节点按工作日历倒排。",
+               facts=("dur_w",), commitments=("dur_w",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is False, report["issues"]
+
+
+def test_workday_same_domain_different_value_blocked():
+    # 复验探针：工作日同域异值正文须拦截（同域异值不放行）。
+    facts = [_fact("dur_w", 90, "工作日", subject="施工工期")]
+    evidences = [_ev("ev-1")]
+    chapters = [
+        _block("b1", "进度计划", "工期承诺 95 工作日，节点按工作日历倒排。",
+               facts=("dur_w",), commitments=("dur_w",), reqs=("r1",)),
+    ]
+    effective = {"requirements": [{"req_id": "r1", "effective": True}]}
+    report = audit_writing(facts, chapters, effective=effective, evidences=evidences)
+    assert report["blocking"] is True
+    assert "commitment_conflict" in _codes(report), report["issues"]
+
+
 def test_invalid_inputs_raise():
     with pytest.raises(WritingAuditError):
         audit_writing("not-a-list", [], effective={})

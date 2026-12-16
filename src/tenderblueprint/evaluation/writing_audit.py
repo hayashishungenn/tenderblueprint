@@ -633,42 +633,57 @@ def audit_writing(
         elif loc["commits"] and has_tone:
             # 有承诺锚点：正文数值须与同比较域锚点值一致。工作日与
             # 日历天分属不同比较域，正文换口径（如锚点日历天、正文
-            # 工作日）即口径冲突，不作等值放行。
+            # 工作日）即口径冲突，不作等值放行；同域同值放行，
+            # 同域异值拦截（工作日同域以原始数值直接比较，不换算）。
+            anchor_domains = {
+                f: _comparable_domain(confirmed_num[f][1])
+                for f in anchors if f in confirmed_num
+            }
             for value, unit, raw in nums:
                 dom = _comparable_domain(unit)
                 if not dom:
                     continue
-                anchor_vals: dict[float, str] = {}
-                anchor_units: dict[float, str] = {}
-                for f in anchors:
-                    if f not in confirmed_num:
-                        continue
-                    aval, aunit, abase, adim = confirmed_num[f]
-                    if _comparable_domain(aunit) != dom:
-                        continue
-                    if abase is not None:
-                        anchor_vals[round(abase, 6)] = f
-                        anchor_units[round(abase, 6)] = aunit
-                base_here = _to_base(value, unit)
-                if dom.startswith("time:workday") and base_here is None:
-                    # 工作日无直接基准：与日历域锚点同数值不判等
-                    fid0 = anchors[0] if anchors else ""
+                same_dom = [f for f, d in anchor_domains.items() if d == dom]
+                if not same_dom:
+                    # 正文口径与全部已确认锚点不在同一比较域（如锚点
+                    # 日历天、正文工作日）：口径冲突，须经换算对齐。
+                    fid0 = anchors[0] if anchors else (loc["commits"][0] if loc["commits"] else "")
                     issues.append(_issue(
                         "unit_conflict", "P0",
-                        f"{loc['block_id']} 正文工作日数字 {raw} 与锚点 {fid0 or '（工作日口径）'} 比较域不一致，须经日历换算",
+                        f"{loc['block_id']} 正文数字 {raw}（比较域 {dom}）与锚点 {fid0} 比较域 {sorted(set(anchor_domains.values()))} 不一致，须经日历换算对齐",
                         chapter_id=loc["chapter_id"], block_id=loc["block_id"],
                         fact_id=fid0, related=tuple(loc["commits"]),
-                        details=f"正文 {raw} 为工作日口径，锚点比较域 {[ _comparable_domain(confirmed_num[f][1]) for f in anchors if f in confirmed_num]}",
+                        details=f"正文 {raw} 比较域={dom}，锚点比较域 {sorted(set(anchor_domains.values()))}",
                     ))
                     break
-                if base_here is not None and anchor_vals and round(base_here, 6) not in anchor_vals:
-                    fid0 = anchors[0] if anchors else (loc["commits"][0] if loc["commits"] else "")
+                # 同域比较：工作日无基准换算，直接比较原始数值；
+                # 其余量纲比较基准值（换算后）。
+                if dom.startswith("time:workday"):
+                    anchor_raw = {round(confirmed_num[f][0], 6): f for f in same_dom}
+                    if round(value, 6) not in anchor_raw:
+                        fid0 = anchor_raw[sorted(anchor_raw)[0]]
+                        issues.append(_issue(
+                            "commitment_conflict", "P0",
+                            f"{loc['block_id']} 正文工作日数字 {raw} 与锚点 {fid0} 已确认工作日值不一致",
+                            chapter_id=loc["chapter_id"], block_id=loc["block_id"],
+                            fact_id=fid0, related=tuple(loc["commits"]),
+                            details=f"正文 {raw} 不在同域锚点工作日值集合 {sorted(anchor_raw)}",
+                        ))
+                        break
+                    continue
+                anchor_bases = {
+                    round(confirmed_num[f][2], 6): f
+                    for f in same_dom if confirmed_num[f][2] is not None
+                }
+                base_here = _to_base(value, unit)
+                if base_here is not None and anchor_bases and round(base_here, 6) not in anchor_bases:
+                    fid0 = anchor_bases[sorted(anchor_bases)[0]]
                     issues.append(_issue(
                         "commitment_conflict", "P0",
                         f"{loc['block_id']} 正文承诺数字 {raw} 与锚点 {fid0} 已确认值不一致",
                         chapter_id=loc["chapter_id"], block_id=loc["block_id"],
                         fact_id=fid0, related=tuple(loc["commits"]),
-                        details=f"正文 {raw}（基准 {round(base_here, 6)}）不在锚点基准集合 {sorted(anchor_vals)}",
+                        details=f"正文 {raw}（基准 {round(base_here, 6)}）不在锚点基准集合 {sorted(anchor_bases)}",
                     ))
                     break
         elif not loc["commits"] and not has_tone:
