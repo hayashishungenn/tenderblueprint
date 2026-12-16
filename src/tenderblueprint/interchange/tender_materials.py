@@ -439,6 +439,8 @@ def assemble_materials(request: dict, materials: list[dict]) -> dict:
                 "required": required,
                 "material": dict(chosen),
                 "alternatives": [dict(c) for c in qualified[1:]],
+                # A9：多命中择一规则可复算——按材料登记序取第一合格者，其余列 alternatives。
+                "selection_rule": "登记序第一合格者",
                 "reason": "",
             }
             matched.append(entry)
@@ -555,6 +557,9 @@ def _slot_pending_details(slot_id: str, slot: dict, rejected: list[dict],
         "validity": ("基准日内存续的证书/证件（须登记 expiry 与依据，长期有效须 validity_basis）"
                      if _first(slot, "require_validity", default=True) else "不要求有效期核对"),
         "basis": "Source/Evidence 登记（主体、类型、有效期三要素可溯）",
+        # A-意见3：区分「无同类型候选 missing_material」与「有同类型全被拒」两类 pending，
+        # 后者在本槽 rejected 明细中可溯（material_id 清单），不只给主码。
+        "rejected_refs": [r.get("material_id") or "" for r in own],
     }
     return code, needed
 
@@ -752,6 +757,10 @@ def verify_fixed_form(spec: dict) -> dict:
     core_expected = spec.get("protected_core_properties") or {}
     custom_expected = spec.get("protected_custom_properties") or {}
     protected_text = spec.get("protected_text") or []
+    if not (core_expected or custom_expected or protected_text):
+        # A4 fail-closed：无保护字段清单时不得默默通过，须显式声明未校验保护字段。
+        # 哈希本身仍是硬闸（sha256_ok 已单独判），此处仅补保护字段未声明的问题项。
+        result["issues"].append("未声明任何受保护字段（protected_* 清单为空），保护字段未校验，不默默通过")
     if core_expected or custom_expected or protected_text:
         try:
             with zipfile.ZipFile(path) as zf:

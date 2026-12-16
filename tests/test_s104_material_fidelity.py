@@ -504,6 +504,125 @@ def test_precheck_leak_located_to_part_and_rel_id(tmp_path):
     assert "rId9" in ext["location"]
 
 
+def test_substring_subject_not_matched():
+    """A2：主体精确匹配，包含关系不得命中（甲公司≠甲公司分公司/甲）。"""
+    subject = {"subject_id": "甲公司", "enterprise_id": "ent-jia", "name": "甲公司"}
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    for holder in ("甲公司分公司", "甲"):
+        mats = [_cert("m-sub", "ent-other", "一级建造师", "2027-06-30", subject=holder)]
+        req = {"subject": subject, "base_date": BASE, "slots": slots}
+        report = assemble_materials(req, mats)
+        assert report["slots"][0]["status"] == "pending", holder
+        assert {r["code"] for r in report["rejected_candidates"]} <= {"cross_subject", "subject_unknown"}
+
+
+def test_validity_boundary_and_long_term_positive():
+    """A3：expiry==基准日计有效；长期有效+basis 计 valid；expiry 原样回显。"""
+    from datetime import date
+
+    base = date(2026, 12, 1)
+    assert cert_validity_status({"expiry": "2026-12-01"}, base) == "valid"
+    assert cert_validity_status({"expiry": "2026-11-30"}, base) == "expired"
+    assert cert_validity_status({"expiry": "长期有效", "validity_basis": "注册证书"}, base) == "valid"
+
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    on_day = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "2026-12-01")])
+    assert on_day["slots"][0]["status"] == "satisfied"
+    long_term = assemble_materials(_request(slots), [
+        _cert("m1", "ent-a", "一级建造师", "长期有效", validity_basis="注册证书载明")])
+    assert long_term["slots"][0]["status"] == "satisfied"
+    bad = assemble_materials(_request(slots), [_cert("m1", "ent-a", "一级建造师", "2099-13-40")])
+    assert bad["rejected_candidates"][0]["expiry"] == "2099-13-40"  # 原样回显不归一
+
+
+def test_fixed_form_per_field_tamper_and_empty_list_fail_closed(tmp_path):
+    """A4：逐字段三元组 + 未声明保护清单不得默默通过。"""
+    path = _write_docx(tmp_path / "f.docx", text="格式件合成文本", creator="模板维护人")
+    digest = _sha(path)
+    spec = {
+        "form_id": "f1", "path": str(path), "expected_sha256": digest,
+        "protected_core_properties": {"creator": "模板维护人"},
+        "protected_custom_properties": {"项目代号": "SYN-104"},
+        "protected_text": ["格式件合成文本"],
+    }
+    # 每个受保护字段各改一例，逐项核 field/expected/actual
+    tampered_core = _write_docx(tmp_path / "f2.docx", text="格式件合成文本", creator="别人")
+    r = verify_fixed_form({**spec, "path": str(tampered_core)})
+    core_check = [c for c in r["checks"] if c["field"] == "core:creator"][0]
+    assert core_check == {"field": "core:creator", "expected": "模板维护人", "actual": "别人", "ok": False}
+
+    tampered_text = _write_docx(tmp_path / "f3.docx", text="已替换正文", creator="模板维护人")
+    r2 = verify_fixed_form({**spec, "path": str(tampered_text)})
+    text_check = [c for c in r2["checks"] if c["field"] == "protected_text"][0]
+    assert text_check["ok"] is False and text_check["actual"] == "missing"
+
+    # 空保护清单 + 哈希未登记：不得默认通过
+    bare = _write_docx(tmp_path / "f4.docx", text="x")
+    r3 = verify_fixed_form({"form_id": "f1", "path": str(bare), "expected_sha256": ""})
+    assert r3["ok"] is False
+    assert any("未声明" in i or "期望哈希" in i for i in r3["issues"])
+
+
+def test_external_targets_without_mode_blocked(tmp_path):
+    """A5：无 TargetMode 的绝对 URI/盘符/UNC/根绝对均阻断（表驱动）。"""
+    cases = [
+        ("http", "http://example.invalid/a.png"),
+        ("https", "https://example.invalid/a.png"),
+        ("file", "file:///C:/synthetic/secret.png"),
+        ("drive", r"C:\synthetic\secret.png"),
+        ("unc", r"\\server\share\file.png"),
+        ("rootabs", "/etc/passwd"),
+    ]
+    for label, target in cases:
+        rel = (
+            '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            f'relationships/image" Target="{target}"/>'
+        )
+        path = _write_docx(tmp_path / f"t-{label}.docx", rels_body=rel)
+        r = precheck_office_file(path, identity_terms=[], bid_mode="bright")
+        assert r["ok"] is False, (label, target, r["issues"])
+        hit = [i for i in r["issues"] if i.get("target") == target]
+        assert hit and hit[0]["rel_id"] == "rId7", (label, r["issues"])
+
+
+def test_report_desensitized_no_term_table_or_body(tmp_path):
+    """A8：报告不回显术语全表与正文，仅 term 单词 + 部件定位 + 计数。"""
+    path = _write_docx(tmp_path / "desen.docx", text="正文含合成企业甲与另一敏感词乙",
+                       creator="合成企业甲")
+    terms = ["合成企业甲", "另一敏感词乙（合成）"]
+    r = precheck_office_file(path, identity_terms=terms, bid_mode="anonymous")
+    blob = json.dumps(r, ensure_ascii=False)
+    # 术语全表不得整表出现（单个命中 term 允许），且正文原句不得回显
+    assert "另一敏感词乙（合成）" not in blob
+    assert "正文含合成企业甲与另一敏感词乙" not in blob
+    assert any(i["code"] == "identity_leak" for i in r["issues"])
+
+
+def test_pending_two_subcauses_and_selection_rule():
+    """意见3/A9：无候选 vs 全被拒两类 pending；多命中登记序择一可复算。"""
+    slots = [{"slot_id": "s1", "material_type": "certificate", "cert_name": "一级建造师"}]
+    none = assemble_materials(_request(slots), [])
+    assert none["pending"][0]["code"] == "missing_material"
+    assert none["pending"][0]["needed"]["rejected_refs"] == []
+
+    all_rejected = assemble_materials(_request(slots), [
+        _cert("m-exp", "ent-a", "一级建造师", "2020-01-01"),
+    ])
+    assert all_rejected["pending"][0]["code"] == "expired"
+    assert all_rejected["pending"][0]["needed"]["rejected_refs"] == ["m-exp"]
+
+    multi = assemble_materials(_request(slots), [
+        _cert("m-first", "ent-a", "一级建造师", "2027-06-30"),
+        _cert("m-second", "ent-a", "一级建造师", "2028-06-30"),
+    ])
+    matched = multi["matched"][0]
+    assert matched["material"]["material_id"] == "m-first"
+    assert matched["selection_rule"] == "登记序第一合格者"
+    assert [a["material_id"] for a in matched["alternatives"]] == ["m-second"]
+    # 计数自洽：被拒材料不进 matched
+    assert all_rejected["summary"]["matched"] == 0
+
+
 def test_precheck_ole_unsupported(tmp_path):
     """C7：OLE 旧格式标 unsupported_format，不冒充已扫。"""
     ole = tmp_path / "old.doc"
