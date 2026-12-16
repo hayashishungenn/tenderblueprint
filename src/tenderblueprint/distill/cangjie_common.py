@@ -258,6 +258,12 @@ def _uv_python_args() -> list[str]:
 
 
 def _run_process(argv: list[str], cwd: Path | None = None, timeout: int = 600) -> dict:
+    # 强制子进程 UTF-8（覆盖父环境 PYTHONUTF8=0）：Windows GBK 代码页下
+    # 中文输出会被误解码；encoding=utf-8 仅解码一侧，须同时给子进程设
+    # PYTHONUTF8=1 与 PYTHONIOENCODING=utf-8 使其输出 UTF-8。
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(
         argv,
         cwd=str(cwd) if cwd else None,
@@ -267,6 +273,7 @@ def _run_process(argv: list[str], cwd: Path | None = None, timeout: int = 600) -
         errors="replace",
         timeout=timeout,
         check=False,
+        env=env,
     )
     return {
         "argv_tail": argv[-4:],

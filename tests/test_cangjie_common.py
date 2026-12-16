@@ -369,6 +369,27 @@ def test_bundle_handoff_routing_and_suite(tmp_path):
     cj.write_json(tmp_path / "suite.json", suite)
 
 
+def test_run_process_utf8_isolation_under_gbk(tmp_path, monkeypatch):
+    """GBK 非 UTF-8 子进程隔离回归：父环境 PYTHONUTF8=0 时仍须正确解码中文。
+
+    子进程以 GBK 代码页输出中文（PYTHONUTF8=0 时的默认行为），
+    _run_process 须以进程级 env 覆盖为 UTF-8 并按 utf-8 解码，
+    中文不乱码、不以替换字符冒充通过。
+    """
+    import sys
+
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    monkeypatch.setenv("PYTHONIOENCODING", "gbk")
+    # 子进程 print 服从其环境编码：父环境为 GBK 时若不覆盖会按 GBK 写出，
+    # 父进程按 utf-8 解码必乱码；_run_process 覆盖 PYTHONUTF8=1 后子进程
+    # 按 UTF-8 写出，中文完整解码且无替换字符。
+    code = "print('中文探针台账:屋面防水')"
+    result = cj._run_process([sys.executable, "-c", code], timeout=60)
+    assert result["exit_code"] == 0, result
+    assert "中文探针台账" in result["stdout_tail"], result
+    assert "�" not in result["stdout_tail"], result
+
+
 def test_cangjie_compile_and_trigger_prepare(tmp_path):
     try:
         cj.find_cangjie_root()
