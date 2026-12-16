@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "canvas": {"unit": "pt", "width": 960, "height": 540},
+  "margin": {"top": 36, "right": 48, "bottom": 36, "left": 48},
+  "colors": {"primary": "#12304A", "text": "#1A1A1A", "background": "#FFFFFF"},
+  "fonts": {"title": ["Source Han Sans SC", "Noto Sans SC", "SimHei"], "body": ["Source Han Sans SC", "Noto Sans SC", "SimSun"]},
+  "grid": {"columns": 12, "gutter": 18}
+}
