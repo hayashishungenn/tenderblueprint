@@ -372,6 +372,25 @@ def test_precheck_root_absolute_and_escape_targets_blocked(tmp_path):
     assert any(i["code"] == "package_escape_target" for i in r2["issues"])
 
 
+def test_precheck_backslash_targets_blocked(tmp_path):
+    """书面待核关闭：单反斜杠开头目标按根绝对从严拦截。"""
+    cases = [
+        ("single", r"\absolute\path.png"),
+        ("etc", r"\etc\passwd"),
+        ("unc", r"\\server\share\file.png"),
+    ]
+    for label, target in cases:
+        rel = (
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            f'relationships/image" Target="{target}"/>'
+        )
+        path = _write_docx(tmp_path / f"bs-{label}.docx", rels_body=rel)
+        r = precheck_office_file(path, identity_terms=[], bid_mode="bright")
+        assert r["ok"] is False, (label, r["issues"])
+        assert any(i["code"] in ("package_escape_target", "absolute_target")
+                   for i in r["issues"]), (label, r["issues"])
+
+
 def test_precheck_custom_xml_and_unknown_parts_not_silent(tmp_path):
     """B2 回归：customXml/未知部件/缩略图含术语须报告且 complete=false。"""
     path = tmp_path / "custom.docx"

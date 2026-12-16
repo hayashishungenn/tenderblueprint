@@ -803,8 +803,9 @@ def _scan_relationships(zf: zipfile.ZipFile, base_path: Path) -> list[dict]:
                 issues.append({"code": "external_relationship", "severity": "error",
                                "location": f"package:{name}", "target": target,
                                "message": f"URL 外链目标：{target[:120]}"})
-            elif target.startswith("/"):
-                # OPC 关系目标本应为包相对路径；根绝对（如 /etc/passwd、/word/x）一律阻断
+            elif target.startswith("/") or target.startswith("\\"):
+                # OPC 关系目标本应为包相对路径（正斜杠分隔）；根绝对
+                # （/etc/passwd、\etc\passwd、/word/x）一律阻断。
                 issues.append({"code": "package_escape_target", "severity": "error",
                                "location": f"package:{name}", "target": target,
                                "message": f"根绝对关系目标逃出包内相对引用：{target[:120]}"})
