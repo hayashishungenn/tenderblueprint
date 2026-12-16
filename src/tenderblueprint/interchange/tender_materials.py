@@ -20,6 +20,18 @@
   无哈希的材料不计命中。DOCX/PPTX 只作预检与参考，不进入 Typst
   主链，文字型 A4 与图文 16:9 两条 Typst 原生输出保持不变。
 
+扫描口径声明（复核书面待核，已确认）：
+
+- 关系目标以反斜杠开头者（如 ``\\server\\share`` 以外的单反斜杠
+  ``\\etc`` 形态）：OPC 规范以正斜杠为包内分隔，反斜杠开头不属于
+  合法包内相对引用，本扫描按绝对/逃逸目标从严拦截（盘符与 UNC
+  另由 ``absolute_target`` 分支覆盖）。若上游生成器合法使用反斜杠
+  相对引用，须改用正斜杠后重跑，不得放行。
+- 含媒体图片的交付件（ppt/media、word/media 等二进制部件非空）
+  恒为 ``incomplete``（``complete=false``、``ok=false``）：图片文字
+  机器不扫，只能靠逐页视觉审核闭合。联测按此对接，不得把含图件
+  的 incomplete 当作误报放行。
+
 纯标准库实现（zipfile + xml.etree），不依赖 python-docx/python-pptx，
 不联网、不 OCR、不写原件。已有 ``interchange`` 导出面
 （``docx_native``/``pptx_native``/``visual_pptx``）不改动。
