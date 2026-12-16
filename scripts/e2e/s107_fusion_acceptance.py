@@ -497,6 +497,7 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
 
     checks["materials"] = _material_checks(project, baseline)
     checks["scoring_outline"] = _scoring_outline_checks(project)
+    checks["authoring_flow"] = _authoring_flow_checks()
     checks["writing_audit"] = _writing_audit_checks(project, baseline)
     checks["alias_units"] = _alias_unit_checks(baseline)
     checks["chapter_reorder"] = _chapter_reorder_checks(project, build)
@@ -711,6 +712,41 @@ def _scoring_outline_checks(project: Path) -> dict:
     }
 
 
+def _authoring_flow_checks() -> dict:
+    """S105 流程直调子项（可选补测）：跳步与越 outline 门拦截 + 驳回级联。
+
+    序列按 S105 回确：ingest→parse→baseline 依次确认后，直 confirm
+    risk_ledger（越 scoring_outline 且 outline 未 verified）须抛
+    outline_not_ready；reject baseline 级联下游失效。
+    """
+    try:
+        from tenderblueprint.requirements.authoring_progress import (
+            AuthoringProgressError,
+            confirm_step,
+            new_progress,
+            reject_step,
+        )
+    except Exception as exc:
+        return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    prog = new_progress("s107-flow")
+    for step in ("ingest", "parse", "baseline"):
+        confirm_step(prog, step, reviewer="s107-rev", input_digest="dg-flow")
+    skip_code = ""
+    try:
+        confirm_step(prog, "risk_ledger", reviewer="s107-rev", input_digest="dg-flow")
+    except AuthoringProgressError as exc:
+        skip_code = str(getattr(exc, "code", "") or "")
+    rejected = reject_step(prog, "baseline", reason="S107 流程反例：驳回基线")
+    downstream = {s["step"]: s["status"] for s in rejected["steps"]}
+    return {
+        "available": True,
+        "skip_code": skip_code,
+        "baseline_status": downstream.get("baseline"),
+        "outline_status_after_reject": downstream.get("scoring_outline"),
+        "downstream_stale": bool(rejected.get("downstream_stale")),
+    }
+
+
 def _writing_audit_checks(project: Path, baseline: dict) -> dict:
     """S103 在场时走项目级写后校验；缺席显式跟踪，不虚构调用。"""
     try:
@@ -885,6 +921,14 @@ def assert_baseline_summary(summary: dict) -> None:
     assert not reorder.get("index_matrix_mismatch"), ("索引与矩阵页码错位", reorder)
     mats = checks.get("materials") or {}
     assert mats.get("all_match") is True, ("材料判定与预期不符", mats)
+    flow = checks.get("authoring_flow") or {}
+    if flow.get("available") is True:
+        assert flow.get("skip_code") == "outline_not_ready", ("越 outline 跳步未拦截", flow)
+        assert flow.get("baseline_status") == "rejected", ("驳回未落 rejected", flow)
+        assert flow.get("outline_status_after_reject") == "pending_review", ("驳回未级联下游", flow)
+        assert flow.get("downstream_stale") is True, ("驳回未置 downstream_stale", flow)
+    else:
+        assert flow.get("reason"), ("流程模块缺席须留痕", flow)
     leak = checks.get("identity_leak") or {}
     assert leak.get("injected_located") is True and leak.get("original_unchanged") is True, ("泄漏反例未定位或原件被改", leak)
     retr = checks.get("retrieval") or {}

@@ -113,6 +113,14 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
             assert checks["scoring_outline"]["available"] is False
             assert checks["writing_audit"]["available"] is False
     assert checks["fusion_interfaces"]["S106"]["available"] is True
+    flow = checks["authoring_flow"]
+    if flow["available"]:
+        assert flow["skip_code"] == "outline_not_ready"
+        assert flow["baseline_status"] == "rejected"
+        assert flow["outline_status_after_reject"] == "pending_review"
+        assert flow["downstream_stale"] is True
+    else:
+        assert flow["reason"]
 
 
 @NEEDS_BUILD
