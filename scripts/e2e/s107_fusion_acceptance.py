@@ -782,7 +782,9 @@ def _retrieval_checks(baseline: dict) -> dict:
         index = RetrievalIndex(manifest["index_dir"])
         report = evaluate_index(index, baseline["retrieval"]["queries"], limit=5)
     per_query = {q["id"]: q for q in report["per_query"]}
+    checkpoint = _checkpoint_checks()
     return {
+        "checkpoint": checkpoint,
         "hit_at_k": report.get("hit_at_k"),
         "recall_at_k": report.get("recall_at_k"),
         "mrr": report.get("mrr"),
@@ -796,6 +798,58 @@ def _retrieval_checks(baseline: dict) -> dict:
         "q_misrecall_hits": per_query.get("q-misrecall", {}).get("misrecall_hits"),
         "misrecall_total": report.get("misrecall_topk_hits"),
         "forbidden_adopted": report.get("forbidden_adopted_count"),
+    }
+
+
+def _checkpoint_checks() -> dict:
+    """S106 检查点五步直调：续跑不重做 + 绑定变更错续拒绝（CE-RETR-01 子项）。
+
+    序列按 S106 回执：load_or_create → pending → mark_done → load 续跑 →
+    任一绑定变更 load 抛 checkpoint_mismatch。模块缺席显式跟踪不冒充。
+    """
+    try:
+        from tenderblueprint.distill.extraction_checkpoint import (
+            ExtractionCheckpoint,
+            ExtractionCheckpointError,
+            digest_input,
+            digest_item,
+        )
+    except Exception as exc:
+        return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
+    items = [
+        {"item_id": "seg-s107-a", "content": "流水施工按施工段顺序组织。"},
+        {"item_id": "seg-s107-b", "content": "劳动力峰值逐日汇总。"},
+    ]
+    base = {"input_digest": digest_input("s107-checkpoint-input"), "scope": "s107-baseline", "extractor_version": "s107-v1"}
+    with tempfile.TemporaryDirectory(prefix="s107-ckpt-") as tmp:
+        path = Path(tmp) / "checkpoint.json"
+        cp = ExtractionCheckpoint.load_or_create(path, **base)
+        first_todo = [i["item_id"] for i in cp.pending(items)]
+        cp.mark_done("seg-s107-a", item_digest=digest_item(items[0]["content"]))
+        resumed = ExtractionCheckpoint.load(path, **base)
+        resume_todo = [i["item_id"] for i in resumed.pending(items)]
+        # 错续反例：scope 变更须抛 checkpoint_mismatch 且 details 列 mismatches。
+        mismatch_code = ""
+        mismatch_fields: list[str] = []
+        try:
+            ExtractionCheckpoint.load(path, input_digest=base["input_digest"], scope="other-scope", extractor_version=base["extractor_version"])
+        except ExtractionCheckpointError as exc:
+            mismatch_code = str(getattr(exc, "code", "") or "")
+            mismatch_fields = sorted((getattr(exc, "details", {}) or {}).get("mismatches") or [])
+        # 重复 mark_done 须显式报错（同摘要 checkpoint_duplicate）。
+        duplicate_code = ""
+        try:
+            resumed.mark_done("seg-s107-a", item_digest=digest_item(items[0]["content"]))
+        except ExtractionCheckpointError as exc:
+            duplicate_code = str(getattr(exc, "code", "") or "")
+    return {
+        "available": True,
+        "first_todo": first_todo,
+        "resume_todo": resume_todo,
+        "resume_ok": resume_todo == ["seg-s107-b"],
+        "mismatch_code": mismatch_code,
+        "mismatch_fields": mismatch_fields,
+        "duplicate_code": duplicate_code,
     }
 
 
@@ -837,6 +891,14 @@ def assert_baseline_summary(summary: dict) -> None:
     assert retr.get("q_hit") is True, ("检索正例未命中", retr)
     assert retr.get("q_misrecall_hit") is False, ("误召回查询命中的相关段须显式为假", retr)
     assert retr.get("hit_at_k") is not None, ("检索命中率未显式输出", retr)
+    ckpt = retr.get("checkpoint") or {}
+    if ckpt.get("available") is True:
+        assert ckpt.get("resume_ok") is True, ("检查点续跑重做已完成项", ckpt)
+        assert ckpt.get("mismatch_code") == "checkpoint_mismatch", ("绑定变更未拒绝错续", ckpt)
+        assert ckpt.get("duplicate_code") == "checkpoint_duplicate", ("重复 mark_done 未显式报错", ckpt)
+    else:
+        # 模块缺席显式跟踪（基线环境未合 S106 时），不冒充已验。
+        assert ckpt.get("reason"), ("检查点缺席须留痕原因", ckpt)
 
 
 def main_entry(argv: list[str] | None = None) -> int:

@@ -91,6 +91,13 @@ def test_no_build_flow_addendum_and_materials(tmp_path) -> None:
         "conflict", "conflict", "consistent_after_conversion", "conflict", "unknown_unit"]
     assert checks["retrieval"]["q_hit"] is True
     assert checks["retrieval"]["q_misrecall_hit"] is False
+    ckpt = checks["retrieval"]["checkpoint"]
+    if ckpt["available"]:
+        assert ckpt["resume_ok"] is True
+        assert ckpt["mismatch_code"] == "checkpoint_mismatch"
+        assert ckpt["duplicate_code"] == "checkpoint_duplicate"
+    else:
+        assert ckpt["reason"]
     # 接口可用性按环境自适应：基线环境四支未合入须显式 unavailable，
     # 整合树四支在场须真实可用；两种环境都不得静默冒充通过。
     for key, mod_name in (
