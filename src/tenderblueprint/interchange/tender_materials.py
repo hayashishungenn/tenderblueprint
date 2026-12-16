@@ -30,7 +30,12 @@
 - 含媒体图片的交付件（ppt/media、word/media 等二进制部件非空）
   恒为 ``incomplete``（``complete=false``、``ok=false``）：图片文字
   机器不扫，只能靠逐页视觉审核闭合。联测按此对接，不得把含图件
-  的 incomplete 当作误报放行。
+  的 incomplete 当作误报放行；自动通过仅限无二进制部件件。
+- 哈希闸约束：无哈希不计命中仅对文件型索引材料（``source_ref`` 以
+  ``reflib:`` 前缀登记，如 ``materials_from_reflib_index``）生效。
+  人员证书等非文件型登记（``persons.json`` 来源）本体不在包文件内，
+  不设哈希闸。后续若有新适配器引入文件型材料，须同步把其
+  ``source_ref`` 前缀纳入哈希闸判定，否则空哈希可绕过。
 
 纯标准库实现（zipfile + xml.etree），不依赖 python-docx/python-pptx，
 不联网、不 OCR、不写原件。已有 ``interchange`` 导出面
@@ -193,6 +198,9 @@ def materials_from_reflib_index(index: dict) -> list[dict]:
 
     只读消费索引条目；条目本身不含企业归属字段时主体保持“未登记”，
     组装阶段作 ``subject_unknown`` 处理，禁止默认当成本企业材料。
+    本适配器以 ``reflib:`` 前缀登记 ``source_ref``，组装时无哈希者
+    （``sha256`` 为空）判 ``hash_missing`` 不计命中；新增文件型适配器
+    须同步把其前缀纳入哈希闸（见模块头约束）。
     """
     if not isinstance(index, dict):
         raise MaterialError("index_invalid", "资料索引须为对象", {})
