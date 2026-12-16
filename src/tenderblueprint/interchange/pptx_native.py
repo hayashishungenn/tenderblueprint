@@ -107,12 +107,16 @@ def _set_text(shape, text: str) -> None:
     tf.paragraphs[0].text = text
 
 
-def _add_body_textbox(slide, prs, items: list[str], top_in: float = 1.6):
+def _add_body_textbox(slide, prs, items: list[str], top_in: float = 1.6, height_in: float | None = None):
     from pptx.util import Inches
 
     left = Inches(0.6)
     width = prs.slide_width - Inches(1.2)
-    height = max(prs.slide_height - Inches(2.6), Inches(1.0))
+    if height_in is None:
+        height = max(prs.slide_height - Inches(2.6), Inches(1.0))
+    else:
+        # 显式高度须落页内（图注等底部小框）：与页高钳制，避免底边越界
+        height = min(Inches(height_in), max(prs.slide_height - Inches(top_in), Inches(0.3)))
     tx_box = slide.shapes.add_textbox(left, Inches(top_in), width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
@@ -121,6 +125,31 @@ def _add_body_textbox(slide, prs, items: list[str], top_in: float = 1.6):
         para.text = item
         para.level = 0
     return tx_box
+
+
+def _fit_picture_in_box(slide, source, left_in: float, top_in: float, max_w_in: float, max_h_in: float):
+    """等比放入盒（只限宽高不拉伸），返回 picture 形状。
+
+    只限宽会让高图溢出页底（S102 第5/15页图注重叠即此成因）：此处按
+    源图比例      同时限宽限高，保证形状底边不超出可用区。
+    """
+    from pptx.util import Inches
+
+    pic = slide.shapes.add_picture(source, Inches(left_in), Inches(top_in), width=Inches(max_w_in))
+    try:
+        iw = float(pic.image.size[0])
+        ih = float(pic.image.size[1])
+    except Exception:
+        return pic
+    if iw > 0 and ih > 0:
+        ratio = iw / ih
+        if max_w_in / ratio > max_h_in:
+            pic.width = Inches(max_h_in * ratio)
+            pic.height = Inches(max_h_in)
+        else:
+            pic.width = Inches(max_w_in)
+            pic.height = Inches(max_w_in / ratio)
+    return pic
 
 
 def _add_title_textbox(slide, prs, text: str):
@@ -220,8 +249,33 @@ def write_pptx(slides, output_path, *, template_path=None, slide_numbers: bool =
         if subtitle:
             # 无副标题占位符时不强行塞正文区，追加到正文首行
             body_items = [subtitle] + list(body_items)
+        import io as _io
+        _has_image = bool(slide_spec.get("image_path") or slide_spec.get("image_bytes"))
         if body_items:
-            if content_shape is not None:
+            if _has_image:
+                # 图文同页：图片、图例正文、图注竖排（顺序：图 → 图例 → 图注），任一框不与图重叠（S102 第15页）。
+                # 图片可用高须扣除图例带(0.35in)与图注带(0.4in，存在时)与页码带(0.5in)，否则图注必然压图。
+                from pptx.util import Inches as _In
+                _cap_h = 0.4 if slide_spec.get("image_caption") else 0.0
+                _page_h_in = float(prs.slide_height / _In(1))
+                _pic_h = max(0.5, _page_h_in - 1.6 - 0.35 - _cap_h - 0.5)
+                _pic = _fit_picture_in_box(
+                    slide,
+                    _io.BytesIO(bytes(slide_spec["image_bytes"])) if slide_spec.get("image_bytes") else str(slide_spec["image_path"]),
+                    0.6, 1.6,
+                    float(prs.slide_width / _In(1)) - 1.2, _pic_h,
+                )
+                # 图例紧贴图下缘（高 0.35in 带内），图注再下移至图例之下
+                _body_top = 1.6 + float(_pic.height / _In(1)) + 0.08
+                _body_h = 0.35
+                _add_body_textbox(slide, prs, list(body_items), top_in=_body_top, height_in=_body_h)
+                slide_spec = dict(slide_spec)
+                slide_spec["_body_bottom_in"] = _body_top + _body_h
+                # 图片已添加，标记待图文收尾处理图注位置与防重复添加
+                slide_spec = dict(slide_spec)
+                slide_spec["_image_added"] = True
+                slide_spec["_pic_bottom_in"] = 1.6 + float(_pic.height / _In(1))
+            elif content_shape is not None:
                 tf = content_shape.text_frame
                 tf.clear()
                 for i, item in enumerate(body_items):
@@ -253,19 +307,32 @@ def write_pptx(slides, output_path, *, template_path=None, slide_numbers: bool =
                             for run in para.runs:
                                 run.font.bold = True
 
-        # 图片
+        # 图片：等比限宽限高放入内容区（只限宽会让高图溢出页底并与图注重叠）
+        # 图文同页时图片已在正文区提前添加（见上），此处仅补图注，不重复加图。
         if slide_spec.get("image_path") or slide_spec.get("image_bytes"):
             import io
 
-            source = io.BytesIO(bytes(slide_spec["image_bytes"])) if slide_spec.get("image_bytes") else str(slide_spec["image_path"])
-            top = Inches(1.6)
-            left = Inches(0.6)
-            max_w = prs.slide_width - Inches(1.2)
-            # 只限宽以保持宽高比（同时限宽高会拉伸图片）
-            slide.shapes.add_picture(source, left, top, width=max_w)
             caption = slide_spec.get("image_caption")
-            if caption:
-                _add_body_textbox(slide, prs, [str(caption)], top_in=prs.slide_height / Inches(1) - 1.2)
+            caption_h_in = 0.4 if caption else 0.0
+            if slide_spec.get("_image_added"):
+                if caption:
+                    # 图注在正文框之下另起一行；与正文底边钳制（图注底 ≤ 页高-页码带），无同 y 重叠
+                    _body_bottom = float(slide_spec.get("_body_bottom_in") or (float(slide_spec.get("_pic_bottom_in") or 1.6) + 0.08))
+                    _page_h_in2 = float(prs.slide_height / Inches(1))
+                    cap_top_in = min(_body_bottom + 0.04, max(0.0, _page_h_in2 - 0.5 - caption_h_in))
+                    _add_body_textbox(slide, prs, [str(caption)], top_in=cap_top_in, height_in=caption_h_in)
+            else:
+                source = io.BytesIO(bytes(slide_spec["image_bytes"])) if slide_spec.get("image_bytes") else str(slide_spec["image_path"])
+                img_left_in = 0.6
+                img_top_in = 1.6
+                max_w_in = float(prs.slide_width / Inches(1)) - 1.2
+                # 页码占底部 0.5in；图片可用高 = 页高 - 图顶 - 图注 - 页码留白
+                avail_h_in = max(0.5, float(prs.slide_height / Inches(1)) - img_top_in - caption_h_in - 0.6)
+                pic = _fit_picture_in_box(slide, source, img_left_in, img_top_in, max_w_in, avail_h_in)
+                if caption:
+                    # 图注独立小框紧贴图下缘（不使用整页高计算，避免越界与重叠）
+                    cap_top_in = img_top_in + float(pic.height / Inches(1)) + 0.08
+                    _add_body_textbox(slide, prs, [str(caption)], top_in=cap_top_in, height_in=caption_h_in)
 
         # 页码（静态可编辑文本；不写字段域/动画）
         if slide_numbers:

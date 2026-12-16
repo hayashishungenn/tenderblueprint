@@ -474,6 +474,59 @@ def test_profile_json_string_still_works(tmp_path: Path) -> None:
 
 
 @needs_pptx
+def test_write_pptx_caption_in_bounds_no_overlap(tmp_path: Path) -> None:
+    """S102 第5/15页回归：旧 write_pptx 图注框须落页内且不与图大面积重叠。
+
+    复现源：19 页样稿 node_index（仅图注）与 site_plan（图文同页图例+图注），
+    旧实现图注按整页高计算（底边 28.45cm 超 19.05cm）且图文重叠。
+    """
+    from pptx import Presentation
+    from pptx.util import Emu
+    from tenderblueprint.interchange.pptx_native import write_pptx
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "node.png").write_bytes(_png(4, 2))
+    (assets / "tall.png").write_bytes(_png(2, 10))
+    slides = [
+        {"title": "节点图合成", "image_path": str(assets / "node.png"), "image_caption": "图注合成甲"},
+        {"title": "平面合成", "body": ["办公室", "材料堆场"], "image_path": str(assets / "node.png"), "image_caption": "未核尺寸不推算"},
+        {"title": "高图合成", "image_path": str(assets / "tall.png"), "image_caption": "高图图注合成"},
+    ]
+    out = tmp_path / "cap.pptx"
+    write_pptx(slides, out)
+    prs = Presentation(str(out))
+    page_h = float(Emu(prs.slide_height).cm)
+    page_w = float(Emu(prs.slide_width).cm)
+    assert page_h == pytest.approx(19.05, abs=0.1)
+    for idx, slide in enumerate(prs.slides, 1):
+        pics, texts = [], []
+        for shape in slide.shapes:
+            left = float(Emu(shape.left).cm) if shape.left is not None else 0.0
+            top = float(Emu(shape.top).cm) if shape.top is not None else 0.0
+            w = float(Emu(shape.width).cm) if shape.width else 0.0
+            h = float(Emu(shape.height).cm) if shape.height else 0.0
+            assert left >= -0.05 and top >= -0.05, (idx, shape.name)
+            assert left + w <= page_w + 0.05, (idx, shape.name, left + w)
+            assert top + h <= page_h + 0.05, (idx, shape.name, top + h)
+            if str(shape.shape_type) == "PICTURE (13)":
+                pics.append((left, top, w, h))
+            elif getattr(shape, "has_text_frame", False) and shape.has_text_frame and shape.text_frame.text.strip():
+                texts.append((left, top, w, h))
+        for pl, pt, pw, ph in pics:
+            for tl, tt, tw, th in texts:
+                ox = max(0.0, min(pl + pw, tl + tw) - max(pl, tl))
+                oy = max(0.0, min(pt + ph, tt + th) - max(pt, tt))
+                assert not (ox > 0.5 and oy > 0.5), (idx, f"重叠 {ox:.2f}x{oy:.2f}")
+    # 图注文本仍可回读
+    all_text = "\n".join(
+        shape.text_frame.text for slide in prs.slides for shape in slide.shapes
+        if getattr(shape, "has_text_frame", False) and shape.has_text_frame
+    )
+    assert "图注合成甲" in all_text and "未核尺寸不推算" in all_text and "高图图注合成" in all_text
+
+
+@needs_pptx
 def test_old_api_unchanged(tmp_path: Path) -> None:
     """CE13：旧 write_pptx 保留模板旧页行为，inspect 键不变。"""
     from tenderblueprint.interchange.pptx_native import write_pptx

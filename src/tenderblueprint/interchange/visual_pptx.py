@@ -1111,14 +1111,16 @@ def inspect_visual_pptx(path, *, expected_page_ids: list[str] | None = None, exp
         anchor_order = [s["page_id"] for s in slides_report
                         if not (str(s["page_id"]) == "toc" or str(s["page_id"]).startswith("toc-"))
                         and s["page_id"] != "cover"]
+    _toc_row_cursor = 0  # 跨多张目录页连续计数（第二页起 row_idx 从 0 重置会导致锚点错位）
     for slide_rep in slides_report:
         for table in slide_rep["tables"]:
             grid = table.get("grid") or []
             if len(grid) >= 1 and grid[0] == ["目录标题", "页码"]:
-                for row_idx, row in enumerate(grid[1:]):
+                for row in grid[1:]:
                     if len(row) >= 2:
                         title_text, page_val = row[0], row[1]
-                        anchor = anchor_order[row_idx] if row_idx < len(anchor_order) else None
+                        anchor = anchor_order[_toc_row_cursor] if _toc_row_cursor < len(anchor_order) else None
+                        _toc_row_cursor += 1
                         expected_no = by_id.get(anchor) if anchor else None
                         toc_checks.append({
                             "title": title_text,
