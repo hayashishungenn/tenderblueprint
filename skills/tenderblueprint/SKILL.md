@@ -6,7 +6,7 @@ license: MIT
 metadata:
   version: "0.1.0"
   typst_version: "0.15.1"
-  updated: "2026-12-15"
+  updated: "2026-12-21"
 ---
 
 # TenderBlueprint（标书蓝图）
@@ -34,14 +34,19 @@ metadata:
 | 只做进度计划 | `references/engineering/flow-construction.md` | plan、draw；derive 查 rcpsp / crashing 支持域 | 计划、关键路径、横道与网络图 |
 | 只做劳动力与资源 | `references/engineering/labor-resources.md` | plan 资源汇总；derive 查 rcpsp 支持域 | 资源计划、峰值、直方图数据 |
 | 只做专项方案章节 | `references/core/tender-analysis.md` 与 `references/disciplines/index.md` 及对应专业分册 | analyze 核对评分响应，再走 build | 分章底稿与章节源文件，证据可追溯 |
-| 工程计算与安全验算（`calc`） | `references/engineering/engineering-calculations.md` | `calc --list/--id/--batch`，出计算书/SVG 简图 | 133 计算器逐项校核、计算书（JSON/Markdown/Typst/SVG）与边界声明 |
+| 结构、地基与装配式/幕墙 | `references/disciplines/geotechnical.md`、`references/disciplines/structural.md`、`references/disciplines/prefab.md`、`references/disciplines/curtainwall.md` | build；`calc` 查结构与基坑计算器 | 主体结构、地基基础、装配式、幕墙工作包与待核清单 |
+| 电气、智能化与自动化 | `references/disciplines/electrical.md`、`references/disciplines/automation.md` | build；`calc`/`derive` 查电气与仪控能力 | 变配电、照明、防雷、临电、BA/仪表与调试 |
+| 给排水、消防与暖通 | `references/disciplines/plumbing.md`、`references/disciplines/fire.md`、`references/disciplines/hvac-mechanical.md` | build；`calc` 查给排水/消防/暖通计算器 | 系统安装、试压冲洗、联动调试验收 |
+| 工业厂房、仓储、机房与市政 | `references/disciplines/industrial-plant.md`、`references/disciplines/warehouse.md`、`references/disciplines/equipment-room.md`、`references/disciplines/municipal.md` | build；`calc`/`plan` 按系统能力调用 | 工业九分部/厂房、仓储、机房、市政工作包与接口 |
+| 电梯、节能、人防与危大专项 | `references/disciplines/elevator.md`、`references/disciplines/energy.md`、`references/disciplines/civil-defense.md`、`references/disciplines/hazardous.md` | build；`calc` 查危大判定与节能筛查 | 特种设备、建筑节能、人防、危大专项控制接口 |
+| 工程计算与安全验算（`calc`） | `references/engineering/engineering-calculations.md` | `calc --list/--id/--batch`，出计算书/SVG 简图 | 168 计算器逐项校核、计算书（JSON/Markdown/Typst/SVG）与边界声明 |
 | 国家标准与图集查询 | `references/engineering/standards-index.md` §14、`references/engineering/engineering-calculations.md` §4 | `calc --standards/--taxonomy` | 403 条目录命中、94 节点分类、按计算器反查标准 |
 | 只做模拟评分 / 评审 | `references/core/scoring-review.md` | score、review、anonymity | 评分报告、评审任务、问题清单（P0–P3） |
 | 只做排版（已有底稿或内容块） | `references/authoring/typst-document.md`、`references/authoring/typst-visual.md`、`references/authoring/page-types.md` | build | 文字型 A4 或图文 16:9 PDF 与构建报告 |
 | 四仓融合主路径联测（S107 合成基线） | `references/core/workflow.md`、`references/core/scoring-review.md` | Python API `scripts/e2e/s107_fusion_acceptance.py`（无新 CLI 子命令，勿虚构） | 同源 A4/16:9 草稿、`summary.json` 六域反例留痕（补遗/章序/承诺/缺材/泄漏/误召回）；四支接口在场走真实调用，缺席显式跟踪 |
 | 修改已有底稿 / 中断续作 | `references/core/workflow.md` | status、validate 后局部重跑 | 只更新受影响产物，保留其余已审结果 |
 
-规范与专业工艺手册：`references/engineering/standards-index.md`（现行版本与适用性以该文件选用判定为准）、`references/disciplines/index.md`、`references/disciplines/`（building/hvac-mechanical/renovation）及施工组织、流水、平面、劳动力、工程图册与工程计算手册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
+规范与专业工艺手册：`references/engineering/standards-index.md`（现行版本与适用性以该文件选用判定为准）、`references/disciplines/index.md`（19 册专业分册路由与建筑类别判定）及施工组织、流水、平面、劳动力、工程图册与工程计算手册。按路由只读对应分册；规范版本、条文效力或适用范围未核实时列入未核实事项，禁止凭记忆引用条文数值。
 
 ### 一句话调用
 
@@ -123,12 +128,12 @@ metadata:
 
 ## 参考文件（按需加载）
 
-本 Skill 共 26 份参考手册，按 4 个功能域分层，零孤儿。按任务路由只读对应分册即可，不必预读全部。`disciplines/index.md` 为专业路由总索引，其余分册经它索引。
+本 Skill 共 42 份参考手册，按 4 个功能域分层，零孤儿。按任务路由只读对应分册即可，不必预读全部。`disciplines/index.md` 为专业路由总索引，其余分册经它索引。
 
 - 核心域（6 份）：`references/core/workflow.md`（授权模型、阶段输入输出、停机、恢复与 derive）、`references/core/tool-usage.md`（20 命令入口、依赖、定位、失败状态、产物）、`references/core/routing-and-state.md`（一句话意图七路由、资源探测、分步状态与六类演练）、`references/core/tender-analysis.md`（招标分类与响应矩阵）、`references/core/evidence-model.md`（实体与状态枚举）、`references/core/scoring-review.md`（评分汇总与交付闸门）。
-- 工程域（8 份）：`references/engineering/engineering-calculations.md`（133 计算器、74 型钢、403 图集/94 分类、筛查边界）、`references/engineering/standards-index.md`（标准索引选用判定与全集目录）、`references/engineering/construction-organization.md`（施工组织部署）、`references/engineering/flow-construction.md`（流水与进度方法）、`references/engineering/work-package-planning.md`（工作包计划）、`references/engineering/labor-resources.md`（劳动力资源）、`references/engineering/site-layout.md`（施工平面布置）、`references/engineering/engineering-graphics.md`（工程图与资产检查）。
+- 工程域（8 份）：`references/engineering/engineering-calculations.md`（168 计算器、74 型钢、403 图集/94 分类、筛查边界）、`references/engineering/standards-index.md`（标准索引选用判定与全集目录）、`references/engineering/construction-organization.md`（施工组织部署）、`references/engineering/flow-construction.md`（流水与进度方法）、`references/engineering/work-package-planning.md`（工作包计划）、`references/engineering/labor-resources.md`（劳动力资源）、`references/engineering/site-layout.md`（施工平面布置）、`references/engineering/engineering-graphics.md`（工程图与资产检查）。
 - 创作域（8 份）：`references/authoring/reference-library.md`（历史库入口与 42 单元映射）、`references/authoring/content-authoring.md`（双模式链路与 S26 组稿契约）、`references/authoring/book-cards.md`（书籍卡片调用边界）、`references/authoring/typst-document.md`（文字型 5 profile/20 组件/T04）、`references/authoring/typst-visual.md`（图文 31 版式/5 主题/S24）、`references/authoring/page-types.md`（12 页型与组件映射）、`references/authoring/infographic.md`（信息图路由）、`references/authoring/spatial-modeling.md`（Phase 13–15 可选三维边界）。
-- 专业域（4 份）：`references/disciplines/index.md`（21 国标大类三态对齐 133 计算器）、`references/disciplines/building.md`（房建 B-01～B-17）、`references/disciplines/hvac-mechanical.md`（机电暖通 HV-01～HV-15）、`references/disciplines/renovation.md`（改造 R-01～R-14）。
+- 专业域（20 份）：`references/disciplines/index.md`（专业路由总索引）、`references/disciplines/building.md`（B-01～B-17）、`references/disciplines/hvac-mechanical.md`（HV-01～HV-15）、`references/disciplines/renovation.md`（R-01～R-14）、`references/disciplines/geotechnical.md`（GT-01～GT-07）、`references/disciplines/structural.md`（ST-01～ST-07）、`references/disciplines/plumbing.md`（PL-01～PL-07）、`references/disciplines/fire.md`（FR-01～FR-07）、`references/disciplines/electrical.md`（EL-01～EL-07）、`references/disciplines/automation.md`（AU-01～AU-08）、`references/disciplines/municipal.md`（MU-01～MU-07）、`references/disciplines/industrial-plant.md`（IN-01～IN-08）、`references/disciplines/warehouse.md`（WH-01～WH-07）、`references/disciplines/equipment-room.md`（RM-01～RM-07）、`references/disciplines/curtainwall.md`（CW-01～CW-06）、`references/disciplines/prefab.md`（PF-01～PF-07）、`references/disciplines/elevator.md`（EV-01～EV-04）、`references/disciplines/energy.md`（EN-01～EN-05）、`references/disciplines/civil-defense.md`（CD-01～CD-05）、`references/disciplines/hazardous.md`（SD-01～SD-06）。
 
 ## 交付前自检
 

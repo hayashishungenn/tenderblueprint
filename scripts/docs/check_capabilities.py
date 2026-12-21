@@ -118,7 +118,7 @@ def main() -> int:
         print(f"  未登记: {', '.join(absent)}")
         errors.append(f"capability-registry 未登记: {absent}")
 
-    # S56：计算器数量口径（133）与 20 命令一致性（含 tool-usage 与 engineering-calculations）。
+    # 计算器数量口径：以注册表实际数量为准，核对手册登记一致（不写死绝对值，避免新增计算器后再次漂移）。
     try:
         sys.path.insert(0, str(ROOT / "src"))
         from tenderblueprint.engineering.calc.registry import list_calculators
@@ -129,12 +129,22 @@ def main() -> int:
         print(f"[FAIL] 计算器清单读取失败: {exc}")
         errors.append(f"计算器清单读取失败: {exc}")
     if calc_count >= 0:
-        ok = calc_count == 133 and "133" in tool_usage
-        print(f"[{'PASS' if ok else 'FAIL'}] 计算器数量口径: 注册表 {calc_count}，tool-usage 声称 133")
-        if calc_count != 133:
-            errors.append(f"计算器数量漂移: 注册表 {calc_count} != 133")
-        if "133" not in tool_usage:
-            errors.append("tool-usage.md 未登记 133 计算器口径")
+        expected = f"{calc_count} 计算器"
+        calc_docs = {
+            "tool-usage.md": tool_usage,
+            "engineering-calculations.md": read(
+                "skills/tenderblueprint/references/engineering/engineering-calculations.md"
+            ),
+            "SKILL.md": skill,
+            "disciplines/index.md": read(
+                "skills/tenderblueprint/references/disciplines/index.md"
+            ),
+        }
+        missing_docs = [name for name, text in calc_docs.items() if expected not in text]
+        ok = not missing_docs
+        print(f"[{'PASS' if ok else 'FAIL'}] 计算器数量口径: 注册表 {calc_count}，手册登记「{expected}」")
+        if missing_docs:
+            errors.append(f"以下手册未登记 {expected}: {', '.join(missing_docs)}")
 
     if errors:
         print("\n不一致:")
