@@ -412,7 +412,9 @@ def hoist_foundation(params: dict) -> CalcResult:
     on_roof = params.get("on_basement_roof", False)
     if not isinstance(on_roof, bool):
         raise EngineeringCalcError("invalid_param", "on_basement_roof 必须为 bool", {"param": "on_basement_roof"})
-    # 缺省逻辑修正：天然地基缺省 fak=150 生效（不再 else 0 触发除零）；顶板情形须显式 slab 校验
+    inactive = {"soil_capacity_kPa"} if on_roof else {"slab_capacity_kPa", "post_spec", "step_m", "post_single_load_kN"}
+    for field in sorted(inactive.intersection(params)):
+        raise EngineeringCalcError("param_conflict", f"当前基础模式不使用 {field}", {"param": field})
     if "soil_capacity_kPa" in params:
         fak = positive(params, "soil_capacity_kPa")
     else:
@@ -423,8 +425,6 @@ def hoist_foundation(params: dict) -> CalcResult:
         if "slab_capacity_kPa" not in params or params.get("slab_capacity_kPa") is None:
             raise EngineeringCalcError("missing_param", "on_basement_roof=True 时 slab_capacity_kPa 必填", {"param": "slab_capacity_kPa"})
         slab_cap = positive(params, "slab_capacity_kPa")
-    else:
-        slab_cap = positive(params, "slab_capacity_kPa") if "slab_capacity_kPa" in params else 0.0
     post_spec = params.get("post_spec", "")
     if not isinstance(post_spec, str):
         raise EngineeringCalcError("invalid_param", "post_spec 必须为字符串", {"param": "post_spec"})
@@ -472,6 +472,8 @@ def hoist_foundation(params: dict) -> CalcResult:
         checks.append(check_le("回顶立杆长细比", lam, 150.0, "-"))
         checks.append(check_le("回顶立杆轴压稳定(kN)", Npost, Ncap, "kN"))
     res_h = {"Ntot_kN": Ntot, "pbase_kPa": pbase, "Fpk_kN": Fpk, "M_edge_kNm": M_edge, "Mu_kNm": Mu,
+             "on_basement_roof": on_roof, "dynamic_factor": kdyn, "h0_mm": h0,
+             "slab_capacity_kPa" if on_roof else "soil_capacity_kPa": slab_cap if on_roof else fak,
              "W_found_kN": W_found, "fc_MPa": fc, "ft_MPa": ft}
     res_h.update(review_fields(False, pending_h))
     return CalcResult(
@@ -516,7 +518,7 @@ def dual_crane_lift(params: dict) -> CalcResult:
     Paux = R_aux * kdyn * k2
     sec = _get_section(beam_spec)
     grade = _get_grade("Q235B", 16)
-    f = grade["f_MPa"]
+    f = positive(grade, "f_MPa")
     fv = grade.get("fv_MPa")
     if isinstance(fv, bool) or not isinstance(fv, (int, float)) or not math.isfinite(float(fv)) or float(fv) <= 0:
         raise EngineeringCalcError("steel_grade_not_found", "钢材设计抗剪强度 fv_MPa 缺失/非法", {"grade": "Q235B"})
@@ -544,6 +546,7 @@ def dual_crane_lift(params: dict) -> CalcResult:
          "平衡梁按给定线荷载简支筛查，正式吊装须做索具角度与地基复核。"],
         dict(params),
         {"R_main_kN": R_main, "R_aux_kN": R_aux, "Pmain_kN": Pmain, "Paux_kN": Paux,
+         "beam_grade_assumed": "Q235B", "beam_thickness_assumed_mm": 16, **review_fields(False),
          "sigma_beam_MPa": sig_beam, "deflection_beam_mm": defl_beam, "tau_beam_MPa": tau_beam,
          "M_beam_kNm": M_beam / 1000.0, "V_beam_kN": V_beam / 1000.0, "util_main": Pmain / main_cap, "util_aux": Paux / aux_cap},
         checks,
@@ -637,7 +640,7 @@ def ground_anchor_winch(params: dict) -> CalcResult:
         dict(params),
         {"F_run_kN": F_run, "F_anchor_kN": F_anchor, "R_anchor_kN": R_anchor, "R_slide_kN": R_slide,
          "Ks_rope": Ks_rope, "K_anchor": K_anchor, "K_slide": K_slide, "Ka": Ka, "Kp": Kp,
-         "Fb_kN": Fb, "required_safety": Kreq, "winch_util": F_run / winch_rated},
+         "Fb_kN": Fb, "required_safety": Kreq, "winch_util": F_run / winch_rated, **review_fields(False)},
         checks,
     )
 

@@ -111,7 +111,7 @@ class _Layer:
 def _layer_field(item, *names):
     """层字段统一口径：首选 unit_weight_kN_m3 / saturated_unit_weight_kN_m3；
     gamma_kN_m3 / gamma_sat_kN_m3 仅作兼容别名（手册声明映射，不得同给二义）。"""
-    present = [n for n in names if item.get(n) is not None]
+    present = [n for n in names if n in item]
     if len(present) > 1:
         raise EngineeringCalcError("invalid_param", f"层字段同给互为别名的多个键 {present}，量纲二义须只给其一", {"param": names[0]})
     if not present:
@@ -152,10 +152,12 @@ def _parse_layers(raw, ctx="layers"):
         _sv = _layer_field(item, "saturated_unit_weight_kN_m3", "gamma_sat_kN_m3")
         if _sv is not None:
             gs, _sname = _finite(_sv[0], _sv[1], c), _sv[1]
-            if gs <= 0:
-                raise EngineeringCalcError("param_not_positive", f"{c}{_sname} 必须为正", {"param": _sname})
+            if "gamma_submerged_kN_m3" in item:
+                raise EngineeringCalcError("param_conflict", f"{c}饱和重度与水下重度重复给出", {"param": _sname})
+            if gs <= GAMMA_W:
+                raise EngineeringCalcError("param_not_positive", f"{c}{_sname} 须大于水重度", {"param": _sname})
             gamma_sub = gs - GAMMA_W
-        elif item.get("gamma_submerged_kN_m3") is not None:
+        elif "gamma_submerged_kN_m3" in item:
             gamma_sub = _finite(item.get("gamma_submerged_kN_m3"), "gamma_submerged_kN_m3", c)
             if gamma_sub <= 0:
                 raise EngineeringCalcError("param_not_positive", f"{c}gamma_submerged_kN_m3 必须为正", {"param": "gamma_submerged_kN_m3"})
@@ -403,7 +405,9 @@ def layered_pressure(params: dict) -> CalcResult:
                 raise EngineeringCalcError("param_out_of_range", "expose_levels_m 工况深度须单调递增", {"param": "expose_levels_m"})
             prev = dv
             case_depths.append(dv)
-            case_names.append(nm)
+            if nm.strip() in case_names:
+                raise EngineeringCalcError("invalid_param", "开挖工况名称重复", {"param": "expose_levels_m"})
+            case_names.append(nm.strip())
     results_cases = {}
     checks: list[CheckItem] = []
     control_case = None
@@ -1294,12 +1298,11 @@ def prestressed_anchor(params: dict) -> CalcResult:
     A_str = _get_pos(params, "strand_area_mm2")
     f_str = _get_pos(params, "strand_strength_MPa")
     kreq = _get_capped_req(params, "required_safety", 1.50)
-    Lfree = _finite(params["free_length_m"], "free_length_m") if params.get("free_length_m") is not None else None
-    if Lfree is not None:
-        if Lfree < 0:
-            raise EngineeringCalcError("param_negative", "free_length_m 不得为负", {"param": "free_length_m"})
-        if abs((Lfree + Lb) - Ltot) > 1e-6 * max(1.0, Ltot):
-            raise EngineeringCalcError("param_out_of_range", "free_length_m + bond_length_m 须与 anchor_length_m 一致", {"param": "free_length_m"})
+    if Lb >= Ltot:
+        raise EngineeringCalcError("param_out_of_range", "锚固段须短于总长，预应力自由段须为正", {"param": "bond_length_m"})
+    Lfree = _get_pos(params, "free_length_m") if "free_length_m" in params else Ltot - Lb
+    if abs((Lfree + Lb) - Ltot) > 1e-6 * max(1.0, Ltot):
+        raise EngineeringCalcError("param_out_of_range", "free_length_m + bond_length_m 须与 anchor_length_m 一致", {"param": "free_length_m"})
     # 抗拔 Tu=π d_g Lb τ；钢筋/钢绞线抗拉 Nu=A f
     Tu = math.pi * (d_g / 1000.0) * Lb * tau
     Nu = A_str * f_str / 1000.0
@@ -1325,6 +1328,7 @@ def prestressed_anchor(params: dict) -> CalcResult:
         # 关键工况待核闭锁：锁定力缺失抛错（与变形接口 unverified 口径统一），不恒假冒充；须补入参重算
         raise EngineeringCalcError("missing_param", "锁定力为预应力体系关键工况，未给 locking_load_kN 标待核阻断，须补入参重算", {"param": "locking_load_kN"})
     results_pa = {"Tu_kN": Tu, "Nu_kN": Nu, "R_anchor_kN": R_anchor,
+                  "free_length_m": Lfree, "free_length_derived": "free_length_m" not in params,
                   "lock_pending": lock_pending, "lock_ratio": lock_ratio,
                   "Kreq": kreq}
     results_pa.update(review_fields(False, ["tau_bond_table_or_test_pending", "jgjt_gt_safety_factor_1_6_1_4_vs_legacy_1_5_pending"]))
@@ -1352,6 +1356,10 @@ def manual_dug_pile(params: dict) -> CalcResult:
     N = _get_pos(params, "axial_load_kN")
     kreq = _get_opt_pos(params, "required_safety", 1.0)
     verified_p = params.get("verified")
+    if "shaft_layers" in params and "existing_capacity_kN" in params:
+        raise EngineeringCalcError("param_conflict", "分层计算与既有承载力只能选择一种", {"param": "shaft_layers"})
+    if "shaft_layers" not in params and {"end_bearing_kPa", "enlarged_diameter_mm"} & params.keys():
+        raise EngineeringCalcError("missing_param", "端阻或扩底参数须配套 shaft_layers", {"param": "shaft_layers"})
     if verified_p is not None and not isinstance(verified_p, bool):
         raise EngineeringCalcError("invalid_param", "verified 须为布尔值", {"param": "verified"})
     # 深度阈值入参：未给则阈值校核待核，不硬编规范值
@@ -1479,6 +1487,8 @@ def deformation_interface(params: dict) -> CalcResult:
     if lm_mm is None and lm_m is None:
         raise EngineeringCalcError("missing_param", "变形接口缺限值（limit_mm/limit_m），不得以默认限值冒充校核通过，标待核阻断", {"param": "limit_mm"})
     limit = _finite(lm_mm, "limit_mm") if lm_mm is not None else _finite(lm_m, "limit_m") * 1000.0
+    if not math.isfinite(meas) or not math.isfinite(limit):
+        raise EngineeringCalcError("non_finite_param", "变形量或限值换算为毫米后越界")
     if limit <= 0:
         raise EngineeringCalcError("param_not_positive", "变形限值必须为正", {"param": "limit_mm"})
     source = params.get("source")
@@ -1487,12 +1497,13 @@ def deformation_interface(params: dict) -> CalcResult:
     verified = params.get("verified")
     if verified is not None and not isinstance(verified, bool):
         raise EngineeringCalcError("invalid_param", "verified 须为布尔值", {"param": "verified"})
-    h_exc = _finite(params["excavation_depth_m"], "excavation_depth_m") if params.get("excavation_depth_m") is not None else None
+    monitored = req_str(params, "monitored_at") if "monitored_at" in params else None
+    h_exc = _finite(params["excavation_depth_m"], "excavation_depth_m") if "excavation_depth_m" in params else None
     if h_exc is not None and h_exc <= 0:
         raise EngineeringCalcError("param_not_positive", "excavation_depth_m 必须为正", {"param": "excavation_depth_m"})
     if verified is not True:
         raise EngineeringCalcError("unverified_result", "变形接口量测未核实（verified≠True）不得计校核通过，标待核阻断", {"param": "verified"})
-    checks = [check_le(f"{item} 量测值与限值比", meas, limit, "mm")]
+    checks = [check_le(f"{item} 量测值", meas, limit, "mm")]
     assumptions = [
         "本项为限值校核接口：入参给出可追溯量测/专业结果值与限值，仅做量测值≤限值比对，passed 仅为本次输入限值比较结果；"
         "不做围护变形、坑外沉降或三维影响预测，缺模型输入即阻断，不以经验关系冒充预测。",
@@ -1505,7 +1516,8 @@ def deformation_interface(params: dict) -> CalcResult:
         ["JGJ 120-2012", "GB 50497-2019"],
         assumptions,
         dict(params),
-        {"item": item, "measured_mm": meas, "limit_mm_val": limit,
+        {"item": item, "measured_mm": meas, "limit_mm_val": limit, "limit_mm": limit,
+         "source": source.strip(), "verified": verified, "monitored_at": monitored, "excavation_depth_m": h_exc,
          "ratio": ratio_or_fail(meas, limit, "变形限值 limit")},
         checks,
     )
@@ -1522,9 +1534,9 @@ PIT_CALCS = [
     ("safety.pit_ground_cement_soil_wall", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "水泥土墙筛选验算", ["excavation_depth_m", "wall_width_m", "cement_soil_strength_MPa", "layers"], cement_soil_wall),
     ("safety.pit_ground_soil_nail_composite", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "土钉与复合土钉校核", ["excavation_depth_m", "nail_length_m", "grout_diameter_mm", "bar_diameter_mm", "bar_strength_MPa", "bond_strength_kPa", "nail_axial_design_kN"], soil_nail_composite),
     ("safety.pit_ground_rock_anchor_shotcrete", "safety", ["WD-01", "GB50300-01-06"], ["JGJ 120-2012", "GB 50330-2013"], "岩石锚喷校核", ["rock_bond_strength_kPa", "anchor_diameter_mm", "bond_length_m", "anchor_axial_design_kN", "shotcrete_thickness_mm"], rock_anchor_shotcrete),
-    ("safety.pit_ground_prestressed_anchor", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50330-2013"], "预应力锚杆锚索校核", ["anchor_length_m", "bond_length_m", "grout_diameter_mm", "bond_strength_kPa", "design_tensile_kN", "strand_area_mm2", "strand_strength_MPa"], prestressed_anchor),
+    ("safety.pit_ground_prestressed_anchor", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50330-2013"], "预应力锚杆锚索校核", ["anchor_length_m", "bond_length_m", "grout_diameter_mm", "bond_strength_kPa", "design_tensile_kN", "strand_area_mm2", "strand_strength_MPa", "locking_load_kN"], prestressed_anchor),
     ("safety.pit_ground_manual_dug_pile", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 94-2008", "JGJ 296-2013"], "人工挖孔桩校核", ["pile_length_m", "pile_diameter_mm", "concrete_strength_MPa", "axial_load_kN", "existing_capacity_kN"], manual_dug_pile),
-    ("safety.pit_ground_deformation_interface", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50497-2019"], "变形与邻近影响限值校核接口", ["item", "measured_value_mm", "limit_mm", "source"], deformation_interface),
+    ("safety.pit_ground_deformation_interface", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50497-2019"], "变形与邻近影响限值校核接口", ["item", "measured_value_mm", "limit_mm", "source", "verified"], deformation_interface),
 ]
 
 __all__ = [_f.__name__ for (_cid, _d, _g, _r, _t, _req, _f) in PIT_CALCS] + ["PIT_CALCS"]

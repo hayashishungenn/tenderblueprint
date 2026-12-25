@@ -109,7 +109,9 @@ def _valid_calls():
         "cast": _real_call(cid='safety.pit_support_strut_assembly',
                            params={'strut_type': 'steel_waler', 'support_model': 'simply_supported', 'span_m': 8,
                                    'line_load_kN_m': 10, 'section_spec': 'I36a', 'support_level_depth_m': 3,
-                                   'stages': [{'excavation_depth_m': 5, 'strut_status': 'removed',
+                                   'stages': [{'excavation_depth_m': 3, 'strut_status': 'installed',
+                                               'bottom_slab_cast': False, 'permanent_strength_reached': False},
+                                              {'excavation_depth_m': 5, 'strut_status': 'removed',
                                                'bottom_slab_cast': True, 'permanent_strength_reached': True}]}),
     }
 

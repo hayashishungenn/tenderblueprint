@@ -482,8 +482,9 @@ def gravity_retaining(params: dict) -> CalcResult:
                  "pmax_kPa": pmax, "pmin_kPa": pmin, "e_m": e,
                  "base_water_pressure_kPa": u_base, "W_eff_slide_kN_m": W_eff_slide,
                  "base_cohesion_term_kN_m": c_term_slide}
-    results_g.update(review_fields(False, []))
-    results_g["review_notes"] = ["overall_circular_stability_not_checked", "wall_section_stress_simplified", "P0-1_eccentricity_semantics_unverified"]
+    pending = ["overall_circular_stability_not_checked", "wall_section_stress_simplified", "P0-1_eccentricity_semantics_unverified"]
+    results_g.update(review_fields(False, pending))
+    results_g["review_notes"].extend(pending)
     return CalcResult(
         "safety.gravity_retaining", "safety", "重力式挡墙验算",
         ["JGJ 120-2012", "GB 50010-2010"],
@@ -553,13 +554,21 @@ def confined_water_heave(params: dict) -> CalcResult:
     # 可提供降深：用户给定 drawdown_required_m 时以该值作可提供量校核（须≥s_est），缺省不设恒真项
     if "excavation_depth_m" in params and layers is not None:
         _ = positive(params, "excavation_depth_m")  # 给出 layers 时仍须为合法正数（不参与公式）
-    spacing = positive(params, "well_spacing_m") if "well_spacing_m" in params else 0.0
-    allow_spacing = _opt_positive(params, "allowable_spacing_m", 20.0)
+    spacing = positive(params, "well_spacing_m") if "well_spacing_m" in params else None
+    allow_spacing = positive(params, "allowable_spacing_m") if "allowable_spacing_m" in params else 20.0
+    if spacing is None and "allowable_spacing_m" in params:
+        raise EngineeringCalcError("missing_param", "校核井距须给出 well_spacing_m", {"param": "well_spacing_m"})
+    if dw > 0:
+        pending_cw.append("combined_water_head_datum_unverified")
     checks = [check_ge("抗突涌安全系数", K, Kreq, "-")]
     if "drawdown_required_m" in params:
         s_provided = positive(params, "drawdown_required_m")
-        checks.append(check_ge("可提供降深(m)", s_provided, s_est, "m"))
-    if spacing > 0:
+        pending_cw.append("drawdown_required_as_available_unverified")
+        if s_est > 0:
+            checks.append(check_ge("可提供降深(m)", s_provided, s_est, "m"))
+    if spacing is not None:
+        if "allowable_spacing_m" not in params:
+            pending_cw.append("allowable_spacing_default_unverified")
         checks.append(check_le("减压井间距(m)", spacing, allow_spacing, "m"))
     return CalcResult(
         "safety.confined_water_heave", "safety", "承压水抗突涌与井点验算",
@@ -568,7 +577,8 @@ def confined_water_heave(params: dict) -> CalcResult:
          "所需降深按 Kreq 反算 Hw_allow=Σγh/(γw·Kreq) 差值估算；入参 drawdown_required_m 在本实现中按“可提供降深”校核（命名语义待专业复核），间距以给定限值比对；井径/出水量须按水文地质试验确定。"],
         dict(params),
         {**{"sigma_kPa": sigma, "Pw_kPa": Pw, "K": K, "Hw_allow_m": Hw_allow, "s_est_m": s_est, "Hw_eff_m": Hw_eff},
-         "well_spacing_m": spacing, "allowable_spacing_m": allow_spacing, "gamma_w": gamma_w,
+         "well_spacing_m": spacing, "allowable_spacing_m": allow_spacing if spacing is not None else None,
+         "spacing_checked": spacing is not None, "gamma_w": gamma_w,
          **review_fields(False, pending_cw)},
         checks,
     )

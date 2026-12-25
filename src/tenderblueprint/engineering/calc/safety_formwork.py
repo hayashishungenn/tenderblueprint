@@ -270,9 +270,6 @@ def formwork_column(params: dict) -> CalcResult:
     hoop_spec = req_str(params, "hoop_spec")
     s_hoop = positive(params, "hoop_spacing_m")
     tie_spec = req_str(params, "tie_spec")
-    E_timber = opt_finite(params, "timber_E_MPa", 9000.0)
-    if E_timber <= 0:
-        raise EngineeringCalcError("param_not_positive", "timber_E_MPa 必须为正", {"param": "timber_E_MPa"})
 
     sideP, t0, F1, F2 = _side_pressure(gamma, v, T, h_eff)
     F = sideP * 1000.0  # N/m2
@@ -292,8 +289,10 @@ def formwork_column(params: dict) -> CalcResult:
         Wrib = bb * hh * hh / 6.0
         Irib = bb * hh ** 3 / 12.0
         f_rib = _timber_prop(rib_timber, "fm_MPa", rib_spec)
-        E_rib = _timber_prop(rib_timber, "E_MPa", rib_spec)
+        E_rib = positive(params, "timber_E_MPa") if "timber_E_MPa" in params else _timber_prop(rib_timber, "E_MPa", rib_spec)
     else:
+        if "timber_E_MPa" in params:
+            raise EngineeringCalcError("param_conflict", "非木竖楞不适用 timber_E_MPa", {"param": "timber_E_MPa"})
         if isinstance(rib_spec, str) and ("x" in rib_spec.replace("×", "x").replace("X", "x").lower()):
             try:
                 _timber_dims(rib_spec)
@@ -337,7 +336,7 @@ def formwork_column(params: dict) -> CalcResult:
         [f"侧压力按 t0=200/(T+15)={t0:.3f}h 双式取小 {sideP:.3f}kPa；竖楞 {rib_spec}、柱箍 {hoop_spec}；圆柱模板须按曲面径向荷载另行复核。"],
         dict(params),
         {"F_kPa": sideP, "t0_h": t0, "sigma_panel_MPa": sig_p, "deflection_panel_mm": defl_p,
-         "sigma_rib_MPa": sig_rib, "deflection_rib_mm": defl_rib, "sigma_hoop_MPa": sig_hoop,
+         "sigma_rib_MPa": sig_rib, "deflection_rib_mm": defl_rib, "sigma_hoop_MPa": sig_hoop, "E_rib_MPa": E_rib,
          "tie_N_kN": Nt, "h_eff_m": h_eff, "n_hoop_segments": n_seg},
         checks,
     )

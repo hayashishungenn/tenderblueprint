@@ -27,7 +27,7 @@ from .base import (
     req_int,
     req_str,
 )
-from .safety_standard import review_fields, wind_load_kPa
+from .safety_standard import record_check_groups, review_fields, wind_load_kPa
 
 
 def _get_section(spec):
@@ -168,12 +168,14 @@ def scaffold_bowl(params: dict) -> CalcResult:
         f"{'支撑架' if is_support else '外架'}，长细比限值 {lam_lim:g}，计算长度系数 mu={mu:g}；横杆计算跨度 {span}m；正式设计须启用 standard_mode。",
     ]
     pending: list[str] = []
+    legacy_count = len(checks)
+    legacy_keys = tuple(results)
+    if node_load is None:
+        pending.append("node_shear_load_missing")
     if not standard_mode:
         pending.append("standard_mode_not_enabled")
     else:
         # ---- JGJ 166-2016 严格口径 ----
-        if node_load is None:
-            pending.append("node_shear_load_missing")
         jt = params.get("jack_type", "standard")
         if not isinstance(jt, str) or jt.strip() not in ("standard", "heavy"):
             raise EngineeringCalcError("param_out_of_range", "jack_type 须为 standard 或 heavy", {"param": "jack_type"})
@@ -182,6 +184,11 @@ def scaffold_bowl(params: dict) -> CalcResult:
         if not isinstance(grade_raw, str) or not grade_raw.strip():
             raise EngineeringCalcError("invalid_param", "steel_grade 必须为非空字符串", {"param": "steel_grade"})
         grade_std = grade_raw.strip()
+        if "grade" in params and _fy(grade_std) != fy:
+            raise EngineeringCalcError("param_conflict", "grade 与 steel_grade 钢材强度等级冲突", {"param": "steel_grade"})
+        if _fy(grade_std) != fy:
+            pending.append("legacy_grade_default_differs_from_standard")
+        results.update({"legacy_grade": grade_name, "standard_grade": grade_std})
         if grade_std in ("Q235", "Q235B"):
             f_std, fy_std, grade_label = 205.0, 235.0, "Q235"
         elif grade_std in ("Q345",):
@@ -194,6 +201,10 @@ def scaffold_bowl(params: dict) -> CalcResult:
             Gk = non_negative(params, "dead_load_kN") if "dead_load_kN" in params else 0.0
             Qk = non_negative(params, "live_load_kN") if "live_load_kN" in params else 0.0
             N_design = max(1.2 * Gk + 1.4 * Qk, 1.35 * Gk + 1.4 * 0.7 * Qk)
+            if N_design <= 0:
+                raise EngineeringCalcError("param_conflict", "恒载与活载组合为零，与正轴力冲突")
+            if N_design < N:
+                pending.append("load_combination_below_supplied_axial_load")
         else:
             N_design = N
             pending.append("axial_design_value_assumed_from_axial_load_kN")
@@ -243,10 +254,8 @@ def scaffold_bowl(params: dict) -> CalcResult:
                 checks.append(check_le("支撑架单根立杆轴力(Q235≤30kN, JGJ166 5.3.7)", N_design, 30.0, "kN"))
             else:
                 pending.append("q235_axial_limit_not_applicable_pending_review")
-            if "node_shear_kN" in params:
+            if node_load is not None:
                 checks.append(check_le("碗扣节点竖向抗剪(JGJ166 5.1.11)", node_load, 25.0, "kN"))
-            else:
-                pending.append("node_shear_load_missing")
             jack_std = 80.0
             checks.append(check_le("可调托撑抗压(JGJ166 5.1.11)", N_design, jack_std, "kN"))
             area_in = positive(params, "base_area_m2") if "base_area_m2" in params else apad
@@ -264,7 +273,7 @@ def scaffold_bowl(params: dict) -> CalcResult:
                 "N_design_kN": N_design, "sigma_std_MPa": sigma_std,
                 "pbase_standard_kPa": p_std, "f_standard_MPa": f_std, "M_design_Nm": M_design_Nm,
             })
-            assumptions = [
+            assumptions += [
                 "standard_mode=True：按 JGJ 166-2016 5.1.7/5.1.11、5.2.1/5.2.2、5.3.2–5.3.9、5.4.1 与 GB 55023-2022 4.3.5 计算。",
                 f"管材 {spec} {grade_label}：A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 i={sec['ix_cm']}cm，f={f_std:g}MPa；"
                 f"l0=k(h+2a)={k_h:g}×({step:g}+2×0.65)={l0_m:.4f}m，λ={lam_std:.2f}，φ={phi_std:.4f}（JGJ 166 附录 C 查表待核），"
@@ -273,7 +282,7 @@ def scaffold_bowl(params: dict) -> CalcResult:
             ]
         else:
             # 双排外架：JGJ 166-2016 5.2.4–5.2.9
-            tie_layout = str(params.get("tie_layout", "two_step_three_span")).strip()
+            tie_layout = req_str(params, "tie_layout") if "tie_layout" in params else "two_step_three_span"
             if tie_layout not in ("two_step_three_span", "three_step_three_span"):
                 raise EngineeringCalcError("param_out_of_range", "tie_layout 须为 two_step_three_span/three_step_three_span", {"param": "tie_layout"})
             mu_ext = 1.55 if tie_layout == "two_step_three_span" else 1.75
@@ -303,7 +312,7 @@ def scaffold_bowl(params: dict) -> CalcResult:
                 "N_design_kN": N_design, "Mw_Nmm": Mw_Nmm, "sigma_stab_MPa": sigma_stab,
                 "Nlw_kN": Nlw, "Nl_kN": Nl, "f_standard_MPa": f_std,
             })
-            assumptions = [
+            assumptions += [
                 "standard_mode=True：按 JGJ 166-2016 5.2.4–5.2.9（双排脚手架稳定、风弯矩、连墙件）与 GB 55023-2022 4.3.5 计算。",
                 f"管材 {spec} {grade_label}：A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 i={sec['ix_cm']}cm，f={f_std:g}MPa；"
                 f"l0=1.155×{mu_ext:g}×{step:g}={l0_m:.4f}m，λ={lam_std:.2f}，φ={phi_std:.4f}（附录 C 查表待核）；"
@@ -311,6 +320,7 @@ def scaffold_bowl(params: dict) -> CalcResult:
             ]
     if standard_mode:
         pending.append("professional_review_required")
+        record_check_groups(results, checks, assumptions, legacy_count, legacy_keys)
         results.setdefault("review_notes", []).append("legacy_checks_present_in_standard_mode_fail_closed_pending_review")
     results.update(review_fields(standard_mode, pending))
     return CalcResult(
@@ -393,6 +403,8 @@ def scaffold_portal(params: dict) -> CalcResult:
         "正式设计须启用 standard_mode 并按门架换算截面与表 5.2.4/5.2.1 复核。",
     ]
     pending: list[str] = []
+    legacy_count = len(checks)
+    legacy_keys = tuple(results)
     if not standard_mode:
         pending.append("standard_mode_not_enabled")
     else:
@@ -400,6 +412,8 @@ def scaffold_portal(params: dict) -> CalcResult:
         if "frame_equivalent_i_mm" not in params:
             raise EngineeringCalcError("pending_verification", "standard_mode 下门式架必须给 frame_equivalent_i_mm（门架换算回转半径，按门架型号/附录 B 取值），缺项不得做最终稳定结论", {"param": "frame_equivalent_i_mm"})
         if "frame_equivalent_A_mm2" in params:
+            if "frame_single_leg_area_mm2" in params:
+                raise EngineeringCalcError("param_conflict", "门架面积与单肢面积重复给出", {"param": "frame_equivalent_A_mm2"})
             A_frame = positive(params, "frame_equivalent_A_mm2")
         elif "frame_single_leg_area_mm2" in params:
             A_frame = 2.0 * positive(params, "frame_single_leg_area_mm2")
@@ -416,7 +430,7 @@ def scaffold_portal(params: dict) -> CalcResult:
         else:
             raise EngineeringCalcError("param_out_of_range", "门式作业脚手架搭设高度超过 60m（JGJ/T 128 表 5.2.4 上限）", {"param": "height_m"})
         lam_std = k_table * h0 * 1000.0 / i_frame
-        grade_name = str(params.get("grade", "Q235")).strip()
+        grade_name = req_str(params, "grade") if "grade" in params else "Q235"
         if grade_name in ("Q235", "Q235B"):
             f_std, fy_std = 205.0, 235.0
         elif grade_name == "Q345":
@@ -509,7 +523,7 @@ def scaffold_portal(params: dict) -> CalcResult:
             "pbase_standard_kPa": p_std, "f_standard_MPa": f_std,
             "frame_type": str(params.get("frame_type", "未注明")),
         })
-        assumptions = [
+        assumptions += [
             "standard_mode=True：按 JGJ/T 128-2019 5.2.1–5.2.5（门架稳定、N 组合、风弯矩、λ=k h0/i 与表 5.2.4 k）、5.3.1–5.3.4（连墙件）、5.5（地基）及 GB 55023-2022 4.3.5 计算。",
             f"门架 {str(params.get('frame_type','未注明'))}：h0={h0:g}m，k={k_table:g}，i={i_frame:g}mm，A=2A1={A_frame:g}mm²，λ={lam_std:.2f}，φ={phi_std:.4f}（{phi_src}）；γ0={gamma0:g}，f={f_std:g}MPa。",
             f"N=1.2×(自重 {ng_per_m:.3f}kN/m×{h:g}m)+1.4×ΣNQk({sum_NQk:.3f}kN)={N_design:.3f}kN；"
@@ -517,6 +531,7 @@ def scaffold_portal(params: dict) -> CalcResult:
         ]
     if standard_mode:
         pending.append("professional_review_required")
+        record_check_groups(results, checks, assumptions, legacy_count, legacy_keys)
         results.setdefault("review_notes", []).append("legacy_checks_present_in_standard_mode_fail_closed_pending_review")
     results.update(review_fields(standard_mode, pending))
     return CalcResult(
@@ -759,7 +774,7 @@ def suspended_basket(params: dict) -> CalcResult:
          "前梁弯矩按悬挂点集中力悬臂模型，正式设计须含配重滑动与结构连接复核。"],
         dict(params),
         {"M_Nm": M, "sigma_MPa": sig, "deflection_mm": defl, "K_ot": K_ot, "Ks": Ks,
-         "Gp_kN": Gp, "rope_Fb_kN": Fb},
+         "Gp_kN": Gp, "rope_Fb_kN": Fb, **review_fields(False)},
         checks,
     )
 
@@ -796,7 +811,7 @@ def unloading_platform(params: dict) -> CalcResult:
     sec = _get_section(spec)
     grade = _get_grade(grade_name, thick)
     f = grade["f_MPa"]
-    fv = grade.get("fv_MPa") or 125.0
+    fv = positive(grade, "fv_MPa")
     W = sec["Wx_cm3"] * 1e3
     I = sec["Ix_cm4"] * 1e4
     E = 206000.0
@@ -826,7 +841,7 @@ def unloading_platform(params: dict) -> CalcResult:
     N_pull = M_main / La / 1000.0  # kN
     A_anchor = 2.0 * math.pi * d_anchor ** 2 / 4.0
     cap_anchor = A_anchor * 50.0 / 1000.0
-    use_pull = anchor_load if anchor_load > 0 else N_pull
+    use_pull = max(anchor_load, N_pull)
     if cap_anchor <= 0:
         raise EngineeringCalcError("non_positive_capacity", "锚环承载力非正，无法计算利用率（fail-closed）", {"param": "anchor_diameter_mm"})
     util_anchor = use_pull / cap_anchor
@@ -848,7 +863,7 @@ def unloading_platform(params: dict) -> CalcResult:
         {"w_main_kN_m": w_main, "M_main_Nm": M_main, "sigma_main_MPa": sig_main,
          "tau_main_MPa": tau_main, "deflection_mm": defl_main, "sigma_sub_MPa": sig_sub,
          "rope_T_kN": T, "rope_Ks": Ks, "sigma_ring_MPa": sig_ring, "N_pull_kN": N_pull,
-         "anchor_cap_kN": cap_anchor},
+         "anchor_cap_kN": cap_anchor, "anchor_demand_kN": use_pull, **review_fields(False)},
         checks,
     )
 

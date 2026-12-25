@@ -25,12 +25,15 @@ def _entry(calc_id, discipline, gb_codes, refs, title, required, func):
         raise EngineeringCalcError("invalid_registration", f"{calc_id}: func 必须可调用")
     if isinstance(required, (str, bytes)) or not isinstance(required, (list, tuple)):
         raise EngineeringCalcError("invalid_registration", f"{calc_id}: required_params 必须为字符串数组")
-    req = list(required)
+    req = [x.strip() if isinstance(x, str) else x for x in required]
+    if not req and discipline.strip() == "safety":
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: 安全计算须声明必填参数")
     if any(not isinstance(x, str) or not x.strip() for x in req) or len(set(req)) != len(req):
         raise EngineeringCalcError("invalid_registration", f"{calc_id}: required_params 须为不重复非空字符串")
-    if isinstance(gb_codes, (str, bytes)) or isinstance(refs, (str, bytes)):
+    if not isinstance(gb_codes, (list, tuple)) or not isinstance(refs, (list, tuple)):
         raise EngineeringCalcError("invalid_registration", f"{calc_id}: gb_codes/standard_refs 必须为数组")
-    gb = list(gb_codes); rf = list(refs)
+    gb = [x.strip() if isinstance(x, str) else x for x in gb_codes]
+    rf = [x.strip() if isinstance(x, str) else x for x in refs]
     if not gb or any(not isinstance(x, str) or not x.strip() for x in gb):
         raise EngineeringCalcError("invalid_registration", f"{calc_id}: gb_codes 须为非空字符串数组")
     if not rf or any(not isinstance(x, str) or not x.strip() for x in rf):
@@ -46,9 +49,11 @@ _REGISTRY: dict[str, dict] = {}
 
 
 def _reg(calc_id, discipline, gb_codes, refs, title, required, func):
+    entry = _entry(calc_id, discipline, gb_codes, refs, title, required, func)
+    calc_id = entry["calc_id"]
     if calc_id in _REGISTRY:
         raise EngineeringCalcError("duplicate_calc_id", f"重复注册 calc_id: {calc_id}")
-    _REGISTRY[calc_id] = _entry(calc_id, discipline, gb_codes, refs, title, required, func)
+    _REGISTRY[calc_id] = entry
 
 
 _reg("safety.scaffold_fastener", "safety", ["WD-04", "GB50300-02"], ["JGJ 130-2011", "GB 55023-2022"], "扣件式落地脚手架", ["height_m", "step_m", "longitudinal_spacing_m", "transverse_spacing_m", "tube_spec", "vertical_load_kN_per_m2"], safety.scaffold_fastener)
@@ -239,7 +244,10 @@ def run_calculation(calc_id: str, params: dict):
     cid = _require_calc_id(calc_id)
     if not isinstance(params, dict):
         raise EngineeringCalcError("invalid_params", "params 必须为对象")
-    p = copy.deepcopy(params)
+    try:
+        p = copy.deepcopy(params)
+    except Exception as exc:
+        raise EngineeringCalcError("invalid_params", "params 无法安全复制", {"calc_id": cid}) from exc
     try:
         return _REGISTRY[cid]["_func"](p)
     except EngineeringCalcError:
@@ -261,9 +269,7 @@ def run_calculation_batch(items) -> list:
             continue
         cid = it.get("calc_id")
         raw_params = it.get("params", {})
-        if raw_params is None:
-            params = {}
-        elif not isinstance(raw_params, dict):
+        if not isinstance(raw_params, dict):
             out.append({"calc_id": cid, "ok": False, "code": "invalid_params", "message": f"批量项[{i}].params 必须为对象"})
             continue
         else:

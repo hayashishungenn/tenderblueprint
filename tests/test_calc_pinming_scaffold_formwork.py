@@ -6,7 +6,11 @@ from tenderblueprint.engineering.calc.registry import run_calculation
 
 
 def test_safety_scaffold_bowl_pass_and_fail():
-    ok = run_calculation('safety.scaffold_bowl', {'tube_spec': 'P48.3x3.6', 'is_support_frame': True, 'step_m': 1.5, 'longitudinal_spacing_m': 0.9, 'transverse_spacing_m': 0.9, 'horizontal_load_kN_per_m2': 0.5, 'axial_load_kN': 30, 'foundation_capacity_kPa': 200})
+    params = {'tube_spec': 'P48.3x3.6', 'is_support_frame': True, 'step_m': 1.5, 'longitudinal_spacing_m': 0.9, 'transverse_spacing_m': 0.9, 'horizontal_load_kN_per_m2': 0.5, 'axial_load_kN': 30, 'foundation_capacity_kPa': 200}
+    incomplete = run_calculation('safety.scaffold_bowl', params)
+    assert incomplete.results["pending_items"] == ["node_shear_load_missing"]
+    assert incomplete.passed is False
+    ok = run_calculation('safety.scaffold_bowl', dict(params, node_shear_kN=4))
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     assert ok.results['M_Nm'] == pytest.approx(45.5625, rel=1e-3, abs=1e-3)

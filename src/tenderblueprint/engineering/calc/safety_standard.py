@@ -120,6 +120,17 @@ def min_live_load_kPa(usage: str | None) -> float | None:
     return _USAGE_MIN_LIVE[key]
 
 
+def record_check_groups(results, checks, assumptions, legacy_count: int, legacy_keys: tuple[str, ...]) -> None:
+    standard_keys = [key for key in results if key not in legacy_keys]
+    results["check_groups"] = {
+        basis: {"names": [item.name for item in items], "result_keys": list(keys),
+                "passed": all(item.passed for item in items)}
+        for basis, items, keys in (("legacy", checks[:legacy_count], legacy_keys),
+                                   ("standard", checks[legacy_count:], standard_keys))
+    }
+    assumptions.append("standard 为本次标准口径，legacy 为旧版对照。两组分项独立列示，任一失败均阻断通过，差异须复核。")
+
+
 def review_fields(standard_mode: bool, pending: list[str] | None = None) -> dict:
     """写入 results 的统一复查元数据；不新增顶层字段，保持 Schema 兼容。"""
     out = {

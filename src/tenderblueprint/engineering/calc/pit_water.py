@@ -33,14 +33,14 @@ _GW = 9.81  # kN/m3，重力水容重筛查值
 
 
 def _opt_positive(params, name, default):
-    v = opt_finite(params, name, default)
-    if v <= 0:
-        raise EngineeringCalcError("param_not_positive", f"参数 {name} 必须为正", {"param": name})
-    return v
+    return positive(params, name) if name in params else float(default)
 
 
 def _layer_list(params, name="aquifer_layers"):
     """分层参数校验：须为非空 list[dict]，每项 thickness_m、permeability_m_d 为正有限数。"""
+    for field in ("permeability_m_d", "aquifer_thickness_m", "saturated_thickness_m", "confined_thickness_m"):
+        if field in params:
+            raise EngineeringCalcError("param_conflict", f"{field} 与分层含水层输入重复", {"param": field})
     layers = params.get(name)
     if not isinstance(layers, list) or not layers:
         raise EngineeringCalcError("missing_param", f"{name} 须为非空数组（每项 thickness_m/permeability_m_d）", {"param": name})
@@ -48,27 +48,15 @@ def _layer_list(params, name="aquifer_layers"):
     for i, lay in enumerate(layers):
         if not isinstance(lay, dict):
             raise EngineeringCalcError("invalid_param", f"{name}[{i}] 必须为对象", {"param": name})
-        for f in ("thickness_m", "permeability_m_d"):
-            v = lay.get(f)
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise EngineeringCalcError("invalid_param", f"{name}[{i}].{f} 必须为数值", {"param": name})
-            if not math.isfinite(float(v)):
-                raise EngineeringCalcError("non_finite_param", f"{name}[{i}].{f} 必须为有限数", {"param": name})
-            if float(v) <= 0:
-                raise EngineeringCalcError("param_not_positive", f"{name}[{i}].{f} 必须为正", {"param": name})
-        out.append({"thickness_m": float(lay["thickness_m"]),
-                    "permeability_m_d": float(lay["permeability_m_d"])})
+        out.append({field: positive(lay, field) for field in ("thickness_m", "permeability_m_d")})
     return out
 
 
-def _opt_limit(params, name, default, *, positive_default=True):
-    """可选限值：缺省/None 取默认；给定须为正有限数，禁 NaN/Inf/非正混入。"""
-    if name not in params or params[name] is None:
-        return float(default)
-    v = opt_finite(params, name, default)
-    if v <= 0:
-        raise EngineeringCalcError("param_not_positive", f"参数 {name} 必须为正", {"param": name})
-    return v
+def _well_limit(params):
+    limit = _opt_positive(params, "max_wells", 60)
+    if not limit.is_integer():
+        raise EngineeringCalcError("param_out_of_range", "max_wells 须为正整数", {"param": "max_wells"})
+    return limit
 
 
 def _eq_radius(pit_len_m, pit_wid_m):
@@ -145,7 +133,7 @@ def sump_well_volume(params: dict) -> CalcResult:
     hs = positive(params, "sump_depth_m")
     Ls = positive(params, "sump_length_m")
     Ws = positive(params, "sump_width_m")
-    hmax = _opt_limit(params, "max_water_depth_m", 0.8 * hs) if params.get("max_water_depth_m") is not None else 0.8 * hs
+    hmax = _opt_positive(params, "max_water_depth_m", 0.8 * hs)
     if hmax <= 0:
         raise EngineeringCalcError("param_not_positive", "max_water_depth_m 必须为正", {"param": "max_water_depth_m"})
     if hmax > hs + 1e-12:
@@ -195,7 +183,7 @@ def cutoff_curtain_seepage(params: dict) -> CalcResult:
     if Gs <= 1.0:
         raise EngineeringCalcError("param_out_of_range", f"solids_specific_gravity={Gs:g} 须大于 1.0（否则 icr/K 非正）", {"param": "solids_specific_gravity"})
     e = positive(params, "void_ratio")
-    _kreq_in = _opt_limit(params, "required_K", 1.5) if "required_K" in params else 1.5
+    _kreq_in = _opt_positive(params, "required_K", 1.5)
     Kreq = max(_kreq_in, 1.5)  # 下限 1.5 把关：输入 0.1 不得放水（adf W1）
     q_allow = positive(params, "allowable_leakage_m3_d_m")  # 必填（adf W4：缺项抛 missing_param）
     # 绕流路径近似：水力梯度 i=Δh/(2·L_emb+t)，临界梯度 icr=(Gs-1)/(1+e)
@@ -220,7 +208,9 @@ def cutoff_curtain_seepage(params: dict) -> CalcResult:
          "帷幕底端三维绕流与缺陷须以探查/数值模型复核，缺项阻断正式结论。"],
         dict(params),
         {"i_grad": i_grad, "icr": icr, "K_piping": K, "q_leak_m3_d_m": q_leak,
-         "q_leak_darcy_m3_d_m": q_leak_darcy, "q_leak_legacy_note": "legacy q=k·Δh/t 量纲 m/d，仅兼容保留"},
+         "q_leak_velocity_m_d": q_leak, "required_K_used": Kreq,
+         "q_leak_darcy_m3_d_m": q_leak_darcy, "q_leak_legacy_note": "legacy q=k·Δh/t 量纲 m/d，仅兼容保留",
+         "review_notes": ["curtain_flow_area_assumption_requires_review"]},
         checks,
     )
 
@@ -240,8 +230,11 @@ def large_well_yield(params: dict) -> CalcResult:
     W = positive(params, "pit_width_m")
     r = _eq_radius(L, W)
     s = positive(params, "drawdown_m")
-    R_in = _opt_limit(params, "influence_radius_m", 0.0) if "influence_radius_m" in params else 0.0
-    qw = _opt_limit(params, "single_well_capacity_m3_d", 0.0) if "single_well_capacity_m3_d" in params else 0.0
+    inactive = "confined_thickness_m" if atype == "unconfined" else "saturated_thickness_m"
+    if inactive in params:
+        raise EngineeringCalcError("param_conflict", f"{atype} 不使用 {inactive}", {"param": inactive})
+    R_in = _opt_positive(params, "influence_radius_m", 0)
+    qw = _opt_positive(params, "single_well_capacity_m3_d", 0)
     layers = None
     if "aquifer_layers" in params:
         layers = _layer_list(params)
@@ -252,7 +245,7 @@ def large_well_yield(params: dict) -> CalcResult:
         k_eq = positive(params, "permeability_m_d") if "permeability_m_d" in params else 0.0
         btot = 0.0
     if atype == "unconfined":
-        m = _opt_limit(params, "saturated_thickness_m", 0.0) if params.get("saturated_thickness_m") is not None else (btot if layers else 0.0)
+        m = _opt_positive(params, "saturated_thickness_m", btot)
         if m <= 0:
             raise EngineeringCalcError("missing_param", "潜水含水层须给 saturated_thickness_m 或 aquifer_layers", {"param": "saturated_thickness_m"})
         if s >= m:
@@ -278,7 +271,7 @@ def large_well_yield(params: dict) -> CalcResult:
             raise EngineeringCalcError("non_finite_result", f"潜水大井法 Q={Q} 非正/非有限（fail-closed）", {"param": "influence_radius_m"})
         T_eq = k_eq * (H - s / 2.0)
     else:
-        Mc = _opt_limit(params, "confined_thickness_m", 0.0) if params.get("confined_thickness_m") is not None else (btot if layers else 0.0)
+        Mc = _opt_positive(params, "confined_thickness_m", btot)
         if Mc <= 0:
             raise EngineeringCalcError("missing_param", "承压含水层须给 confined_thickness_m 或 aquifer_layers", {"param": "confined_thickness_m"})
         if layers is None and k_eq <= 0:
@@ -304,15 +297,13 @@ def large_well_yield(params: dict) -> CalcResult:
             raise EngineeringCalcError("non_finite_result", f"承压大井法 Q={Q} 非正/非有限（fail-closed）", {"param": "influence_radius_m"})
     # 涌水量安全储备（复核员 G 基准 1.15 口径）：yield_safety_factor 给定时设计流量
     # Qd=Q*yf，井数由 Qd/qw 决定；缺省 yf=1.0 并在 assumptions 声明不含储备。
-    yf = _opt_limit(params, "yield_safety_factor", 1.0) if "yield_safety_factor" in params else 1.0
+    yf = _opt_positive(params, "yield_safety_factor", 1.0)
     if not (math.isfinite(float(yf)) and yf >= 1.0):
         raise EngineeringCalcError("param_out_of_range", f"yield_safety_factor={yf:g} 须 ≥1.0（<1 会降低设计流量）", {"param": "yield_safety_factor"})
     Qd = Q * yf
     if not math.isfinite(Qd) or Qd <= 0:
         raise EngineeringCalcError("non_finite_result", f"设计涌水量 Qd={Qd} 非正/非有限（fail-closed）", {"param": "yield_safety_factor"})
-    max_wells = _opt_limit(params, "max_wells", 60.0) if "max_wells" in params else 60.0
-    if not math.isfinite(float(max_wells)) or max_wells <= 0:
-        raise EngineeringCalcError("param_out_of_range", "max_wells 须为正有限数", {"param": "max_wells"})
+    max_wells = _well_limit(params)
     if qw <= 0:
         raise EngineeringCalcError("missing_param", "须给 single_well_capacity_m3_d（单井能力）", {"param": "single_well_capacity_m3_d"})
     try:
@@ -368,9 +359,9 @@ def wellpoint_drawdown(params: dict) -> CalcResult:
     s_req = positive(params, "required_drawdown_m")
     L = positive(params, "pit_length_m")
     W = positive(params, "pit_width_m")
-    qw = _opt_limit(params, "single_well_capacity_m3_d", 0.0) if "single_well_capacity_m3_d" in params else 0.0
-    spacing = _opt_limit(params, "spacing_m", 0.0) if "spacing_m" in params else 0.0
-    smax = _opt_limit(params, "max_spacing_m", 30.0) if "max_spacing_m" in params else 30.0
+    qw = _opt_positive(params, "single_well_capacity_m3_d", 0)
+    spacing = _opt_positive(params, "spacing_m", 0)
+    smax = _opt_positive(params, "max_spacing_m", 30)
     r = _eq_radius(L, W)
     if s_req >= m:
         raise EngineeringCalcError("param_out_of_range", "所需降深须小于含水层厚度（潜水井点域）", {"param": "required_drawdown_m"})
@@ -479,8 +470,8 @@ def confined_depressurization(params: dict) -> CalcResult:
         if Mc <= 0 or k_eq <= 0:
             raise EngineeringCalcError("missing_param", "承压减压须给 aquifer_thickness_m 与 permeability_m_d（或 aquifer_layers）", {"param": "aquifer_thickness_m"})
     s_req = positive(params, "required_drawdown_m")  # W6：必填，禁止缺省 Hw 全减压隐含默认
-    R_in = _opt_limit(params, "influence_radius_m", 0.0) if "influence_radius_m" in params else 0.0
-    qw = _opt_limit(params, "single_well_capacity_m3_d", 0.0) if "single_well_capacity_m3_d" in params else 0.0
+    R_in = _opt_positive(params, "influence_radius_m", 0)
+    qw = _opt_positive(params, "single_well_capacity_m3_d", 0)
     R = R_in if R_in > 0 else 3000.0 * s_req * math.sqrt(k_eq / 86400.0)
     if R <= r:
         raise EngineeringCalcError("infeasible_radius", "影响半径不大于等价半径，承压大井近似失效", {"param": "influence_radius_m"})
@@ -489,12 +480,13 @@ def confined_depressurization(params: dict) -> CalcResult:
     Q = 2.0 * math.pi * T_eq * s_req / math.log(R / r)
     if qw <= 0:
         raise EngineeringCalcError("missing_param", "须给 single_well_capacity_m3_d", {"param": "single_well_capacity_m3_d"})
-    yf = _opt_limit(params, "yield_safety_factor", 1.0) if "yield_safety_factor" in params else 1.0
+    yf = _opt_positive(params, "yield_safety_factor", 1.0)
+    if yf < 1:
+        raise EngineeringCalcError("param_out_of_range", "yield_safety_factor 须 ≥1", {"param": "yield_safety_factor"})
     Qd = Q * yf
-    max_wells_in = params.get("max_wells")
-    max_wells = float(max_wells_in) if isinstance(max_wells_in, (int, float)) and not isinstance(max_wells_in, bool) else 60.0
-    if not math.isfinite(max_wells) or max_wells <= 0:
-        raise EngineeringCalcError("param_not_positive", "max_wells 须为正有限数", {"param": "max_wells"})
+    max_wells = _well_limit(params)
+    if not math.isfinite(Qd / qw) or Qd <= 0:
+        raise EngineeringCalcError("non_finite_result", "设计流量或井数越界")
     n_wells = math.ceil(Qd / qw)
     if s_req >= Mc:
         raise EngineeringCalcError("applicability_blocked", "减压降深触及含水层厚度，承压模型不适用", {"param": "required_drawdown_m"})
@@ -509,7 +501,8 @@ def confined_depressurization(params: dict) -> CalcResult:
          f"T={k_eq:g}×{Mc:g}={T_eq:.3f}m2/d，R={R:.3f}m r={r:.3f}m Q={Q:.3f}m3/d Qd={Qd:.3f}m3/d，井数上限 {max_wells:g} 口（缺省 60 为待核筛查口径）。"
          "承压水头与隔水层厚度须由地勘分层剖面给定；减压后突涌复核见 pit_water_heave_staged。"],
         dict(params),
-        {"T_eq_m2_d": T_eq, "Q_m3_d": Q, "Qd_m3_d": Qd, "R_m": R, "r_m": r, "s_req_m": s_req, "n_wells": n_wells},
+        {"T_eq_m2_d": T_eq, "Q_m3_d": Q, "Qd_m3_d": Qd, "R_m": R, "r_m": r, "s_req_m": s_req, "n_wells": n_wells,
+         "max_wells": max_wells, "yield_safety_factor": yf, "confined_head_m": Hw, "k_eq_m_d": k_eq, "aquifer_thickness_m": Mc},
         checks,
     )
 
@@ -529,17 +522,19 @@ def heave_staged(params: dict) -> CalcResult:
     for i, lay in enumerate(layers):
         if not isinstance(lay, dict):
             raise EngineeringCalcError("invalid_param", f"soil_layers[{i}] 必须为对象", {"param": "soil_layers"})
-        for f in ("thickness_m", "unit_weight_kN_m3"):
-            v = lay.get(f)
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise EngineeringCalcError("invalid_param", f"soil_layers[{i}].{f} 必须为数值", {"param": "soil_layers"})
-            if not math.isfinite(float(v)) or float(v) <= 0:
-                raise EngineeringCalcError("param_not_positive", f"soil_layers[{i}].{f} 必须为正有限数", {"param": "soil_layers"})
-        total_thick += float(lay["thickness_m"])
-        sigma += float(lay["thickness_m"]) * float(lay["unit_weight_kN_m3"])
+        thickness = positive(lay, "thickness_m")
+        total_thick += thickness
+        sigma += thickness * positive(lay, "unit_weight_kN_m3")
+        if not math.isfinite(total_thick) or not math.isfinite(sigma):
+            raise EngineeringCalcError("non_finite_result", "隔水层厚度或自重计算越界")
     # 承压水头口径统一在含水层顶为基准面（复核员 C）：优先用 water_table_depth_m +
     # aquifer_top_depth_m 推得水柱高，或 confined_head_height_m 直接给定；confined_head_m
     # 仅作兼容并声明为含水层顶以上水柱高，禁与坑底深度叠加（旧 Hw+dw 口径不继承）。
+    pair = {"water_table_depth_m", "aquifer_top_depth_m"}
+    if pair.intersection(params) and not pair.issubset(params):
+        raise EngineeringCalcError("missing_param", "水位深度与含水层顶深度须成对给出")
+    if len({"confined_head_m", "confined_head_height_m", "water_table_depth_m"}.intersection(params)) > 1:
+        raise EngineeringCalcError("param_conflict", "承压水头来源重复")
     if "confined_head_height_m" in params:
         Hw = positive(params, "confined_head_height_m")
     elif "water_table_depth_m" in params and "aquifer_top_depth_m" in params:
@@ -563,12 +558,10 @@ def heave_staged(params: dict) -> CalcResult:
     for i, st in enumerate(stages):
         if not isinstance(st, dict) or "remaining_cover_m" not in st:
             raise EngineeringCalcError("missing_param", f"stages[{i}] 须含 remaining_cover_m", {"param": "stages"})
-        t = st["remaining_cover_m"]
-        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(float(t)) or float(t) < 0:
-            raise EngineeringCalcError("param_not_positive", f"stages[{i}].remaining_cover_m 须为非负有限数", {"param": "stages"})
+        t = non_negative(st, "remaining_cover_m")
         if float(t) > total_thick + 1e-9:
             raise EngineeringCalcError("param_out_of_range", f"stages[{i}].remaining_cover_m 不得大于隔水层总厚 {total_thick:g}m", {"param": "stages"})
-        s_i = float(t) * (sigma / sum(float(l["thickness_m"]) for l in layers)) if layers else 0.0
+        s_i = t * (sigma / total_thick)
         # 阶段自重按剩余土柱等效：σ_i = γ̄·t_i（γ̄ 为各层厚度加权平均重度）
         K_i = ratio_or_fail(s_i, Pw, "承压水压力 Pw")
         checks.append(check_ge(f"阶段{i+1}抗突涌安全系数", K_i, Kreq, "-"))
@@ -684,15 +677,21 @@ def theis_drawdown(params: dict) -> CalcResult:
     r = positive(params, "distance_m")
     t = positive(params, "elapsed_time_d")
     starget = positive(params, "target_drawdown_m")  # W4：必填，缺项抛 missing_param
-    u = r * r * S / (4.0 * T * t)
+    u = ratio_or_fail(r * r * S, 4.0 * T * t, "Theis 时间参数")
+    if not math.isfinite(u) or u <= 0:
+        raise EngineeringCalcError("param_out_of_range", "Theis 参数 u 超出数值范围")
     if u > 2.0:
         raise EngineeringCalcError("param_out_of_range", "Well 函数近似失效域 u>2，须减小 r 或增大 t/T", {"param": "storage_coeff"})
-    # Cooper-Jacob 近似（u<0.05 时精确；u 较大以级数补正，本式取对数近似并声明域）
-    if u < 0.05:
-        W = -0.5772156649 - math.log(u)
+    terms = [-0.5772156649015329, -math.log(u)]
+    term = u
+    for k in range(1, 65):
+        terms.append(term / k)
+        if abs(term / k) < 1e-16:
+            break
+        term *= -u / (k + 1)
     else:
-        # 一般 u 的 W(u) 级数：W= -γ - ln u + u - u^2/4 + u^3/18...
-        W = -0.5772156649 - math.log(u) + u - u * u / 4.0 + u ** 3 / 18.0
+        raise EngineeringCalcError("non_finite_result", "Theis 井函数级数未收敛")
+    W = math.fsum(terms)
     s = Q / (4.0 * math.pi * T) * W
     if s <= 0:
         raise EngineeringCalcError("param_out_of_range", "Theis 降深非正，参数组合不合理", {"param": "pumping_rate_m3_d"})
@@ -739,7 +738,8 @@ def piping_critical_gradient(params: dict) -> CalcResult:
         [f"i={i_grad:g} Gs={Gs:g} e={e:g}，icr=(Gs-1)/(1+e)={icr:.4f}，K=icr/i={K:.4f}（Kreq={Kreq:g}），土类={stype}。"
          "Terzaghi 临界梯度为均质筛查式；级配、层状与接触冲刷须专项渗流-管涌耦合分析，缺级配资料时仅作梯度比判别。"],
         dict(params),
-        {"icr": icr, "K_piping": K, "i_grad": i_grad},
+        {"icr": icr, "K_piping": K, "i_grad": i_grad, "required_K_used": Kreq,
+         "soil_type": stype, "review_notes": ["soil_type_is_descriptive_only"]},
         checks,
     )
 

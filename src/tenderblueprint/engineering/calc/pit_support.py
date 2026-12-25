@@ -48,7 +48,7 @@ def _err(code: str, msg: str, param: str | None = None):
 
 
 def _opt_positive(params: dict, name: str, default: float) -> float:
-    v = opt_finite(params, name, default)
+    v = req_finite(params, name) if name in params else default
     if v <= 0:
         raise _err("param_not_positive", f"参数 {name} 必须为正，实际 {v}", name)
     return v
@@ -233,17 +233,20 @@ def _parse_layers(params: dict, need: set[str]) -> list[dict]:
 
 # ------------------------------------------------------------------ 1 截面
 def section_capacity(params: dict) -> CalcResult:
-    reject_unknown(params, {
-        "support_type", "steel_grade", "plate_thickness_mm", "section_modulus_cm3_per_m",
-        "allowable_stress_MPa", "section_spec", "design_moment_kNm_m", "design_moment_kNm",
-        "pile_spacing_m", "width_mm", "height_mm", "cover_mm", "concrete_grade",
-        "provided_As_mm2", "rebar_grade", "standard_mode",
-    })
     standard_mode = params.get("standard_mode", False)
     if not isinstance(standard_mode, bool):
         raise _err("invalid_param", "standard_mode 必须为 bool", "standard_mode")
-    stype = _enum(params, "support_type",
-                  {"sheet_pile_per_m", "steel_section", "rc_pile", "smw_wall", "diaphragm_wall"})
+    rc = {"width_mm", "height_mm", "cover_mm", "concrete_grade", "provided_As_mm2", "rebar_grade"}
+    branches = {
+        "sheet_pile_per_m": {"section_modulus_cm3_per_m", "design_moment_kNm_m", "allowable_stress_MPa",
+                             "steel_grade", "plate_thickness_mm", "pile_spacing_m"},
+        "steel_section": {"section_spec", "steel_grade", "design_moment_kNm"},
+        "smw_wall": {"section_spec", "steel_grade", "pile_spacing_m", "design_moment_kNm_m"},
+        "rc_pile": rc | {"design_moment_kNm", "pile_spacing_m"},
+        "diaphragm_wall": rc | {"design_moment_kNm_m"},
+    }
+    stype = _enum(params, "support_type", set(branches))
+    reject_unknown(params, {"support_type", "standard_mode"} | branches[stype])
     checks: list = []
     results: dict = {}
     assumptions: list[str] = []
@@ -253,6 +256,8 @@ def section_capacity(params: dict) -> CalcResult:
             raise _err("param_conflict", "每延米口径（cm3/m）不得再乘桩距：pile_spacing_m 与 section_modulus_cm3_per_m 混用属量纲错位", "pile_spacing_m")
         Wpm = _ranged(params, "section_modulus_cm3_per_m", 1.0, 200000.0)
         if "allowable_stress_MPa" in params:
+            if {"plate_thickness_mm", "steel_grade"}.intersection(params):
+                raise _err("param_conflict", "外部容许应力与按牌号厚度查表重复", "allowable_stress_MPa")
             f = positive(params, "allowable_stress_MPa")
             f_src = "入参 allowable_stress_MPa（外部给定，待核牌号/厚度分组）"
         else:
@@ -433,7 +438,7 @@ def embedment(params: dict) -> CalcResult:
     system_type = params.get("system_type", "cantilever")
     if not isinstance(system_type, str) or system_type not in ("cantilever", "anchored", "strutted"):
         raise _err("param_out_of_range", "system_type 须为 cantilever/anchored/strutted", "system_type")
-    safety_level = req_int(params, "safety_level", 1, 3) if ("safety_level" in params and params["safety_level"] is not None) else 2
+    safety_level = req_int(params, "safety_level", 1, 3) if "safety_level" in params else 2
     Kreq_level = {1: 1.25, 2: 1.20, 3: 1.15}[safety_level]
     Kreq_input = _opt_positive(params, "required_overturn", Kreq_level)
     # JGJ 120-2012 4.2.1/4.2.2：安全等级 1/2/3 的 Ke 下限 1.25/1.20/1.15；输入只能上调
@@ -445,6 +450,13 @@ def embedment(params: dict) -> CalcResult:
     else:
         need |= {"friction_deg", "cohesion_kPa"}
     layers = _parse_layers(params, need)
+    for idx, layer in enumerate(layers):
+        if water_mode == "undrained_total" and (layer["friction_deg"] or layer["cohesion_kPa"]):
+            raise _err("param_conflict", f"soil_layers[{idx}] 总应力模式使用 cu，摩擦角和黏聚力须为零", "soil_layers")
+        if water_mode != "undrained_total" and "undrained_shear_strength_kPa" in layer:
+            raise _err("param_conflict", f"soil_layers[{idx}] 当前模式不使用 cu", "soil_layers")
+        if "saturated_unit_weight_kN_m3" in layer and layer["saturated_unit_weight_kN_m3"] <= _GAMMA_W:
+            raise _err("param_out_of_range", f"soil_layers[{idx}] 水下重度须为正", "soil_layers")
     total = layers[-1]["bottom_m"]
     if total < H + D - 1e-9:
         raise _err("pending_verification",
@@ -484,17 +496,17 @@ def embedment(params: dict) -> CalcResult:
             return _GAMMA_W * max(0.0, z - gw)
         return 0.0
 
-    def active_pressure(z: float, lay: dict) -> tuple[float, float]:
-        """返回 (total, effective_part)。静水压与有效土压力分开叠加。"""
+    def raw_active(z: float, lay: dict) -> float:
         if water_mode == "undrained_total":
             cu = lay["undrained_shear_strength_kPa"]
-            total_p = sigma(z) + q - 2.0 * cu
-            return max(total_p, 0.0), max(total_p, 0.0)
+            return sigma(z) + q - 2.0 * cu
         phi = lay["friction_deg"]
         c = lay["cohesion_kPa"]
         Ka = math.tan(math.radians(45.0 - phi / 2.0)) ** 2
-        eff = Ka * (sigma(z) + q) - 2.0 * c * math.sqrt(Ka)
-        eff = max(eff, 0.0)
+        return Ka * (sigma(z) + q) - 2.0 * c * math.sqrt(Ka)
+
+    def active_pressure(z: float, lay: dict) -> tuple[float, float]:
+        eff = max(raw_active(z, lay), 0.0)
         u = pore_pressure(z)
         return eff + u, eff
 
@@ -515,10 +527,18 @@ def embedment(params: dict) -> CalcResult:
         return eff, eff
 
     pts = {0.0, H, H + D}
+    if gw is not None:
+        pts.add(gw)
     for lay in layers:
         for bnd in (lay["top_m"], lay["bottom_m"]):
             if 0.0 < bnd < H + D:
                 pts.add(bnd)
+    boundaries = sorted(pts)
+    for a, b in zip(boundaries, boundaries[1:]):
+        layer = layer_at((a + b) / 2)
+        left, right = raw_active(a, layer), raw_active(b, layer)
+        if left < 0 < right:
+            pts.add(a + (b - a) * (-left / (right - left)))
     zs = sorted(pts)
     Ea = Ep = Mov = Mp = 0.0
     pa_pit = pa_eff_pit = u_pit = 0.0
@@ -536,11 +556,11 @@ def embedment(params: dict) -> CalcResult:
             zbar = (z1 + z2) / 2.0
         Ea += seg_ea
         Mov += seg_ea * ((H + D) - zbar)
-        if abs(z1 - H) < 1e-12:
+        if z1 == H:
             pa_pit = pa1
             _, pa_eff_pit = active_pressure(H, lay)
             u_pit = pore_pressure(H)
-        if z1 >= H - 1e-12:
+        if z1 >= H:
             pp1, _ = passive_pressure(z1, lay)
             pp2, _ = passive_pressure(z2, lay)
             seg_ep = (pp1 + pp2) / 2.0 * ln
@@ -583,7 +603,7 @@ def embedment(params: dict) -> CalcResult:
         + ("cantilever 体系另设 D/H≥0.8 构造筛查。" if system_type == "cantilever" else f"{system_type} 体系不设 D/H≥0.8（锚固/支撑另行校核）。"),
         "主动土压沿全桩长积分、被动土压仅计坑底以下嵌固段；弹性地基梁内力与桩身变形须专项分析，本项不求解。",
     ]
-    results.update(review_fields(False, []))
+    results.update(review_fields(False, pending_emb))
     results["review_notes"] = pending_emb
     return CalcResult("safety.pit_support_embedment", "safety", "围护结构嵌固深度与抗倾覆校核",
                       ["JGJ 120-2012"], assumptions, dict(params), results, checks)
@@ -644,8 +664,9 @@ def anchor(params: dict) -> CalcResult:
     else:
         notes.append("未给 lock_off_force_kN：锁定力/预应力损失待核，不得以本项轴力冒充锁定力设计。")
         results.setdefault("pending_items", []).append("lock_off_force")
-    results.update(review_fields(False, []))
-    results["review_notes"] = ["professional_review_required", "gb55003_free_length_bond_checked"]
+    pending = results.get("pending_items", [])
+    results.update(review_fields(False, pending))
+    results["review_notes"] = ["professional_review_required", "gb55003_free_length_bond_checked", *pending]
     return CalcResult("safety.pit_support_anchor", "safety", "桩锚体系锚索轴力与自由段校核",
                       _REFS_STEEL + ["GB 55003-2021"], notes, dict(params), results, checks)
 
@@ -665,6 +686,8 @@ def steel_strut(params: dict) -> CalcResult:
     grade, f, fy = _steel(_sec_tw(sec, spec), params)
     L = positive(params, "strut_length_m")
     L0 = positive(params, "lateral_support_spacing_m")
+    if L0 > L:
+        raise _err("param_out_of_range", "侧向支点间距超过支撑全长", "lateral_support_spacing_m")
     A_mm2 = float(sec["A_cm2"]) * 100.0
     iy_mm = float(sec["iy_cm"]) * 10.0
     lam = L0 * 1000.0 / iy_mm
@@ -827,6 +850,12 @@ def column(params: dict) -> CalcResult:
         "base_eccentricity_mm", "base_moment_capacity_kNm",
     })
     stype = _enum(params, "support_type", {"rc_solid", "lattice_steel"})
+    rc = {"width_mm", "height_mm", "cover_mm", "concrete_grade", "rebar_grade"}
+    common = {"support_type", "design_axial_force_kN", "design_moment_kNm", "support_spacing_m", "max_slenderness"}
+    if stype == "rc_solid":
+        reject_unknown(params, common | rc)
+    elif rc.intersection(params):
+        raise _err("param_conflict", "格构柱输入混入混凝土立柱参数", sorted(rc.intersection(params))[0])
     if stype == "lattice_steel" and "design_moment_kNm" in params:
         raise _err("param_conflict", "lattice_steel 模式不接受 design_moment_kNm（格构柱按轴压稳定校核，偏心走柱脚偏心口径）", "design_moment_kNm")
     N = positive(params, "design_axial_force_kN")
@@ -981,13 +1010,12 @@ def _parse_stages(params: dict) -> list[dict]:
 
 
 def strut_assembly(params: dict) -> CalcResult:
-    reject_unknown(params, {
-        "strut_type", "support_model", "span_m", "line_load_kN_m",
-        "section_spec", "steel_grade", "width_mm", "height_mm", "cover_mm",
-        "concrete_grade", "provided_As_mm2", "rebar_grade",
-        "support_moment_factor", "span_moment_factor", "stages", "support_level_depth_m",
-    })
     stype = _enum(params, "strut_type", {"steel_waler", "rc_waler"})
+    steel_fields = {"section_spec", "steel_grade"}
+    rc_fields = {"width_mm", "height_mm", "cover_mm", "concrete_grade", "provided_As_mm2", "rebar_grade"}
+    reject_unknown(params, {"strut_type", "support_model", "span_m", "line_load_kN_m",
+                            "support_moment_factor", "span_moment_factor", "stages", "support_level_depth_m"}
+                   | (steel_fields if stype == "steel_waler" else rc_fields))
     model = _enum(params, "support_model", {"simply_supported", "continuous_beam"})
     L = positive(params, "span_m")
     w = positive(params, "line_load_kN_m")
@@ -1022,7 +1050,7 @@ def strut_assembly(params: dict) -> CalcResult:
         grade, f, fy = _steel(_sec_tw(sec, spec), params)
         W = _sec_num(sec, "Wx_cm3", spec)
         Mcap = W * f / 1000.0
-        Aw = float(sec["h_mm"]) * float(sec["tw_mm"])
+        Aw = _sec_num(sec, "h_mm", spec) * _sec_num(sec, "tw_mm", spec)
         fv = f * 0.577
         Vcap = fv * Aw / 1000.0
         results.update({"section_spec": spec, "Mcap_kNm": Mcap, "Vcap_kN": Vcap})
@@ -1034,7 +1062,7 @@ def strut_assembly(params: dict) -> CalcResult:
     else:
         b = _ranged(params, "width_mm", 50.0, 5000.0)
         h = _ranged(params, "height_mm", 50.0, 5000.0)
-        cover = opt_finite(params, "cover_mm", 60.0)
+        cover = non_negative(params, "cover_mm") if "cover_mm" in params else 60.0
         if cover < 0 or cover >= 500.0:
             raise _err("param_out_of_range", "cover_mm 须在 [0, 500)", "cover_mm")
         conc = _concrete(params)
@@ -1055,6 +1083,15 @@ def strut_assembly(params: dict) -> CalcResult:
     violations = 0
     for idx, st in enumerate(stages):
         reasons = []
+        if st["permanent_strength_reached"] and not st["bottom_slab_cast"]:
+            reasons.append("底板未浇筑却已标记永久结构强度达标")
+        if idx:
+            previous = stages[idx - 1]
+            for field in ("bottom_slab_cast", "permanent_strength_reached"):
+                if previous[field] and not st[field]:
+                    reasons.append(f"{field} 状态倒退")
+        if st["strut_status"] == "removed" and (not idx or stages[idx - 1]["strut_status"] == "not_installed"):
+            reasons.append("拆撑前缺少安装记录")
         if st["excavation_depth_m"] > sup_depth and st["strut_status"] == "not_installed":
             reasons.append(f"开挖深度 {st['excavation_depth_m']:g} m 超过支撑安装控制深度 {sup_depth:g} m 且支撑未装（先挖后装）")
         if st["strut_status"] == "removed" and not st["bottom_slab_cast"]:
@@ -1064,8 +1101,7 @@ def strut_assembly(params: dict) -> CalcResult:
         ok = not reasons
         if not ok:
             violations += 1
-        details.append({"stage_index": idx, "excavation_depth_m": st["excavation_depth_m"],
-                        "strut_status": st["strut_status"], "ok": ok, "reasons": reasons})
+        details.append({"stage_index": idx, **st, "ok": ok, "reasons": reasons})
     # 违规计数以「显式零上限」表达：check_le 禁止 limit=0，故用 check_ge(通过数, 总步数) 等价且可读
     checks.append(check_ge("装拆工况通过步数", float(len(stages) - violations), float(len(stages)), "步"))
     results["stages"] = details
@@ -1076,28 +1112,29 @@ def strut_assembly(params: dict) -> CalcResult:
         "本项只校荷载路径与工况完备、围檩/冠梁截面；支撑轴力与围檩内力分布须外部分析透传，不得以本项简支模型替代。",
     ]
     return CalcResult("safety.pit_support_strut_assembly", "safety", "围檩与冠梁截面及支撑装拆工况校核",
-                      _REFS_STEEL, notes, dict(params), results, checks)
+                      _REFS_STEEL if stype == "steel_waler" else _REFS_RC, notes, dict(params), results, checks)
 
 
 # ------------------------------------------------------------------ 9 双排/咬合
 def stacked(params: dict) -> CalcResult:
+    stype = _enum(params, "system_type", {"double_row_piles", "secant_pile_wall"})
     reject_unknown(params, {
         "system_type", "row_spacing_m",
         "front_design_moment_kNm", "rear_design_moment_kNm",
         "front_moment_capacity_kNm", "rear_moment_capacity_kNm",
-        "link_beam_design_moment_kNm", "link_beam_capacity_kN", "link_beam_capacity_kNm",
-        "pile_diameter_mm", "pile_spacing_m", "width_mm", "height_mm", "cover_mm",
+        "link_beam_design_moment_kNm", "link_beam_capacity_kNm",
+    } if stype == "double_row_piles" else {
+        "system_type", "pile_diameter_mm", "pile_spacing_m", "cover_mm",
         "concrete_grade", "provided_As_mm2", "rebar_grade", "design_moment_kNm",
         "joint_water_pressure_kPa", "joint_seal_capacity_kPa",
     })
-    stype = _enum(params, "system_type", {"double_row_piles", "secant_pile_wall"})
     checks: list = []
     if stype == "double_row_piles":
         rs = _ranged(params, "row_spacing_m", 0.05, 50.0)
         for nm in ("front_design_moment_kNm", "rear_design_moment_kNm",
                    "front_moment_capacity_kNm", "rear_moment_capacity_kNm",
                    "link_beam_design_moment_kNm", "link_beam_capacity_kNm"):
-            if nm not in params:
+            if nm not in params or params[nm] is None:
                 raise _err("pending_verification",
                            f"双排桩为空间框架：缺少 {nm}（前后排设计弯矩/承载力与连梁设计作用须外部分析透传；前后排距与连梁刚度缺项不得叠加假通过）",
                            nm)
@@ -1110,9 +1147,9 @@ def stacked(params: dict) -> CalcResult:
         results = {"row_spacing_m": rs, "front_utilization": Mf / Cf, "rear_utilization": Mr / Cr,
                    "link_beam_utilization": Ml / Cl}
         checks = [
-            check_le("前排桩受弯利用率", Mf, Cf, "kN·m"),
-            check_le("后排桩受弯利用率", Mr, Cr, "kN·m"),
-            check_le("连梁受弯利用率", Ml, Cl, "kN·m"),
+            check_le("前排桩设计弯矩", Mf, Cf, "kN·m"),
+            check_le("后排桩设计弯矩", Mr, Cr, "kN·m"),
+            check_le("连梁设计弯矩", Ml, Cl, "kN·m"),
         ]
         notes = [
             f"双排桩空间框架筛查（排距 {rs:g} m）：前排 M={Mf:g}/{Cf:g}、后排 M={Mr:g}/{Cr:g}、连梁 M={Ml:g}/{Cl:g} kN·m（设计作用与承载力均透传）。",
@@ -1127,7 +1164,7 @@ def stacked(params: dict) -> CalcResult:
             raise _err("not_applicable",
                        f"咬合桩不成立：桩距 {s_mm:g} mm ≥ 桩径 {d_mm:g} mm，无重叠咬合段（须 s<d）", "pile_spacing_m")
         overlap_mm = d_mm - s_mm
-        cover = opt_finite(params, "cover_mm", 50.0)
+        cover = non_negative(params, "cover_mm") if "cover_mm" in params else 50.0
         if cover < 0 or cover >= 500.0:
             raise _err("param_out_of_range", "cover_mm 须在 [0, 500)", "cover_mm")
         conc = _concrete(params)
@@ -1138,7 +1175,7 @@ def stacked(params: dict) -> CalcResult:
         cap = _rc_capacity(s_mm, d_mm, cover, fc, ft, fy, As)
         M = positive(params, "design_moment_kNm")
         checks = [
-            check_le("咬合桩单桩受弯利用率", M, cap["Mcap_kNm"], "kN·m"),
+            check_le("咬合桩单桩设计弯矩", M, cap["Mcap_kNm"], "kN·m"),
             check_ge("单桩纵筋最小配筋", As, cap["As_min_mm2"], "mm2"),
         ]
         results = {"pile_diameter_mm": d_mm, "pile_spacing_mm": s_mm, "overlap_mm": overlap_mm,
@@ -1148,10 +1185,9 @@ def stacked(params: dict) -> CalcResult:
             f"咬合桩（d={d_mm:g} mm，距={s_mm:g} mm，重叠 {overlap_mm:g} mm）：受力按单桩分摊宽度=s 筛查（Mcap={cap['Mcap_kNm']:.3f} kN·m/桩）；"
             "实际重叠截面形心与接头刚度须按成桩记录复核（待核），未给止水/接头条件时不得套用整体墙刚度。",
         ]
-        if "joint_water_pressure_kPa" not in params or "joint_seal_capacity_kPa" not in params:
-            raise _err("pending_verification",
-                       "咬合桩水止口径缺失：须同时给出 joint_water_pressure_kPa（接头水压设计作用）与 joint_seal_capacity_kPa（接头止水承载），水止与受力分开校核",
-                       "joint_water_pressure_kPa")
+        for field in ("joint_water_pressure_kPa", "joint_seal_capacity_kPa"):
+            if params.get(field) is None:
+                raise _err("pending_verification", f"咬合桩接头止水校核缺少 {field}", field)
         pw = positive(params, "joint_water_pressure_kPa")
         cw = positive(params, "joint_seal_capacity_kPa")
         checks.append(check_le("接头止水压力(kPa)", pw, cw, "kPa"))

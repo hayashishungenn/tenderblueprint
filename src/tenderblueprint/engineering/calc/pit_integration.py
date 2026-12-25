@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import copy
 import math
 
 from .base import (
@@ -207,7 +208,7 @@ def pit_integration_contract(params: dict) -> CalcResult:
         "safety.pit_integration_contract", "safety", "基坑输入契约与来源校核",
         REFS,
         assumptions,
-        dict(params),
+        copy.deepcopy(params),
         {
             "soil_total_thickness_m": total_depth,
             "sigma_v_kPa": sigma,
@@ -771,9 +772,8 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         })
 
     ranked = sorted(
-        [r for r in rows if r["feasible"]],
-        key=lambda r: (r["quantity_m3"] if r["quantity_m3"] is not None else float("inf"),
-                       r["duration_d"] if r["duration_d"] is not None else float("inf")),
+        [r for r in rows if r["feasible"] and not r["missing_dimensions"]],
+        key=lambda r: (r["quantity_m3"], r["duration_d"], r["scheme_id"]),
     )
     ordered_ids = [r["scheme_id"] for r in ranked]
     checks = [
@@ -787,19 +787,20 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         "覆盖门（逐工况）：每工况按其 support_state/water_state 受力状态单独要求对应族实质校核（none 无支撑要求、strut 须 support 族、cast 回筑须 support 装拆或 ground 永久结构且边坡单项不算、dewatered 或水位在坑深以上须 water 族；dry 仅当水位深于坑深才豁免，dry+浅水位为矛盾待核/须 water，未知状态拼错/未声明一律待核），不得以全方案并集错位通过；单一调用无法同时满足同工况多族需求时显式待核，或在该工况下追加多项调用（stage_calls 值可为列表）。feasible 行以 stage_families 逐工况外显、scope=multi_family/single_item_only 外显（仅一种族不得标 multi_family），无法完整分析时明示仅单项校核；feasible 含义以本 assumptions 四条（实调绑定/深度绑定/重复签名/覆盖门）为准，不得读作单项校核完整性断言。",
         "适用域：仅 WD-01 基坑计算（taxonomy WD-01 登记）可充当逐工况设计计算；编排类 contract/sieving/index 三项与非基坑专业一律淘汰。",
         "passed 全挂：结果含 pending_items/width_ratio_pending/lock_pending/contract_ready=false 任一机读待核标志时，不得以 passed 推断整项通过，标待核淘汰；筛查级通过不冒充正式设计签认（条文待核）。",
-        "硬约束先于排序：任一控制工况缺实调、错专业、错工况、错深度、伪造签名、结果不一致或含待核标志即淘汰/待核，不进入排序；排序仅比较幸存方案工程量/工期，不自动报价。",
+        "仅对工况实调核验通过且工程量、工期、施工条件完整的方案排序。按工程量、工期、方案编号依次升序，缺项的可行方案单列，不自动报价。",
         "筛选输入须绑定已核 S86 契约（contract_params 实调通过且覆盖全部 required_stages）；缺契约或契约待核则全部待核，不给出可行结论。",
     ]
     return CalcResult(
         "safety.pit_integration_sieving", "safety", "基坑方案控制工况筛选与比选",
         REFS,
         assumptions,
-        dict(params),
+        copy.deepcopy(params),
         {
             "required_stages": required,
             "scheme_rows": rows,
             "feasible_scheme_ids": feasible_ids,
             "ranked_scheme_ids": ordered_ids,
+            "unranked_scheme_ids": [r["scheme_id"] for r in rows if r["feasible"] and r["missing_dimensions"]],
             "contract_verified": contract_verified,
             "contract_pending": contract_pending,
         },
@@ -827,9 +828,11 @@ def pit_integration_index(params: dict) -> CalcResult:
         raise EngineeringCalcError("missing_param", "resource_plan_source 必填（资源计划来源）", {"param": "resource_plan_source"})
 
     from .registry import list_calculators as _list_calcs2
-    _registered = {x["calc_id"] for x in _list_calcs2()}
+    registered = {x["calc_id"]: x["gb_codes"] for x in _list_calcs2()}
+    out_of_scope = []
     unregistered = []
     indexed = []
+    seen_records = set()
     for i, r in enumerate(records):
         if not isinstance(r, dict):
             raise EngineeringCalcError("invalid_param", f"calc_records[{i}] 必须为对象", {"param": "calc_records"})
@@ -842,9 +845,15 @@ def pit_integration_index(params: dict) -> CalcResult:
             raise EngineeringCalcError("missing_param", f"calc_records[{i}].stage 必填", {"param": "calc_records"})
         if not isinstance(source, str) or not source.strip():
             raise EngineeringCalcError("missing_param", f"calc_records[{i}].source_ref 必填（来源可追溯）", {"param": "calc_records"})
+        key = (cid.strip(), stage.strip(), source.strip())
+        if key in seen_records:
+            raise EngineeringCalcError("invalid_param", f"calc_records[{i}] 索引重复", {"param": "calc_records"})
+        seen_records.add(key)
         indexed.append({"calc_id": cid.strip(), "stage": stage.strip(), "source_ref": source.strip()})
-        if cid.strip() not in _registered:
+        if cid.strip() not in registered:
             unregistered.append(cid.strip())
+        elif "WD-01" not in registered[cid.strip()]:
+            out_of_scope.append(cid.strip())
 
     # 施工图边界以显式失败项表达：is_construction 为真时构造必不通过的下限校核（非恒真、非绕限值常数）。
     from .base import CheckItem as _CI
@@ -858,6 +867,7 @@ def pit_integration_index(params: dict) -> CalcResult:
         construction_check,
         check_ge("索引记录数", float(len(indexed)), 1.0, "条"),
         check_ge("已注册索引项数", float(len(indexed) - len(unregistered)), float(len(indexed)), "条"),
+        check_ge("基坑专业索引项数", float(len(indexed) - len(unregistered) - len(out_of_scope)), float(len(indexed)), "条"),
     ]
     assumptions = [
         "示意图（剖面/平面/支撑/监测）固定标注非施工图，正式施工图不在本模块输出；is_construction_drawing=True 时校核必不通过。",
@@ -868,10 +878,11 @@ def pit_integration_index(params: dict) -> CalcResult:
         "safety.pit_integration_index", "safety", "基坑计算书索引与示意边界",
         REFS,
         assumptions,
-        dict(params),
+        copy.deepcopy(params),
         {
             "indexed_records": indexed,
             "unregistered_calc_ids": unregistered,
+            "out_of_scope_calc_ids": out_of_scope,
             "drawing_class": dclass,
             "is_construction_drawing": bool(is_construction),
             "resource_plan_source": src.strip(),

@@ -196,7 +196,10 @@ def test_embedment_dry_handcalc():
     # phi30: Ka=1/3, 坑底主动压 gamma*H*Ka=30 kPa (注:复核员口径 gamma18*5/3=30)
     assert r.results["pa_at_pit_bottom_kPa"] == pytest.approx(30.0, rel=1e-6)
     assert r.results["Kov"] == pytest.approx(1.460556, rel=1e-3)
-    assert r.passed is True
+    assert all(check.passed for check in r.checks)
+    assert r.results["pending_items"] == ["elastic_foundation_beam_not_modeled"]
+    assert r.to_dict()["results"]["output_status"] == "pending"
+    assert r.passed is False
     # phi0/c0: 坑底 90kPa, 绕桩底 Kov=0.162 不通过（手算 Ea=1089, Ep=324, Mov=3993, Mp=648）
     p = _emb_base(); p["soil_layers"][0]["friction_deg"] = 0
     r0 = embedment(p)

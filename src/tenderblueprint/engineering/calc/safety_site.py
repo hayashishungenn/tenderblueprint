@@ -47,10 +47,6 @@ def _opt_positive(params, name, default):
     return v
 
 
-def _fy(grade_name: str) -> float:
-    return 355.0 if grade_name.startswith("Q355") else 235.0
-
-
 def _ratio_or_fail(num: float, den: float, what: str) -> float:
     if den <= 0:
         raise EngineeringCalcError("non_positive_capacity", f"{what} 非正，无法计算（fail-closed，不用999占位）")
@@ -174,10 +170,11 @@ def protection_shed(params: dict) -> CalcResult:
     sec = _get_section(spec)
     grade = _get_grade(grade_name, thick)
     f = grade["f_MPa"]
-    fy = _fy(grade_name)
-    W = sec["Wx_cm3"] * 1e3
-    I = sec["Ix_cm4"] * 1e4
-    A = sec["A_cm2"] * 100.0
+    from .safety_crane import _fy
+    fy = _fy(grade_name, thick)
+    W = positive(sec, "Wx_cm3") * 1e3
+    I = positive(sec, "Ix_cm4") * 1e4
+    A = positive(sec, "A_cm2") * 100.0
     E = 206000.0
     q_imp = Pimp / Aimp
     # 上层顶板独立承受全部冲击荷载（双层不折半）；下层按恒活载备份校核口径声明
@@ -188,8 +185,8 @@ def protection_shed(params: dict) -> CalcResult:
     defl = 5.0 * w * (L * 1000.0) ** 4 / (384.0 * E * I)
     # 立柱轴力：顶面荷载×承荷面积/2（双柱假设），双轴稳定
     Ncol = (gk + qk) * s * L / 2.0 + Pimp / 2.0
-    lam_x = h_col * 1000.0 / (sec["ix_cm"] * 10.0)
-    lam_y = h_col * 1000.0 / ((sec.get("iy_cm") or sec["ix_cm"]) * 10.0)
+    lam_x = h_col * 1000.0 / (positive(sec, "ix_cm") * 10.0)
+    lam_y = h_col * 1000.0 / (positive(sec, "iy_cm") * 10.0)
     lam = max(lam_x, lam_y)
     phi = phi_stability(lam, fy)
     Ncap = phi * A * f / 1000.0
@@ -535,6 +532,14 @@ def hazardous_classifier(params: dict) -> CalcResult:
     cw_install = _flag("is_curtain_wall_install")
     steel_install = _flag("is_steel_structure_install")
     space_install = _flag("is_space_frame_install")
+    for flag, dimension in (
+        ("has_cantilever_scaffold", cseg), ("has_climbing_scaffold", climb),
+        ("is_crane_install", th), ("is_crane_install", ccap),
+        ("is_curtain_wall_install", cwh), ("is_steel_structure_install", sspan),
+        ("is_space_frame_install", spf),
+    ):
+        if params.get(flag) is False and dimension is not None and dimension > 0:
+            raise EngineeringCalcError("param_conflict", f"{flag} 为否，与已给正数冲突", {"param": flag})
     if cat == "curtain_wall":
         # 幕墙安装本身即危大（附件一七（一））；施工高度≥50m 即超危大（附件二七（一））
         hit(cw_install or cwh is not None, "建筑幕墙安装（危大）", 1)
@@ -576,7 +581,8 @@ def hazardous_classifier(params: dict) -> CalcResult:
          "阈值按建办质〔2018〕31 号附件一/二逐项核准（含界值计入上一等级）；悬挑架全部危大、暗挖全部超危大；专家论证仅超危大触发，正式判定须结合方案文本复核。"],
         dict(params),
         {"verdict": verdict, "level": level, "expert_review_required": expert, "hits": hits,
-         "related_calc_ids": _CATEGORY_CALCS.get(cat, []), "category": cat},
+         "related_calc_ids": list(_CATEGORY_CALCS.get(cat, [])), "category": cat,
+         **({"pending_items": ["excavation_depth_missing"]} if cat == "excavation" and depth is None else {})},
         checks,
     )
 

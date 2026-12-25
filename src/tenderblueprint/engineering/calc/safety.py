@@ -9,7 +9,7 @@ import math
 
 from ..materials import get_section, get_wire_rope, get_steel_grade, get_tie_bolt
 from .base import CalcResult, EngineeringCalcError, check_ge, check_le, non_negative, opt_finite, phi_stability, positive, ranged, reject_unknown, req_finite, req_str, ratio_or_fail
-from .safety_standard import min_live_load_kPa, phi_jgj231_q355, review_fields, wind_load_kPa
+from .safety_standard import min_live_load_kPa, phi_jgj231_q355, record_check_groups, review_fields, wind_load_kPa
 
 
 def _phi(lam: float, fy_MPa: float = 235.0) -> float:
@@ -110,6 +110,8 @@ def scaffold_fastener(params: dict) -> CalcResult:
         f"管材 {spec} A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 ix={sec['ix_cm']}cm。",
     ]
     pending: list[str] = []
+    legacy_count = len(checks)
+    legacy_keys = tuple(results)
     if not standard_mode:
         pending.append("standard_mode_not_enabled")
     else:
@@ -156,7 +158,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
         grade_name = grade_raw.strip()
         if grade_name in ("Q355", "Q355B"):
             f_scaffold, fy_scaffold = 300.0, 355.0
-        elif grade_name == "Q345":
+        elif grade_name in ("Q345", "Q345B"):
             f_scaffold, fy_scaffold = 300.0, 345.0
         elif grade_name in ("Q235", "Q235B"):
             f_scaffold, fy_scaffold = 205.0, 235.0
@@ -183,6 +185,9 @@ def scaffold_fastener(params: dict) -> CalcResult:
         sigma_h_design = M_design_kNm * 1e6 / W
         # 连墙件 5.2.12–5.2.15
         tie_la = positive(params, "tie_horizontal_spacing_m") if "tie_horizontal_spacing_m" in params else la
+        for field in ("tie_horizontal_spacing_m", "base_area_m2", "foundation_capacity_kPa", "tie_length_m", "tie_section_spec"):
+            if field not in params:
+                pending.append(f"{field}_default_pending")
         Aw = tie_h * tie_la
         Nlw_std = 1.4 * wk * Aw
         Nl_std = Nlw_std + 3.0
@@ -224,7 +229,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
             "sigma_tie_MPa": sigma_tie, "sigma_tie_stab_MPa": sigma_tie_stab,
             "tie_la_m": tie_la, "Aw_m2": Aw, "pbase_standard_kPa": p_std,
         })
-        assumptions = [
+        assumptions += [
             "standard_mode=True：按 JGJ 130-2011 5.2.1/5.2.2（M=1.2MGk+1.4MQk）、5.2.6–5.2.9（立杆稳定组合风、N 组合、l0=kμh、Mw）、5.2.12–5.2.15（连墙件强度/稳定/扣件抗滑）、5.5.1（地基标准组合）及 GB 55023-2022 4.2.4/4.3.5/4.4.6 计算。",
             f"风荷载 wk=μz·μs·w0={mu_z:g}×{mu_s:g}×{w0:g}={wk:.4f}kPa；l0=1.155×{mu:g}×{step:g}={l0_m:.4f}m；φ 采用 GB 50017 b 类近似（查表待核）；"
             "连墙件按 Nl=1.4wkAw+3.0kN，0.85f 强度/稳定与直角扣件 8.0kN 分项校核。",
@@ -232,6 +237,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
         ]
     if standard_mode:
         pending.append("professional_review_required")
+        record_check_groups(results, checks, assumptions, legacy_count, legacy_keys)
         results.setdefault("review_notes", []).append("legacy_checks_present_in_standard_mode_fail_closed_pending_review")
     results.update(review_fields(standard_mode, pending))
     return CalcResult("safety.scaffold_fastener", "safety", "扣件式落地脚手架验算",
@@ -288,6 +294,8 @@ def scaffold_disklock(params: dict) -> CalcResult:
     results = {"lambda": lam, "phi": phi, "Ncap_kN": Ncap / 1000, "height_width_ratio": ratio}
     assumptions = [f"legacy 筛查路径：管材 {spec}；计算长度系数 mu=1.5 固定（筛查口径），长细比限值 150；高宽比与抗倾覆按布置宽度 {width_m}m 复核；正式设计须启用 standard_mode。" ]
     pending: list[str] = []
+    legacy_count = len(checks)
+    legacy_keys = tuple(results)
     if not standard_mode:
         pending.append("standard_mode_not_enabled")
     else:
@@ -327,9 +335,12 @@ def scaffold_disklock(params: dict) -> CalcResult:
             pending.append("phi_q235_appendix_c_table_pending")
         if not math.isfinite(float(phi_std)) or float(phi_std) <= 0:
             raise EngineeringCalcError("non_positive_stability_coefficient", "稳定系数 phi 必须为有限正数", {"param": "phi"})
-        phi_std = min(float(phi_std), 1.0)
+        if phi_std > 1:
+            raise EngineeringCalcError("param_out_of_range", "稳定系数 phi 超过 1", {"param": "phi"})
         # 轴力组合：若给恒/活载标准值则按 4.3.1 取 1.3/1.5；否则 axial_load_kN 视为设计值
         axial_std_in = non_negative(params, "axial_load_standard_kN") if "axial_load_standard_kN" in params else None
+        if axial_std_in == 0:
+            raise EngineeringCalcError("param_conflict", "标准轴力为零，与正轴力冲突", {"param": "axial_load_standard_kN"})
         if "dead_load_kN" in params or "live_load_kN" in params:
             if axial_std_in is not None:
                 raise EngineeringCalcError("param_conflict", "同时给 dead/live_load_kN 与 axial_load_standard_kN 口径冲突", {"param": "axial_load_standard_kN"})
@@ -337,6 +348,8 @@ def scaffold_disklock(params: dict) -> CalcResult:
             Qk = non_negative(params, "live_load_kN") if "live_load_kN" in params else 0.0
             N_design = 1.3 * Gk + 1.5 * Qk
             Nk_std = Gk + Qk
+            if Nk_std <= 0:
+                raise EngineeringCalcError("param_conflict", "恒载与活载组合为零，与正轴力冲突")
         else:
             N_design = N / 1000.0
             Nk_std = axial_std_in if axial_std_in is not None else N_design
@@ -356,9 +369,10 @@ def scaffold_disklock(params: dict) -> CalcResult:
         Mw_Nmm = Mw_kNm * 1e6
         sigma_stab = N_design * 1000.0 / (max(phi_std, 1e-9) * A) + Mw_Nmm / (sec["Wx_cm3"] * 1e3)
         sigma_axial = N_design * 1000.0 / (max(phi_std, 1e-9) * A)
-        jack_table = 100.0 if str(params.get("jack_type", "standard")).strip() in ("standard", "B") else 140.0
-        if str(params.get("jack_type", "standard")).strip() not in ("standard", "B", "heavy", "Z"):
+        jack_type = req_str(params, "jack_type") if "jack_type" in params else "standard"
+        if jack_type not in ("standard", "B", "heavy", "Z"):
             raise EngineeringCalcError("param_out_of_range", "jack_type 须为 standard/B 或 heavy/Z", {"param": "jack_type"})
+        jack_table = 100.0 if jack_type in ("standard", "B") else 140.0
         jack_given = opt_finite(params, "leveling_jack_capacity_kN", jack_table)
         jack_cap_eff = min(jack_given, jack_table) if "leveling_jack_capacity_kN" in params else jack_table
         if "leveling_jack_capacity_kN" in params and jack_given > jack_table:
@@ -395,9 +409,12 @@ def scaffold_disklock(params: dict) -> CalcResult:
             pending.append("node_shear_load_missing")
         if "jack_extension_mm" in params:
             ext = non_negative(params, "jack_extension_mm")
-            od = float(sec.get("outer_diameter_mm") or sec.get("h_mm") or 0.0)
+            od = positive(sec, "outer_diameter_mm" if "outer_diameter_mm" in sec else "h_mm")
             ext_limit = 200.0 if abs(od - 42.0) < 0.5 else 500.0
             checks.append(check_le("可调托撑伸出长度(GB55023 4.4.15)", ext, ext_limit, "mm"))
+            results.update({"jack_extension_mm": ext, "jack_extension_limit_mm": ext_limit})
+        else:
+            pending.append("jack_extension_missing")
         results.update({
             "l0_m": l0_m, "lambda_standard": lam_std, "phi_standard": phi_std,
             "N_design_kN": N_design, "Nk_std_kN": Nk_std, "wk_kPa": wk,
@@ -406,13 +423,14 @@ def scaffold_disklock(params: dict) -> CalcResult:
             "M_T_kNm": M_T, "M_R_kNm": M_R, "pbase_standard_kPa": p_base,
             "grade": grade_name, "f_standard_MPa": f_std,
         })
-        assumptions = [
+        assumptions += [
             "standard_mode=True：按 JGJ/T 231-2021 5.3.1–5.3.4（荷载组合、l0=max(ηh,η'h'+2ka)、立杆稳定组合风、整体抗倾覆）、5.1.6/5.1.9/5.5.1、4.3.1（1.3/1.5）及 GB 55023-2022 4.4.12/4.4.15 计算。",
             f"管材 {spec} {grade_name}：A={sec['A_cm2']}cm2 Wx={sec['Wx_cm3']}cm3 i={sec['ix_cm']}cm，f={f_std:g}MPa；η={eta:g}、η'={eta_top:g}、l0={l0_m:.4f}m、λ={lam_std:.2f}、φ={phi_std:.4f}（Q355 查附录 C 表 C.0.2，Q235 为 b 类近似待查表）。",
             f"轴力设计值 {N_design:.3f}kN（{'由恒/活标准值按 1.3/1.5 组合' if ('dead_load_kN' in params or 'live_load_kN' in params) else '由 axial_load_kN 作为设计值'}）；托撑采用表 5.1.9 限值 {jack_table:g}kN（有效 {jack_cap_eff:g}kN）；连接盘受剪限值 40kN。",
         ]
     if standard_mode:
         pending.append("professional_review_required")
+        record_check_groups(results, checks, assumptions, legacy_count, legacy_keys)
         results.setdefault("review_notes", []).append("legacy_checks_present_in_standard_mode_fail_closed_pending_review")
     results.update(review_fields(standard_mode, pending))
     return CalcResult("safety.scaffold_disklock", "safety", "盘扣式支撑架验算",
@@ -608,7 +626,7 @@ def mass_concrete_thermal(params: dict) -> CalcResult:
     Tmax = Tin + dT_ad * 0.75
     Rins = ti / lam_i
     Rconc = thick / 2.8
-    dTsurf = (Tmax - Tamb) / (1 + Rins / max(Rconc, 1e-9))
+    dTsurf = abs(Tmax - Tamb) / (1 + Rins / max(Rconc, 1e-9))
     trate = abs(Tmax - Tin) / days
     checks = [
         check_le("里表温差(℃)", dTsurf, 25.0, "℃"),
@@ -618,7 +636,8 @@ def mass_concrete_thermal(params: dict) -> CalcResult:
     return CalcResult("safety.mass_concrete_thermal", "safety", "大体积混凝土温控验算",
         ["GB 50496-2018"],
         ["绝热温升 = C·Q/(ρ·c)；中心温度取 0.75 散热折减、里表温差按热阻分压筛查，正式温控须做数值模拟与测温方案。"],
-        dict(params), {"dT_adiabatic_C": dT_ad, "Tmax_C": Tmax, "dT_inout_C": dTsurf, "cooling_rate_C_d": trate, "R_ins": Rins}, checks)
+        dict(params), {"dT_adiabatic_C": dT_ad, "Tmax_C": Tmax, "dT_inout_C": dTsurf, "cooling_rate_C_d": trate,
+                       "R_ins": Rins, **review_fields(False)}, checks)
 
 
 def winter_concrete_thermal(params: dict) -> CalcResult:
@@ -628,7 +647,7 @@ def winter_concrete_thermal(params: dict) -> CalcResult:
     Tamb = ranged(params, "ambient_temp_C", -30, 20)
     lam_i = positive(params, "insulation_lambda") if "insulation_lambda" in params else 0.04
     ti = positive(params, "insulation_thickness_m") if "insulation_thickness_m" in params else 0.05
-    lim = opt_finite(params, "placement_temp_limit_C", 5.0)
+    lim = positive(params, "placement_temp_limit_C") if "placement_temp_limit_C" in params else 5.0
     msa = 1800.0
     # JGJ/T 104-2011 附录 B：水比热 4.2 kJ/(kg·K) 须计入（与骨料比热 0.92 同口径分子分母同步）
     T0 = (0.92 * (C * 15 + msa * Tagg) + 4.2 * W_ * Tw) / (0.92 * (C + msa) + 4.2 * W_)
@@ -643,7 +662,7 @@ def winter_concrete_thermal(params: dict) -> CalcResult:
     return CalcResult("safety.winter_concrete_thermal", "safety", "冬期施工混凝土热工验算",
         ["JGJ/T 104-2011"],
         ["出机温度为骨料/水加权近似，入模取 0.85 衰减筛查；热阻下限 1.5 m2K/W 为筛查值，正式须按综合蓄热法与结构厚度复核。"],
-        dict(params), {"T0_C": T0, "Tplace_C": Tplace, "R_ins": Rins}, checks)
+        dict(params), {"T0_C": T0, "Tplace_C": Tplace, "R_ins": Rins, **review_fields(False)}, checks)
 
 
 def hoisting_rigging(params: dict) -> CalcResult:
