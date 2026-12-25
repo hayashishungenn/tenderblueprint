@@ -382,13 +382,33 @@ def thermal(cid,p,n):
         steps=[f"Σmax(0,T均−T基)Δt = {integral:.6g} K·h"]
     else:
         keys=("length_m","height_m","u_W_m2K","delta_K","efficiency","power_kW","hours")
-        reject_unknown(p,set(keys))
-        l,h,u,dt,eff,cap,t=values(p,*keys)
+        details=[]
+        if cid=="PM12-013" and "layers" in p:
+            reject_unknown(p,(set(keys)-{"u_W_m2K"})|{"layers"})
+            layers=p["layers"]
+            require(isinstance(layers,list) and layers,"须提供模板各层厚度与导热系数")
+            resistance=0.04
+            for i,layer in enumerate(layers,1):
+                require(isinstance(layer,dict),"各层须为参数对象")
+                fields=("thickness_m","conductivity_W_mK")
+                reject_unknown(layer,set(fields))
+                d,k=values(layer,*fields)
+                resistance+=d/k
+                details.append(f"第{i}层 d/λ = {d:.6g}/{k:.6g} = {d/k:.6g} m²·K/W")
+            u=1/resistance
+            details.append(f"K = 1/(0.04 + Σd/λ) = {u:.6g} W/(m²·K)")
+            inputs={**p,"u_W_m2K":u}
+        else:
+            reject_unknown(p,set(keys))
+            inputs=p
+        l,h,u,dt,eff,cap,t=values(inputs,*keys)
         require(eff<=1,"效率不得大于 1")
         power=u*l*h*dt/(1000*eff)
         output={"power_kW":power,"energy_kWh":power*t}
         checks=[check_le("稳态热损失折算功率",power,cap,"kW")]
-        steps=[f"P = UAΔT/η = {power:.5g} kW，耗能 Pt = {power*t:.6g} kWh"]
+        if details:
+            output["u_W_m2K"]=u
+        steps=details+[f"P = UAΔT/η = {power:.5g} kW，耗能 Pt = {power*t:.6g} kWh"]
     s.box("FRAME",l,h)
     s.notes.extend(steps)
     return study(cid,p,[s],checks,steps,output,"给定边界的单区热工试算。换热系数、设备布置、温度历程和材料性能待核。")
@@ -452,9 +472,20 @@ def registered(cid,p):
         args.pop("length_m")
         if cid.startswith("PM12"):
             args.pop("thickness_m")
+    transport={"mixer":.25,"open_large":.20,"open_small":.30,"closed":.10,"cart":.50}
+    if cid=="PM12-003" and "transport" in args:
+        mode=args.pop("transport")
+        require(isinstance(mode,str) and mode in transport,"未知运输方式")
     result=run_calculation(REGISTERED[cid],args)
     result.params=dict(p)
     steps=[f"{c.name} 计算 {c.actual:.6g}，限值 {c.limit:.6g} {c.unit}" for c in result.checks]
+    if cid=="PM12-001":
+        cw,ci=(4.2,0) if p["aggregate_temp_C"]>0 else (2.1,335)
+        result.results.update(cw=cw,ci=ci)
+        steps.insert(0,f"手册第 505 页，骨料温度 {p['aggregate_temp_C']} ℃，cw={cw}，ci={ci}。缺骨料含水量，仅列系数，温度仍按本地近似式。")
+    if cid=="PM12-003" and "transport" in p:
+        result.results["transport_alpha"]=transport[mode]
+        steps.insert(0,f"手册第 506 页，{mode} 运输损失系数 α={transport[mode]:g}。缺运输时间与转运次数，入模温度仍按本地近似式。")
     s.notes.extend(steps[:5])
     return Study(result,[s],steps,{})
 

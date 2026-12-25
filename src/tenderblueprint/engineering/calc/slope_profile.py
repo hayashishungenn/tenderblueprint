@@ -12,12 +12,13 @@ def ensure(valid, msg):
 
 
 def _balance(rows, method):
-    if method == "planar":
+    if method in ("planar", "swedish"):
         driving = sum(r["W"]*r["sin"] for r in rows)
         resistance = 0.
         for r in rows:
-            normal = r["W"]*r["cos"] - r["u"]*r["length"]
-            ensure(normal >= -1e-8, "平面滑段有效法向力为负，须另核水压力和张裂")
+            projection = r["cos"]**2 if method == "swedish" else 1.
+            normal = r["W"]*r["cos"] - r["u"]*r["length"]*projection
+            ensure(normal >= -1e-8, "滑段有效法向力为负，须另核水压力和张裂")
             r["resist"] = r["c"]*r["length"] + max(0., normal)*r["tan_phi"]
             r["drive"] = r["W"]*r["sin"]
             resistance += r["resist"]
@@ -55,7 +56,7 @@ def _cuts(points, boundaries, count):
     return sorted(xs)
 
 
-def _evaluate(method, points, layers, water, q, position, height, run, count):
+def _evaluate(method, points, layers, water, q, position, height, run, count, uniform):
     start, finish = points[0], points[-1]
     ensure(start[0] < 0 and start[1] == 0 and abs(finish[0]-run)<1e-8
            and abs(finish[1]-height)<1e-8, "滑面须从坡顶平台入土，终点在坡脚")
@@ -97,6 +98,24 @@ def _evaluate(method, points, layers, water, q, position, height, run, count):
                          layer=layer.idx, b=b, length=length, cos=b/length, sin=(z1-z0)/length,
                          W=(soil+added)*b, surcharge=added*b, u=ground.GAMMA_W*max(0.,depth-wt),
                          c=layer.cohesion_kPa, tan_phi=math.tan(math.radians(layer.friction_deg))))
+    if uniform:
+        # 层界、水位与坡顶只用于分段积分，再按等宽竖条汇总条重及平均水头。
+        parts, rows, index = rows, [], 0
+        for (left,z0),(right,z1) in zip(points,points[1:]):
+            first = index
+            while index < len(parts) and parts[index]["end"] <= right+1e-10:
+                index += 1
+            segment = parts[first:index]
+            b, depth = right-left, (z0+z1)/2
+            ensure(segment and math.isclose(sum(r["b"] for r in segment), b, abs_tol=1e-9), "等宽条积分不完整")
+            layer = ground._layer_at(layers, depth)
+            length = math.hypot(b,z1-z0)
+            rows.append(dict(x=left, end=right, top=max(0.,(left+right)*height/(2*run)), base=depth,
+                             z0=z0, z1=z1, layer=layer.idx, b=b, length=length, cos=b/length, sin=(z1-z0)/length,
+                             W=math.fsum(r["W"] for r in segment), surcharge=math.fsum(r["surcharge"] for r in segment),
+                             u=math.fsum(r["u"]*r["b"] for r in segment)/b, c=layer.cohesion_kPa,
+                             tan_phi=math.tan(math.radians(layer.friction_deg))))
+        ensure(index == len(parts), "等宽条积分范围异常")
     fs,resist,drive,iterations = _balance(rows,method)
     return dict(Fs=fs, resisting_kN_m=resist, driving_kN_m=drive, iterations=iterations,
                 W_kN_m=sum(r["W"] for r in rows), U_kN_m=sum(r["u"]*r["length"] for r in rows),
@@ -106,23 +125,47 @@ def _evaluate(method, points, layers, water, q, position, height, run, count):
 
 def calculate(p, kind):
     method = {"planar":"planar","foldline":"janbu","circular":"bishop"}[kind]
+    if kind == "circular" and p.get("method") == "swedish":
+        method = "swedish"
+    if kind != "circular" and "surfaces" in p:
+        key = "slip_angle_deg" if kind == "planar" else "slip_polyline"
+        surfaces = p["surfaces"]
+        ensure(key not in p and isinstance(surfaces, list) and 1 <= len(surfaces) <= 32,
+               "多滑面须给出 1–32 组参数，且与单滑面互斥")
+        common = {k:v for k,v in p.items() if k != "surfaces"}
+        trials, best = [], None
+        for i, surface in enumerate(surfaces, 1):
+            trial = calculate({**common, key:surface}, kind)
+            trials.append({"id":i, "Fs":trial.results["Fs"], "slip_points":trial.results["slip_points"]})
+            if best is None or trial.results["Fs"] < best.results["Fs"]:
+                best = trial
+                best.results["control_surface"] = i
+        best.params = dict(p)
+        best.results["surface_trials"] = trials
+        best.assumptions.append("随包手册物理页 405。同一级坡逐个验算给定滑面并取最小值，分级边坡须按级另算。")
+        return best
     branches = {"planar":{"slip_angle_deg"}, "foldline":{"slip_polyline"},
-                "circular":{"entry_distances_m","center_heights_m"}}
+                "circular":{"entry_distances_m","center_heights_m","slice_layout","retaining_grade"}}
     reject_unknown(p, {"method","layers","water_depth_m","surcharge_kPa","slope_height_m",
                        "slope_ratio_hv","required_safety","surcharge_position","slice_count"} | branches[kind])
     ensure(p.get("method")==method, "滑面类型与求解方法不匹配")
     height = ground._get_pos(p,"slope_height_m")
     run = height*ground._get_pos(p,"slope_ratio_hv")
-    count = req_int(p,"slice_count",8,200) if "slice_count" in p else 40
+    count = req_int(p,"slice_count",8,200) if "slice_count" in p else (20 if method == "swedish" else 40)
+    layout = p.get("slice_layout", "uniform" if method == "swedish" else "boundary")
+    ensure(layout in ("uniform", "boundary"), "slice_layout 应为 uniform 或 boundary")
+    uniform = layout == "uniform"
     layers,total,water,q,_ = ground._profile(p)
     ensure("water_depth_m" in p and water <= total, "须给出勘察范围内的坡顶水位埋深")
     ensure(len(layers)<=50, "最多 50 层")
     position = p.get("surcharge_position","crest")
     ensure(position in ("crest","slope","all"),"超载区域须为 crest、slope 或 all")
-    required = ground._get_capped_req(p,"required_safety",1.25)
+    grade = req_int(p, "retaining_grade", 1, 3) if "retaining_grade" in p else None
+    floor = {1:1.35, 2:1.30, 3:1.25, None:1.25}[grade]
+    required = ground._get_capped_req(p,"required_safety",floor)
 
     def solve(points):
-        return _evaluate(method,points,layers,water,q,position,height,run,count)
+        return _evaluate(method,points,layers,water,q,position,height,run,count,uniform)
 
     if kind=="planar":
         angle = ground._get_pos(p,"slip_angle_deg")
@@ -151,7 +194,8 @@ def calculate(p, kind):
                 lo,hi = math.atan2(-a-cx,h),math.atan2(run-cx,height+h)
                 points = [(-a,0.)]
                 for i in range(1,count):
-                    theta = lo+(hi-lo)*i/count
+                    theta = (math.asin((-a+(run+a)*i/count-cx)/radius)
+                             if uniform else lo+(hi-lo)*i/count)
                     points.append((cx+radius*math.sin(theta), radius*math.cos(theta)-h))
                 points.append((run,height))
                 trial = solve(points)
@@ -161,7 +205,18 @@ def calculate(p, kind):
         result.update(candidates=candidates,arcs_tried_valid=len(candidates))
         formula = "简化 Bishop，F = ΣA / Σ(W sinα)。给定入土距离与圆心高度组合，逐弧过坡脚，仅取候选范围最小值。"
     assumptions = [formula, "坡顶为原点，向坑内为正，深度向下为正。按坡顶、层界、水位与折点切条。底边按弦长，有符号下滑力。"]
-    if kind!="planar":
+    if method == "swedish":
+        assumptions[0] = "瑞典条分法，按 EM 1110-2-1902 C-12，F = Σ[cL + (W cosα − uL cos²α)tanφ] / Σ(W sinα)。品茗孔压投影待核。"
+    if uniform:
+        assumptions[1] = "等宽竖条，层界、水位及坡顶分段积分条重，条底按弦中点取强度。"
+    if kind == "circular":
+        assumptions.append("随包手册物理页 401–402 与 help.CHM 列出两种方法。仅搜索给定过坡脚候选弧。")
+        result["slice_layout"] = layout
+        if grade is not None:
+            assumptions.append(f"手册第 402 页支挡式结构 {grade} 级限值 {floor:g}，与输入取大值。适用性待核。")
+        else:
+            assumptions.append("未指定支挡结构等级，1.25 为本地筛查下限。配置 Ks 与分级限值的对应关系待核。")
+    if method in ("janbu", "bishop"):
         assumptions.append("A = [cb + (W − ub)tanφ] / (cosα + sinα tanφ / F)。初值 1，最多 200 次，绝对与相对变化均小于 1e-9。")
     assumptions.append("坡顶平台水位水平，水位高于坡脚时按直线降至坡脚，按竖向水头估算孔压。未计坡外积水及外部水压力。")
     result.update(method=method,Kreq=required,pending_items=["同版实测、滑面搜索范围、孔压与专业适用性待核"])

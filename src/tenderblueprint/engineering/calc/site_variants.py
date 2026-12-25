@@ -108,6 +108,15 @@ def variant(cid, p):
         steps = [f"S{i} 层 {v['layer']+1}，b={v['b']:.5g} m，W={v['W']:.6g} kN/m，"
                  f"u={v['u']:.5g} kPa，抗力项 {v['resist']:.6g}，下滑项 {v['drive']:.6g}"
                  for i,v in enumerate(r["slices"],1)]
+        if "surface_trials" in r:
+            control = r["control_surface"]
+            s.notes.append(f"控制滑面 {control}，另列其余候选")
+            for trial in r["surface_trials"]:
+                no, points = trial["id"], trial["slip_points"]
+                steps.append(f"候选 {no}，F = {trial['Fs']:.8g}" + ("，控制" if no == control else ""))
+                if no != control:
+                    for j, ((x,z),(u,v)) in enumerate(zip(points,points[1:]), 1):
+                        s.line("ALTERNATE",x,-z,u,-v,f"A{no}-{j}")
         steps.append(f"F = {r['resisting_kN_m']:.6g} / {r['driving_kN_m']:.6g} = {r['Fs']:.6g}")
         return Study(result,[s],steps,{"slices":r["slice_count"]})
     if kind == "hazardous_classifier":

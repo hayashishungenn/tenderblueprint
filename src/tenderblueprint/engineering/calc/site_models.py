@@ -102,6 +102,11 @@ def frame(cid, p):
             section.line("SLAB", -y/5, 0, y*1.2, 0)
             section.notes.append("楼板支承，厚度待核")
             steps.append(f"楼板支点 Nk = NGk + NQk = {r['slab_reaction_kN']:.6g} kN")
+        grade, factor = r["auto_safety_grade"], r["auto_importance_factor"]
+        source = f"全国扣件式，手册第 86 页自动判级：总高 {h:g} m，{grade} 级，结构重要性系数 {factor:g}。"
+        r.setdefault("pending_items", []).append("重要性系数进入各组合的位置待实测")
+        elev.notes.append(f"自动等级 {grade}，重要性系数 {factor:g}")
+        steps.append(source)
         sheets += [tie, base]
         steps += [f"Aw = {tx:g} × {tz:g} = {r['Aw_m2']:g} m²",
                   f"Nl = 1.4 × {r['wk_kPa']:g} × {r['Aw_m2']:g} + 3 = {r['Nl_std_kN']:.6g} kN",
@@ -117,6 +122,18 @@ SUPPORT = {19: "扣件", 20: "扣件", 23: "碗扣", 24: "碗扣", 25: "盘扣",
            41: "门架", 42: "重型门架", 43: "工具式", 44: "木撑"}
 
 
+def frame_layout(p,checks,steps,detail,plan):
+    if any(k in p for k in ("frame_width_m","frame_clear_m","frame_span_m")):
+        frame,frame_span=values(p,"frame_width_m","frame_span_m")
+        gap=non_negative(p,"frame_clear_m")
+        distance=frame+gap
+        detail["frame_pitch_m"]=distance
+        checks.extend([check_le("手册建议门架列距", distance, 1.8, "m"),
+                       check_le("手册建议门架跨距", frame_span, 1.5, "m")])
+        steps.append(f"手册第 286、320–321 页，门架列距 = {frame:g} + {gap:g} = {distance:g} m，跨距 {frame_span:g} m。独立核对布置，梁模限门架平行梁跨，未自动重排支点。")
+        plan.notes.append(f"另核门架列距 {distance:g} m，跨距 {frame_span:g} m，方向待核")
+
+
 def shoring(cid, p):
     number = int(cid[-3:])
     beam = number < 36
@@ -126,6 +143,12 @@ def shoring(cid, p):
             "soil_capacity_kPa", "panel_pitch_m", "panel_mm", "panel_E_MPa",
             "panel_strength_MPa", "deflection_limit_mm")
     extra = {"point_loads", "continuous", "extra_posts_m", "longitudinal_limit_kNm"} if number in (25, 26, 39) else set()
+    if number == 41:
+        extra.update({"frame_width_m","frame_clear_m","frame_span_m"})
+    if number == 38:
+        extra.add("post_grade")
+    if number in (25, 26, 39):
+        extra.update({"top_step_m", "jack_overhang_m"})
     reject_unknown(p, set(keys) | extra | {"surface_kPa", "bays"} | ({"beam_width_m", "beam_height_m"} if beam else set()))
     (span, width, slab, density, h, step, cap, mcap, area, soil, pitch, thick, elastic,
      strength, limit) = values(p, *keys)
@@ -170,9 +193,24 @@ def shoring(cid, p):
                 elev.line("POST", i*span, 0, i*span, h, key)
             if not i:
                 under = beam and abs(y-width/2) <= b/2
+                if number == 26:
+                    under = 0 < j < len(rows)-1
                 cut.line("POST", y, 0, y, h-d+slab if under else h, key)
-    for level in grid(h, step):
+    levels = grid(h, step)
+    if "top_step_m" in p or "jack_overhang_m" in p:
+        top_step = positive(p, "top_step_m")
+        overhang = non_negative(p, "jack_overhang_m")
+        top = h-overhang
+        require(top_step <= step and top_step < top, "顶层步距应小于可用高度且不超过最大步距")
+        levels = grid(top-top_step, step)+[top]
+        detail.update(top_ledger_m=top, previous_ledger_m=top-top_step)
+    for level in levels:
         elev.line("FRAME", 0, level, span*bays, level)
+    if number == 26:
+        for y in rows[1:-1]:
+            if abs(y-width/2) > b/2:
+                edge = (width-b)/2 if y < width/2 else (width+b)/2
+                cut.line("BEAM", y, h-d+slab, edge, h-d+slab, "BEAM-SEAT")
     points = p.get("point_loads", [])
     require(isinstance(points, list) and len(points) <= 80, "point_loads 应为不超过 80 项的数组")
     point_steps = []
@@ -234,6 +272,33 @@ def shoring(cid, p):
                          "、".join(f"{loads[f'P{k+1}-{i+1}']:.5g}" for k in range(bays+1)))
         cut.notes.extend(" / ".join(f"{v*1000:g}" for v in rows[j:j+4]) for j in range(0,len(rows),4))
         plan.notes.append("纵梁连续，立杆沿横向递增编号")
+    if number == 26:
+        detail.update(beam_only_kN=span*bays*line, slab_only_kN=total-span*bays*line)
+        separate = math.fsum(loads[f"P{i+1}-{j+1}"] for i in range(bays+1) for j in range(1,len(rows)-1))
+        require(math.isclose(separate, detail["beam_only_kN"], abs_tol=1e-9), "分柱梁载传至板柱")
+        steps.append(f"手册第 313 页，梁底柱独立承受下挂梁增量 {separate:.6g} kN，板柱 {total-separate:.6g} kN。板厚重叠区归属待核。")
+        cut.notes.append("梁底柱独立传力，支座构造待核")
+    if "top_step_m" in p:
+        checks.append(check_le("随包手册托座悬臂长度", overhang*1000, 650, "mm"))
+        steps.append(f"随包手册第 283、312–313 页，顶层水平杆标高 {h:g} − {overhang:g} = {top:g} m，下一道 {top-top_step:g} m。旧版依据适用性待核。")
+        elev.notes.extend([f"顶层步距 {top_step:g} m", f"托座悬臂 {overhang*1000:g} mm"])
+    if number == 41:
+        frame_layout(p,checks,steps,detail,plan)
+    if number == 38 and "post_grade" in p:
+        grade = p["post_grade"]
+        require(grade in ("Q235", "Q345"), "手册碗扣板模仅列 Q235、Q345")
+        hmax, spacing, modulus = (1.8,1.5,.6) if grade == "Q235" else (2.,1.8,.5)
+        checks.extend([check_le("手册碗扣步距", step, hmax, "m"),
+                       check_le("手册碗扣纵距", span, spacing, "m"),
+                       check_le("手册碗扣横距", width, spacing, "m")])
+        detail["node_pitch_m"] = modulus
+        steps.append(f"手册第 281–282 页，{grade} 板模，节点模数 {modulus:g} m，步距限值 {hmax:g} m，纵横距限值 {spacing:g} m。适用性待核。")
+        elev.notes.append(f"{grade} 节点模数 {modulus:g} m")
+    if number == 39:
+        checks.extend([check_le("手册建议步距", step, 2., "m"),
+                       check_le("手册建议纵距", span, 1.5, "m"),
+                       check_le("手册建议横距", max(b-a for a,b in zip(rows,rows[1:])), 1.5, "m")])
+        steps.append("随包手册第 283 页盘扣板模建议值，引用旧版规程，当前项目适用性待核。")
     steps.extend(hazard.assumptions)
     result = CalcResult("safety.shoring_strip", "safety", SUPPORT[number]+mode+"支撑分带试算",
                         ["条带力学试算，模板与支架适用标准及条款待核"],

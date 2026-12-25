@@ -170,6 +170,10 @@ def scaffold_fastener(params: dict) -> CalcResult:
             raise EngineeringCalcError("steel_grade_not_found", f"脚手架钢管牌号 {grade_name} 未支持", {"grade": grade_name})
         NGk = 0.4 * levels + gk * levels * la  # kN（结构/附件自重标准值近似，legacy 口径）
         NQk = q * la * lb * operate_layers / 2.0
+        grade = 1 if h > 40 else 2
+        gamma_auto = 1.1 if grade == 1 else 1.0
+        results.update(auto_safety_grade=grade, auto_importance_factor=gamma_auto)
+        assumptions.append(f"随包手册第 86 页全国扣件架自动判级，{h:g} m 对应 {grade} 级，重要性系数 {gamma_auto:g}。手动改级和系数施加位置待核，未改写原组合。")
         N_no_wind = 1.2 * NGk + 1.4 * NQk
         N_wind = 1.2 * NGk + 0.9 * 1.4 * NQk
         l0_m = 1.155 * mu * step

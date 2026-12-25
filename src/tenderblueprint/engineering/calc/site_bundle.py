@@ -161,6 +161,8 @@ def _write(root, cid, inputs, run):
     from dataclasses import replace
 
     details = {"slip_points","slices","ground_points"} if "slip_points" in result.results else set()
+    if "surface_trials" in result.results:
+        details.add("surface_trials")
     if "zones" in result.results:
         details.add("zones")
     if "support_floor" in result.results:

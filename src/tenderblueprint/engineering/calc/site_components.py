@@ -312,6 +312,8 @@ def bridge(cid, p, n):
     keys = {"span_m", "line_kN_m", "post_limit_kN", "height_m", "moment_limit_kNm"}
     if n in (59, 60, 61):
         keys.add("clearance_m")
+    if cid == "PM02-030":
+        keys.update({"frame_width_m","frame_clear_m","frame_span_m"})
     if n == 33:
         keys.add("secondary_reaction_kN")
     if n == 22:
@@ -341,10 +343,14 @@ def bridge(cid, p, n):
         checks.extend([check_le("梁截面正应力",moment*1000/section,strength,"MPa"),
                        check_le("梁挠度",delta,deflection,"mm")])
     s.notes = [f"净高 {h:g} m", f"控制弯矩 {moment:.5g} kN·m", f"单支点 {axial:.5g} kN",f"最大剪力 {shear:.5g} kN"]
-    return _study(cid, p, [s], checks, [f"支承合力 = {q:g} × {l:g} + {point:g} = {q*l+point:g} kN",
+    extra_steps,detail=[],{}
+    if cid == "PM02-030":
+        from .site_models import frame_layout
+        frame_layout(p,checks,extra_steps,detail,s)
+    return _study(cid, p, [s], checks, extra_steps+[f"支承合力 = {q:g} × {l:g} + {point:g} = {q*l+point:g} kN",
                   f"轴力 = ΣF / ({len(positions)} cos θ) = {axial:.6g} kN",
                   f"M = qL²/{2 if overhang else 8} + PL/4 = {moment:.6g} kN·m"],
-                  {"axial_kN": axial, "moment_kNm": moment, "shear_kN": shear},
+                  {**detail,"axial_kN": axial, "moment_kNm": moment, "shear_kN": shear},
                   "居中单柱双侧等悬臂" if prop else ("单侧悬臂" if overhang else "两端简支，集中力位于跨中"))
 
 
