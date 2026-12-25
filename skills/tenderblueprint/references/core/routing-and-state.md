@@ -6,7 +6,7 @@
 
 入口：`tenderblueprint.skill.parse_intent(text, hard_constraints=None)`；路由：`route_intent(intent)`。
 
-解析字段：项目建筑类型、所在地（江苏/上海/浙江/其他）、输入件（招标文件/补遗答疑/清单/图纸/合同）、编制类型（路由）、输出模式（A4 文字型 `document`、图册 `visual`）、重点、篇幅（页限或目标页数）、私有资料权限（`allowed/denied/unknown` 及范围）。
+解析字段：项目建筑类型、所在地（江苏/上海/浙江/其他）、输入件（招标文件/补遗答疑/清单/图纸/合同）、编制类型（路由）、输出模式（A4 文字型 `document`、图册要求仅登记为未支持）、重点、篇幅（页限或目标页数）、私有资料权限（`allowed/denied/unknown` 及范围）。
 
 - 招标硬约束以 `hard_constraints` 传入（如 `forbidden_materials`、`max_pages`、`required_modes`、`private_allowed`）。用户偏好与硬约束冲突时输出 `conflicts` 差异列表，裁决恒为硬约束优先，用户原文保留在 `raw_text`。
 - 未提供招标文件时：有纯模板意图时路由为 `pure_template`，其余为 `missing_inputs_draft`；`pseudo_requirements_generated` 恒为 false，`tender_requirements` 恒为空，不补造要求，缺项进入 `missing_inputs` / `must_confirm`。
@@ -16,15 +16,14 @@
 
 | 路由 | 触发示例 | 必读手册（按需） | 说明 |
 |---|---|---|---|
-| `pure_template` | 纯模板、只要模板 | `authoring/typst-document.md`、`authoring/typst-visual.md`、`authoring/page-types.md` | 无招标依据，只生成模板占位结构 |
+| `pure_template` | 纯模板、只要模板 | `authoring/typst-document.md`、`authoring/page-types.md` | 无招标依据，只生成模板占位结构 |
 | `single_plan` | 只做某一方案/单章/进度/平面 | `core/tender-analysis.md`、`disciplines/index.md`、对应分册 | 单项成果仍走完整分步状态 |
-| `whole_bid` | 技术标、施工组织设计、整本 | `core/workflow.md`、`authoring/content-authoring.md`、`authoring/reference-library.md` | 双模式时两套输出同源 |
+| `whole_bid` | 技术标、施工组织设计、整本 | `core/workflow.md`、`authoring/content-authoring.md`、`authoring/reference-library.md` | 仅生成连续文字版 |
 | `modify_continue` | 修改已有、续编、接着做 | `core/workflow.md`、`core/evidence-model.md` | 先断点比较再局部失效 |
 | `review` | 审核、评审、模拟评分 | `core/scoring-review.md` | 只评审已有成果，不重写正文 |
 | `export` | 正式导出、交付发布 | `core/scoring-review.md`、`core/workflow.md` | 无授权/签认时只出草稿并列必须确认项 |
 | `missing_inputs_draft` | 无招标文件的整本/单方案意图 | `core/workflow.md`、`core/tender-analysis.md` | 缺项草稿，禁止伪招标要求 |
 | `standards_query` | 只查国家标准与图集 | `engineering/standards-index.md` | 免招标文件，仅提示查询条件 |
-| `engineering_calc` | 只做脚手架安全验算、计算钢筋用量 | `engineering/engineering-calculations.md` | 免招标文件，仅提示计算参数 |
 
 私有资料权限须明确资料对象、动作与范围：本机工具（Python/Typst）不算授权，
 条件句（如果可以）与疑问句为 `unknown`，限定范围只放行对应对象；授权、签认、

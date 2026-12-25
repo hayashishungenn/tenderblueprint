@@ -33,7 +33,7 @@ python <已安装Skill目录>/scripts/run_tenderblueprint.py doctor --json
 一句话调用、分步状态与能力探测的核心位于可安装包 `tenderblueprint.skill`，Skill 脚本只转发参数：
 
 ```bash
-python <已安装Skill目录>/scripts/intent_entry.py parse "按本次招标文件、清单和图纸做江苏项目的 A4 技术标，沿用本机屋面防水做法，同时给我一套图册。"
+python <已安装Skill目录>/scripts/intent_entry.py parse "按本次招标文件、清单和图纸做江苏项目的 A4 技术标，沿用本机屋面防水做法。"
 python <已安装Skill目录>/scripts/intent_entry.py probe
 python <已安装Skill目录>/scripts/intent_entry.py probe --private-library <本机私有库根>
 ```
@@ -102,7 +102,7 @@ uv tool install --force dist/tenderblueprint-*.whl
 | `validate --project` | 校验登记、引用完整性、输入哈希 | stdout 结果；不通过退出码 1 |
 | `ingest --project` | 索引 `input/` 并提取文本层 | `analysis/index.json`；`--tables` 另写 `analysis/tables/`，`--drawings` 另写 `analysis/drawings/`，`--convert-legacy` 另写 `analysis/converted/`（旧版 `.doc`/`.ppt`/`.xls` 隔离转换产物），`--unpack-zip` 另写 `analysis/unpacked/archive-report.json`（ZIP 安全解包派生），`--convert-dwg`（配合 `--drawings`）另写 `analysis/converted/dwg/`（DWG 转 DXF 几何索引） |
 | `req-import --project --file` | 校验 Agent 产出的要求候选并可入库 | `analysis/requirement-import.json`；`--commit` 后写 `data/requirements.json` 等登记 |
-| `style-import --project --source --mode` | 历史 DOCX/PPTX 样式映射为 Typst profile | `data/style_profiles/` 或 `data/visual_profiles/` |
+| `style-import --project --source --mode` | 历史 DOCX 样式映射为 Typst profile | `data/style_profiles/` |
 | `analyze --project` | 响应矩阵与覆盖诊断 | `analysis/response-matrix.json` / `.csv`、`analysis/coverage.json` |
 | `plan --project` | CPM、关键路径、资源峰值 | `plans/schedule.json` / `.csv`、`plans/resource-plan.json`、`plans/resource-histogram.csv` |
 | `derive --list / --module` | Python 接口切片统一入口（boq/sheets/rcpsp/crashing） | `analysis/derive/<module>.json`（仅 ok/infeasible/unknown 写文件） |
@@ -110,14 +110,13 @@ uv tool install --force dist/tenderblueprint-*.whl
 | `personnel --project --base-date` | 人员资格矩阵与证书有效期 | `plans/personnel-matrix.json` / `.csv` |
 | `resume --project --base-date` | 人员简历 JSON/Typst/PDF | `plans/resumes/`（`--no-pdf` 只出 JSON/Typst） |
 | `procedures --project` | 政府手续适用性与时限 | `plans/procedure-plan.json` / `.csv` |
-| `build --project --mode document\|visual` | Typst 编译技术标 PDF | `typesetting/<mode>/main.typ`、`build/<mode>/main.pdf` 与构建报告；`--no-pdf` 只生成源文件 |
+| `build --project --mode document` | Typst 编译技术标 PDF | `typesetting/document/main.typ`、`build/document/main.pdf` 与构建报告；`--no-pdf` 只生成源文件 |
 | `score --project` | 按登记的评分规则汇总模拟分 | `review/scoring-report.json` |
 | `review --project` | 评审任务、视觉审核回填、整改状态 | `review/review-plan.json`；回填经 `--mark-page` / `--issue-id` 子模式 |
 | `anonymity --project` | 排查 PDF 身份信息 | 报告，路径见 JSON 输出 |
 | `export --project` | 交付闸门与发布清单 | `deliverables/public/manifest.json`；`--draft` 时为草稿隔离目录清单 |
-| `calc --list/--sections/--taxonomy/--standards/--hazardous/--id --input` | 17 专业工程计算（168 计算器：安全 71 含基坑集成/围护支撑/地层边坡/降排水 35 项与危大判定器、结构 43 含 YJK/PKPM/TSSD/核心筒/钢结构/组合/隔震/22G101 钢筋算量、暖通 9、给排水 8、电气 7、动力 5、建筑/自控/市政各 4、消防 3、幕墙/新能源/装配式各 2、人防/工业/检测/机电抗震各 1）、403 条全行业标准图集、94 节点国标分类树、74 种型钢库；分组与边界见 `references/engineering/engineering-calculations.md` | stdout JSON/文本；`--batch` 批量与 `--out-json/--out-md/--out-typ/--out-svg` 写计算书/SVG 简图文件（UTF-8） |
 
-`ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。加 `--ocr` 后可选 `--ocr-backend auto|paddle_ollama|tesseract`（默认 `auto`：优先本机回环 Ollama PaddleOCR-VL，不可用时回退 Tesseract）、`--ocr-model`（默认 PaddleOCR-VL 或环境变量 `TENDERBLUEPRINT_OCR_MODEL`）、`--ocr-base-url`（默认 `http://127.0.0.1:11434`，仅回环，环境变量 `TENDERBLUEPRINT_OLLAMA_BASE_URL`）、`--ocr-dpi`（72..600，默认 200）。本地回环安全边界：非回环地址（如 `http://example.com:11434`）被强制拒绝，不跟随重定向，严禁外发真实资料；Ollama 未运行或模型缺失时显式报错并按 `auto` 回退，不假装已识别。双模式文案中 `ingest --ocr --ocr-backend paddle_ollama` 即走 Paddle 链路。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：`document` 为文字型 A4，`visual` 为图文 16:9。
+`ingest` 默认不做 OCR：扫描件标记状态后按需加 `--ocr`、`--tables`、`--drawings`。加 `--ocr` 后可选 `--ocr-backend auto|paddle_ollama|tesseract`（默认 `auto`：优先本机回环 Ollama PaddleOCR-VL，不可用时回退 Tesseract）、`--ocr-model`（默认 PaddleOCR-VL 或环境变量 `TENDERBLUEPRINT_OCR_MODEL`）、`--ocr-base-url`（默认 `http://127.0.0.1:11434`，仅回环，环境变量 `TENDERBLUEPRINT_OLLAMA_BASE_URL`）、`--ocr-dpi`（72..600，默认 200）。本地回环安全边界：非回环地址（如 `http://example.com:11434`）被强制拒绝，不跟随重定向，严禁外发真实资料；Ollama 未运行或模型缺失时显式报错并按 `auto` 回退，不假装已识别。`ingest --ocr --ocr-backend paddle_ollama` 即走 Paddle 链路。`req-import` 默认 dry-run，加 `--commit` 才写登记。`build` 模式：仅支持 `document` 连续文字版。
 
 旧版二进制 Office（`.doc`/`.ppt`/`.xls`）默认登记为 `other`/`unsupported`；加 `--convert-legacy` 后经本机 LibreOffice Headless（`soffice`）隔离转换到 `analysis/converted/<源SHA-256前16位>/`（每次调用用独立临时 `-env:UserInstallation` 环境与显式超时，不碰用户已打开的 LibreOffice），成功后复用 DOCX/PPTX/XLSX 提取器并在源记录写入 `converted_from`、`converted_path`（项目相对路径）、`converter="libreoffice"`；`.xls` 转换后的工作表结构（含公式与缓存值）可继续经 `extract_sheets`/`derive --module sheets` 抽取（其索引项保留转换溯源字段）。未安装 LibreOffice、超时或转换失败时维持 `unsupported` 并记录具体原因，`input/` 原文件只读不改动；`doctor` 以 `optional:legacy_office:soffice` 报告（缺失为 warn）。
 

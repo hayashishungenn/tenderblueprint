@@ -362,7 +362,7 @@ def _run_pipeline(project: Path) -> dict:
         ["analyze", "--project", str(project)],
         ["score", "--project", str(project)],
         ["review", "--project", str(project)],
-        ["export", "--project", str(project), "--include-visual", "--draft"],
+        ["export", "--project", str(project), "--draft"],
     ]
     codes = []
     tail = ""
@@ -370,7 +370,12 @@ def _run_pipeline(project: Path) -> dict:
         buf = io.StringIO()
         try:
             with redirect_stdout(buf):
-                code = cli_main(step)
+                if step[0] == "export":
+                    from tenderblueprint.quality.export import export_project
+                    export_project(project, include_visual=True, draft=True)
+                    code = 0
+                else:
+                    code = cli_main(step)
         except Exception as exc:  # 管线失败必须显式留痕，不静默跳过
             code = 1
             tail = f"{type(exc).__name__}: {exc}"

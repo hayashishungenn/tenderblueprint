@@ -9,8 +9,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import math
-import os
 import re
 import shutil
 import subprocess
@@ -41,8 +39,7 @@ from .quality.export import ExportError, export_project
 from .quality.visual_review import VisualReviewError, summary as visual_summary, update_page_status
 from .planning.plan import PlanError, build_plan
 from .typesetting.document import DocumentBuildError, build_document
-from .typesetting.style_map import map_docx_style, map_pptx_style
-from .typesetting.visual import VisualBuildError, build_visual
+from .typesetting.style_map import map_docx_style
 from .requirements.candidates import RequirementImportError, import_requirements
 from .requirements.matrix import MatrixError, build_response_matrix
 from .requirements.personnel import PersonnelError, build_personnel_plan
@@ -863,12 +860,8 @@ def cmd_style_import(args: argparse.Namespace) -> int:
             style = json.loads(style_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise DocumentBuildError("style_json_invalid", f"样式 JSON 解析失败: {exc}") from exc
-        if args.mode == "document":
-            profile = map_docx_style(style, name=profile_name)
-            out_dir = assert_within(root / "data" / "style_profiles", root / "data", allow_equal=True)
-        else:
-            profile = map_pptx_style(style, name=profile_name)
-            out_dir = assert_within(root / "data" / "visual_profiles", root / "data", allow_equal=True)
+        profile = map_docx_style(style, name=profile_name)
+        out_dir = assert_within(root / "data" / "style_profiles", root / "data", allow_equal=True)
         out = assert_within(out_dir / f"{profile_name}.json", out_dir)
         atomic_write_json(out, profile)
     if args.json:
@@ -993,7 +986,7 @@ def cmd_anonymity(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     manifest = export_project(
         Path(args.project),
-        include_visual=args.include_visual,
+        include_visual=False,
         draft=args.draft,
         require_visual_review=args.require_visual_review,
         require_anonymity=args.require_anonymity,
@@ -1036,14 +1029,11 @@ def cmd_score(args: argparse.Namespace) -> int:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    if args.mode == "document":
-        report = build_document(Path(args.project), compile_pdf=not args.no_pdf)
-    else:
-        report = build_visual(Path(args.project), compile_pdf=not args.no_pdf)
+    report = build_document(Path(args.project), compile_pdf=not args.no_pdf)
     if args.json:
         _print_json(report)
     else:
-        print(f"{'文字型' if report['mode'] == 'document' else '图片型'}构建完成：{report['pages']} 页")
+        print(f"文字型构建完成：{report['pages']} 页")
         if report["page_size_pt"]:
             print(f"页面尺寸: {report['page_size_pt'][0]:.1f} × {report['page_size_pt'][1]:.1f} pt")
         print(f"可检索文本: {report['text_chars']} 字符")
@@ -1065,359 +1055,6 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
-class CalcCliError(RuntimeError):
-    def __init__(self, code: str, message: str, details: dict | None = None):
-        super().__init__(message)
-        self.code = code
-        self.details = details or {}
-
-
-def cmd_calc(args: argparse.Namespace) -> int:
-    from .engineering.calc.diagram import render_calc_diagram_svg
-    from .engineering.calc.registry import list_calculators, run_calculation, run_calculation_batch
-    from .engineering.calc.report import render_calc_markdown, render_calc_typst
-    from .engineering.calc.base import canonical_status
-    from .engineering.materials import get_section, list_sections
-    from .engineering.calc.base import VALID_STATUS_SET
-    from .standards.taxonomy import build_gb_coverage_report, list_nodes
-
-    def _strict_json(text: str):
-        def _bad_const(x):
-            raise ValueError(f"非标准 JSON 常量: {x}")
-        return json.loads(text, parse_constant=_bad_const)
-
-    def _commit_outputs(files: list[tuple[Path, bytes]]) -> None:
-        from .engineering.calc.drawings import _commit_files_transaction
-
-        staged: list[tuple[Path, Path]] = []
-        try:
-            if len({target.resolve() for target, _ in files}) != len(files):
-                raise CalcCliError("calc_output_conflict", "多个输出指向同一路径")
-            for target, data in files:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                fd, name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-                staged.append((target, Path(name)))
-                with os.fdopen(fd, "wb") as fh:
-                    fh.write(data)
-            _commit_files_transaction(staged)
-        except CalcCliError:
-            raise
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise CalcCliError("calc_output_write_failed", f"计算结果写入失败: {exc}") from exc
-        finally:
-            for _, tmp in staged:
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-
-    def _write(path_text: str, text: str) -> None:
-        p = Path(path_text)
-        tmp = None
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_name = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=str(p.parent))
-            tmp = Path(tmp_name)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(text)
-            os.replace(tmp, p)
-            tmp = None
-        except OSError as exc:
-            raise CalcCliError("calc_output_write_failed", f"计算结果写入失败: {exc}", {"path": str(p)}) from exc
-        finally:
-            if tmp is not None:
-                try:
-                    tmp.unlink(missing_ok=True)
-                except OSError:
-                    pass
-
-    if getattr(args, "catalog_id", None) or getattr(args, "out_bundle", None):
-        from .engineering.calc.site_bundle import publish
-
-        if not (args.catalog_id and args.out_bundle and args.input):
-            raise CalcCliError("bundle_input_required", "整包需要 --catalog-id、--input、--out-bundle")
-        if any(getattr(args, k, None) for k in (
-            "calc_id", "batch", "list", "taxonomy", "standards", "out_json", "out_md", "out_typ",
-            "out_svg", "out_png", "out_spec", "drawing_type", "drawing_geometry", "drawing_no",
-            "standard_query", "standard_kind", "standard_code", "mandatory", "discipline", "hazardous",
-        )) or args.drawing_version != "A" or args.png_scale != 2.0:
-            raise CalcCliError("bundle_conflict", "整包与单项、查询或批处理选项互斥")
-        try:
-            source = Path(args.input).resolve()
-            if source.is_relative_to(Path(args.out_bundle).resolve()):
-                raise ValueError("输入须位于整包目录之外")
-            inputs = _strict_json(source.read_text(encoding="utf-8-sig"))
-            receipt = publish(args.catalog_id, inputs, args.out_bundle)
-        except Exception as exc:
-            raise CalcCliError(getattr(exc, "code", "bundle_failed"), str(exc)) from exc
-        if args.json:
-            _print_json(receipt)
-        else:
-            print(f"{receipt['directory']}  {receipt['warning']}，品茗待核，禁止用于施工")
-        return 0
-
-    if getattr(args, "batch", None):
-        try:
-            items = _strict_json(Path(args.batch).read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            raise CalcCliError("calc_batch_invalid", f"批量参数读取失败: {exc}") from exc
-        if not isinstance(items, list):
-            raise CalcCliError("calc_batch_invalid", "批量参数须为数组")
-        out = run_calculation_batch(items)
-        rows = []
-        any_nonpass = False
-        for r in out:
-            if not isinstance(r, dict):
-                any_nonpass = True
-                rows.append({"ok": False, "output_status": "invalid", "error": "batch_row_not_object"})
-                continue
-            if r.get("ok") is False:
-                any_nonpass = True
-                rows.append({"row": r, "output_status": "error"})
-                continue
-            st = canonical_status(r)
-            if st["status"] != "screening_pass":
-                any_nonpass = True
-            rows.append({"row": r, "status": st})
-        out_doc = {"results": out}
-        if args.out_json:
-            try:
-                json_text = json.dumps(out_doc, ensure_ascii=False, indent=2, allow_nan=False)
-            except (TypeError, ValueError) as exc:
-                raise CalcCliError("calc_output_invalid", f"批量结果无法序列化为严格 JSON: {exc}") from exc
-            _write(args.out_json, json_text)
-        if args.json:
-            _print_json(out_doc)
-        else:
-            for item in rows:
-                r = item.get("row", {})
-                st = item.get("status")
-                if item.get("output_status") == "error":
-                    print(f"{r.get('calc_id')}: 错误 [{r.get('code')}] {r.get('message')}")
-                elif st is None:
-                    print("批量结果行非法：非对象")
-                else:
-                    cid = r.get("calc_id", "")
-                    status = st["status"]
-                    head_map = {
-                        "blocked": "未验证/阻断（模型依据或输入来源待专业复核，禁止对外输出通过）",
-                        "pending": "待核/未通过（存在待核事项，禁止对外输出通过，须专业复核）",
-                        "invalid": "结果结构/状态非法（失效阻断）",
-                        "fail": "超限/失效（须整改复算）",
-                        "screening_pass": "仅筛查（仅试算，非正式设计，须专业复核）",
-                    }
-                    head = head_map.get(status, "未知状态（失效阻断，禁止对外输出通过）")
-                    print(f"{cid}: {head}")
-                    if st["reasons"]:
-                        print("  原因/阻断：" + "；".join(st["reasons"]))
-        return 0 if not any_nonpass else 1
-    if getattr(args, "list", False):
-        rows = list_calculators(discipline=args.discipline)
-        if args.json:
-            _print_json({"calculators": rows, "count": len(rows)})
-        else:
-            for r in rows:
-                print(f"{r['calc_id']} [{r['discipline']}] {r['title']}：{','.join(r['required_params'])}")
-        return 0
-    if getattr(args, "sections", False):
-        if args.spec:
-            try:
-                rows = [get_section(args.spec)]
-            except KeyError as exc:
-                raise CalcCliError("section_not_found", str(exc)) from exc
-        else:
-            rows = list_sections(args.family)
-        if args.json:
-            _print_json({"sections": rows, "count": len(rows)})
-        else:
-            for s in rows:
-                print(f"{s['spec']} [{s['family']}] A={s['A_cm2']}cm2 Wx={s['Wx_cm3']}cm3 Ix={s['Ix_cm4']}cm4 {s['weight_kg_m']}kg/m")
-        return 0
-    if getattr(args, "taxonomy", False):
-        nodes = list_nodes(discipline=args.discipline, hazardous_only=bool(args.hazardous))
-        payload = {"nodes": [n.to_dict() for n in nodes], "count": len(nodes), "coverage": build_gb_coverage_report([])}
-        if args.json:
-            _print_json(payload)
-        else:
-            for n in payload["nodes"]:
-                mark = "危大" if n["is_hazardous"] else ""
-                print(f"{n['code']} {n['name']} [{n['discipline']}] {n['standard_ref']} {mark}")
-        return 0
-    if getattr(args, "standards", False):
-        from .engineering.calc.registry import get_calculator as _get_calc
-        from .standards.catalog_full import get_catalog_entry, recommend_standards_for_calc, search_catalog
-        # 组合过滤取交集：--mandatory/--id 均在检索结果上进一步收窄，而非互相覆盖
-        rows = search_catalog(
-            query=args.standard_query,
-            kind=args.standard_kind,
-            discipline=args.discipline,
-            mandatory_only=bool(args.mandatory),
-        )
-        calc_id = getattr(args, "calc_id", None)
-        if calc_id:
-            try:
-                _get_calc(calc_id)
-            except Exception as exc:
-                raise CalcCliError("unknown_calc", str(exc), {"calc_id": calc_id}) from exc
-            calc_codes = {e["code"] for e in recommend_standards_for_calc(calc_id)}
-            rows = [r for r in rows if r["code"] in calc_codes]
-        code = getattr(args, "standard_code", None)
-        if code:
-            try:
-                single = get_catalog_entry(code)
-            except KeyError as exc:
-                raise CalcCliError("standard_not_found", str(exc), {"code": code}) from exc
-            rows = [r for r in rows if r["code"] == single["code"]]
-        payload = {"standards": rows, "count": len(rows)}
-        if args.json:
-            _print_json(payload)
-        else:
-            for s in rows:
-                mark = "强制" if s.get("is_mandatory") else ""
-                print(f"{s['code']} {s['name']} [{s.get('kind','')}/{s.get('discipline','')}] {mark}")
-        return 0
-    if getattr(args, "calc_id", None):
-        if not getattr(args, "input", None):
-            raise CalcCliError("calc_input_required", "--id 必须同时给 --input 参数 JSON")
-        try:
-            params = _strict_json(Path(args.input).read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            code = "non_finite_param" if "非标准 JSON 常量" in str(exc) else "calc_input_invalid"
-            raise CalcCliError(code, f"参数文件读取失败: {exc}") from exc
-        if not isinstance(params, dict):
-            raise CalcCliError("calc_input_invalid", "参数 JSON 须为对象")
-        try:
-            result = run_calculation(args.calc_id, params)
-        except Exception as exc:
-            code = getattr(exc, "code", "calc_failed")
-            raise CalcCliError(code, str(exc), getattr(exc, "details", {}) or {}) from exc
-        payload = result.to_dict()
-        st = canonical_status(payload)
-        if st["status"] == "invalid":
-            raise CalcCliError("calc_output_invalid", "计算结果结构/状态非法（fail-closed）", {"reasons": st["reasons"]})
-        figures = []
-        staged_drawing: list[tuple[str | None, Path]] = []
-        stage_dir: Path | None = None
-        drawing_requested = bool(getattr(args, "drawing_type", None) or getattr(args, "out_spec", None) or getattr(args, "out_png", None))
-        if drawing_requested:
-            from .engineering.calc.drawings import build_drawing_spec, write_drawing
-            try:
-                geometry = None
-                if getattr(args, "drawing_geometry", None):
-                    try:
-                        geometry = _strict_json(Path(args.drawing_geometry).read_text(encoding="utf-8-sig"))
-                    except (OSError, ValueError) as exc:
-                        raise CalcCliError("drawing_geometry_invalid", f"图纸几何 JSON 读取失败: {exc}") from exc
-                    if not isinstance(geometry, dict):
-                        raise CalcCliError("drawing_geometry_invalid", "图纸几何 JSON 须为对象")
-                png_scale_raw = getattr(args, "png_scale", 2.0)
-                try:
-                    png_scale = float(png_scale_raw)
-                except (TypeError, ValueError) as exc:
-                    raise CalcCliError("invalid_param", f"--png-scale 必须为有限正数: {png_scale_raw!r}") from exc
-                if not (math.isfinite(png_scale) and png_scale > 0):
-                    raise CalcCliError("invalid_param", f"--png-scale 必须为有限正数: {png_scale_raw!r}")
-                spec = build_drawing_spec(
-                    args.calc_id, params, getattr(args, "drawing_type", None) or None,
-                    drawing_no=getattr(args, "drawing_no", None) or None,
-                    drawing_version=getattr(args, "drawing_version", None) or "A",
-                    result=result, geometry=geometry,
-                )
-                stage_dir = Path(tempfile.mkdtemp(prefix="tb_calc_stage_"))
-                stage_spec = stage_dir / "drawing.spec.json" if getattr(args, "out_spec", None) else None
-                stage_svg = stage_dir / "drawing.svg" if getattr(args, "out_svg", None) else None
-                stage_png = stage_dir / "drawing.png" if getattr(args, "out_png", None) else None
-                out_draw = write_drawing(
-                    spec, result,
-                    svg_path=stage_svg, png_path=stage_png, spec_path=stage_spec, png_scale=png_scale,
-                )
-                layout_issues = list(out_draw.get("layout_issues") or [])
-                if layout_issues:
-                    raise CalcCliError("calc_drawing_layout_invalid", "图形布局检查未通过", {"layout_issues": layout_issues})
-            except CalcCliError:
-                if stage_dir is not None:
-                    shutil.rmtree(stage_dir, ignore_errors=True)
-                raise
-            except Exception as exc:
-                if stage_dir is not None:
-                    shutil.rmtree(stage_dir, ignore_errors=True)
-                raise CalcCliError("calc_drawing_failed", f"参数化图纸生成失败: {exc}") from exc
-            if stage_spec is not None:
-                staged_drawing.append((getattr(args, "out_spec", None), stage_spec))
-            if stage_svg is not None:
-                staged_drawing.append((getattr(args, "out_svg", None), stage_svg))
-            if stage_png is not None:
-                staged_drawing.append((getattr(args, "out_png", None), stage_png))
-            figures.append({
-                "drawing_no": spec["drawing_no"],
-                "drawing_version": spec["drawing_version"],
-                "drawing_type": spec["drawing_type"],
-                "title": spec["title"],
-                "svg": getattr(args, "out_svg", None),
-                "png": getattr(args, "out_png", None),
-                "spec": getattr(args, "out_spec", None),
-                "calc_result_hash": spec["calc_result_hash"],
-                "is_schematic": True,
-            })
-        md_text = render_calc_markdown(payload, figures=figures or None) if args.out_md else None
-        typ_text = render_calc_typst(payload, figures=figures or None) if args.out_typ else None
-        svg_text = None
-        if getattr(args, "out_svg", None) and not drawing_requested:
-            try:
-                svg_text = render_calc_diagram_svg(result)
-            except Exception as exc:
-                raise CalcCliError("calc_svg_failed", f"SVG 简图生成失败: {exc}") from exc
-        files: list[tuple[Path, bytes]] = []
-        try:
-            if args.out_json:
-                try:
-                    json_text = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
-                except (TypeError, ValueError) as exc:
-                    raise CalcCliError("calc_output_invalid", f"计算结果无法序列化为严格 JSON: {exc}") from exc
-                files.append((Path(args.out_json), json_text.encode("utf-8")))
-            if args.out_md and md_text is not None:
-                files.append((Path(args.out_md), md_text.encode("utf-8")))
-            if args.out_typ and typ_text is not None:
-                files.append((Path(args.out_typ), typ_text.encode("utf-8")))
-            if svg_text is not None:
-                files.append((Path(args.out_svg), svg_text.encode("utf-8")))
-            for target_name, stage_path in staged_drawing:
-                if target_name:
-                    files.append((Path(target_name), stage_path.read_bytes()))
-            _commit_outputs(files)
-        finally:
-            if stage_dir is not None:
-                try:
-                    shutil.rmtree(stage_dir, ignore_errors=True)
-                except Exception:
-                    pass
-        if args.json:
-            _print_json(payload)
-        else:
-            head_map = {
-                "blocked": "未验证/阻断（模型依据或输入来源待专业复核，禁止对外输出通过）",
-                "pending": "待核/未通过（存在待核事项，禁止对外输出通过，须专业复核）",
-                "invalid": "结果结构/状态非法（失效阻断）",
-                "fail": "超限/失效（须整改复算）",
-                "screening_pass": "已列校核项满足筛查阈值（仅试算，非正式设计，须专业复核）",
-            }
-            head = head_map.get(st["status"], "未知状态（失效阻断，禁止对外输出通过）")
-            print(f"{payload['calc_id']}：{head}")
-            for c in payload["checks"]:
-                extra = f"；{c['note']}" if c.get("note") else ""
-                verdict = "通过" if c.get("passed") is True else ("超限" if c.get("passed") is False else "非法/未判定")
-                util_txt = "不可计算" if c.get("utilization") is None else c.get("utilization")
-                print(f"  - {c['name']}：{c['actual']} {c['unit']}（限值 {c['limit']}，利用率 {util_txt}，{verdict}{extra}）")
-            for r in st.get("invalid_reasons", []):
-                print(f"  无效/格式错误：{r}")
-            if st.get("blocked_reasons"):
-                print("  阻断原因：" + "；".join(str(x) for x in st["blocked_reasons"]))
-            if st.get("pending_reasons"):
-                print("  待核/专业复核：" + "；".join(str(x) for x in st["pending_reasons"]))
-        return 0 if st["status"] == "screening_pass" else 1
-    raise CalcCliError("calc_selector_required", "calc 须给 --list/--sections/--taxonomy/--standards/--id+--input/--batch 之一")
-
-
 def cmd_validate(args: argparse.Namespace) -> int:
     report = validate_project(Path(args.project))
     if args.json:
@@ -1434,7 +1071,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tenderblueprint",
-        description="工程技术标智能编制与评审工具集（确定性计算与校验）",
+        description="Typst A4 连续文字版技术标编制与评审",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1459,10 +1096,10 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--json", action="store_true", help="输出 JSON")
     validate.set_defaults(func=cmd_validate)
 
-    style_import = sub.add_parser("style-import", help="将 DOCX/PPTX 样式映射为 Typst profile")
+    style_import = sub.add_parser("style-import", help="将 DOCX 样式映射为 Typst profile")
     style_import.add_argument("--project", required=True, help="项目目录")
     style_import.add_argument("--source", required=True, help="来源 source_id")
-    style_import.add_argument("--mode", choices=["document", "visual"], required=True)
+    style_import.add_argument("--mode", choices=["document"], required=True)
     style_import.add_argument("--name", default="imported", help="profile 名称")
     style_import.add_argument("--json", action="store_true", help="输出 JSON")
     style_import.set_defaults(func=cmd_style_import)
@@ -1497,7 +1134,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     export = sub.add_parser("export", help="校验评审闸门并导出正式 PDF")
     export.add_argument("--project", required=True, help="项目目录")
-    export.add_argument("--include-visual", action="store_true", help="同时导出 16:9 图册")
     export.add_argument("--draft", action="store_true", help="未过闸门时导出带 DRAFT 标识的草稿")
     export.add_argument("--require-visual-review", action="store_true", help="兼容参数；正式导出始终要求逐页视觉审核")
     export.add_argument(
@@ -1514,7 +1150,7 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--strict", action="store_true", help="存在 P0/P1 或缺失正式 PDF 时返回非零")
     review.add_argument("--mark-page", type=int, help="回填视觉审核页码")
     review.add_argument("--page-status", choices=["pending", "reviewed", "rejected"], help="视觉审核状态")
-    review.add_argument("--mode", choices=["document", "visual"], default="document", help="审核模式")
+    review.add_argument("--mode", choices=["document"], default="document", help="审核模式")
     review.add_argument("--reviewer", help="审核人/方式标识（reviewed 必填）")
     review.add_argument(
         "--synthetic",
@@ -1533,9 +1169,9 @@ def build_parser() -> argparse.ArgumentParser:
     score.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
     score.set_defaults(func=cmd_score)
 
-    build = sub.add_parser("build", help="编译技术标 PDF（document/visual）")
+    build = sub.add_parser("build", help="编译 Typst A4 连续文字版技术标 PDF")
     build.add_argument("--project", required=True, help="项目目录")
-    build.add_argument("--mode", choices=["document", "visual"], default="document")
+    build.add_argument("--mode", choices=["document"], default="document")
     build.add_argument("--no-pdf", action="store_true", help="只生成 Typst 源码")
     build.add_argument("--json", action="store_true", help="输出 JSON")
     build.add_argument("--strict", action="store_true", help="存在阻塞项时返回非零")
@@ -1674,38 +1310,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ingest.set_defaults(func=cmd_ingest)
 
-    calc = sub.add_parser("calc", help="工程计算：计算器清单、型钢库、国标分类与单项计算")
-    calc.add_argument("--list", action="store_true", help="列出计算器")
-    calc.add_argument("--sections", action="store_true", help="列出型钢截面")
-    calc.add_argument("--family", help="型钢族筛选（与 --sections 配合）")
-    calc.add_argument("--spec", help="型钢规格筛选（与 --sections 配合）")
-    calc.add_argument("--taxonomy", action="store_true", help="国标专业分类")
-    calc.add_argument("--standards", action="store_true", help="全集标准/图集目录检索（可配合 --standard-query/--standard-kind/--mandatory/--id 按计算器反查）")
-    calc.add_argument("--standard-query", help="标准检索关键词（规范号/名称子串，与 --standards 配合）")
-    calc.add_argument("--standard-kind", help="标准类型筛选 mandatory_general/gb_standard/industry_standard/atlas/handbook/tsg_regulation（与 --standards 配合）")
-    calc.add_argument("--standard-code", help="按规范号精确查询单条（与 --standards 配合）")
-    calc.add_argument("--mandatory", action="store_true", help="仅强制性条目（与 --standards 配合）")
-    calc.add_argument("--discipline", help="专业筛选（--list/--taxonomy/--standards 配合）")
-    calc.add_argument("--hazardous", action="store_true", help="仅危大节点（与 --taxonomy 配合）")
-    calc.add_argument("--id", dest="calc_id", help="计算器 ID（与 --input 配合运行单项计算）")
-    calc.add_argument("--catalog-id", help="工程试算目录号，如 PM01-004，须配合 --input 和 --out-bundle")
-    calc.add_argument("--out-bundle", help="专用书图目录，以 current.json 标识本次运行")
-    calc.add_argument("--input", help="参数 JSON 文件路径（与 --id 配合）")
-    calc.add_argument("--out-json", help="结果输出 JSON 路径")
-    calc.add_argument("--out-md", help="计算书 Markdown 输出路径")
-    calc.add_argument("--out-typ", help="计算书 Typst 输出路径")
-    calc.add_argument("--out-svg", help="计算简图 SVG 输出路径（单给本项沿用 legacy 简图；与图纸参数同给输出参数化 SVG）")
-    calc.add_argument("--drawing-type", help="参数化图纸类型（如 scaffold_fastener_elevation/pit_section/climbing_scaffold_elevation；缺省按 calc_id 自动选择）")
-    calc.add_argument("--out-spec", help="图纸 spec JSON 输出路径")
-    calc.add_argument("--out-png", help="参数化图纸高清 PNG 输出路径（本机 Chrome/Edge headless 渲染）")
-    calc.add_argument("--drawing-no", help="图号（缺省按 calc_id/图型生成）")
-    calc.add_argument("--drawing-version", default="A", help="图纸版本（默认 A）")
-    calc.add_argument("--png-scale", type=float, default=2.0, help="PNG 相对 SVG 的倍率（默认 2）")
-    calc.add_argument("--drawing-geometry", help="图纸专用几何 JSON（如基坑平面长宽、支撑层标高、机位数量；不参与计算）")
-    calc.add_argument("--batch", help="批量参数 JSON（[{calc_id, params}]）")
-    calc.add_argument("--json", action="store_true", help="输出 JSON")
-    calc.set_defaults(func=cmd_calc)
-
     return parser
 
 
@@ -1721,7 +1325,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ProjectError, DeriveError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, VisualBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError, CalcCliError) as exc:
+    except (ProjectError, DeriveError, IngestError, TableExtractionError, DrawingExtractionError, PlanError, GraphicsError, PersonnelError, ProcedureError, ResumeError, MatrixError, RequirementImportError, DocumentBuildError, EvaluationError, ReviewError, ExportError, VisualReviewError, AnonymityError) as exc:
         payload = {"ok": False, "code": exc.code, "message": str(exc), "details": exc.details}
         if getattr(args, "json", False):
             _print_json(payload)

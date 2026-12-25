@@ -22,9 +22,7 @@ ROUTES = (
     "review",
     "export",
     "missing_inputs_draft",
-    # S64：单项任务免招标文件——标准查询与工程计算仅提示所需条件。
     "standards_query",
-    "engineering_calc",
 )
 
 _LOCATION_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
@@ -55,16 +53,14 @@ _MATERIAL_WORDS = (
 )
 
 _ROUTE_REFERENCES = {
-    "pure_template": ["references/authoring/typst-document.md", "references/authoring/typst-visual.md", "references/authoring/page-types.md"],
+    "pure_template": ["references/authoring/typst-document.md", "references/authoring/page-types.md"],
     "single_plan": ["references/core/tender-analysis.md", "references/disciplines/index.md", "references/authoring/content-authoring.md"],
     "whole_bid": ["references/core/workflow.md", "references/authoring/content-authoring.md", "references/authoring/reference-library.md"],
     "modify_continue": ["references/core/workflow.md", "references/core/evidence-model.md"],
-    "review": ["references/core/scoring-review.md", "references/authoring/typst-document.md", "references/authoring/typst-visual.md"],
+    "review": ["references/core/scoring-review.md", "references/authoring/typst-document.md"],
     "export": ["references/core/scoring-review.md", "references/core/workflow.md"],
     "missing_inputs_draft": ["references/core/workflow.md", "references/core/tender-analysis.md"],
-    # S64：只查标准走标准索引，单项验算走计算手册；均免招标文件。
     "standards_query": ["references/engineering/standards-index.md"],
-    "engineering_calc": ["references/engineering/engineering-calculations.md"],
 }
 
 
@@ -134,19 +130,15 @@ def _detect_modes(text: str) -> list[str]:
     modes: list[str] = []
     if _contains(text, "A4", "文字型", "文字稿", "文字版"):
         modes.append("document")
-    if _contains(text, "图册", "图文型", "16:9", "16：9"):
+    requested = re.sub(r"(?:不做|不要|不出|不需要|不用|取消|去掉)[^，。；,;\n]*", "", text)
+    if _contains(requested, "图册", "图文型", "图文版", "16:9", "16：9"):
         modes.append("visual")
     return modes
 
 
 def _detect_requested_route(text: str) -> str | None:
-    # S64 单项任务优先于整本判定：只查标准/只做计算免招标文件。
     if _contains(text, "只查国家标准", "只查标准", "查询国家标准", "查一下国家标准", "标准与图集", "国家标准与图集"):
         return "standards_query"
-    if _contains(text, "计算钢筋用量", "钢筋用量计算", "安全验算", "脚手架验算", "计算书", "验算一下", "做验算"):
-        return "engineering_calc"
-    if _contains(text, "计算钢筋") or ("钢筋用量" in text and _contains(text, "计算", "验算")):
-        return "engineering_calc"
     if _contains(text, "纯模板", "只要模板", "空模板", "先给模板", "模板就行", "要个模板"):
         return "pure_template"
     if _contains(text, "正式导出", "导出交付", "正式交付", "交付发布", "正式发布"):
@@ -327,7 +319,7 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
     elif requested == "pure_template":
         effective = "pure_template"
         requested_label = requested
-    elif requested in ("standards_query", "engineering_calc"):
+    elif requested == "standards_query":
         # S64：单项任务免招标文件，直接生效，仅提示所需查询/参数。
         effective = requested
         requested_label = requested
@@ -375,6 +367,15 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
         "tender_requirements": [],
     }
     intent["conflicts"] = diff_against_hard_constraints(intent, hard_constraints)
+    required = (hard_constraints or {}).get("required_modes") or []
+    if "visual" in required or "both" in required:
+        intent["conflicts"].append({
+            "kind": "unsupported_delivery_mode",
+            "field": "output_modes",
+            "hard_constraint": list(required),
+            "resolution": "manual_review",
+            "action": "图册交付要求未满足，须另行处理",
+        })
     if (hard_constraints or {}).get("private_allowed") is False:
         intent.update(private_permission="denied", private_scope=[])
     must_confirm: list[str] = []
@@ -384,6 +385,8 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
         must_confirm.append(f"缺失输入：{'、'.join(missing_inputs)}")
     if effective == "export" and not intent["formal_authorization"]:
         must_confirm.append("正式导出需明确授权与签认，当前仅出本机草稿")
+    if "visual" in modes or "visual" in required or "both" in required:
+        must_confirm.append("仅编制 Typst A4 文字版，图册要求需另行处理")
     intent["must_confirm"] = must_confirm
     return intent
 
@@ -391,9 +394,11 @@ def parse_intent(text: str, hard_constraints: dict | None = None) -> dict:
 def route_intent(intent: dict) -> dict:
     """由解析结果给出入口路由、缺省模式与按需手册（不执行编译）。"""
     route = str(intent.get("route") or "missing_inputs_draft")
-    modes = list(intent.get("output_modes") or [])
+    requested_modes = list(intent.get("output_modes") or [])
+    modes = [m for m in requested_modes if m == "document"]
+    unsupported = [m for m in requested_modes if m != "document"]
     assumed_modes: list[str] = []
-    if not modes:
+    if not requested_modes:
         if route in ("pure_template", "single_plan", "whole_bid", "missing_inputs_draft"):
             modes = ["document"]
             assumed_modes = ["document"]
@@ -408,17 +413,16 @@ def route_intent(intent: dict) -> dict:
         "review": ["compile_review", "delivery_record"],
         "export": ["compile_review", "delivery_record"],
         "missing_inputs_draft": ["input_registration", "outline_and_length", "content_and_figures", "compile_review", "delivery_record"],
-        # S64：单项任务步骤短路——标准查询只检索，计算只提示参数后复算。
         "standards_query": ["standard_check"],
-        "engineering_calc": ["standard_check", "content_and_figures"],
     }
     return {
         "route": route,
         "requested_route": intent.get("requested_route"),
         "output_modes": modes,
+        "unsupported_modes": unsupported,
         "assumed_output_modes": assumed_modes,
         "references": list(_ROUTE_REFERENCES.get(route, _ROUTE_REFERENCES["missing_inputs_draft"])),
-        "steps": list(step_map.get(route, step_map["missing_inputs_draft"])),
+        "steps": [] if unsupported and not modes else list(step_map.get(route, step_map["missing_inputs_draft"])),
         "requires_tender": route in ("whole_bid", "single_plan", "modify_continue"),
         "tender_provided": bool(intent.get("tender_provided")),
         "missing_inputs": list(intent.get("missing_inputs") or []),

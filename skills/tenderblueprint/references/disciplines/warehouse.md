@@ -15,7 +15,7 @@
 
 > 归属与边界：本册面向工业与物流仓储建筑（普通仓库、物流库、冷库、立体库、危化品库等按设计分类），建筑使用性质按 GB/T 50841-2013 工业建筑工程「仓库」口径识别，火灾危险性按设计文件（甲～戊类）确定。土建、钢结构、给排水、电气、暖通、消防等通用工艺分别引用对应分册（`geotechnical.md`、`structural.md`、`plumbing.md`、`electrical.md`、`hvac-mechanical.md`、`fire.md`、`automation.md`）；本册聚焦仓储特有的地坪/月台、货架/立体库接口、仓储消防与温控、装卸输送接口。
 >
-> 使用纪律：货架荷载、地坪承载力/耐磨/防潮、消防危险等级、喷淋强度、冷库温度与保温、月台尺寸、货叉通道与净高等只能来自设计、货架/设备厂家文件与经审定方案；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`structural.rc_beam_flexure_shear`、`structural.steel_member`、`fire.sprinkler_hydraulics`、`fire.extinguisher_config`、`hvac.load_airflow`、`plumbing.roof_rainwater`、`electrical.lighting`、`electrical.tray_fill`、`energy.ev_charging_load`）。
+> 使用纪律：货架荷载、地坪承载力/耐磨/防潮、消防危险等级、喷淋强度、冷库温度与保温、月台尺寸、货叉通道与净高等只能来自设计、货架/设备厂家文件与经审定方案；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

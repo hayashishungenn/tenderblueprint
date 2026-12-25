@@ -18,22 +18,22 @@
 
 ## 2. 专业分册登记表
 
-| 专业代码 | 专业 | 分册路径 | 状态 | 覆盖范围（工作包编号 / 主要计算器） |
+| 专业代码 | 专业 | 分册路径 | 状态 | 覆盖范围（工作包编号） |
 |---|---|---|---|---|
-| `HVAC` | 暖通空调 / 机电暖通 | `references/disciplines/hvac-mechanical.md` | 已建（S04a，S16 增补至 HV-15） | 冷热源、水系统、风系统、支吊架、阀部件、保温、防排烟接口、运输就位、试压冲洗、调试（HV-01～HV-15）；计算器 9 项 |
-| `PLUMB` | 给排水与供暖 | `references/disciplines/plumbing.md` | 已建（本批） | 室内给水/排水/雨水/热水/采暖、中水/泳池/卫生器具、室外管网、泵房/水箱、试压冲洗消毒保温（PL-01～PL-07）；计算器 8+项 |
-| `FIRE` | 消防工程 | `references/disciplines/fire.md` | 已建（本批） | 消防给水/消火栓、自动喷水、气体灭火/灭火器、火灾报警与联动、防排烟/疏散接口、消防控制室/调试、检测验收（FR-01～FR-07）；计算器 3+项 |
-| `ELEC` | 建筑电气 | `references/disciplines/electrical.md` | 已建（本批） | 变配电室、电缆/桥架、配电箱/照明、防雷接地、UPS/柴发、室外电气/临电、试验送电调试（EL-01～EL-07）；计算器 7+项 |
-| `AUTO` | 智能建筑与自动化仪表 | `references/disciplines/automation.md` | 已建（本批） | 综合布线、BAS/DDC、公共安全、信息化/机房接口、仪表取源、控制阀、仪表管线、DCS/PLC 调试（AU-01～AU-08）；计算器 4+项 |
+| `HVAC` | 暖通空调 / 机电暖通 | `references/disciplines/hvac-mechanical.md` | 已建（S04a，S16 增补至 HV-15） | 冷热源、水系统、风系统、支吊架、阀部件、保温、防排烟接口、运输就位、试压冲洗、调试（HV-01～HV-15） |
+| `PLUMB` | 给排水与供暖 | `references/disciplines/plumbing.md` | 已建（本批） | 室内给水/排水/雨水/热水/采暖、中水/泳池/卫生器具、室外管网、泵房/水箱、试压冲洗消毒保温（PL-01～PL-07） |
+| `FIRE` | 消防工程 | `references/disciplines/fire.md` | 已建（本批） | 消防给水/消火栓、自动喷水、气体灭火/灭火器、火灾报警与联动、防排烟/疏散接口、消防控制室/调试、检测验收（FR-01～FR-07） |
+| `ELEC` | 建筑电气 | `references/disciplines/electrical.md` | 已建（本批） | 变配电室、电缆/桥架、配电箱/照明、防雷接地、UPS/柴发、室外电气/临电、试验送电调试（EL-01～EL-07） |
+| `AUTO` | 智能建筑与自动化仪表 | `references/disciplines/automation.md` | 已建（本批） | 综合布线、BAS/DDC、公共安全、信息化/机房接口、仪表取源、控制阀、仪表管线、DCS/PLC 调试（AU-01～AU-08） |
 | `BLDG` | 房建（土木结构） | `references/disciplines/building.md` | 已建（S04b，S16 增补至 B-17） | 土方、基础、主体钢筋模板混凝土、砌筑、钢结构、脚手架、屋面、防水、装饰收尾（§1～§12）与 B-13～B-17 |
 | `DECO` | 装修 / 装修改造 | `references/disciplines/renovation.md` | 已建（S04b，S16 增补至 R-14） | 现状测量、拆除、保护、交叉施工、吊顶/地面/隔墙/涂饰、机电切换、在用建筑施工（§1～§10）与 R-11～R-14 |
-| `GEO` | 岩土与地基基础 | `references/disciplines/geotechnical.md` | 已建（本批） | 场地土方、基坑支护/边坡、地下水控制、桩基/地基处理、浅基础/筏板、地下防水回填、监测应急（GT-01～GT-07）；基坑计算器 35+项 |
-| `STR` | 主体结构 | `references/disciplines/structural.md` | 已建（本批） | 模板支撑、钢筋、混凝土、砌体、钢结构、组合/预应力/装配式、加固检测验收（ST-01～ST-07）；结构计算器 43 项等 |
-| `CURT` | 建筑幕墙 | `references/disciplines/curtainwall.md` | 已建（本批） | 预埋/转接件、龙骨、玻璃/金属/石材面板、采光顶/雨棚、密封防火防雷、淋水检测（CW-01～CW-06）；幕墙计算器 2 项 |
-| `PREFAB` | 装配式建筑 | `references/disciplines/prefab.md` | 已建（本批） | 深化/生产/进场、运输堆放、竖向/水平构件吊装、套筒灌浆、后浇防水、检测拆撑验收（PF-01～PF-07）；装配式计算器 |
+| `GEO` | 岩土与地基基础 | `references/disciplines/geotechnical.md` | 已建（本批） | 场地土方、基坑支护/边坡、地下水控制、桩基/地基处理、浅基础/筏板、地下防水回填、监测应急（GT-01～GT-07） |
+| `STR` | 主体结构 | `references/disciplines/structural.md` | 已建（本批） | 模板支撑、钢筋、混凝土、砌体、钢结构、组合/预应力/装配式、加固检测验收（ST-01～ST-07） |
+| `CURT` | 建筑幕墙 | `references/disciplines/curtainwall.md` | 已建（本批） | 预埋/转接件、龙骨、玻璃/金属/石材面板、采光顶/雨棚、密封防火防雷、淋水检测（CW-01～CW-06） |
+| `PREFAB` | 装配式建筑 | `references/disciplines/prefab.md` | 已建（本批） | 深化/生产/进场、运输堆放、竖向/水平构件吊装、套筒灌浆、后浇防水、检测拆撑验收（PF-01～PF-07） |
 | `ELEV` | 电梯 | `references/disciplines/elevator.md` | 已建（本批） | 井道/机房土建、曳引/液压电梯、自动扶梯/人行道、调试验收/消防电梯/移交（EV-01～EV-04） |
-| `ENER` | 建筑节能 | `references/disciplines/energy.md` | 已建（本批） | 围护结构、暖通冷热源、配电照明/可再生能源、监测计量、节能检测验收（EN-01～EN-05）；围护/照明/计量计算器 |
-| `MUNI` | 市政工程 | `references/disciplines/municipal.md` | 已建（本批） | 道路、市政管网、顶管/非开挖、桥梁、综合管廊、海绵城市、交通导改与验收（MU-01～MU-07）；市政计算器 4 项 |
+| `ENER` | 建筑节能 | `references/disciplines/energy.md` | 已建（本批） | 围护结构、暖通冷热源、配电照明/可再生能源、监测计量、节能检测验收（EN-01～EN-05） |
+| `MUNI` | 市政工程 | `references/disciplines/municipal.md` | 已建（本批） | 道路、市政管网、顶管/非开挖、桥梁、综合管廊、海绵城市、交通导改与验收（MU-01～MU-07） |
 | `IND` | 工业厂房与工业安装 | `references/disciplines/industrial-plant.md` | 已建（本批） | 厂房土建/钢结构/围护、地坪/设备基础、设备吊装、工业管道、锅炉/换热站、压缩空气/气体/洁净厂房、电气/仪表/防腐/绝热/炉窑接口、试运行（IN-01～IN-08） |
 | `WARE` | 仓储建筑 | `references/disciplines/warehouse.md` | 已建（本批） | 仓储地基/地坪/月台、钢结构/保温围护、货架/立体库、消防/排烟、通风温控/冷库、照明动力/智能化、装卸输送与验收（WH-01～WH-07） |
 | `ROOM` | 机房工程 | `references/disciplines/equipment-room.md` | 已建（本批） | 机房通用土建/防水/隔振、变配电/柴发、制冷/锅炉/换热站、水泵/水箱/消防泵房、通风空调机房、数据中心/通信机房、管线综合/调试/移交（RM-01～RM-07） |
@@ -50,7 +50,6 @@
 | `engineering/flow-construction.md` | 流水形式选择、节拍/步距手算、交接与劳动力连续性 | 划分施工段、编排专业穿插时 |
 | `engineering/engineering-graphics.md` | 工程图与信息图后端选择、资产登记与检查 | 出平面/流程/统计图之前 |
 | `engineering/standards-index.md` | 规范来源登记、效力与条文定位、全集目录与国标分类规则 | 引用任何规范、参数或试验值之前 |
-| `engineering/engineering-calculations.md` | 168 计算器、材料库、标准图集与危大判定使用手册 | 编制专项计算、查询标准图集之前 |
 | `engineering/work-package-planning.md` | 工作包拆分、资源/持续时间接口与数据同源 | 策划 WBS 与工作包时 |
 | `engineering/labor-resources.md` | 工种/班组、工日、机械材料与峰值口径 | 劳动力与资源计划 |
 | `engineering/site-layout.md` | 分阶段平面、标定状态与计量限制 | 施工平面布置 |

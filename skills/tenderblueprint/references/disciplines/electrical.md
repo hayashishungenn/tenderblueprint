@@ -13,9 +13,9 @@
 | EL-06 | 室外电气、电缆管沟与施工现场临时用电 | GB50300-06-01、WD-08 | 室外线路、路灯接口、临电三级配电与验收 |
 | EL-07 | 电气试验、送电与系统调试 | GB50300-06 | 交接试验、绝缘/耐压、保护整定、送电与负荷试运行 |
 
-> 归属与边界：本册对应 GB 50300-2013「建筑电气」分部与 JGJ/T 46-2024 施工现场临时用电（WD-08）分类，分类口径以 `tenderblueprint calc --taxonomy` 为准。电梯供电、消防报警联动、智能化系统仅写接口与交接条件，分别归 `elevator.md`、`fire.md`、`automation.md`；工业项目电气按 GB/T 50252 电气工程验收接口执行并在包内标注。
+> 归属与边界：本册对应 GB 50300-2013「建筑电气」分部与 JGJ/T 46-2024 施工现场临时用电（WD-08）分类。电梯供电、消防报警联动、智能化系统仅写接口与交接条件，分别归 `elevator.md`、`fire.md`、`automation.md`；工业项目电气按 GB/T 50252 电气工程验收接口执行并在包内标注。
 >
-> 使用纪律：电压等级、导线/电缆截面、保护整定、接地电阻限值、绝缘/耐压试验值、桥架填充率与间距等只能来自本次项目设计、厂家文件、经审定方案与现行规范；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`electrical.temp_power`、`electrical.cable_sizing`、`electrical.grounding`、`electrical.lighting`、`electrical.tray_fill`、`electrical.lightning_risk`、`electrical.reactive_short_circuit`、`energy.ev_charging_load`、`mep.seismic_bracing`）。
+> 使用纪律：电压等级、导线/电缆截面、保护整定、接地电阻限值、绝缘/耐压试验值、桥架填充率与间距等只能来自本次项目设计、厂家文件、经审定方案与现行规范；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

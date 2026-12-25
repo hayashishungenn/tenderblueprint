@@ -13,9 +13,9 @@
 | PL-06 | 水泵房、水箱间与二次供水设备 | GB50300-05-01 | 水泵、水箱、变频供水、隔振与调试接口 |
 | PL-07 | 管道试压、冲洗消毒、保温防腐与验收 | GB50300-05 | 分段试压、冲洗消毒、通球灌水、保温与交接 |
 
-> 归属与边界：本册对应 GB 50300-2013「建筑给水排水及供暖」分部，分类口径以 `tenderblueprint calc --taxonomy` 为准。消防给水（消火栓、喷淋、气体灭火、消防泵房联动）归 `fire.md`，本册仅写消防给水接口与交接；暖通空调水系统归 `hvac-mechanical.md`；卫生器具与装饰收口按 `renovation.md` 接口；室外市政管网与市政给水接驳按 `municipal.md` 与供水部门要求执行。
+> 归属与边界：本册对应 GB 50300-2013「建筑给水排水及供暖」分部。消防给水（消火栓、喷淋、气体灭火、消防泵房联动）归 `fire.md`，本册仅写消防给水接口与交接；暖通空调水系统归 `hvac-mechanical.md`；卫生器具与装饰收口按 `renovation.md` 接口；室外市政管网与市政给水接驳按 `municipal.md` 与供水部门要求执行。
 >
-> 使用纪律：管径、材质、坡度、坡度方向、试验压力、冲洗流速、消毒浓度与停留时间、保温厚度等只能来自设计图纸、计算书、厂家文件、经审定方案与现行规范；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`plumbing.water_supply`、`plumbing.drainage`、`plumbing.pressure_test`、`plumbing.stormwater_runoff`、`plumbing.roof_rainwater`、`plumbing.septic_grease_tank`、`plumbing.hot_water_demand`）。
+> 使用纪律：管径、材质、坡度、坡度方向、试验压力、冲洗流速、消毒浓度与停留时间、保温厚度等只能来自设计图纸、计算书、厂家文件、经审定方案与现行规范；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

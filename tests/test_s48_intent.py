@@ -20,7 +20,9 @@ def test_example_sentence_parses_all_fields():
     assert intent["tender_requirements"] == []
     routing = route_intent(intent)
     assert routing["route"] == "whole_bid"
-    assert routing["output_modes"] == ["document", "visual"]
+    assert routing["output_modes"] == ["document"]
+    assert routing["unsupported_modes"] == ["visual"]
+    assert any("图册" in item for item in routing["must_confirm"])
     assert routing["formal_ready"] is False
     assert routing["default_draft"] is True
 
@@ -60,6 +62,8 @@ def test_locations_page_limit_and_modes():
     assert sh["project"]["building_type"] == "厂房"
     assert sh["page_limit"] == 60
     assert sh["output_modes"] == ["visual"]
+    assert route_intent(sh)["steps"] == []
+    assert route_intent(sh)["output_modes"] == []
     zj = parse_intent("浙江住宅项目约50页技术标")
     assert zj["location"] == "浙江"
     assert zj["target_pages"] == 50
@@ -128,17 +132,17 @@ def test_prohibition_and_pending_authorization_are_not_permission():
 
 
 def test_s64_single_task_routes_exempt_tender():
-    # 只查标准 / 只做验算：指向对应手册，免招标文件，仅提示条件。
+    # 只查标准：指向对应手册，免招标文件，仅提示条件。
     std = parse_intent("只查国家标准与图集")
     assert std["route"] == "standards_query"
     assert std["missing_inputs"] == []
     assert route_intent(std)["references"] == ["references/engineering/standards-index.md"]
-    calc = parse_intent("只做脚手架安全验算")
-    assert calc["route"] == "engineering_calc"
-    assert calc["missing_inputs"] == []
-    assert route_intent(calc)["references"] == ["references/engineering/engineering-calculations.md"]
+    for text in ("只做脚手架安全验算", "使用本机 Python 计算钢筋用量", "结构计算", "电气计算"):
+        intent = parse_intent(text)
+        assert intent["route"] == "missing_inputs_draft"
+        assert intent["missing_inputs"] == ["招标文件"]
+        assert not any("engineering-calculations" in ref for ref in route_intent(intent)["references"])
     rebar = parse_intent("使用本机 Python 计算钢筋用量")
-    assert rebar["route"] == "engineering_calc"
     assert rebar["private_permission"] == "unknown"
 
 

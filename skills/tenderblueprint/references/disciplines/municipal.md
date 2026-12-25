@@ -15,7 +15,7 @@
 
 > 归属与边界：本册面向城市道路、市政给排水管网、顶管、桥梁、综合管廊、海绵设施及附属工程。建筑使用性质按 GB/T 50841-2013 与房屋建筑工程并列的「市政公用工程」识别；室外工程与房建红线内管网按 `building.md`/`plumbing.md` 与市政接口分工。市政设计、结构计算、交通组织审批、管线迁改与占道许可由设计/建设单位/主管部门负责，本册提供施工组织与验收骨架。
 >
-> 使用纪律：道路结构层厚度、路基压实度、混凝土/沥青指标、管径/坡度/埋深、顶力/泥浆参数、桥梁预应力/支座参数、管廊防火/防水/排水标准、海绵调蓄容积等只能来自设计、勘察、经审定方案与现行市政标准；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`municipal.road_subgrade`、`municipal.buried_pipe_load`、`municipal.pipe_jacking`、`municipal.sponge_runoff`、`plumbing.stormwater_runoff`、`plumbing.roof_rainwater`、`structural.pile_group_settlement`）。
+> 使用纪律：道路结构层厚度、路基压实度、混凝土/沥青指标、管径/坡度/埋深、顶力/泥浆参数、桥梁预应力/支座参数、管廊防火/防水/排水标准、海绵调蓄容积等只能来自设计、勘察、经审定方案与现行市政标准；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

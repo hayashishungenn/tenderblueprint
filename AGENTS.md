@@ -1,8 +1,10 @@
 # AGENTS.md — TenderBlueprint 开发代理指南
 
+当前只编制 Typst A4 文字版技术标。正文按章、节和段落连续排版，保留目录、页眉页脚、表格和插图。专业计算已独立，历史双模式及计算模块任务暂停，旧图册仅留兼容测试。以本条为当前开发范围。
+
 本文件面向所有参与本项目的编码代理（ZCode、Codex、Claude Code 等），与任务书 `docs/requirements/tenderblueprint-taskbook.md` 配合使用。任务书是需求事实源；本文件只记录执行约定与当前进度。
 
-> 下一步（v5 Skills 优先重构 S01–S08）以 `docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md` 为统一执行任务书，在产品形态与开发次序上优先于旧任务书冲突规定；架构决策见 `docs/adr/0043-skills-first-architecture.md`，逐项迁移状态见 `docs/architecture/skills-first-migration.md`。
+> 历史记录（v5 Skills 优先重构 S01–S08）以 `docs/requirements/2026-12-11-skill-first-rearchitecture-taskbook.md` 为统一执行任务书，在产品形态与开发次序上优先于旧任务书冲突规定；架构决策见 `docs/adr/0043-skills-first-architecture.md`，逐项迁移状态见 `docs/architecture/skills-first-migration.md`。
 
 > 2026-12-12 起按 [S22–S27 Typst 双模式排版框架任务书](docs/requirements/2026-12-12-construction-plans-taskbook.md) 执行。优先交付文字型连续排版和图片图表型逐页排版的原生 Typst 模板、示例及组件手册。默认按本次招标要求组织内容，在本机私有工程直接融合已授权历史标书中的适用原文，保留可独立使用的纯模板入口，人员资格、企业资质与商务审查另行处理。
 
@@ -12,12 +14,8 @@
 
 | Phase | 状态 | 说明 |
 |---|---|---|
-| V6.0 资源复核 | 三模块分项与型钢 | [复核记录](docs/audit/safety-v6-resources.md)原 77 个差异字段修正 74 个，保留 3 个标准值。25 个字段仍与随包库不同。品茗未安装，同版实测待核。 |
-| V6.0 静态核对 | 13 项有分项依据 | [资料对照记录](docs/audit/safety-v6-static.md)覆盖 287 个目录编号。安装包未运行，同版实测均待核。 |
-| V6.0 第二批 | 合成试算与本地登记 | [任务书 1.2](docs/requirements/2026-12-25-品茗云安全逐项对标开发任务书.md)与[验收记录](docs/audit/safety-v6-expansion.md)。补充圆弧、平面、折线滑面，架体传力、分步土钉与分区试排。287 项含 275 项分项书图、12 项本地登记。专用工况和同版实测待核。 |
-| V6.0 施工安全书图试算 | 本地试算 | [任务书](docs/requirements/2026-12-25-品茗云安全逐项对标开发任务书.md)与[验收记录](docs/audit/safety-v6-bundle.md)。脚手架、模板、基坑及降排水共 135 个合成入口。仅作分项试算，同版样本、整体安全和专业签认待核。 |
 | 0 上游调研与 PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具候选与 103 种格式能力矩阵；9 份 ADR；选型矩阵；许可证；典型 PoC |
-| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 二十命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
+| 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 十九命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
 | 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；`req-import` 校验 Agent 产出的要求候选（来源/页码/摘录/分值/冲突）；页码索引、配置与响应矩阵严格解析及哈希绑定已实现（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；响应矩阵/覆盖诊断已实现；补遗校验与追溯已实现（T09，`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；T14 PDF 表格结构抽取已实现（`ingest --tables`，可选 pdfplumber 后端，跨页续表、合并单元格、评分结构候选，ADR-0028）；T15 BoQ 跨单位换算对账已实现（`engineering/boq_reconcile.py`，ADR-0029）；T16 DXF 图纸几何索引已实现（`ingest --drawings`，图层/单位/块/实体几何，不做标定与计量，ADR-0030）；T17 XLSX 工作表结构抽取已实现（`ingest/sheets.py`，公式/缓存值/合并区域/表头候选，ADR-0031）；T19 补遗来源候选识别已实现（`requirements/addendum_extract.py`，报告 `analysis/addendum-sources.json`，仅候选不抽取语义，ADR-0033）；T20 多行表头与评分表列角色映射已实现（`ingest --table-header-rows`、`requirements/scoring_table.py`，ADR-0034）；当前 500 passed, 3 skipped；可选 Tesseract OCR | PDF 自动补遗抽取的语义条目、OCR 补遗抽取、OCR 表格、图纸标定与精确计量未完成；评分语义抽取与评分表语义仍由 Agent 产出候选并经 `req-import` 校验；真实招标文件表格/图纸/清单样本未验证 |
 | 3 施工组织、平面、进度与资源 | 进行中 | `plan` 接入 CPM/关键路径/资源峰值/限额；`--start-date/--calendar` 单日历日期映射（节假日/调休）；`--level-resources` 总时差内局部资源平衡（不保证最优）；`draw` 输出横道图、单代号网络图、FS/零时距双代号网络图与施工平面 SVG（含几何检查）；MSPDI XML 最小切片已实现（T13，Python API 无新增 CLI，FS/SS/FF/SF、整数工作日，ADR-0027）；T21 活动级多日历排程已实现（ADR-0035）；T22 OR-Tools RCPSP 已实现（可选 extra `solver`，ADR-0036）；T23 赶工分析已实现（贪婪成本斜率，ADR-0037）；T24 XER 最小交换切片已实现（自往返，未以 P6 验证，ADR-0038）；T25 双代号 FS 正时距等待虚工作已实现（ADR-0039）；多日历班次/时区、RCPSP 与多日历联合、MPP/XER 真实 P6/MS Project 复验、资源日历未完成 |
 | 4 人员、手续、工程绘图 | 进行中 | `personnel` 资格矩阵/证书有效期；`procedures` 手续检查；`personnel` 组织架构 SVG；`resume` 简历 PDF；`procedures` 时间轴/流程图；CeTZ 工程图与 AntV 12 类样例；长文本结构性回归已完成（T07），人工视觉签认未完成 |
@@ -69,7 +67,7 @@
 | [S42–S48](docs/requirements/2026-12-13-s42-s48/README.md) | 完成并合并（合成与私有重放范围） | S42 裁决/草稿隔离/三层报告，私有五组重放 31 模块 124 待核全部不可交付；S43 有效要求与补遗 10→6→删除、状态绑定；S44 14 条标准版本与沪苏浙判定、4 个 schema；S45 版本化索引、92 查询评测命中率 1.0、禁用采纳 0；S46 四专业样板与 42 类统计（4 完整/10 候选/0 已复核）；S47 九页型、长表续页、按模式导出；S48 一句话路由、八步断点与六类交接演练。详见 `docs/development-status.md` 与 `docs/s42-s48-delivery.md` | 真实项目/专家签认/逐页视觉审核未做；S45 语义模型未内置；S47 300/150 页压力样本跳过；S48 未注册 CLI；OCR 继续暂停 |
 | [S33–S48 复审修复](docs/audit/2026-12-13-s33-s48-fixes.md) | 本轮 R01–R15 已修复并复审 | 全量 1731 通过、16 跳过、0 失败，仓外安装补跑 2 通过。真实 OCR 暂停，真实项目与人工签认待办。 |
 | [S49–S55 夜间 OCR 与实编](docs/requirements/2026-12-13-s49-s55-night-taskbook.md) | S49–S55 完成（首轮 OCR 完成，人工项待办） | 恢复被清空的 Ollama 模型库与 lib 运行时（同哈希 GGUF 重建、官方 0.40.17 CPU/Vulkan 按需提取），`OLLAMA_VULKAN=1` 后模型全入显存；队列摘要迁移留备份与记录；修正留验页校验允许原生文字页；S51 分区重识别 53 例、S52 留验评测 27 例、S53 四专业卡片 18 例、S54 实编反例 15 例（A4 4 页/16:9 13 页/检查图册 10 页）；首轮 13,736 页完成（review 11,479、isolated 2,257、failed 0，失败页重试成功）；全量 1861 通过、0 失败、15 跳过（排除 real_ocr）；独立复审 2 高 5 中已修复并复审判定可合入。详见 `docs/s49-s55-delivery.md` | 人工逐页审核、16 页留验转录/CER、真实分区试跑、真实招标样本、逐页视觉签认未做；模型库被清空原因未查明 |
-| [S56 技能结构与代码加固](docs/requirements/2026-12-15-skill-structure-and-code-audit-taskbook.md) | 完成（S56.1–S56.4） | 统一 `_runtime.py` 消除 CWD 劫持与 uv tool 必败；`install.py` 升级清理旧清单残留（未改删除/已改保留）与深层空目录递归回收；`resources.py` frontmatter 版本限定、`capability.py` 版本一致性显式暴露、`drills.py` 源码仓校验；references 四域分层（core 6/engineering 8/authoring 8/disciplines 4，新增 `engineering-calculations.md`），26 手册零孤儿、SKILL.md ≤160 行；wheel 核验含 standards_catalog/steel_sections/construction_materials 且无 `.pyc`；本机 `~/.agents/skills/tenderblueprint` 已 --force 同步（19 旧扁平文件备份后删除）。详见 `docs/audit/2026-12-15-skill-structure-cleanup-delivery.md` | 历史快照文档（ADR/研究/requirements 旧批次记录）保留旧扁平路径原样；真实项目/专家签认/逐页视觉审核未做 |
+| [S56 技能结构与代码加固](docs/requirements/2026-12-15-skill-structure-and-code-audit-taskbook.md) | 完成（S56.1–S56.4） | 统一 `_runtime.py` 消除 CWD 劫持与 uv tool 必败；`install.py` 升级清理旧清单残留（未改删除/已改保留）与深层空目录递归回收；`resources.py` frontmatter 版本限定、`capability.py` 版本一致性显式暴露、`drills.py` 源码仓校验；references 四域分层（core 6/engineering 8/authoring 8/disciplines 4，现保留标书工艺与工程图表手册），26 手册零孤儿、SKILL.md ≤160 行；wheel 核验含 standards_catalog/steel_sections/construction_materials 且无 `.pyc`；本机 `~/.agents/skills/tenderblueprint` 已 --force 同步（19 旧扁平文件备份后删除）。详见 `docs/audit/2026-12-15-skill-structure-cleanup-delivery.md` | 历史快照文档（ADR/研究/requirements 旧批次记录）保留旧扁平路径原样；真实项目/专家签认/逐页视觉审核未做 |
 
 Phase 11–15 与 S28–S32 已按用户 2026-12-13 授权推进：开放格式（DOCX/PPTX/DXF/IFC/STEP/点云）实现可选切片；MPP 读取、DWG→DXF 转换、商业软件探针已实现但原生写回/目标软件打开/真实样本验收仍阻塞。真实项目签认、人工逐页审核、PDF/A、招标补遗与评分表 OCR、班次/时区仍不在本轮；商业软件与 GPL 工具不打包，LGPL 仅 optional extra，代码保持显式 `not_implemented` 或限制说明，不得宣称未验证兼容。
 
@@ -80,7 +78,7 @@ Phase 11–15 与 S28–S32 已按用户 2026-12-13 授权推进：开放格式�
 - 事实源优先：招标文件、补遗、图纸、清单、企业及人员真实资料；不得编造规范条文、业绩、证书、审批状态。
 - 关键数据必须可追溯到 `Source`/`Evidence`；假设、冲突、未知显式标注，禁止把假设写成已确认事实。
 - 确定性计算（CPM、资源、几何、评分汇总、PDF 检查）由 Python 脚本完成；模型负责语义理解与写作，不能覆盖程序校验失败。
-- 两种技术标均直接以 Typst 编译 PDF；不引入 PPT Master、Office 转 PDF 主链路。
+- A4 文字版技术标直接以 Typst 编译 PDF；不引入 PPT Master、Office 转 PDF 主链路。
 - 不做自动报价、自动报名、自动投标、自动代签、跨投标人相似度规避。
 - 真实投标资料、人员隐私、证书、图纸不入公开仓库、日志、测试样本或外部服务。
 - 未实现的能力必须显式报错或标记 `not_implemented`，不得假装成功；测试不得删除断言或吞异常。

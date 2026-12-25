@@ -1,6 +1,3 @@
-"""工程几何：平面布置数据与确定性校验；calc 为七大专业计算引擎，materials 为型钢材料库。"""
-
-from . import calc, materials
 from .geometry import (
     ClearanceRule,
     FeatureSpec,
@@ -21,6 +18,4 @@ __all__ = [
     "RouteSpec",
     "SiteSpec",
     "check_layout",
-    "calc",
-    "materials",
 ]

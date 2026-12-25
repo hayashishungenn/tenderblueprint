@@ -44,7 +44,7 @@ import tempfile
 from pathlib import Path
 
 from ..schema import RegistryError, load_registry_data
-from ..workflow.state import ProjectLock, load_state, save_state, utc_now
+from ..workflow.state import ProjectLock, _replace_staged_file, load_state, save_state, utc_now
 
 COVERED_STATUS = {"addressed", "verified"}
 CONFLICT_OPEN = {"open", "blocked"}
@@ -854,7 +854,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 )
             )
             for tmp_path, dest_path in staged:
-                os.replace(tmp_path, dest_path)
+                _replace_staged_file(str(tmp_path), dest_path)
         except Exception:
             for tmp_path, _dest in staged:
                 try:
@@ -945,7 +945,7 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
     """原子写 CSV（临时文件 + replace），保留公开行为兼容。"""
     tmp_path = _stage_text(path, _render_csv(rows))
     try:
-        os.replace(tmp_path, path)
+        _replace_staged_file(str(tmp_path), path)
     except Exception:
         try:
             tmp_path.unlink()

@@ -61,8 +61,6 @@ SCHEMAS = {
     "standard_change": "standard-change.schema.json",
     "standard_clause": "standard-clause.schema.json",
     "project_standard_decision": "project-standard-decision.schema.json",
-    "gb_taxonomy": "gb-taxonomy.schema.json",
-    "engineering_calc_result": "engineering-calc-result.schema.json",
 }
 
 # data/ 文件 -> schema 逻辑名
@@ -120,29 +118,6 @@ def validate_document(document: object, name: str) -> list[str]:
     for error in sorted(validator.iter_errors(document), key=lambda e: tuple(str(p) for p in e.path)):
         location = "/".join(str(p) for p in error.absolute_path) or "<root>"
         errors.append(f"{location}: {error.message}")
-    if name == "engineering_calc_result" and isinstance(document, dict):
-        from .engineering.calc.base import canonical_status, STATUS_INVALID
-        try:
-            st = canonical_status(document)
-        except Exception as exc:  # noqa: BLE001 - 语义校验本身失败必须 fail-closed
-            errors.append(f"semantic: canonical_status_failed:{type(exc).__name__}")
-        else:
-            reasons = st.get("invalid_reasons") if isinstance(st, dict) else None
-            if not isinstance(reasons, list):
-                errors.append("semantic: invalid_reasons_missing")
-            else:
-                reasons = [str(r) for r in reasons]
-                if reasons:
-                    errors.extend(f"semantic: {r}" for r in reasons)
-            if not isinstance(st, dict) or st.get("status") not in ("screening_pass", "fail", "blocked", "pending", "invalid"):
-                errors.append("semantic: unknown_status")
-            elif st.get("status") == STATUS_INVALID and not reasons:
-                errors.append("semantic: invalid_status_without_reason")
-            checks = document.get("checks")
-            if isinstance(checks, list):
-                names = [c.get("name") for c in checks if isinstance(c, dict) and isinstance(c.get("name"), str)]
-                if len(names) != len(set(names)):
-                    errors.append("semantic: duplicate_check_names")
     return errors
 
 

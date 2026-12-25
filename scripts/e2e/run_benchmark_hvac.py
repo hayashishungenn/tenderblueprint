@@ -298,12 +298,13 @@ def main_entry(argv: list[str] | None = None) -> int:
             ["plan", "--project", str(project)],
             ["draw", "--project", str(project)],
             ["build", "--project", str(project), "--mode", "document"],
-            ["build", "--project", str(project), "--mode", "visual"],
         ]
         for step in steps:
             code = run(step)
             if code != 0:
                 raise SystemExit(f"步骤失败: {step} exit={code}")
+        from tenderblueprint.typesetting.visual import build_visual
+        build_visual(project)
         summary = verify_project(project, final_project=dest)
         # 摘要发布前按最终目标路径写进暂存，发布后不做字符串改写。
         atomic_write_json(project / "summary.json", summary)

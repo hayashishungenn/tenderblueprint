@@ -153,9 +153,3 @@
 - 强制属性待核实（上海、浙江样本未在表内声明者）、平台未列替代信息（DB32/T 5081-2025）、旧版编号待核实（如 DB33/T 841 的 2011 版）；
 - 标段所在地缺失或项目专业/用途/结构属性缺失导致筛选条件未知；网页不可用时保留 `source_unavailable` 与上次查验时间，待复核后关闭。
 - 待核关闭条件同 §6：官方链接 + 条文定位（条号与页码）+ 核实日期三齐，且复核状态转 `verified`。
-
-## 14. 全集图集目录与国标分类（`calc --standards/--taxonomy`）
-
-- **403 条全行业标准图集目录**（`catalog_full`）：运行时包内 `standards/data/standards_catalog.json`（格式 `tenderblueprint-standards-catalog-full` v1.0），收录 403 条，含 38 本 `GB 55001–GB 55038` 全文强制通用规范（`kind=mandatory_general`）。经 `tenderblueprint calc --standards` 检索：可按关键词（`--standard-query`，规范号/名称子串）、类型（`--standard-kind`: `mandatory_general`/`gb_standard`/`industry_standard`/`atlas`/`handbook`/`tsg_regulation`）、规范号精确（`--standard-code`）、仅强制（`--mandatory`）、专业（`--discipline`）筛选，并可用 `--id <calc_id>` 按计算器反查适用标准。目录只登记元数据与适用范围，不收录规范全文；引用时仍须按 §5–§6 核实条文定位与现行效力，目录命中不等于已核实条文。
-- **94 节点国标分类树**（`taxonomy`）：`tenderblueprint calc --taxonomy` 输出国标专业分类树（94 节点），可按 `--discipline` 筛选、加 `--hazardous` 只看危大节点；旧 42 单元到国标节点的映射用 `map_legacy_unit_to_gb`（见 `references/authoring/reference-library.md`）。分类树与计算器注册表的 `gb_codes` 对齐，新增标准先登记分类与目录，再被计算器引用。
-- **与 §9–§12 的关系**：§9 的版本/变更/条文/决定四类记录负责单个项目的选用判定（地点/时点/版本区间）；本节全集目录负责「有哪些标准图集、哪些计算器适用哪些标准」的检索发现。项目引用某条标准时，两边都要对：目录确认其存在与类型，项目决定确认其在本项目现行、适用且条文已核。

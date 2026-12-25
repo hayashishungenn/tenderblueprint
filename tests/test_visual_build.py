@@ -139,11 +139,14 @@ def test_visual_missing_config(tmp_path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
-def test_visual_cli_strict(tmp_path, capsys) -> None:
+def test_document_cli_rejects_album(tmp_path) -> None:
     project = make_visual_project(tmp_path, max_pages=1)
-    assert main(["build", "--project", str(project), "--mode", "visual", "--json"]) == 0
-    capsys.readouterr()
-    assert main(["build", "--project", str(project), "--mode", "visual", "--strict"]) == 1
+    for option in ("--json", "--strict"):
+        with pytest.raises(SystemExit) as exc:
+            main(["build", "--project", str(project), "--mode", "visual", option])
+        assert exc.value.code == 2
+    assert not (project / "build" / "visual" / "main.pdf").exists()
+    assert build_visual(project)["blockers"]
 
 
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")

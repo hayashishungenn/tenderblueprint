@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "tenderblueprint"
 version = "0.1.0"
-description = "工程技术标智能编制与评审技能集：招标解析、工程计算、Typst 双模式排版、评分与 PDF 审核"
+description = "工程技术标智能编制与评审技能集：招标解析、施工计划、Typst A4 文字排版、评分与 PDF 审核"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -27,12 +27,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-safety-bundle = [
-  "ezdxf>=1.3",
-  "numpy>=1.26",
-  "pypdfium2>=4.30",
-  "pillow>=10",
-]
 solver = [
   "ortools>=9.10",
 ]
@@ -124,7 +118,6 @@ markers = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tenderblueprint"]
-artifacts = ["src/tenderblueprint/engineering/data/*.json", "src/tenderblueprint/standards/data/*.json"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "schemas" = "tenderblueprint/schemas"

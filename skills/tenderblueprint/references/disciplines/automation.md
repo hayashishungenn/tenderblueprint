@@ -16,7 +16,7 @@
 
 > 归属与边界：本册覆盖 GB 50300-2013「智能建筑」分部（通信网络、信息安全、信息化应用、建筑设备管理系统、公共安全、机房工程、综合布线、防雷接地接口）与工业「自动化仪表与控制工程」（GB 50093-2013 线索）。消防报警与消防联动归 `fire.md`，机房土建/供配电/空调/气体灭火归 `equipment-room.md` 与 `fire.md`，安防/BA 与消防接口仅做联动交接；工业 DCS/PLC 与生产工艺联锁归本册，工艺设备本体归工业/厂家。
 >
-> 使用纪律：点位表、通信协议、IP 地址、控制器容量、线缆规格、仪表量程与精度、联锁逻辑、报警值等只能来自设计文件、系统集成图、厂家资料与经审定方案；本册不预填配置。相关计算器见 `../engineering/engineering-calculations.md`（`automation.ddc_io`、`automation.valve_cv`、`automation.control_loop`、`automation.ups_battery`、`electrical.tray_fill`、`electrical.grounding`）。
+> 使用纪律：点位表、通信协议、IP 地址、控制器容量、线缆规格、仪表量程与精度、联锁逻辑、报警值等只能来自设计文件、系统集成图、厂家资料与经审定方案；本册不预填配置。
 
 ## 0. 本册定位与通用规则
 

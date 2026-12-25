@@ -13,7 +13,7 @@
 
 > 归属与边界：本册对应 GB 50300-2013「建筑节能」分部，覆盖围护结构、暖通空调、配电照明、监测控制与可再生能源应用接口的施工组织、材料复验、检测与验收。保温/防水/门窗/幕墙/暖通/电气施工本体分别引用 `building.md`、`structural.md`、`curtainwall.md`、`hvac-mechanical.md`、`electrical.md`；工业项目节能与绝热按 GB/T 50252 绝热工程接口（`industrial-plant.md`）。本册聚焦节能分部特有的材料性能、热桥、保温连续、能效与检测验收。
 >
-> 使用纪律：传热系数、保温材料导热系数/厚度/燃烧性能、门窗/幕墙性能等级、设备能效、照明功率密度、可再生能源容量、检测方法与判定等只能来自节能设计、计算书、材料性能报告与现行规范；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`arch.envelope_u_value`、`energy.rooftop_pv_bracket`、`energy.ev_charging_load`、`hvac.insulation_anticondensation`、`electrical.lighting`、`electrical.tray_fill`）；`GB 55031-2022`/`GB 55020-2021`/`GB 55024-2022` 等线索按 `../engineering/standards-index.md` 核实条文。
+> 使用纪律：传热系数、保温材料导热系数/厚度/燃烧性能、门窗/幕墙性能等级、设备能效、照明功率密度、可再生能源容量、检测方法与判定等只能来自节能设计、计算书、材料性能报告与现行规范；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

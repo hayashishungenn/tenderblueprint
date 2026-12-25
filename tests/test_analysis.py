@@ -14,6 +14,41 @@ from tenderblueprint.requirements.matrix import MatrixError, build_response_matr
 from tenderblueprint.workflow.state import init_project, load_state
 
 
+@pytest.mark.parametrize("name", ["response-matrix.json", "coverage.json", "response-matrix.csv"])
+@pytest.mark.parametrize("persistent", [False, True])
+def test_matrix_replacement_handles_windows_sharing(tmp_path, monkeypatch, name, persistent):
+    from tenderblueprint.workflow import state
+
+    project = make_analysis_project(tmp_path, unaddressed=False)
+    target = project / "analysis" / name
+    target.write_bytes(b"previous")
+    replace = state.os.replace
+    attempts = 0
+
+    def simulate_reader(source, dest):
+        nonlocal attempts
+        if Path(dest) == target:
+            attempts += 1
+            if persistent or attempts == 1:
+                error = PermissionError("open reader")
+                error.winerror = 5
+                raise error
+        return replace(source, dest)
+
+    monkeypatch.setattr(state.os, "replace", simulate_reader)
+    monkeypatch.setattr(state.time, "sleep", lambda delay: None)
+    if persistent:
+        with pytest.raises(PermissionError, match="open reader"):
+            build_response_matrix(project)
+        assert target.read_bytes() == b"previous"
+        assert 1 < attempts < 10
+    else:
+        build_response_matrix(project)
+        assert attempts == 2
+        assert target.read_bytes() != b"previous"
+    assert not list(target.parent.glob("*.tmp"))
+
+
 def write_json(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

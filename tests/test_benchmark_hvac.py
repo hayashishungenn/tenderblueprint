@@ -167,11 +167,12 @@ def test_benchmark_dual_mode_build(tmp_path) -> None:
         ["plan", "--project", str(project)],
         ["draw", "--project", str(project)],
         ["build", "--project", str(project), "--mode", "document"],
-        ["build", "--project", str(project), "--mode", "visual"],
     ]
     for step in steps:
         assert main(step) == 0, step
 
+    from tenderblueprint.typesetting.visual import build_visual
+    build_visual(project)
     summary = module.verify_project(project)
     assert summary["synthetic"] is True
     assert 12 <= summary["document"]["pages"] <= 20

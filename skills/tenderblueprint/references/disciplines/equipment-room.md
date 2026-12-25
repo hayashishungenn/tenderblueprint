@@ -15,7 +15,7 @@
 
 > 归属与边界：本册覆盖建筑与工业项目中的设备机房（变配电室、柴发机房、制冷机房、锅炉房、换热站、水泵房、水箱间、消防泵房、通风空调机房、数据中心/通信机房等）的土建条件、防水排水、隔振降噪、预留预埋、管线综合与调试验收组织。设备本体安装分别引用 `electrical.md`、`hvac-mechanical.md`、`plumbing.md`、`fire.md`、`industrial-plant.md`、`automation.md`；本册聚焦机房空间条件与多专业界面，避免与设备专业重复。
 >
-> 使用纪律：机房尺寸、净高、楼面/基础荷载、隔振降噪限值、通风换气次数、温湿度、防水与排水、配电容量、UPS 后备时间、气体灭火设计浓度、洁净/防静电要求等只能来自设计、设备厂家文件、经审定方案与现行规范；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（如 `automation.ups_battery`、`automation.ddc_io`、`hvac.load_airflow`、`hvac.water_hydraulics`、`fire.gas_suppression`、`fire.sprinkler_hydraulics`、`mep.seismic_bracing`、`electrical.temp_power` 用于临电接口筛查）。
+> 使用纪律：机房尺寸、净高、楼面/基础荷载、隔振降噪限值、通风换气次数、温湿度、防水与排水、配电容量、UPS 后备时间、气体灭火设计浓度、洁净/防静电要求等只能来自设计、设备厂家文件、经审定方案与现行规范；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

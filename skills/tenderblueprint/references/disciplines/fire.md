@@ -15,7 +15,7 @@
 
 > 归属与边界：本册覆盖民用与工业建筑的消防系统安装、调试与验收组织；对应 GB 50300-2013 中建筑给水排水及供暖（消防给水）、通风与空调（防排烟）、智能建筑（公共安全）等分部的消防接口，以及消防专项验收要求。给排水管道本体方法见 `plumbing.md`，防排烟风管/风机本体见 `hvac-mechanical.md`（HV-07），报警/智能化接口见 `automation.md`，机房环境见 `equipment-room.md`；本册负责消防系统集成、联动与验收口径。
 >
-> 使用纪律：消防设施设计参数（水量、压力、作用面积、喷水强度、气体灭火设计浓度、探测器保护面积、联动逻辑、疏散照度与持续时间等）只能来自消防设计图纸、计算书、经审定方案、厂家文件与现行规范；本册不预填数值。相关计算器见 `../engineering/engineering-calculations.md`（`fire.sprinkler_hydraulics`、`fire.extinguisher_config`、`fire.gas_suppression`、`plumbing.fire_water`、`plumbing.pressure_test`、`hvac.smoke_control`、`safety.temp_water_supply`）；`GB 55036-2022` 线索按 `../engineering/standards-index.md` 核实条文。
+> 使用纪律：消防设施设计参数（水量、压力、作用面积、喷水强度、气体灭火设计浓度、探测器保护面积、联动逻辑、疏散照度与持续时间等）只能来自消防设计图纸、计算书、经审定方案、厂家文件与现行规范；本册不预填数值。
 
 ## 0. 本册定位与通用规则
 

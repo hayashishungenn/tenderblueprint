@@ -1,9 +1,8 @@
-# Phase 5 双模式连续样板（合成）
+# Phase 5 连续文字版样板（合成）
 
-同一套工程数据（活动、资源、施工平面、信息图资产）生成：
+本例用活动、资源与施工平面数据生成 Typst 文字稿。图册素材仅供复核旧样例。
 
 - A4 文字型：`build/document/main.pdf`
-- 16:9 图片型：`build/visual/main.pdf`
 
 全部为合成示例，不是真实投标文件，不得作为真实项目承诺或业绩。
 
@@ -14,7 +13,6 @@ uv run tenderblueprint init --project examples/phase5-demo --name "Phase 5 双�
 uv run tenderblueprint plan --project examples/phase5-demo
 uv run tenderblueprint draw --project examples/phase5-demo
 uv run tenderblueprint build --project examples/phase5-demo --mode document
-uv run tenderblueprint build --project examples/phase5-demo --mode visual
 ```
 
 `project-state.json`、构建产物、`plans/`、`typesetting/` 已由本目录 `.gitignore` 排除。
@@ -25,7 +23,7 @@ uv run tenderblueprint build --project examples/phase5-demo --mode visual
 - 16:9：封面、关键指标、施工总平面、阶段时间线、重难点矩阵、WBS、横道图、单代号网络、质量控制、调试验收。
 - 图册中的施工平面、横道图、网络图由 `plan`/`draw` 从同一数据生成；AntV 信息图来自 `examples/poc/antv/svg`。
 
-## 当前实测
+## 历史双模式记录
 
 | 模式 | 页数 | 尺寸 | 可检索文本 |
 |---|---|---|---|

@@ -30,17 +30,8 @@ from .selector import (
     select_for_segments,
 )
 from .seed import load_seed_records, sample_versions
-from .taxonomy import (
-    build_gb_coverage_report,
-    classify_topics_gb,
-    get_node,
-    get_taxonomy_tree,
-    list_nodes,
-    map_legacy_unit_to_gb,
-)
 
 __all__ = [
-    "build_gb_coverage_report",
     "check",
     "check_project",
     "clause_status",
@@ -64,9 +55,4 @@ __all__ = [
     "validate_clause",
     "validate_decision",
     "validate_version",
-    "classify_topics_gb",
-    "get_node",
-    "get_taxonomy_tree",
-    "list_nodes",
-    "map_legacy_unit_to_gb",
 ]

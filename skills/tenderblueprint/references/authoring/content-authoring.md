@@ -1,4 +1,6 @@
-# 正文与双模式内容链路（content-authoring）
+# Typst 文字版正文编制（content-authoring）
+
+当前只使用 document 模式，按章节生成连续文字稿。图册和双模式部分仅记录历史项目格式。
 
 ## 1. 定位
 

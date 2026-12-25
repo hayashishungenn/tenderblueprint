@@ -1487,13 +1487,18 @@ def run_pipeline(project: Path) -> dict:
         ["analyze", "--project", str(project)],
         ["score", "--project", str(project)],
         ["review", "--project", str(project)],
-        ["export", "--project", str(project), "--include-visual", "--draft"],
+        ["export", "--project", str(project), "--draft"],
     ]
     codes = []
     for step in steps:
         buf = io.StringIO()
         with redirect_stdout(buf):
-            code = cli_main(step)
+            if step[0] == "export":
+                from tenderblueprint.quality.export import export_project
+                export_project(project, include_visual=True, draft=True)
+                code = 0
+            else:
+                code = cli_main(step)
         codes.append({"step": step[0], "exit": code})
         if code != 0:
             raise RuntimeError(f"pipeline 步骤失败: {step} exit={code}\n{buf.getvalue()[-1000:]}")

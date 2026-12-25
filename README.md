@@ -1,17 +1,15 @@
 # tenderblueprint
 
-[历史标书蒸馏与 Typst 双模式编制任务书](docs/requirements/2026-12-12-private-content-distillation-taskbook.md) · 私有内容库、8 个上游项目及离线验收计划
-
-面向施工技术文件的 Typst 双模式排版框架。文字型按章节连续排版，图册型以图片和图表为主，逐页布局。两种模式均由 Typst 直接编译 PDF。仓库另提供工程计算、编标与审核工具。[原生模板与示例交付计划](docs/requirements/2026-12-12-construction-plans-taskbook.md)
+本项目只编制 Typst A4 连续文字版技术标。采用类似 Word 的章节、段落、自动分页、目录、页眉页脚、插图和跨页表格。按 `build --mode document` 生成可检索 PDF。专业验算使用外部已复核成果。旧图册样例和底层兼容测试保留。
 
 ## v5 Skills 优先重构（2026-12-11）
 
 - 产品形态：一个 `skills/tenderblueprint/` 主 Skill 入口 + 按需加载的业务手册 + 可选本地运行时；CLI/JSON 作为后台工具与可审查契约，不是用户主流程。
 - 已合并：S01 基线与 Skills-first ADR；S02 本地历史参考库（真实资料只在本机，不入仓库）；S03 主 Skill/安装契约；S04 规范索引与暖通/房建/改造知识手册；S05 工作包—流水—资源—计划衔接与两套合成案例；S06 数据驱动双模式正文/草稿 PDF；S07 机器预筛与交付门禁。
-- 证据：当前全量 `694 passed, 8 skipped`（8 项为 Windows 符号链接权限）；main CI run 48621255828 六组矩阵 + Windows compile/wheel + security 全绿。
+- 证据：当时全量 `694 passed, 8 skipped`（8 项为 Windows 符号链接权限）；main CI run 48621255828 六组矩阵 + Windows compile/wheel + security 全绿。
 - 未验证：真实项目与真实历史标书入仓、专家/人工逐页签认、Codex/Claude Code 等 Harness 原生发现、商业格式与三维扩展；未实测能力不宣称支持。
 
-## 状态
+## 历史阶段记录
 
 - **Phase 0 完成（受控范围）**：102 个 GitHub 仓库登记、25 个项目深度核查、221 个工具/API 候选分类、103 种格式能力矩阵、9 份 ADR、AntV 信息图 5 模板兼容性实测、技术选型矩阵、许可证清单、Typst/CPM/几何/评分 PoC。
 - **Phase 1 完成核心**：主 Skill、CLI（`doctor/init/ingest/status/validate`）、项目状态与任务锁、33 个 JSON Schema（含模型协同与信息图资产）、引用完整性校验；当前全量测试 500 passed, 3 skipped（Phase 1 收口时的历史快照为 273 passed, 3 skipped，已随 T07–T15 更新）。
@@ -22,7 +20,6 @@
 - **审计整改完成（T01–T06/T11）**：正式 `export` 默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；视觉审核 v2（document+visual、PDF SHA、逐页 PNG、`reviewer`、synthetic 拒绝）；Markdown 支持域与显式拒绝、构建后结构对账、Typst 注入转义；wheel 包含 schemas/templates/skills 并经仓外 venv 双模式构建验证；安装 manifest sha256 校验、修改文件保留、路径/符号链接防护及 `--force` 备份。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`。
 - **审计整改补充（T07–T10/T12–T26）**：T07 版式与长文本回归覆盖 20 个正文组件、30 类版式与 5 套主题，长 token 溢出已修复，逐页结构性渲染检查通过，未做人工视觉签认；T08 合成机电暖通基准（`examples/benchmark-hvac/`，A4 14 页、16:9 12 页）仅为合成数据，未获真实项目授权；T09 补遗校验与追溯（`requirements/addendum.py`，`replace`/`add`/`delete`），PDF 自动抽取与 OCR 补遗仍为 `not_implemented`；T10 三平台 CI 配置与 pip-audit/许可/gitleaks 门禁已建立（`.github/workflows/ci.yml`），GitHub Actions 未实跑；T12 发布清单、`CHANGELOG.md`、能力台账与治理文件已建立；T13 MSPDI XML 最小切片（Python API，FS/SS/FF/SF、整数工作日）已实现，MPP/XER/日历/实际日期未实现；T14 PDF 表格结构抽取（`ingest --tables`，可选 pdfplumber 后端，跨页续表/合并单元格/评分结构候选）已实现，OCR 表格与评分语义未实现；T15 BoQ 跨单位换算对账（Decimal、量纲冲突阻断、重复/拆分判定）已实现；T16 DXF 图纸几何索引（`ingest --drawings`，图层/单位/块/实体几何，`measurement_allowed=false`）已实现，DWG/标定/精确计量未实现；T17 XLSX 工作表结构抽取（公式/缓存值/合并区域/表头候选）已实现；T18 `init` 生成 `data/samples/` 合成登记样例（来源/证据/要求/评分项/BoQ/活动/日历，schema 校验通过且不计入真实登记）；T19 补遗来源候选（文件名/首段关键词，语义仍由 Agent + T09）；T20 多行表头与评分表列角色映射；T21 活动级多日历排程；T22 OR-Tools RCPSP；T23 贪婪赶工分析；T24 XER 最小自往返；T25 AOA FS 正时距等待虚工作；T26 PDF 自动视觉缺陷预筛。当前全量测试 500 passed, 3 skipped。
 - **Phase 5 进行中**：`build --mode document` 已实现配置化 A4 模板、5 套样式 profile、20 个正文组件、章节合并与 PDF 校验；Markdown 支持域内已实现显式拒绝、构建后结构对账与 Typst 注入转义，域外内容报错；`style-import` 可将历史 DOCX 样式映射为项目 profile；T04 已完成（`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符，Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt，容差 ±0.5pt、字号 ±0.1pt，PDF 几何检查写入 `typography_checks`）；未校准字体使用 `word_multiple` 时显式报错；T07 已完成 20 组件长文本与结构性回归（含长 token 溢出修复）；复杂样式继承、图表资产、跨页续表未完成。
-- **Phase 6 进行中**：`build --mode visual` 已实现 16:9 页面组装与校验；新增 30 类版式组件与 5 套主题（工程橙/绿色/黑白匿名）；30 版式与 5 套主题已具备；T07 已完成 30 版式与 5 套主题的结构性渲染回归，人工视觉签认未完成；`style-import` 可映射历史 PPTX 页面尺寸与字体样本，母版/主题色深复刻未实现。
 - **Phase 7 进行中**：`score` 接入评分规则与报告（严格解析及哈希绑定）；`review` 生成评审任务、P0/P1 闸门、逐页渲染/视觉审核回填（v2 支持 `--reviewer`、`--synthetic` 拒绝与 `--mode document|visual`）、整改问题状态回填；正式 `export` 默认强制逐页审核完成（fail-closed）。
 - **Phase 8 进行中**：`export` 正式交付默认 fail-closed 闸门、事务发布与 public/internal manifest 分离、`draft` 隔离、PDF 机器检查（文本/字体/尺寸/元数据/注释）、哈希 manifest 与内部记录；视觉审核 v2 人工逐页回填（PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝）；`anonymity` 与 `export --require-anonymity` 排查文本/元数据/注释/附件/书签/文件名中的身份信息，`bid_mode` 强制校验；T07 提供结构性渲染检查，T26 提供 PDF 自动视觉缺陷预筛（空白页/边缘墨迹/文本越界/极小字/重复页），人工视觉签认未完成；重叠/叠印/字体替换/图片内文字、PDF/A、真实工程专家签认未实现。
 - **Phase 9 合成案例**：12 页 A4 + 10 页 16:9 全链路通过；T08 另有合成机电暖通基准（A4 14 页、16:9 12 页，合成数据，未获真实项目授权，不冒充真实工程验收）；真实项目、专家签认与整改差异未完成。
@@ -60,7 +57,7 @@ uv run tenderblueprint status --project ./my-project
 uv run tenderblueprint validate --project ./my-project
 ```
 
-当前已实现 20 个命令；以上为常用流程，完整列表见 `uv run tenderblueprint --help`。
+当前已实现 19 个命令；以上为常用流程，完整列表见 `uv run tenderblueprint --help`。
 
 ## 技能安装/卸载
 
@@ -104,7 +101,6 @@ tenderblueprint doctor --json
 ```bash
 mkdir -p examples/poc/out
 typst compile --root . examples/poc/document/document.typ examples/poc/out/document.pdf
-typst compile --root . examples/poc/visual/visual.typ examples/poc/out/visual.pdf
 ```
 
 结果与缺陷记录：`docs/research/poc-report.md`。
@@ -127,7 +123,7 @@ node render.cjs
 
 100/300/500 页合成正文实测：约 4.17/7.24/11.26 秒，详见 `docs/research/performance.md`。
 
-## 双模式连续样板
+## 历史样板
 
 `examples/phase5-demo/` 用同一套活动、资源、平面和信息图资产生成 A4 12 页与 16:9 10 页；构建命令见该目录 README。
 
@@ -166,10 +162,9 @@ PyMuPDF 未列入默认依赖（AGPL/PolyForm 许可限制）；`examples/poc/ve
 
 ## English
 
-An engineering tender authoring and review toolkit. It covers tender-document parsing, engineering calculations, drawing generation, Typst document/visual layout, simulated scoring and page-by-page PDF review for construction, MEP, HVAC, plumbing, electrical, fire protection, fit-out, municipal, industrial and EPC projects.
+An engineering tender authoring and review toolkit. It covers tender-document parsing, project planning, drawing generation, continuous A4 Typst layout, simulated scoring and page-by-page PDF review for construction, MEP, HVAC, plumbing, electrical, fire protection, fit-out, municipal, industrial and EPC projects.
 
-- Phases 0-9: repository survey, core skill + CLI, ingestion (PDF/DOCX/PPTX/XLSX/DXF/TXT, optional OCR), requirement import, strict page-index/config parsing with hash binding, response matrix, CPM scheduling, personnel/procedure checks, document and 16:9 visual builds (Markdown supported domain with explicit rejection, post-build structure reconciliation, Typst injection escaping), scoring and review gates (visual review v2 for document+visual with PDF SHA, per-page PNG, reviewer; synthetic rejected), fail-closed formal export with draft isolation and transactional publish (public/internal manifests split).
-- CLI: `doctor`, `init`, `ingest`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export`, `derive`, `calc` and more (20 commands).
+- CLI: `doctor`, `init`, `ingest`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export`, `derive` and more (19 commands).
 - Environment: Python 3.11+, Typst 0.15.1, uv; `uv sync --extra dev` then `uv run pytest` (500 passed, 3 skipped). Wheel builds force-include schemas/templates/skills. T04 is complete: the `traditional` profile defaults to A4 portrait, SimSun 10.5pt (五号), Word-equivalent 1.25× line spacing and 2-character first-line indent; Typst `leading` 0.9383em corresponds to a measured 17.03pt baseline pitch and 21.0pt indent (tolerance ±0.5pt, font size ±0.1pt), with PDF geometry checks written to the build report `typography_checks`; uncalibrated fonts used with `word_multiple` fail explicitly. T07 adds structural rendering regression for all 20 document components, 30 visual layouts and 5 themes (long-token overflow fixed; no manual visual sign-off). T08 adds a synthetic MEP/HVAC benchmark (A4 14 pages, 16:9 12 pages; synthetic data, no real-project authorisation). T09 adds addendum validation/traceability (`replace`/`add`/`delete`); PDF auto-extraction and OCR addendum remain `not_implemented`. T10 adds a three-platform CI workflow with pip-audit/license/gitleaks gates (GitHub Actions not yet run). T13 adds a minimal MSPDI XML slice (FS/SS/FF/SF, integer workdays; MPP/XER/calendars/actual dates not implemented). T14 adds `ingest --tables` with an optional pdfplumber backend (MIT) for cross-page/merged-cell table structure and scoring-table structure candidates; OCR tables and semantic scoring extraction remain out of scope. T15 adds BoQ cross-unit reconciliation (`engineering/boq_reconcile.py`; Decimal arithmetic, dimension/base-unit conflicts block totals, duplicate vs multi-zone split semantics). T16 adds a DXF geometry index (`ingest --drawings`: layers, header units, blocks/xrefs, 15 entity types with stable IDs; calibration and measurement remain disallowed, DWG not supported). T17 adds XLSX worksheet structure extraction (`ingest/sheets.py`: formulas separated from cached values, merged-range anchors/covered cells, header candidates; no semantic column mapping or BoQ ingestion). T18 makes `init` write schema-valid synthetic registry samples to `data/samples/` (sources/evidence/requirements/criteria/BoQ/activities/calendars) that are excluded from real registries. T19 adds addendum-source candidate detection (`requirements/addendum_extract.py`; filename/first-page keywords, semantic entries still require the Agent and T09 validation). T20 adds multi-row table headers (`ingest --table-header-rows`) and deterministic scoring-column mapping (`requirements/scoring_table.py`; structure only, no criteria creation). T21 adds activity-level multi-calendar scheduling (per-activity calendars, FS/SS/FF/SF with lag, backward pass and float). T22 adds an optional OR-Tools CP-SAT RCPSP solver (`solver` extra; OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN, time limit and seed). T23 adds a greedy duration-crashing analysis (explicitly non-optimal). T24 adds a minimal XER export/import round-trip (not verified with Primavera P6; MPP not supported). T25 adds AOA support for positive FS lag via wait dummies (negative lag and SS/FF/SF remain rejected). T26 adds machine PDF visual-defect prescreening (blank pages, edge ink, text outside page, tiny text, duplicate pages; prescreen only, no overlap/overprint/font-substitution/PDF-A). Automatic overlap/overprint detection, image-text/logo checks, PDF/A and real-project expert sign-off are not implemented.
 - Install as a harness skill: `python scripts/install.py install --target <skills-dir>`.
 
