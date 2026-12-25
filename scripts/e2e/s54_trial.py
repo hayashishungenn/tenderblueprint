@@ -11,11 +11,11 @@
    （load_module_workspace）+ 本脚本内合成 composition request，在私有工作区
    （默认 ``%LOCALAPPDATA%\\TenderBlueprint\\s54`` 或显式临时根）完成要求
    拆解（req_id/原文页码/强制/评分关联）、标准核查（standards_profile 随组稿）、
-   选材绑定（参数全部回填）、A4 文字型 + 16:9 图册双模式组稿，可选 Typst
-   编译并回填实际页码；逐项对照正文/图册源文本与 coverage 块片段一致性。
+   选材绑定（参数全部回填）、A4 文字型A4 文字版组稿，可选 Typst
+   编译并回填实际页码；逐项对照正文源文本与 coverage 块片段一致性。
 3. 反例（逐项记录阻断码、来源页码与输出页码）：
    - 任选「或」全部满足才算响应、「和」只满足一项不得冒充完整响应；
-   - 禁止工法：显式指定模块含被禁材料时 mandatory_gap 且正文/图册均不含禁用句；
+   - 禁止工法：显式指定模块含被禁材料时 mandatory_gap 且正文均不含禁用句；
    - 补遗链：合成项目 10 项→6 项已提交后，再篡改成 9 项（伪造摘录页/分叉旧版）
      必须被 excerpt_not_found / addendum_version_conflict 阻断，叶版本仍为 6；
    - 标准失效：引用已废止条文（GB 50300-2013 第 5.0.8 条）时
@@ -34,7 +34,7 @@
 用法（仓库根，Git Bash / PowerShell 均可）：
 
     uv run python scripts/e2e/s54_trial.py            # 不编译 Typst（快）
-    uv run python scripts/e2e/s54_trial.py --compile  # 编译双模式并回填页码
+    uv run python scripts/e2e/s54_trial.py --compile  # 编译A4 文字版并回填页码
 
 退出码：反例全部按预期阻断为 0，否则 2。
 """
@@ -55,7 +55,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tenderblueprint.distill.album import load_module_workspace  # noqa: E402
+from tenderblueprint.distill.workspace import load_module_workspace  # noqa: E402
 from tenderblueprint.distill.compose import (  # noqa: E402
     ComposeError,
     compose,
@@ -71,7 +71,6 @@ from tenderblueprint.standards.integration import formal_check  # noqa: E402
 from tenderblueprint.standards.selector import check_project  # noqa: E402
 from tenderblueprint.quality.export import ExportError  # noqa: E402
 from tenderblueprint.distill.modules import escape_typst_literal  # noqa: E402
-from tenderblueprint.typesetting.delivery import build_check_album_pages  # noqa: E402
 from tenderblueprint.workflow.state import init_project  # noqa: E402
 
 SYNTH_WORKSPACE = ROOT / "examples" / "distill-roof" / "expected"
@@ -255,7 +254,7 @@ def _module(mid, topics, texts, requires=None, **extra):
         "requires": requires or [], "excludes": extra.pop("excludes", []),
         "parameters": extra.pop("parameters", []),
         "blocks": [{"id": bid} for bid in texts],
-        "visual": {"blocks": list(texts)}, "status": "reusable",
+            "status": "reusable",
     }
     module.update(extra)
     return module, texts
@@ -271,7 +270,7 @@ def synth_request(**overrides) -> dict:
     req = {
         "request_id": "s54-synth-001",
         "synthetic": True,
-        "mode": "both",
+        "mode": "document",
         "tender": {
             "title": "合成实编技术标（S54）", "subtitle": "内部草稿·合成案例",
             "bid_mode": "bright", "date": "2026年12月（合成）", "page_limit": 30,
@@ -308,7 +307,7 @@ def synth_request(**overrides) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 正文/图册实际内容对照
+# 正文实际内容对照
 # ---------------------------------------------------------------------------
 
 def _norm_search(text: str) -> str:
@@ -326,9 +325,9 @@ def _typ_blob(project: Path, sub: str) -> str:
 
 
 def cross_check_outputs(out_dir: Path | str) -> dict:
-    """逐块对照 coverage 声明与正文/图册源文本实际内容，并核对页码回填。
+    """逐块对照 coverage 声明与正文源文本实际内容，并核对页码回填。
 
-    对每块取 coverage 中的 snippet（绑定正文首段），分别在文字型与图册型
+    对每块取 coverage 中的 snippet（绑定正文首段），分别在文字型
     Typst 源文本中做归一化子串检索（先还原 Typst 转义）；已编译时另核
     PDF 页数与回填页码，页码取自实际编译结果，不以预期页序冒充。
     """
@@ -338,18 +337,8 @@ def cross_check_outputs(out_dir: Path | str) -> dict:
         raise TrialError("coverage_missing", "缺少 internal/coverage.json，无法对照实际内容", {})
     coverage = json.loads(coverage_path.read_text(encoding="utf-8"))
     modes = list(coverage.get("modes") or [])
-    doc_blob = _typ_blob(root / "source" / "document", "chapters") if "both" in modes or "document" in modes else ""
-    vis_blob = _typ_blob(root / "source" / "visual", "pages") if "both" in modes or "visual" in modes else ""
-    if len(modes) == 1:
-        single = modes[0]
-        only = root / "source"
-        if single == "document":
-            doc_blob = _typ_blob(only, "chapters") or "\n".join(
-                p.read_text(encoding="utf-8") for p in only.rglob("*.typ"))
-        else:
-            vis_blob = _typ_blob(only, "pages") or "\n".join(
-                p.read_text(encoding="utf-8") for p in only.rglob("*.typ"))
-    nd, nv = _norm_search(doc_blob), _norm_search(vis_blob)
+    doc_blob = _typ_blob(root / "source", "chapters")
+    nd = _norm_search(doc_blob)
     seen: dict[str, str] = {}
     for chapter in coverage.get("chapters") or []:
         for block in chapter.get("blocks") or []:
@@ -361,17 +350,15 @@ def cross_check_outputs(out_dir: Path | str) -> dict:
             qid = block.get("qualified_id") or ""
             if qid and block.get("snippet"):
                 seen.setdefault(qid, str(block["snippet"]))
-    doc_hit = vis_hit = 0
+    doc_hit = 0
     misses: list[str] = []
     for qid, snippet in sorted(seen.items()):
         needle = _norm_search(snippet)
         if len(needle) < 8:
             continue
         in_doc = bool(nd and needle in nd)
-        in_vis = bool(nv and needle in nv)
         doc_hit += int(in_doc)
-        vis_hit += int(in_vis)
-        if ("document" in modes and not in_doc) or ("visual" in modes and not in_vis):
+        if not in_doc:
             misses.append(qid)
     pages_by_req = {
         str(r.get("req_id")): {k: list(v) for k, v in (r.get("pages") or {}).items()}
@@ -389,7 +376,6 @@ def cross_check_outputs(out_dir: Path | str) -> dict:
     return {
         "blocks_checked": len(seen),
         "document_hits": doc_hit,
-        "visual_hits": vis_hit,
         "misses": misses,
         "modes": modes,
         "page_basis": coverage.get("page_basis"),
@@ -402,144 +388,9 @@ def cross_check_outputs(out_dir: Path | str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 合成实编基线（含检查图册，同一绑定计划）
-# ---------------------------------------------------------------------------
-
-CHECK_SOURCE_DIR = "check-album"
-
-
-def _check_typ_page(title: str, items: list[str], seq: int, total: int) -> str:
-    esc = escape_typst_literal
-    lines = [
-        '#set page(width: 320mm, height: 180mm, margin: (x: 18mm, y: 14mm))',
-        '#set text(font: ("SimHei", "SimSun", "Noto Sans SC", "Source Han Sans", "DejaVu Sans"), size: 12pt, lang: "zh")',
-        f'#text(size: 10pt)[S54 内部草稿 · 检查图册（合成）　{seq} / {total}]',
-        "",
-        f"#text(size: 20pt, weight: \"bold\")[{esc(title)}]",
-        "",
-        "#table(columns: (10mm, 1fr, 22mm), table.header([序], [检查项（同源绑定正文）], [状态]),",
-    ]
-    for idx, item in enumerate(items, 1):
-        lines.append(f"  [0{idx}], [{esc(item)}], [待核],")
-    lines.append(")")
-    return "\n".join(lines) + "\n"
-
-
-def build_check_album(report: dict, out: Path, pending: list[dict] | None = None,
-                      *, compile_typst: bool = False) -> dict:
-    """从同一 compose 报告（bound_blocks + coverage）生成检查图册页并写私有工作区。
-
-    复用 ``scripts/private_drafts.py`` 的展开模式：双模式只渲染一次重复块，
-    检查图册按章逐要求复用同一绑定正文（``bound_blocks`` 原文），经
-    ``build_check_album_pages`` 按章分块（每页至多 3 块）；全量块集合须与
-    coverage 声明一致。每页 Typst 含章节标题与逐条检查项+「待核」状态，
-    ``check-album.json`` 逐页登记来源块/章要求/检查项摘要/待核状态与
-    编译后 PDF 页。仍只是内部草稿，不进正式交付链。
-    """
-    from pypdf import PdfReader  # noqa: PLC0415
-
-    coverage = report.get("coverage") or {}
-    by_req = {str(r.get("req_id")): list(r.get("blocks") or []) for r in coverage.get("requirements") or []}
-    bound = report.get("bound_blocks") or {}
-    chapters = []
-    for chapter in report.get("chapters") or []:
-        blocks = [
-            {**b, "text": bound.get(str(b.get("qualified_id") or ""), "")}
-            for rid in chapter.get("req_ids") or []
-            for b in by_req.get(str(rid), [])
-        ]
-        chapters.append({**chapter, "render_blocks": blocks})
-    basis = hashlib.sha256(
-        json.dumps(chapters, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    ).hexdigest()
-    pages = build_check_album_pages({"chapters": chapters, "basis_version": basis})
-    album_dir = Path(out) / CHECK_SOURCE_DIR
-    album_dir.mkdir(parents=True, exist_ok=True)
-    typst = shutil.which("typst")
-    pdf_pages: list[int] = []
-    compiled = False
-    if compile_typst and not typst:
-        raise TrialError("typst_missing", "要求编译检查图册但未找到 typst，不伪造 PDF 页码", {})
-    # Typst 工程总写出（未编译时也可仓外编译）；PDF 仅在要求编译时生成并回填页码。
-    for pi, page in enumerate(pages, 1):
-        _write_text(album_dir / f"{pi:02d}.typ",
-                    _check_typ_page(str(page.get("title") or ""), list(page.get("items") or []), pi, len(pages)))
-    main_lines: list[str] = []
-    for pi in range(1, len(pages) + 1):
-        if pi > 1:
-            main_lines.append("#pagebreak()")
-        main_lines.append(f'#include "{pi:02d}.typ"')
-    _write_text(album_dir / "main.typ", "\n".join(main_lines) + "\n")
-    if compile_typst and typst:
-        proc = subprocess.run([typst, "compile", "main.typ"], cwd=str(album_dir),
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=300)
-        if proc.returncode != 0:
-            raise TrialError("check_compile_failed",
-                             f"检查图册 Typst 编译失败: {(proc.stderr or proc.stdout or '')[:500]}", {})
-        compiled = True
-        pdf_pages = list(range(1, len(PdfReader(str(album_dir / "main.pdf")).pages) + 1))
-    # 待核参数按来源块反查（同源 pending.json 的 blocks 字段为 qualified id）
-    pend_by_block: dict[str, list[str]] = {}
-    for item in pending or []:
-        for qid in item.get("blocks") or []:
-            pend_by_block.setdefault(str(qid), []).append(str(item.get("key") or ""))
-    chapter_pages: dict[str, list[int]] = {}
-    page_records: list[dict] = []
-    for idx, page in enumerate(pages):
-        pdf_page = pdf_pages[idx] if idx < len(pdf_pages) else None
-        item_qids = [str(q) for q in (page.get("block_ids") or [])]
-        pending_keys = sorted({k for q in item_qids for k in pend_by_block.get(q, [])})
-        record = {
-            "page_id": page.get("page_id"),
-            "chapter_id": page.get("chapter_id"),
-            "title": page.get("title"),
-            "kind": page.get("kind"),
-            "source_blocks": item_qids,
-            "pdf_page": pdf_page,
-            "items": list(page.get("items") or []),
-            "item_count": len(page.get("items") or []),
-            "pending_keys": pending_keys,
-            "status": "待核",
-        }
-        page_records.append(record)
-        chapter_pages.setdefault(str(page.get("chapter_id")), []).append(pdf_page if pdf_page is not None else idx + 1)
-    index_doc = {
-        "format": "s54-check-album-index",
-        "synthetic": True,
-        "draft_only": True,
-        "formal_delivery": False,
-        "basis_version": basis,
-        "compiled": compiled,
-        "pages_total": len(pages),
-        "page_records": page_records,
-    }
-    _write_json(album_dir / "check-album.json", index_doc)
-    _write_text(album_dir / "README.md",
-                "# S54 检查图册（合成内部草稿）\n\n"
-                "来源：与双模式组稿同一绑定计划（bound_blocks 原文），按章/要求展开，"
-                "每页至多 3 块；逐页登记见 check-album.json，不进正式交付清单。"
-                "PDF 由 main.typ 编译；未编译时 pdf_page 为预期页序。\n")
-    return {
-        "dir_category": "私有工作区/S54检查图册（内部草稿）",
-        "compiled": compiled,
-        "basis_version": basis,
-        "pages_total": len(pages),
-        "pdf_pages": pdf_pages,
-        "chapter_count": len({str(p.get("chapter_id")) for p in pages}),
-        "chapter_pages": chapter_pages,
-        "page_records": page_records,
-        "artifacts": ["check-album/main.typ 与分章检查页 .typ（内部草稿）",
-                      "check-album/check-album.json",
-                      "check-album/main.pdf（已编译时）"],
-    }
-
-
 def run_happy_trial(base: Path, *, compile_pdf: bool = False) -> dict:
-    """合成基线：双模式组稿 + 检查图册（同一计划）+ 正文/图册实际内容对照。
+    """核对 A4 组稿内容和绑定结果。
 
-    ``compile_pdf=True`` 时双模式与检查图册均编译并回填实际页码；
-    检查图册无 typst 时按预期页序登记并在结果中如实标注未编译，不伪造。
     """
     out = base / "happy"
     workspace = load_module_workspace(SYNTH_WORKSPACE)
@@ -548,7 +399,6 @@ def run_happy_trial(base: Path, *, compile_pdf: bool = False) -> dict:
         compile_pdf=compile_pdf,
     )
     pending = json.loads((out / "internal" / "pending.json").read_text(encoding="utf-8")).get("parameters") or []
-    check_album = build_check_album(report, out, pending=pending, compile_typst=compile_pdf)
     check = cross_check_outputs(out)
     return {
         "ok": True,
@@ -558,11 +408,9 @@ def run_happy_trial(base: Path, *, compile_pdf: bool = False) -> dict:
         "selected_modules": report["selected"],
         "summary": report["summary"],
         "cross_check": check,
-        "check_album": check_album,
-        "artifacts": ["happy/source（document+visual Typst 工程，内部草稿）",
+        "artifacts": ["happy/source（document Typst 工程，内部草稿）",
                      "happy/internal/coverage.json", "happy/internal/pending.json",
-                     "happy/internal/gaps.json", "happy/internal/conflicts.json",
-                     "happy/check-album（检查图册 Typst + check-album.json，内部草稿）"],
+                      "happy/internal/gaps.json", "happy/internal/conflicts.json"],
     }
 
 
@@ -593,7 +441,7 @@ def case_alternative_choice() -> dict:
 
     def plan_only(text, req_id):
         req = {
-            "request_id": "s54-alt", "synthetic": True, "mode": "both",
+            "request_id": "s54-alt", "synthetic": True, "mode": "document",
             "tender": {"title": "合成任选反例", "bid_mode": "bright"},
             "conditions": [],
             "requirements": [{"req_id": req_id, "text": text, "mandatory": True,
@@ -618,14 +466,14 @@ def case_alternative_choice() -> dict:
 
 
 def case_forbidden_practice(base: Path) -> dict:
-    """禁止工法：显式指定含禁用卷材的模块，强制要求阻断且禁用句不进正文/图册。"""
+    """禁止工法：显式指定含禁用卷材的模块，强制要求阻断且禁用句不进正文。"""
     module, texts = _module(
         "roof.coil", ["屋面防水", "卷材"],
         {"b01": "屋面防水层采用SBS改性沥青卷材铺贴，搭接宽度按设计。"},
         requires=["涉及屋面防水"],
     )
     req = {
-        "request_id": "s54-ban", "synthetic": True, "mode": "both",
+        "request_id": "s54-ban", "synthetic": True, "mode": "document",
         "tender": {"title": "合成禁止工法反例", "bid_mode": "bright"},
         "conditions": ["涉及屋面防水"],
         "requirements": [{"req_id": "R-BAN", "text": "屋面防水禁止采用卷材铺贴。",
@@ -637,9 +485,8 @@ def case_forbidden_practice(base: Path) -> dict:
     coverage = report["coverage"]
     row = next(r for r in coverage["requirements"] if r["req_id"] == "R-BAN")
     banned = "SBS改性沥青卷材铺贴"
-    doc_blob = _typ_blob(out / "source" / "document", "chapters")
-    vis_blob = _typ_blob(out / "source" / "visual", "pages")
-    absent = banned not in doc_blob and banned not in vis_blob
+    doc_blob = _typ_blob(out / "source", "chapters")
+    absent = banned not in doc_blob
     gap_codes = sorted({g["code"] for g in report["gaps"]["gaps"]})
     blocked = row["status"] == "mandatory_gap" and row["blocks"] == [] \
         and "forbidden_practice_conflict" in gap_codes and absent \
@@ -647,10 +494,10 @@ def case_forbidden_practice(base: Path) -> dict:
     return _case_result(
         "forbidden_practice", "forbidden_practice_conflict",
         "候选模块肯定采用禁用卷材做法，裁决 forbidden；强制要求 mandatory_gap，"
-        "禁用句未进入文字型正文与图册源文本，缺口登记禁止做法排除措施",
+        "禁用句未进入文字型正文源文本，缺口登记禁止做法排除措施",
         blocked=blocked, source_pages=[9], output_pages={"R-BAN": row.get("pages") or {}},
         extra={"row_status": row["status"], "banned_sentence_in_doc": banned in doc_blob,
-               "banned_sentence_in_visual": banned in vis_blob, "gap_codes": gap_codes},
+               "gap_codes": gap_codes},
     )
 
 
@@ -866,7 +713,7 @@ def case_draft_formal_export(base: Path) -> dict:
         review={"status": "unreviewed", "draft_material_only": True},
     )
     req = {
-        "request_id": "s54-draft", "synthetic": True, "mode": "both",
+        "request_id": "s54-draft", "synthetic": True, "mode": "document",
         "draft_workspace": True,
         "tender": {"title": "合成草稿反例", "bid_mode": "bright"},
         "conditions": ["涉及屋面防水"], "parameters": {"zone": "合成测试施工区域"},
@@ -902,7 +749,7 @@ def case_compile_failure_recovery(base: Path) -> dict:
     out = base / "compile-recovery" / "out"
     compose_modules(synth_request(), workspace["modules"], workspace["texts_by_module"], out)
     coverage_before = (out / "internal" / "coverage.json").read_bytes()
-    main_before = (out / "source" / "document" / "main.typ").read_bytes()
+    main_before = (out / "source" / "main.typ").read_bytes()
 
     def fail(_path):
         raise ComposeError("compile_failed", "S54合成编译失败注入")
@@ -918,7 +765,7 @@ def case_compile_failure_recovery(base: Path) -> dict:
     finally:
         _compose_mod.compile_project = original  # type: ignore[misc]
     intact = (out / "internal" / "coverage.json").read_bytes() == coverage_before \
-        and (out / "source" / "document" / "main.typ").read_bytes() == main_before
+        and (out / "source" / "main.typ").read_bytes() == main_before
     blocked = code == "compile_failed" and intact
     return _case_result(
         "compile_failure_recovery", code or "unexpected_pass",
@@ -979,12 +826,12 @@ def run_trial(*, work_root: Path | str | None = None, compile_pdf: bool = False,
         "all_reverse_blocked": all(c["blocked"] for c in cases),
         "pending_manual": [
             "真实授权+文字层样本选定后，人工确认要求拆解清单与评分关联再实编（本轮未读原件）",
-            "真实样本的 A4 页数/纸张与图册页型须以招标版面要求为准，合成基线页数只证明管线可跑通",
+            "真实样本的 A4 页数/纸张须以招标版面要求为准，合成基线页数只证明管线可跑通",
             "pending 参数（真实图纸参数）须由项目事实回填，禁止沿用合成值",
         ],
         "capability_gaps": CAPABILITY_GAPS,
         "generated_categories": [
-            "私有工作区/S54合成案例输出（source 双模式工程 + internal 覆盖报告，内部草稿）",
+            "私有工作区/S54合成案例输出（source A4 文字版工程 + internal 覆盖报告，内部草稿）",
             "私有工作区/S54反例工作区（补遗/撤销包/草稿/编译恢复的合成中间产物）",
         ],
     }
@@ -998,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-dir", default=None,
                         help="输出根（默认 %%LOCALAPPDATA%%\\TenderBlueprint\\s54；拒绝仓内路径）")
     parser.add_argument("--compile", action="store_true",
-                        help="编译 Typst 双模式并回填实际页码（无 typst 时报错并在报告中如实失败，不伪造）")
+                        help="编译 Typst A4 文字版并回填实际页码（无 typst 时报错并在报告中如实失败，不伪造）")
     parser.add_argument("--index", default=None, help="私有清册 index.json 路径（默认私有工作区清册，只读元数据）")
     args = parser.parse_args(argv)
     report = run_trial(work_root=args.work_dir, compile_pdf=args.compile, index_path=args.index)
@@ -1007,10 +854,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"S54 合成实编完成：complete={happy['complete']} blocked={happy['blocked']} "
           f"模式={','.join(check['modes'])} 页口径={check['page_basis']}")
     print(f"实际内容对照：块 {check['blocks_checked']}，正文命中 {check['document_hits']}，"
-          f"图册命中 {check['visual_hits']}，未命中 {len(check['misses'])}")
-    ca = happy.get("check_album") or {}
-    print(f"检查图册：共 {ca.get('pages_total')} 页，已编译={ca.get('compiled')}，"
-          f"章节页码={ca.get('chapter_pages')}（内部草稿）")
+          f"未命中 {len(check['misses'])}")
     print(f"样本探针：{report['sample_probe']['status']}（真实样本待办={report['sample_probe']['real_trial_pending']}）")
     for case in report["reverse_cases"]:
         print(f"反例 {case['name']}：blocked={case['blocked']} code={case['code']} "

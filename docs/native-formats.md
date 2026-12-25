@@ -1,7 +1,7 @@
 # 原生可编辑格式（Phase 11）
 
-DOCX/PPTX/DXF 原生输出与结构读回，底层直接复用 MIT 库
-（python-docx 1.2.0 / python-pptx 1.0.2 / ezdxf 1.4.5，均在
+DOCX/DXF 原生输出与结构读回，底层直接复用 MIT 库
+（python-docx 1.2.0 / ezdxf 1.4.5，均在
 `ingest`/`dev` extras）；MSPDI 码裁决与验证边界见
 [adr/0049-native-editable-formats.md](adr/0049-native-editable-formats.md)。
 目标软件打开验证状态：`target_software_verification=pending`
@@ -34,24 +34,6 @@ inspect = inspect_docx("输出.docx")  # 段落/标题级别/表格网格/图片
 缺省样式：A4、宋体五号正文、黑体标题、首行缩进 2 字符、1.25 倍行距，
 可由 `options` 覆盖。模板缺失 `template_missing`、损坏 `template_invalid`。
 
-## PPTX（pptx_native）
-
-```python
-from tenderblueprint.interchange.pptx_native import write_pptx, inspect_pptx
-
-slides = [
-    {"title": "标题页", "subtitle": "副标题"},
-    {"title": "正文页", "body": ["要点一", "要点二"]},
-    {"title": "表格页", "table": {"header": ["序号", "任务"], "rows": [["1", "准备"]]}},
-    {"title": "图片页", "image_path": "图片.png", "image_caption": "图1", "layout": "blank"},
-]
-report = write_pptx(slides, "输出.pptx")  # 16:9；slide_numbers=True 写静态页码
-report = write_pptx(slides, "输出.pptx", template_path="模板.pptx")  # 母版保留、新增页
-inspect = inspect_pptx("输出.pptx")  # 页数/尺寸/版式/文本/表格/图片
-```
-
-显式限制：不写动画/转场（库不支持，不伪造）；页码为静态可编辑文本。
-
 ## DXF（dxf_native）
 
 ```python
@@ -83,6 +65,6 @@ inspect = inspect_dxf("输出.dxf")  # 单位(mm)/图层/实体类型数量/坐�
 
 ## 限制汇总
 
-- 不写宏/修订/自动目录（DOCX）、动画/转场/SmartArt（PPTX）、
+- 不写宏/修订/自动目录（DOCX）、
   块/XREF/DIMENSION 写入（DXF）；超界输入以稳定错误码拒绝。
 - 后端缺失（未装 extras）显式 `backend_missing`，不降级冒充成功。

@@ -2,7 +2,7 @@
 
 通用「新项目按招标要求组稿」入口：接受任意项目资料整理出的
 composition request 与模块工作区/内容包，选材与绑定只算一次，生成
-文字型章节和/或图册页型共用同一批正文块。纯 Python API
+文字型章节复用绑定后的正文块。纯 Python API
 （`tenderblueprint.distill.compose`），**不注册 CLI 命令**；既有
 `build` 与 `analyze` 保持不变（见文末关系）。决策见
 [ADR-0048](adr/0048-bid-driven-composition.md)，演示见
@@ -34,9 +34,9 @@ coverage = compile_and_backfill("out-dir")           # 已写出后补编译回�
 | `requirements`（`items`） | 是（可为空表） | 要求清单，见下 |
 | `conditions`（`applicable_conditions`） | 是（与模块 requires 对齐） | 适用条件字符串列表，如「涉及屋面防水」「雨季施工条件」 |
 | `parameters`（`facts`/`project_facts`） | 否 | 本次项目事实参数 `{{key}}: 值`；缺失参数按模块登记进 pending，禁止填旧值 |
-| `mode`（`模式`） | 否（默认 document） | `document`/`visual`/`both` |
+| `mode`（`模式`） | 否（默认 document） | `document` |
 | `source.workspace` 或 `source.package` | 二选一（或直接传 modules） | 模块工作区路径，或 S25 内容包路径（库根/发布目录/`current.json`）；相对路径以 request 文件目录为基准；`expected_kind` 声明期望包类型，不符拒绝 |
-| `synthetic` | 否 | 合成演示标记（图册页眉来源说明用） |
+| `synthetic` | 否 | 合成演示标记 |
 | `draft_workspace`（`draft`/`草稿工作区`） | 否 | 显式声明本机草稿工作区；含未审核草稿模块而未声明时拒绝组稿；草稿清单不得与发布包或正式清单互认 |
 
 每条 requirement：
@@ -70,9 +70,8 @@ coverage = compile_and_backfill("out-dir")           # 已写出后补编译回�
 
 ```text
 out-dir/
-  source/                       单模式：工程直接在此；both：document/ + visual/
+  source/                       A4 文字版工程
     document（模式）            main.typ base.typ components.typ chapters/*.typ README.md
-    visual（模式）              main.typ base.typ layouts.typ theme.typ pages/*.typ README.md
   internal/coverage.json        要求→模块/块/页码、三层覆盖、裁决与选材记录（无绝对路径）
   internal/pending.json         待核参数：key/依据类型/受影响块与要求、是否必填
   internal/gaps.json            缺口：req_id/主题/缺什么资料/建议下一步/强制未响应与项目级阻断
@@ -93,7 +92,7 @@ project_blockers/draft` 时由 `load_coverage_report` 标
 
 ## 页码回填
 
-未编译时：图册为预期页序（每页一个物理页）、文字型为空，
+未编译时页码为空，
 `page_basis` 如实标注。编译后两种方式回填实际页码：
 
 - `compose(..., compile_pdf=True)` 或事后 `compile_and_backfill(out_dir)`
@@ -116,22 +115,19 @@ project_blockers/draft` 时由 `load_coverage_report` 标
 
 ## 与 build / analyze 的关系
 
-- `build --mode document/visual`：配置化正式构建入口，仍负责构建后
+- `build --mode document`：配置化正式构建入口，仍负责构建后
   对账、排版几何检查与审核闸门；组稿入口不替代它。组稿的文字型
   章节用相对 import（`../components.typ`、`../base.typ` 的
   `#tb-block`），与 `build` 物化布局同构，可衔接。
 - `analyze`：要求/证据/评分覆盖诊断仍走既有矩阵；
   `coverage.json` 的 `complete/blocked` 是组稿层面的响应标记，
   不是正式交付结论，正式导出继续 fail-closed 至签认完成。
-- S24 `distill.album`：整页大图（进度横道、平面示意等）编排仍归
-  其既有计划；组稿入口的图册页型只落检查清单正文页，所需图表
-  缺失时如实记缺口。
 
 ## 限制（未实现/未验证）
 
 - 未以真实私有包在本机验证（只用合成工作区与合成内容包验证）；
   未实现项：段级语义检索选段、自动从招标文件抽取 request（仍由
-  Skill 读标后整理为 request）、图册整页工程图自动编排。
+  Skill 读标后整理为 request）。
 - 要求到块的映射为模块级：匹配模块的可用块全量纳入（去重后呈现
   一次）；段级取舍由精读复核。
 - 无 typst 时组稿仍可写出源工程，但页码停留在未编译状态；

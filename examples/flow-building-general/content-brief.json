@@ -5,7 +5,7 @@
   "draft": true,
   "formal_delivery": false,
   "title": "房建总包合成案例技术标",
-  "subtitle": "数据驱动双模式正文切片（合成草稿）",
+  "subtitle": "数据驱动A4 文字版正文切片（合成草稿）",
   "date_label": "合成草稿",
   "discipline_ref": "skills/tenderblueprint/references/disciplines/building.md",
   "method_refs": [
@@ -29,28 +29,28 @@
       "id": "SC-01",
       "name": "施工组织与分区流水",
       "weight": 30,
-      "responds_in": "文字型第2章、第3章；图册第2、3、4页",
+      "responds_in": "文字型第2章、第3章",
       "evidence": "三施工区划分、流水类型与步距、工作包工程量与班组均由编译结果生成"
     },
     {
       "id": "SC-02",
       "name": "进度计划与资源保障",
       "weight": 25,
-      "responds_in": "文字型第5章、第6章；图册第6、7、8页",
+      "responds_in": "文字型第5章、第6章",
       "evidence": "排程日期、关键路径、逐日劳动力与峰值由同一编译结果导出"
     },
     {
       "id": "SC-03",
       "name": "质量控制与总包协调",
       "weight": 25,
-      "responds_in": "文字型第4章、第7章；图册第5、9、10页",
+      "responds_in": "文字型第4章、第7章",
       "evidence": "工序交接检查点、停检口径与专业穿插条件逐项登记，未核实数值明确标注待核实"
     },
     {
       "id": "SC-04",
       "name": "验收移交与响应完整性",
       "weight": 20,
-      "responds_in": "文字型第1章、第8章；图册第1、11、12页",
+      "responds_in": "文字型第1章、第8章",
       "evidence": "分段验收与里程碑日期、假设与未知事项台账完整列示"
     }
   ],
@@ -132,113 +132,12 @@
         "SC-03",
         "SC-04"
       ],
-      "lead": "本章按评分项逐项登记分值、响应位置与证据口径，分值与权重以编制简况为准，改权重须同步更新本章与图册评分页。假设与未知事项单列台账：假设给出风险口径，未知事项注明核实责任与关闭条件，不把假设档写成已确认承诺。"
-    }
-  ],
-  "pages": [
-    {
-      "id": "p01",
-      "kind": "cover_metrics",
-      "title": "项目概况与关键指标",
-      "scoring_ids": [
-        "SC-04"
-      ]
-    },
-    {
-      "id": "p02",
-      "kind": "segments_flow",
-      "title": "施工段划分与流水类型",
-      "scoring_ids": [
-        "SC-01"
-      ]
-    },
-    {
-      "id": "p03",
-      "kind": "beats",
-      "title": "流水节拍与步距",
-      "scoring_ids": [
-        "SC-01"
-      ]
-    },
-    {
-      "id": "p04",
-      "kind": "quantities",
-      "title": "分段工程量与班组",
-      "scoring_ids": [
-        "SC-01"
-      ]
-    },
-    {
-      "id": "p05",
-      "kind": "handover",
-      "title": "工序交接矩阵",
-      "scoring_ids": [
-        "SC-03"
-      ]
-    },
-    {
-      "id": "p06",
-      "kind": "schedule",
-      "title": "进度计划与关键路径",
-      "scoring_ids": [
-        "SC-02"
-      ]
-    },
-    {
-      "id": "p07",
-      "kind": "labor_peak",
-      "title": "劳动力峰值与逐日计划",
-      "scoring_ids": [
-        "SC-02"
-      ]
-    },
-    {
-      "id": "p08",
-      "kind": "labor_trades",
-      "title": "分工种与机械资源",
-      "scoring_ids": [
-        "SC-02"
-      ]
-    },
-    {
-      "id": "p09",
-      "kind": "quality",
-      "title": "质量控制与停检点",
-      "scoring_ids": [
-        "SC-03"
-      ]
-    },
-    {
-      "id": "p10",
-      "kind": "safety",
-      "title": "安全文明与在用限制",
-      "scoring_ids": [
-        "SC-03"
-      ]
-    },
-    {
-      "id": "p11",
-      "kind": "acceptance",
-      "title": "验收移交与里程碑",
-      "scoring_ids": [
-        "SC-04"
-      ]
-    },
-    {
-      "id": "p12",
-      "kind": "scoring",
-      "title": "评分响应与待核事项",
-      "scoring_ids": [
-        "SC-01",
-        "SC-02",
-        "SC-03",
-        "SC-04"
-      ]
+      "lead": "本章按评分项逐项登记分值、响应位置与证据口径，分值与权重以编制简况为准，改权重须同步更新本章。假设与未知事项单列台账：假设给出风险口径，未知事项注明核实责任与关闭条件，不把假设档写成已确认承诺。"
     }
   ],
   "variants": {
     "b": {
-      "note": "变体复核说明：本变体调整了一号楼基础工程量、附属楼装饰工程量，并同步登记到货与资源限额及合同节点；正文、图册与计划文件已按调整后的编译结果整体重编，历史数值不在本版重列，变化口径以重新编译的计划数据为准。",
+      "note": "变体复核说明：本变体调整了一号楼基础工程量、附属楼装饰工程量，并同步登记到货与资源限额及合同节点；正文与计划文件已按调整后的编译结果整体重编，历史数值不在本版重列，变化口径以重新编译的计划数据为准。",
       "payload_ops": [
         {
           "op": "boq_quantity",

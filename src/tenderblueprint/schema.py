@@ -52,7 +52,6 @@ SCHEMAS = {
     "resource_limit": "resource-limit.schema.json",
     "personnel_requirement": "personnel-requirement.schema.json",
     "document_config": "document-config.schema.json",
-    "visual_config": "visual-config.schema.json",
     "scoring_rules": "scoring-rules.schema.json",
     "calendar": "calendar.schema.json",
     "review_plan": "review-plan.schema.json",

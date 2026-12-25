@@ -96,6 +96,11 @@ def _pdf_info(path: Path) -> dict:
         reader = PdfReader(str(path))
         if not reader.pages:
             raise ExportError("pdf_empty", f"PDF 没有页面: {path}")
+        from ..typesetting.delivery import non_a4_pages
+
+        invalid = non_a4_pages(reader)
+        if invalid:
+            raise ExportError("paper_invalid", "仅支持导出 A4 正文", {"pages": invalid})
         box = reader.pages[0].mediabox
         return {
             "pages": len(reader.pages),
@@ -160,7 +165,7 @@ def _validate_review_plan(
             )
     # 仅核对本次交付模式。签认后移走已绑定文件也须使签认失效。
     optional = ["composition_coverage", "draft_manifest"]
-    optional.extend(f"{mode}_report" for mode in ("document", "visual") if f"{mode}_pdf" in current)
+    optional.extend(f"{mode}_report" for mode in ("document",) if f"{mode}_pdf" in current)
     for name in optional:
         # 旧工程允许评审后补充排版诊断，仍须通过排版检查。组稿必须绑定构建报告。
         if name.endswith("_report") and bound.get(name) is None and "composition_coverage" not in current:
@@ -189,7 +194,6 @@ def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
 
     独立于 plan 的 blockers 布尔值（手工把 blockers 改成 false 不能绕过）；
     synthetic 只允许 draft，正式导出不认作签认。
-    visual_pdf_sha256 仅在本次导出包含图册（current 有 visual_pdf）时校验。
     """
     tasks = plan.get("tasks")
     if not isinstance(tasks, list) or not tasks:
@@ -200,8 +204,6 @@ def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
         )
     document_sha = current.get("document_pdf")
     check_document = "document_pdf" in current
-    check_visual = "visual_pdf" in current
-    visual_sha = current.get("visual_pdf") if check_visual else None
     for index, task in enumerate(tasks):
         role = task.get("role") if isinstance(task, dict) else None
         where = {"index": index, "role": role}
@@ -253,11 +255,8 @@ def _validate_review_tasks(plan: dict, current: dict[str, str]) -> None:
             )
         for field, expected in (
             ("document_pdf_sha256", document_sha),
-            ("visual_pdf_sha256", visual_sha if check_visual else None),
         ):
             if field == "document_pdf_sha256" and not check_document:
-                continue
-            if field == "visual_pdf_sha256" and not check_visual:
                 continue
             bound = task.get(field)
             if not isinstance(bound, str) or not bound:
@@ -308,9 +307,7 @@ def _image_unknowns_without_evidence(
                 pages = sorted({p for p in raw_pages if type(p) is int})
         file_text = str(item.get("file") or "")
         mode_hint = None
-        if "visual" in file_text.replace("\\", "/"):
-            mode_hint = "visual"
-        elif "document" in file_text.replace("\\", "/"):
+        if "document" in file_text.replace("\\", "/"):
             mode_hint = "document"
         evidence = image_review_evidence(
             visual_review, item.get("sha256"), pages or None, mode_hint
@@ -369,14 +366,14 @@ def _validate_matrix(report: object) -> dict:
     return report
 
 
-def _validate_page_index(data: object, pages: int, visual: bool = False) -> list[dict]:
+def _validate_page_index(data: object, pages: int) -> list[dict]:
     if not isinstance(data, list) or not data:
         raise ExportError(
-            "visual_page_index_invalid" if visual else "page_index_invalid",
+            "page_index_invalid",
             "页码索引为空或不是数组",
         )
-    key = "pdf_page" if visual else "start_page"
-    code = "visual_page_index_invalid" if visual else "page_index_invalid"
+    key = "start_page"
+    code = "page_index_invalid"
     numbers = []
     for index, item in enumerate(data):
         if not isinstance(item, dict):
@@ -389,12 +386,6 @@ def _validate_page_index(data: object, pages: int, visual: bool = False) -> list
                 {"index": index, "page": page, "pages": pages},
             )
         numbers.append(page)
-    if visual and numbers != list(range(1, pages + 1)):
-        raise ExportError(
-            "visual_page_index_invalid",
-            "图册页码索引必须按 1..N 顺序且每页一项",
-            {"pages": numbers, "pdf_pages": pages},
-        )
     return data
 
 
@@ -716,45 +707,32 @@ def _validate_composition(path: Path, modes: dict, bid_modes: dict) -> None:
 
 def export_project(
     project_dir: Path,
-    include_visual: bool = False,
     draft: bool = False,
     require_visual_review: bool = False,
     require_anonymity: bool = False,
     delivery_mode: str | None = None,
 ) -> dict:
-    """按有效模式导出（S47）：delivery_mode=document/visual/both 时按该模式检查当前产物。
-
-    纯图册（visual）不要求文字 PDF 与文字页码索引；旧模式残留条目由交付清单
-    校验阻断。delivery_mode 为 None 时保持旧口径（文字必备，include_visual 增图册）。
-    """
-    if delivery_mode is not None and delivery_mode not in ("document", "visual", "both"):
+    """导出已核对的 A4 文字版，草稿单独存放。"""
+    if delivery_mode is not None and delivery_mode not in ("document",):
         raise ExportError(
             "delivery_mode_invalid",
-            f"未知交付模式: {delivery_mode!r}（支持 document/visual/both）",
+            f"未知交付模式: {delivery_mode!r}（支持 document）",
             {"delivery_mode": delivery_mode},
         )
-    want_document = delivery_mode in (None, "document", "both")
-    want_visual = (delivery_mode in ("visual", "both")) if delivery_mode else include_visual
-    effective_mode = "both" if (want_document and want_visual) else ("visual" if want_visual else "document")
-    include_visual = want_visual
+    effective_mode = "document"
     root = project_dir.expanduser().resolve()
     with ProjectLock(root, purpose="export"):
         state = load_state(root)
         document_pdf = root / "build" / "document" / "main.pdf"
-        if want_document and not document_pdf.is_file():
+        if not document_pdf.is_file():
             raise ExportError("document_pdf_missing", "缺少 build/document/main.pdf")
-        visual_pdf = root / "build" / "visual" / "main.pdf"
-        if include_visual and not visual_pdf.is_file():
-            raise ExportError("visual_pdf_missing", "缺少 build/visual/main.pdf")
 
         review_path = root / "review" / "review-plan.json"
         visual_path = root / "review" / "visual-review.json"
         scoring_path = root / "review" / "scoring-report.json"
         matrix_path = root / "analysis" / "response-matrix.json"
         page_index_path = root / "build" / "document" / "page-index.json"
-        visual_page_index_path = root / "build" / "visual" / "page-index.json"
         document_config_path = root / "data" / "document_config.json"
-        visual_config_path = root / "data" / "visual_config.json"
         prescreen_path = root / "review" / "machine-prescreen.json"
 
         review_plan = None
@@ -765,25 +743,16 @@ def export_project(
         matrix_report = None
         page_index = None
         document_config = None
-        visual_config = None
         current_hashes: dict[str, str] = {}
         expected_modes: dict[str, dict] = {}
         bid_modes: dict[str, str] = {}
 
-        document_info = _pdf_info(document_pdf) if want_document else {"pages": 0}
-        if want_document:
-            expected_modes["document"] = {
-                "sha256": _sha256(document_pdf),
-                "pages": document_info["pages"],
-            }
-            current_hashes["document_pdf"] = expected_modes["document"]["sha256"]
-        if include_visual:
-            visual_info = _pdf_info(visual_pdf)
-            expected_modes["visual"] = {
-                "sha256": _sha256(visual_pdf),
-                "pages": visual_info["pages"],
-            }
-            current_hashes["visual_pdf"] = expected_modes["visual"]["sha256"]
+        document_info = _pdf_info(document_pdf)
+        expected_modes["document"] = {
+            "sha256": _sha256(document_pdf),
+            "pages": document_info["pages"],
+        }
+        current_hashes["document_pdf"] = expected_modes["document"]["sha256"]
 
         if not draft:
             from ..requirements.effective import PENDING_REL
@@ -803,58 +772,27 @@ def export_project(
                 matrix_path, "response_matrix", "响应矩阵"
             )
             page_index = None
-            if want_document:
-                page_index = _load_json_strict(
-                    page_index_path, "page_index", "页码索引"
-                )
-                document_config = _load_json_strict(
-                    document_config_path, "document_config", "文档配置"
-                )
-                bid_modes["document"] = _bid_mode(document_config, "document_config.json")
+            page_index = _load_json_strict(
+                page_index_path, "page_index", "页码索引"
+            )
+            document_config = _load_json_strict(
+                document_config_path, "document_config", "文档配置"
+            )
+            bid_modes["document"] = _bid_mode(document_config, "document_config.json")
             visual_review = _load_json_strict(
                 visual_path, "visual_review", "视觉审核记录"
             )
-            if include_visual:
-                visual_config = _load_json_strict(
-                    visual_config_path, "visual_config", "图册配置"
-                )
-                bid_modes["visual"] = _bid_mode(
-                    visual_config, "visual_config.json"
-                )
-                if want_document and bid_modes["document"] != bid_modes["visual"]:
-                    raise ExportError(
-                        "bid_mode_conflict",
-                        "文字型与图片型暗标策略不一致",
-                        {"modes": bid_modes},
-                    )
             current_hashes["review_plan"] = _sha256(review_path)
             current_hashes["scoring_report"] = _sha256(scoring_path)
             current_hashes["response_matrix"] = _sha256(matrix_path)
-            if want_document:
-                current_hashes["page_index"] = _sha256(page_index_path)
-                current_hashes["document_config"] = _sha256(document_config_path)
-            if include_visual:
-                current_hashes["visual_config"] = _sha256(visual_config_path)
+            current_hashes["page_index"] = _sha256(page_index_path)
+            current_hashes["document_config"] = _sha256(document_config_path)
             required_artifacts = ["scoring_report", "response_matrix"]
-            if want_document:
-                required_artifacts += [
-                    "document_pdf",
-                    "page_index",
-                    "document_config",
-                ]
-            if include_visual:
-                required_artifacts.append("visual_pdf")
-                required_artifacts.append("visual_config")
-                required_artifacts.append("visual_page_index")
-                visual_page_index = _load_json_strict(
-                    visual_page_index_path, "visual_page_index", "图册页码索引"
-                )
-                _validate_page_index(
-                    visual_page_index, visual_info["pages"], visual=True
-                )
-                current_hashes["visual_page_index"] = _sha256(
-                    visual_page_index_path
-                )
+            required_artifacts += [
+                "document_pdf",
+                "page_index",
+                "document_config",
+            ]
             coverage_path = root / "internal" / "coverage.json"
             marker = root / "internal" / "draft_manifest.json"
             if marker.exists() or _is_link_component(marker):
@@ -904,8 +842,7 @@ def export_project(
                     "units.json",
                 ),
             )
-            if want_document:
-                _validate_page_index(page_index, document_info["pages"])
+            _validate_page_index(page_index, document_info["pages"])
             issues = validate_visual_review(
                 root, visual_review, expected_modes
             )
@@ -924,7 +861,7 @@ def export_project(
                 prescreen_report, expected_modes, review_plan
             )
             current_hashes["machine_prescreen"] = _sha256(prescreen_path)
-            typography_summary = _validate_typography_gate(root) if want_document else None
+            typography_summary = _validate_typography_gate(root)
             # S47 compose→build 正式验证绑定：项目含组稿 coverage 时，
             # 当前模式必须有 build 报告且页数与 PDF 一致，禁止复制文件冒充有效构建。
             if "composition_coverage" in current_hashes:
@@ -989,10 +926,7 @@ def export_project(
             internal_files = []
             snapshots = []
             _snapshot_kinds = []
-            if want_document:
-                _snapshot_kinds.append(("document", document_pdf, "technical-document"))
-            if include_visual:
-                _snapshot_kinds.append(("visual", visual_pdf, "technical-visual"))
+            _snapshot_kinds.append(("document", document_pdf, "technical-document"))
             for kind, source, suffix in _snapshot_kinds:
                 if source is None:
                     continue
@@ -1106,25 +1040,12 @@ def export_project(
             )
 
             _page_indexes: dict[str, list[int]] = {}
-            if want_document and isinstance(page_index, list):
+            if isinstance(page_index, list):
                 _page_indexes["document"] = [
                     int(item["start_page"])
                     for item in page_index
                     if isinstance(item, dict) and type(item.get("start_page")) is int
                 ]
-            if include_visual and (root / "build" / "visual" / "page-index.json").is_file():
-                try:
-                    _vindex = json.loads(
-                        (root / "build" / "visual" / "page-index.json").read_text(encoding="utf-8")
-                    )
-                except json.JSONDecodeError:
-                    _vindex = None
-                if isinstance(_vindex, list):
-                    _page_indexes["visual"] = [
-                        int(item["pdf_page"])
-                        for item in _vindex
-                        if isinstance(item, dict) and type(item.get("pdf_page")) is int
-                    ]
             _delivery_entries = [
                 {
                     "kind": item["kind"],
@@ -1196,12 +1117,6 @@ def export_project(
                 or (
                     _sha256(document_config_path)
                     if document_config_path.is_file()
-                    else None
-                ),
-                "visual_config_sha256": current_hashes.get("visual_config")
-                or (
-                    _sha256(visual_config_path)
-                    if visual_config_path.is_file()
                     else None
                 ),
                 "visual_review": (

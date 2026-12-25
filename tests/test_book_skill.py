@@ -1,6 +1,6 @@
 """S31 书籍卡片按招标调用测试：全部合成卡与合成招标，不含真实书籍内容。
 
-覆盖：资料齐备首例双模式同块同文与仓外 Typst 编译（A4/16:9）、去材料停绑
+覆盖：资料齐备首例A4 文字版同块同文与仓外 Typst 编译（A4）、去材料停绑
 并返回图纸核对问题、改地下室外墙两模式同步退出、矛盾节点详图进内部冲突
 表、缺卡 gap、证据离线不伪造回看、来源撤销、私有包资产白名单/哈希/泄漏、
 回退恢复、公开合成包资产拒绝。无 typst 或无可用中文字体时编译用例 skip。
@@ -45,7 +45,6 @@ from book_fixtures import synthetic_books
 
 BOOKS = synthetic_books()
 BY_ROOT = {book["root"]: book for book in BOOKS}
-VIS_FONTS = ("Source Han Sans", "Noto Sans SC", "SimHei", "DejaVu Sans")
 DOC_FONTS = ("SimSun", "Noto Serif SC", "Source Han Serif SC", "DejaVu Serif")
 
 
@@ -65,9 +64,8 @@ def _typst_font_output() -> str:
 _FONT_OUTPUT = _typst_font_output()
 NEEDS_TYPST = pytest.mark.skipif(
     shutil.which("typst") is None
-    or not any(f in _FONT_OUTPUT for f in VIS_FONTS)
     or not any(f in _FONT_OUTPUT for f in DOC_FONTS),
-    reason="需要 typst 与可用中文字体（图册/文字型回退列表至少各一款）",
+    reason="需要 typst 与可用中文字体（文字型回退列表至少各一款）",
 )
 
 _VERIFIED_STANDARD = standard_check_record(
@@ -281,7 +279,7 @@ def _first_case_cards() -> list[dict]:
 def _first_case_request() -> dict:
     return {
         "tender": {"title": "合成招标屋面防水细部做法", "date": "2026年12月（合成）", "bid_mode": "bright"},
-        "mode": "both",
+        "mode": "document",
         "synthetic": True,
         "requirements": [
             {
@@ -333,11 +331,11 @@ def _pdf_pages(pdf: Path) -> tuple[int, float, float, list[str]]:
 
 
 # ---------------------------------------------------------------------------
-# 首例：资料齐备，双模式同块同文 + 仓外编译
+# 首例：资料齐备，A4 文字版同块同文 + 仓外编译
 # ---------------------------------------------------------------------------
 
 
-def test_first_case_complete_same_blocks_both_modes():
+def test_first_case_complete_same_blocks_document():
     plan = plan_book_skill(_first_case_request(), _first_case_cards())
     assert plan["summary"]["responded"] == 1 and plan["summary"]["gap"] == 0
     assert plan["conflicts"] == [] and plan["pending"] == []
@@ -365,36 +363,27 @@ def test_first_case_complete_same_blocks_both_modes():
 
 
 @NEEDS_TYPST
-def test_first_case_typst_compile_both_modes_outside(tmp_path):
+def test_first_case_typst_compile_document_outside(tmp_path):
     plan = plan_book_skill(_first_case_request(), _first_case_cards())
     out = tmp_path / "proj"
     report = write_book_skill_project(plan, out)
-    assert report["ok"] and len(report["visual_pages"]) >= 6
+    assert report["ok"]
 
-    doc_pdf = _compile_outside(tmp_path, out / "source" / "document", "doc-copy")
+    doc_pdf = _compile_outside(tmp_path, out / "source", "doc-copy")
     doc_pages, doc_w, doc_h, doc_texts = _pdf_pages(doc_pdf)
     assert doc_pages >= 2
     assert abs(doc_w - 595.28) <= 2.0 and abs(doc_h - 841.89) <= 2.0  # A4 pt
     doc_joined = _normalized("\n".join(doc_texts))
 
-    vis_pdf = _compile_outside(tmp_path, out / "source" / "visual", "vis-copy")
-    vis_pages, vis_w, vis_h, vis_texts = _pdf_pages(vis_pdf)
-    assert vis_pages == len(report["visual_pages"])
-    assert abs(vis_w - 960.0) <= 1.0 and abs(vis_h - 540.0) <= 1.0  # 16:9 pt
-    vis_joined = _normalized("\n".join(vis_texts))
 
     for needle in ("适用范围", "准备与交接", "工序", "检查", "成品保护", "卷材体系（合成招标给定）"):
         assert _normalized(needle) in doc_joined, needle
-    for needle in ("非施工详图", "卷材体系（合成招标给定）", "节点示意"):
-        assert _normalized(needle) in vis_joined, needle
-    # 同块正文两模式一致（关键块全文片段在两份 PDF 中均出现）
     for qualified in ("book.roof.penetration/b01", "book.roof.penetration/b04"):
         snippet = _normalized(plan["bound_blocks"][qualified])[:24]
-        assert snippet in doc_joined and snippet in vis_joined, qualified
+        assert snippet in doc_joined, qualified
     print(
         "S31FIRSTCASE "
         f"document_pages={doc_pages} document_pt={doc_w:.1f}x{doc_h:.1f} "
-        f"visual_pages={vis_pages} visual_pt={vis_w:.1f}x{vis_h:.1f} "
         f"blocks={sorted(plan['bound_blocks'])[:3]}... gaps={plan['summary']['gaps']}"
     )
 
@@ -431,7 +420,7 @@ def test_missing_fact_pending_marker_when_material_present():
     assert plan["requirements"][0]["status"] == "partial"
 
 
-def test_basement_location_exits_roof_cards_both_modes(tmp_path):
+def test_basement_location_exits_roof_cards_document(tmp_path):
     request = _first_case_request()
     req = request["requirements"][0]
     req.update(
@@ -451,12 +440,10 @@ def test_basement_location_exits_roof_cards_both_modes(tmp_path):
     out = tmp_path / "basement"
     write_book_skill_project(plan, out)
     doc_text = "".join(
-        p.read_text(encoding="utf-8") for p in (out / "source" / "document" / "chapters").glob("*.typ")
+        p.read_text(encoding="utf-8") for p in (out / "source" / "chapters").glob("*.typ")
     )
-    vis_text = "".join(p.read_text(encoding="utf-8") for p in (out / "source" / "visual" / "pages").glob("*.typ"))
     assert "book.roof.penetration/b03" not in doc_text
-    assert "工序拆解" not in vis_text
-    assert "REQ-ROOF-001" in doc_text and "REQ-ROOF-001" in vis_text
+    assert "REQ-ROOF-001" in doc_text
 
 
 def test_conflicting_node_detail_both_sources_in_internal_table(tmp_path):
@@ -478,7 +465,7 @@ def test_conflicting_node_detail_both_sources_in_internal_table(tmp_path):
 def test_missing_card_gap_and_candidate_card_not_reusable():
     request = {
         "tender": {"title": "合成招标雨季", "bid_mode": "bright"},
-        "mode": "both",
+        "mode": "document",
         "requirements": [
             {
                 "req_id": "REQ-RAIN-001",
@@ -520,8 +507,8 @@ def test_project_conflict_input_registered(tmp_path):
     assert not any(key.startswith("book.roof.penetration/") for key in plan["bound_blocks"])
     out = tmp_path / "conflicted"
     write_book_skill_project(plan, out)
-    for mode in ("document", "visual"):
-        files = list((out / "source" / mode).rglob("*.typ"))
+    for mode in ("document",):
+        files = list((out / "source").rglob("*.typ"))
         assert files
         assert "固定牢固" not in "".join(f.read_text(encoding="utf-8") for f in files)
 

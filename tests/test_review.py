@@ -224,7 +224,6 @@ def test_role_signoff_pending_clears_fields_and_blocks(tmp_path) -> None:
     assert task["reviewer"] is None
     assert task["reviewed_at"] is None
     assert task["document_pdf_sha256"] is None
-    assert task["visual_pdf_sha256"] is None
     assert plan["blockers"] is True
 
 
@@ -294,21 +293,3 @@ def test_signoff_invalidated_when_pdf_changes(tmp_path) -> None:
         and task["reviewed_at"] is None
         for task in report["tasks"]
     )
-
-
-def test_signoff_invalidated_when_visual_pdf_appears(tmp_path) -> None:
-    project = make_project(tmp_path)
-    add_artifacts(project)
-    build_review_plan(project)
-    approve_all_roles(project)
-    visual_pdf = project / "build" / "visual" / "main.pdf"
-    visual_pdf.parent.mkdir(parents=True, exist_ok=True)
-    from pypdf import PdfWriter
-
-    writer = PdfWriter()
-    writer.add_blank_page(width=1280, height=720)
-    with visual_pdf.open("wb") as fh:
-        writer.write(fh)
-    report = build_review_plan(project)
-    assert report["blockers"] is True
-    assert all(task["status"] == "pending" for task in report["tasks"])

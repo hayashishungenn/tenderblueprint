@@ -509,7 +509,6 @@ def test_source_revocation_invalidates_card_and_downstream():
     roof_source = BY_ROOT["b01"]["source_id"]
     refs = [
         {"ref_id": "body-roof-1", "kind": "body", "capability_id": "book.roof.penetration"},
-        {"ref_id": "album-roof-1", "kind": "album", "capability_id": "book.roof.penetration"},
         {"ref_id": "body-rainy-1", "kind": "body", "capability_id": "book.seasonal.rainy"},
     ]
     result = revoke_source(cards, roof_source, reason="合成来源撤销", downstream_refs=refs)
@@ -517,7 +516,7 @@ def test_source_revocation_invalidates_card_and_downstream():
     assert by_id["book.roof.penetration"]["status"] == "retired"
     assert by_id["book.seasonal.rainy"]["status"] == "candidate"
     assert result["report"]["affected_capabilities"] == ["book.roof.penetration"]
-    assert {r["ref_id"] for r in result["report"]["downstream_invalidated"]} == {"body-roof-1", "album-roof-1"}
+    assert {r["ref_id"] for r in result["report"]["downstream_invalidated"]} == {"body-roof-1"}
     assert any("来源已撤销" in b for b in reusable_blockers(by_id["book.roof.penetration"]))
 
 

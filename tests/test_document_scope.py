@@ -43,3 +43,42 @@ def test_album_negation_and_mandatory_album_are_distinct():
     required = parse_intent(text, {"required_modes": ["document", "visual"]})
     assert "unsupported_delivery_mode" in {item["kind"] for item in required["conflicts"]}
     assert any("图册" in item for item in required["must_confirm"])
+
+
+@pytest.mark.parametrize("module", [
+    "typesetting.visual", "typesetting.album", "distill.album",
+    "interchange.visual_pptx", "interchange.pptx_native", "ingest.visual_profile",
+])
+def test_retired_modules_absent(module):
+    assert find_spec("tenderblueprint." + module) is None
+
+
+@pytest.mark.parametrize("mode", ["visual", "both"])
+def test_unsupported_output_is_rejected_before_writing(tmp_path, mode):
+    from tenderblueprint.quality.export import ExportError, export_project
+    from tenderblueprint.typesetting.delivery import effective_modes
+
+    with pytest.raises(ValueError):
+        effective_modes(mode)
+    with pytest.raises(ExportError, match="document"):
+        export_project(tmp_path, delivery_mode=mode, draft=True)
+    assert not list(tmp_path.iterdir())
+
+
+def test_draft_rejects_non_a4_second_page(tmp_path):
+    from pypdf import PdfWriter
+    from tenderblueprint.quality.export import ExportError, export_project
+    from tenderblueprint.workflow.state import init_project
+
+    init_project(tmp_path, name="纸张检查")
+    path = tmp_path / "build/document/main.pdf"
+    path.parent.mkdir(exist_ok=True, parents=True)
+    pdf = PdfWriter()
+    pdf.add_blank_page(width=595, height=842)
+    pdf.add_blank_page(width=960, height=540)
+    pdf.write(path)
+    with pytest.raises(ExportError) as error:
+        export_project(tmp_path, draft=True)
+    assert error.value.code == "paper_invalid"
+    assert error.value.details["pages"] == [2]
+    assert not list((tmp_path / "deliverables").rglob("*.pdf"))

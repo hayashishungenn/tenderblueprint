@@ -22,7 +22,7 @@
 
 | Harness | 实测版本 | Skill 发现 | 非交互执行 | 结论与限制 |
 |---|---|---|---|---|
-| ZCode（主力） | 4.0.0-50 | 已验证：`~/.zcode/skills/tenderblueprint` 指向共享副本，`Skill` 工具加载 | 当前会话完成合成项目双模式流水线 | 完整业务验收（合成）；GUI 无独立 CLI；真实项目/人工签认未做 |
+| ZCode（主力） | 4.0.0-50 | 已验证：`~/.zcode/skills/tenderblueprint` 指向共享副本，`Skill` 工具加载 | 当前会话完成合成项目A4 文字版流水线 | 完整业务验收（合成）；GUI 无独立 CLI；真实项目/人工签认未做 |
 | Claude Code | 2.1.341 | 已验证：`~/.claude/skills/tenderblueprint` 自动发现 | `claude -p` 执行 doctor/derive 成功 | 后续调用遇外部模型 403，跨项目 status 未完成；原生安装可用 |
 | OpenCode | v0.0.0-dev-1370 | 已验证：`~/.config/opencode/skills/tenderblueprint` 自动发现 | `opencode run --model opencode-go/step-5 --auto` 执行 doctor/derive/status/validate/reflib 成功 | 默认模型 `hungerg-free` 已弃用，需显式指定 `step-5` |
 | Codex | 0.177.0 | 部分：`~/.codex/skills/tenderblueprint` 文件可读，未进入会话技能清单 | `codex exec` 读取 Skill 与路由成功；运行时启动被沙箱阻断 | `uv trampoline failed to canonicalize script path`、权限 `os error 5`；未完成 PDF 构建 |
@@ -37,8 +37,8 @@
 | 字体 | 本机 | 用途 | 许可提示 |
 |---|---|---|---|
 | SimSun / NSimSun | 有 | 文字型正文（PoC） | 微软/商业字体，公开分发前核查嵌入许可 |
-| SimHei / Microsoft YaHei | 有 | 标题、图片型文字（备选） | 同上 |
-| Source Han Sans | 有 | 图片型与标题（PoC） | SIL OFL 1.1，优先用于公开分发 |
+| SimHei / Microsoft YaHei | 有 | 标题、正文（备选） | 同上 |
+| Source Han Sans | 有 | 标题（PoC） | SIL OFL 1.1，优先用于公开分发 |
 | Source Han Serif SC | 仅有 Heavy 900 | 不用于正文 | 字重不全；模板需检查实际可用字重 |
 | FangSong / KaiTi / STFangsong / STKaiti | 有 | 招标指定字体时的候选 | 商业字体，按项目授权处理 |
 
@@ -50,9 +50,9 @@
 |---|---|---|
 | 通用 Skill 目录安装 | 已验证 | `scripts/install.py install --target <dir>`，dry-run、不覆盖、manifest sha256 校验、路径/符号链接防护、`--force` 先备份 |
 | 卸载 | 已验证 | 只删除清单内未修改文件，保留已修改文件与目标目录其他文件（修改文件保留） |
-| wheel 资源打包 | 已验证 | force-include schemas/templates/skills；`resources.resource_root` 包内优先/源码回退；仓外 venv 双模式构建验证 |
+| wheel 资源打包 | 已验证 | force-include schemas/templates/skills；`resources.resource_root` 包内优先/源码回退；仓外 venv A4 文字版构建验证 |
 | 正式导出闸门 | 已验证（fail-closed） | 正式 `export` 默认强制视觉审核 v2 通过；`draft` 隔离，事务发布，public/internal manifest 分离 |
-| 视觉审核 v2 | 已验证（基础） | document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝；自动视觉缺陷识别未实现 |
+| 视觉审核 v2 | 已验证（基础） | document、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝；自动视觉缺陷识别未实现 |
 | 各 Harness 原生路径 | 未验证 | 需按对应版本实际测试，不得宣称自动支持 |
 
 ## PDF 工具
@@ -119,7 +119,7 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 
 | 格式 | 状态 | 说明 |
 |---|---|---|
-| PDF（Typst） | 已验证 | 双模式 PoC 编译、字体嵌入、跨页表头 |
+| PDF（Typst） | 已验证 | A4 文字版 PoC 编译、字体嵌入、跨页表头 |
 | PDF（读取） | 已验证（基础） | pypdf 文本层逐页提取；扫描/混合/加密登记；可选 Tesseract OCR；`ingest --tables` 用 pdfplumber 抽取表格结构、跨页续表与合并单元格（OCR 表格未实现） |
 | SVG | 部分验证 | 手写 SVG 嵌入 Typst；未实现 SVG 解析/编辑 |
 | JSON / JSON Schema | 已验证 | 33 个 Schema 与引用校验 |
@@ -140,15 +140,14 @@ OCR 结果标记“需人工复核”，不保证字符准确率；复杂表格�
 - OCR 依赖本机 Tesseract/Poppler，未随项目分发；复杂表格结构还原与图纸几何提取未实现。
 - 招标要求语义抽取不在 Python 核心内：`req-import` 只接收 Agent/Harness 结构化候选并做字面证据校验；跨页评分表、补遗自动比对未实现。
 - 单日历/多日历日期映射、局部资源平衡、RCPSP、赶工、FS 正时距双代号图已实现；班次、时区、资源日历与 MPP 未实现（Phase 3 后续）。
-- 30 种既有图片型版式、5 套主题及 S19 新增评审问题版式（共 31 种）已实现（见 `skills/tenderblueprint/references/authoring/page-types.md`）；A3/4:3/自定义尺寸、旧 PPTX 母版与主题色深复刻未实现（Phase 6），A3 禁止静默缩放单列需求。
-- 版式残余限制（S19）：长表续页题行与首页同文无续字；图册目录页码由调用方按构建 page-index 实际 PDF 页填入并复核，模板不自动回填；文字型图题手工编号，不提供自动交叉引用；标题孤行自动绑定未实现，须渲染逐页检查。
+- 版式残余限制（S19）：长表续页题行与首页同文无续字；文字型图题手工编号，不提供自动交叉引用；标题孤行自动绑定未实现，须渲染逐页检查。
 - 历史 DOCX 基础样式可提取并映射为 Typst profile；复杂样式继承、编号、跨节与逐页视觉对照未实现（Phase 5）。
-- 视觉审核 v2 支持人工逐页回填 reviewed/rejected（document+visual、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝），正式导出默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、真实工程专家签认、PDF/A 验证未实现（Phase 7/8）。
+- 视觉审核 v2 支持人工逐页回填 reviewed/rejected（document、PDF SHA 绑定、逐页 PNG、`reviewer` 必填、synthetic 拒绝），正式导出默认 fail-closed、`draft` 隔离、事务发布与 public/internal manifest 分离；`anonymity` 检查 PDF 文本/元数据/注释/附件/书签/文件名中的已知身份术语（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；自动视觉缺陷识别、Logo/照片/扫描图内文字排查、真实工程专家签认、PDF/A 验证未实现（Phase 7/8）。
 - Markdown 仅支持域内结构，域外内容显式拒绝；构建后有结构对账与 Typst 注入转义。T04 已完成：`traditional` 默认 A4 纵向、宋体五号 10.5pt、Word 等效 1.25 倍行距、首行缩进 2 字符；Typst `leading` 0.9383em 对应实测基线距 17.03pt、缩进 21.0pt（容差 ±0.5pt，字号 ±0.1pt），PDF 几何检查写入 build report `typography_checks`；未校准字体使用 `word_multiple` 时显式报错。
 - 未实现 DOCX/PPTX/XLSX/DXF 可编辑输出与 MPP（Phase 11）；MSPDI/XER 仅最小交换切片，未经目标软件验证。
 - 未实现 MPP/DWG 原生读写（Phase 12）。
 - 未实现 IFC/BIM/STEP/点云、碰撞/净高、4D/5D、模型渲染（Phase 13–15）。
-- AntV 12 类语义样例已完成，但长文本、窄版 A4、16:9、黑白暗标与非法 DSL 验证未完成。
+- AntV 12 类语义样例已完成，但长文本、窄版 A4、黑白暗标与非法 DSL 验证未完成。
 - 安装/卸载脚本已提供并支持 dry-run、manifest sha256、修改文件保留、路径/符号链接防护与 `--force` 备份；wheel 已 force-include schemas/templates/skills 并经仓外 venv 验证；跨 Harness/跨平台实测与正式发布包未完成（Phase 10）。JSON Schema 仍为 33 个。
 
 ### Windows 子进程数据交换（2026-12-13）

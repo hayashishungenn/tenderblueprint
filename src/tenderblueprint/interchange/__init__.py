@@ -4,7 +4,7 @@
   与整数工作日，Start/Finish 日期等字段显式拒绝；
 - XER 最小交换切片（见 xer 模块与 ADR-0038）；
 - 原生可编辑输出（ADR-0049）：docx_native（python-docx）、
-  pptx_native（python-pptx）、dxf_native（ezdxf）直接复用 MIT 库
+  dxf_native（ezdxf）直接复用 MIT 库
   生成可编辑文件并读回对账；目标软件打开验证 pending，
   不得据此宣称与 Word/PowerPoint/AutoCAD/MS Project/P6 互通已验证；
 - MPP 只读适配（见 mpp_adapter 模块与 ADR-0050，可选 extra ``mpp``）：

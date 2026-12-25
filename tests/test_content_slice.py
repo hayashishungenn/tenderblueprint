@@ -1,4 +1,4 @@
-"""S06 数据驱动双模式正文切片：真实构建、变参一致性与合成边界。"""
+"""S06 数据驱动A4 文字版正文切片：真实构建、变参一致性与合成边界。"""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ NEEDS_BUILD = pytest.mark.skipif(
     shutil.which("typst") is None
     or (shutil.which("pdftotext") is None and importlib.util.find_spec("pdfplumber") is None)
     or not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底(S60.1)与 SimSun/SimHei 做真实双模式构建",
+    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底(S60.1)与 SimSun/SimHei 做真实A4 文字版构建",
 )
 
 
@@ -50,7 +50,7 @@ def test_briefs_are_synthetic_and_complete() -> None:
         assert brief["synthetic"] is True and brief["draft"] is True
         assert brief["formal_delivery"] is False
         assert brief["bid_mode"] in ("bright", "anonymous"), case
-        assert brief["chapters"] and brief["pages"]
+        assert brief["chapters"] and "pages" not in brief
         assert brief["scoring_items"], case
         total = sum(item["weight"] for item in brief["scoring_items"])
         assert total == 100, (case, total)
@@ -95,13 +95,11 @@ def test_materialize_refuses_unowned_existing_and_user_dir(tmp_path) -> None:
 
 
 @NEEDS_BUILD
-def test_hvac_dual_mode_build_and_consistency(tmp_path) -> None:
+def test_hvac_document_build_and_consistency(tmp_path) -> None:
     module = _load_script()
     summary = module.run_slice("flow-hvac", "a", tmp_path / "a", build=True)
     doc = summary["document"]
-    vis = summary["visual"]
     assert 12 <= doc["pages"] <= 20, doc
-    assert 10 <= vis["pages"] <= 14, vis
     assert summary["synthetic"] is True and summary["draft"] is True
     assert summary["formal_export"].startswith("not_run")
     keys = summary["key_numbers"]
@@ -120,8 +118,6 @@ def test_hvac_dual_mode_build_and_consistency(tmp_path) -> None:
     chapter = "\n".join(p.read_text(encoding="utf-8") for p in chapters)
     assert "table.header" in chapter and "repeat: true" in chapter
     assert "图" in chapter or "表" in chapter
-    pages = sorted((project / "pages").glob("*.typ"))
-    assert 10 <= len(pages) <= 14
 
 
 @NEEDS_BUILD
@@ -141,11 +137,10 @@ def test_variant_changes_numbers_and_pages(tmp_path) -> None:
 
 
 @NEEDS_BUILD
-def test_building_renovation_dual_mode_and_variant(tmp_path) -> None:
+def test_building_renovation_document_and_variant(tmp_path) -> None:
     module = _load_script()
     base = module.run_slice("flow-building-renovation", "a", tmp_path / "a", build=True)
     assert 12 <= base["document"]["pages"] <= 20, base["document"]
-    assert 10 <= base["visual"]["pages"] <= 14, base["visual"]
     assert base["key_numbers"]["finish_date"] == "2026-12-30"
     assert base["key_numbers"]["labor_peak"] == 7.0
     variant = module.run_slice("flow-building-renovation", "b", tmp_path / "b", build=True)
@@ -169,9 +164,8 @@ def test_full_draft_pipeline(tmp_path) -> None:
     assert [s["exit"] for s in pipeline["steps"]] == [0, 0, 0, 0]
     assert pipeline["draft"] is True
     files = pipeline["files"]
-    assert {f["kind"] for f in files} == {"document", "visual"}
+    assert {f["kind"] for f in files} == {"document"}
     assert next(f for f in files if f["kind"] == "document")["pages"] == 14
-    assert next(f for f in files if f["kind"] == "visual")["pages"] == 12
     scoring = pipeline["scoring"]
     assert scoring["criteria_count"] == 4 and scoring["total_max"] == 100.0
     assert scoring["certain_score"] == 0.0
@@ -321,12 +315,9 @@ def test_verify_pipeline_itemwise_all_cases(tmp_path, case, variant) -> None:
     scoring = module.effective_scoring(brief, variant)
     kn = summary["key_numbers"]
 
-    # 正文与图册分别包含关键数值（不得合并后抽查）。
+    # 正文分别包含关键数值（不得合并后抽查）。
     doc_text = "\n".join(
         p.read_text(encoding="utf-8") for p in sorted((project / "chapters").glob("*.typ"))
-    )
-    vis_text = "\n".join(
-        p.read_text(encoding="utf-8") for p in sorted((project / "pages").glob("*.typ"))
     )
     for needle in (
         str(kn["finish_date"]),
@@ -337,7 +328,6 @@ def test_verify_pipeline_itemwise_all_cases(tmp_path, case, variant) -> None:
         module.fmt_num(kn["duration_workdays"]),
     ):
         assert needle in doc_text, f"正文缺 {needle}"
-        assert needle in vis_text, f"图册缺 {needle}"
 
     # 评分输入逐项等于变参后的有效权重。
     criteria = json.loads((project / "data" / "criteria.json").read_text(encoding="utf-8"))

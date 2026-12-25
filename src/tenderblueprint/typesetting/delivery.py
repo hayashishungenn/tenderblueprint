@@ -1,7 +1,7 @@
-"""S47 双模式交付：同一绑定计划、九页型、目录分页与交付清单（纯逻辑）。
+"""S47 A4 文字版交付：同一绑定计划、九页型、目录分页与交付清单（纯逻辑）。
 
 职责边界：只消费已绑定计划（dict），不做选材/参数绑定（归 compose），
-不读历史卡片原件，不写文件。文字稿、图册与辅助检查表必须从同一计划
+不读历史卡片原件，不写文件。正文与辅助检查表必须从同一计划
 生成；图表记录块 ID、项目变量、依据版本与内容摘要，摘要或依据版本
 对不上即视为换版旧图。正式签认与隐私扫描仍归 quality.export。
 """
@@ -14,29 +14,11 @@ import re
 
 MODE_EFFECTIVE = {
     "document": ("document",),
-    "visual": ("visual",),
-    "both": ("document", "visual"),
     "template": (),
 }
 
-NINE_PAGE_KINDS = (
-    "flowchart",
-    "node_index",
-    "construction_steps",
-    "multi_compare",
-    "quality_defect",
-    "equipment_material",
-    "site_plan",
-    "schedule_resource",
-    "inspection_record",
-)
-
 PAPER_SIZES = {
-    "16:9": (33.867, 19.05),
-    "a4-landscape": (29.7, 21.0),
-    "a3-landscape": (42.0, 29.7),
     "a4": (21.0, 29.7),
-    "a3": (29.7, 42.0),
 }
 
 MIN_READABLE_FONT_PT = 8.0
@@ -49,7 +31,7 @@ _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 def effective_modes(mode: str) -> tuple[str, ...]:
     if mode not in MODE_EFFECTIVE:
-        raise ValueError(f"未知交付模式: {mode!r}（支持 document/visual/both/template）")
+        raise ValueError(f"未知交付模式: {mode!r}（支持 document/template）")
     return MODE_EFFECTIVE[mode]
 
 
@@ -58,7 +40,7 @@ def content_sha256(text: object) -> str:
 
 
 def paper_size(paper: str) -> tuple[float, float]:
-    key = str(paper or "16:9").strip().lower()
+    key = str(paper or "a4").strip().lower()
     for name, size in PAPER_SIZES.items():
         if name.lower() == key:
             return size
@@ -119,11 +101,11 @@ def validate_bound_plan(plan: dict) -> dict:
     tenderer = str(plan.get("tenderer") or "")
     block_ids = {_block_id(b) for b in _blocks(plan) if _block_id(b)}
     seen_figures: set[str] = set()
-    page_w, _page_h = (29.7, 21.0)
+    page_w, _page_h = PAPER_SIZES["a4"]
     try:
-        page_w, _page_h = paper_size(str(plan.get("paper") or "16:9"))
+        page_w, _page_h = paper_size(str(plan.get("paper") or "a4"))
     except ValueError:
-        pass
+        errors.append(_err("paper_invalid", "只支持 A4 纵向"))
     for fig in plan.get("figures") or []:
         if not isinstance(fig, dict):
             errors.append(_err("figure_record_invalid", "图表记录必须是对象"))
@@ -200,11 +182,11 @@ def _ids_of(items: object) -> set[str]:
     return out
 
 
-def assert_same_binding(plan: dict, *, document_blocks=None, visual_pages=None, checklist_pages=None) -> dict:
-    """文字/图册/检查表三方块集合必须与计划完全一致（同一已绑定计划）。"""
+def assert_same_binding(plan: dict, *, document_blocks=None, checklist_pages=None) -> dict:
+    """文字及检查表块集合必须与计划完全一致（同一已绑定计划）。"""
     expected = {_block_id(b) for b in _blocks(plan) if _block_id(b)}
     errors: list[dict] = []
-    for label, items in (("document", document_blocks), ("visual", visual_pages), ("checklist", checklist_pages)):
+    for label, items in (("document", document_blocks), ("checklist", checklist_pages)):
         if items is None:
             continue
         actual = _ids_of(items)
@@ -213,27 +195,6 @@ def assert_same_binding(plan: dict, *, document_blocks=None, visual_pages=None, 
     return {"errors": errors, "ok": not errors}
 
 
-def build_check_album_pages(plan: dict) -> list[dict]:
-    """辅助检查表页：只取计划 render_blocks，禁止重读原卡/原稿分支。
-
-    每页携带 block_ids 与依据版本，供页码回填与签认定位；入参无卡片路径。
-    """
-    pages: list[dict] = []
-    for chapter in plan.get("chapters") or []:
-        blocks = [b for b in (chapter.get("render_blocks") or []) if isinstance(b, dict)]
-        for index in range(0, len(blocks), 3):
-            chunk = blocks[index : index + 3]
-            pages.append({
-                "page_id": f"{chapter.get('chapter_id', 'chapter')}-check-{index // 3 + 1:02d}",
-                "kind": "inspection_record",
-                "component": "tb-inspection-page",
-                "title": str(chapter.get("title") or ""),
-                "chapter_id": chapter.get("chapter_id"),
-                "items": [str(b.get("text") or "") for b in chunk],
-                "block_ids": [_block_id(b) for b in chunk],
-                "basis_version": str(plan.get("basis_version") or ""),
-            })
-    return pages
 
 
 def paginate_toc(entries: list[tuple[str, str]], per_page: int = 18) -> list[list[tuple[str, str]]]:
@@ -294,72 +255,6 @@ def prune_for_page_limit(blocks: list[dict], *, page_limit: int, chars_per_page:
     if not within:
         suggestions.append({"block_id": None, "reason": "仍超页限：强制内容与评分证据已保留，需人工删改或续页审批", "chars": 0})
     return {"kept": kept, "removed": [s["block_id"] for s in suggestions if s["block_id"]], "suggestions": suggestions, "pages_before": pages_of(blocks), "pages_after": pages_of(kept), "within_limit": within}
-
-
-def build_visual_pages(plan: dict, *, paper: str = "16:9", toc_per_page: int = 18) -> list[dict]:
-    """同一计划 → 图册页(含九页型)；图纸只引用授权资产，缺图列清单。"""
-    width_cm, height_cm = paper_size(paper)
-    tender_title = str(plan.get("title") or "技术标")
-    pages: list[dict] = [{
-        "page_id": "cover", "kind": "cover", "component": "tb-cover", "title": tender_title,
-        "kicker": "技术标", "subtitle": str(plan.get("subtitle") or ""), "meta": str(plan.get("basis_version") or ""),
-        "paper": paper, "width_cm": width_cm, "height_cm": height_cm,
-    }]
-    content_pages: list[dict] = []
-    steps = [str(s) for s in (plan.get("steps") or [])]
-    if plan.get("relations") and not steps:
-        ordered: list[str] = []
-        for rel in plan["relations"]:
-            if isinstance(rel, dict):
-                for side in ("from", "to"):
-                    value = rel.get(side)
-                    if value is not None and str(value) not in ordered:
-                        ordered.append(str(value))
-        steps = ordered
-    if steps:
-        content_pages.append({"page_id": "flowchart", "kind": "flowchart", "component": "tb-arrow-flow", "kicker": "流程图", "title": "工序流程", "steps": steps, "block_ids": [], "basis_version": str(plan.get("basis_version") or "")})
-    drawing_figs = [f for f in (plan.get("figures") or []) if isinstance(f, dict) and str(f.get("kind") or "") in ("drawing", "node", "node_index")]
-    if drawing_figs:
-        assets = [str(f.get("asset") or "") for f in drawing_figs if f.get("asset")]
-        missing = [str(f.get("figure_id") or f.get("number") or "?") for f in drawing_figs if not f.get("asset")]
-        content_pages.append({"page_id": "node-index", "kind": "node_index", "component": "tb-node-index-page", "kicker": "节点与索引图", "title": "节点与索引图", "assets": assets, "missing_assets": missing, "block_ids": [str(f.get("block_id") or "") for f in drawing_figs], "basis_version": str(plan.get("basis_version") or "")})
-    for chapter in plan.get("chapters") or []:
-        blocks = [b for b in (chapter.get("render_blocks") or []) if isinstance(b, dict)]
-        if not blocks:
-            continue
-        content_pages.append({"page_id": f"{chapter.get('chapter_id', 'chapter')}-section", "kind": "section", "component": "tb-section-divider", "kicker": "章节", "title": str(chapter.get("title") or ""), "subtitle": "", "chapter_id": chapter.get("chapter_id"), "block_ids": []})
-        chunk_pages = build_check_album_pages({"chapters": [chapter], "basis_version": plan.get("basis_version")})
-        for page in chunk_pages:
-            content_pages.append({"page_id": f"{chapter.get('chapter_id', 'chapter')}-steps-{page['page_id'].rsplit('-', 1)[-1]}", "kind": "construction_steps", "component": "tb-steps-page", "kicker": "施工分步", "title": str(chapter.get("title") or ""), "steps": page["items"], "block_ids": page["block_ids"], "basis_version": str(plan.get("basis_version") or "")})
-    for index, comp in enumerate(plan.get("comparisons") or []):
-        if isinstance(comp, dict):
-            content_pages.append({"page_id": f"compare-{index + 1:02d}", "kind": "multi_compare", "component": "tb-compare-page", "kicker": "多图对照", "title": str(comp.get("title") or "多图对照"), "left_title": str(comp.get("left_title") or ""), "left_body": str(comp.get("left_body") or ""), "right_title": str(comp.get("right_title") or ""), "right_body": str(comp.get("right_body") or ""), "block_ids": comp.get("block_ids") or [], "basis_version": str(plan.get("basis_version") or "")})
-    for index, defect in enumerate(plan.get("defects") or []):
-        if isinstance(defect, dict):
-            content_pages.append({"page_id": f"defect-{index + 1:02d}", "kind": "quality_defect", "component": "tb-defect-page", "kicker": "质量缺陷与纠正", "title": str(defect.get("title") or "质量缺陷与纠正"), "defect": str(defect.get("defect") or ""), "cause": str(defect.get("cause") or ""), "correction": str(defect.get("correction") or ""), "prevention": str(defect.get("prevention") or ""), "block_ids": defect.get("block_ids") or [], "basis_version": str(plan.get("basis_version") or "")})
-    materials = plan.get("materials") or []
-    if materials:
-        content_pages.append({"page_id": "equipment-material", "kind": "equipment_material", "component": "tb-material-page", "kicker": "设备材料", "title": "设备材料", "header": ["设备/材料", "规格", "数量", "依据"], "rows": [[str(c) for c in row] for row in materials if isinstance(row, (list, tuple))], "block_ids": [], "basis_version": str(plan.get("basis_version") or "")})
-    site_plan = plan.get("site_plan")
-    if isinstance(site_plan, dict):
-        content_pages.append({"page_id": "site-plan", "kind": "site_plan", "component": "tb-site-plan-page", "kicker": "现场平面", "title": str(site_plan.get("title") or "现场平面"), "asset": str(site_plan.get("asset") or ""), "missing_assets": list(site_plan.get("missing") or []), "legend": list(site_plan.get("legend") or []), "note": str(site_plan.get("note") or "未核尺寸不推算"), "block_ids": site_plan.get("block_ids") or [], "basis_version": str(plan.get("basis_version") or "")})
-    schedule = [r for r in (plan.get("schedule") or []) if isinstance(r, dict)]
-    if schedule:
-        rows = [(str(r.get("label") or ""), float(r.get("start") or 0), float(r.get("duration") or 0)) for r in schedule]
-        content_pages.append({"page_id": "schedule-resource", "kind": "schedule_resource", "component": "tb-schedule-resource-page", "kicker": "进度资源", "title": "进度资源", "rows": rows, "total_days": plan.get("total_days") or 1, "resources": plan.get("resources") or [], "block_ids": [], "basis_version": str(plan.get("basis_version") or "")})
-    content_pages.extend(build_check_album_pages(plan))
-    toc_chunks = paginate_toc([(str(p.get("title") or p.get("page_id")), str(p.get("page_id"))) for p in content_pages], toc_per_page)
-    toc_pages: list[dict] = []
-    for index, chunk in enumerate(toc_chunks):
-        toc_pages.append({"page_id": "toc" if index == 0 else f"toc-{index + 1:02d}", "kind": "toc", "component": "tb-toc-page", "kicker": "目录" if index == 0 else "目录（续）", "title": "内容目录" if index == 0 else "内容目录（续）", "toc_entries": chunk})
-    all_pages = pages + toc_pages + content_pages
-    for index, page in enumerate(all_pages, 1):
-        page.setdefault("paper", paper)
-        page.setdefault("width_cm", width_cm)
-        page.setdefault("height_cm", height_cm)
-        if page["kind"] != "toc":
-            page["expected_pdf_page"] = index
-    return all_pages
 
 
 def wrap_heading_first_paragraph(typst_text: str) -> str:
@@ -459,12 +354,9 @@ def check_build_binding(*, report: object, mode: str, pdf_pages: int | None, pdf
 
 __all__ = [
     "MODE_EFFECTIVE",
-    "NINE_PAGE_KINDS",
     "PAPER_SIZES",
     "assert_same_binding",
-    "build_check_album_pages",
     "build_delivery_manifest",
-    "build_visual_pages",
     "check_build_binding",
     "content_sha256",
     "effective_modes",
@@ -478,3 +370,14 @@ __all__ = [
     "validate_fonts",
     "wrap_heading_first_paragraph",
 ]
+
+
+def non_a4_pages(reader) -> list[int]:
+    invalid = []
+    for index, page in enumerate(reader.pages, 1):
+        for box in (page.mediabox, page.cropbox):
+            short, long = sorted((float(box.width), float(box.height)))
+            if abs(short * page.user_unit - 595.28) > 1 or abs(long * page.user_unit - 841.89) > 1:
+                invalid.append(index)
+                break
+    return invalid

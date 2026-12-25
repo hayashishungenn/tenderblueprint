@@ -435,7 +435,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="历史记录提示原样保留在模块正文，生成 Typst 样稿时按普通文本转义",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02", "b03", "b04", "b05", "b06", "b07"]},
             review={"status": "draft_checked"},
         )
     main_texts = {
@@ -464,7 +463,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="C 涂料固化与检查要求随分支保存，与主工法互斥选择",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02"]},
             review={"status": "draft_checked"},
             branch_of="roof.waterproof",
             mutually_exclusive_with=["roof.waterproof"],
@@ -502,7 +500,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="E 旧部位名改为作业区域参数，巡查、修复与移交记录按作业面归档",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02", "b03", "b04", "b05"]},
             review={"status": "draft_checked"},
         )
     finish_texts = {
@@ -537,7 +534,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="F 通病标识、返修后同一方法复查与复验记录通用要求保留；具体处理做法见互斥分支",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02", "b03", "b04"]},
             review={"status": "draft_checked"},
         )
     quality_texts = {
@@ -563,7 +559,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="局部修补复验与记录随本分支保存，与返工重做分支互斥",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02"]},
             review={"status": "draft_checked"},
             branch_of="quality.defects",
             mutually_exclusive_with=["quality.defects.rework"],
@@ -586,7 +581,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="返工重做复验与记录随本分支保存，与局部修补分支互斥",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02"]},
             review={"status": "draft_checked"},
             branch_of="quality.defects",
             mutually_exclusive_with=["quality.defects.local"],
@@ -632,7 +626,6 @@ def distill_corpus(source_dir: Path | str) -> dict:
                     reason="G 雨季值守交接与按日记录要求随季节模块保存",
                 ),
             ],
-            visual={"layout": "continuous", "blocks": ["b01", "b02", "b03", "b04", "b05", "b06"]},
             review={"status": "draft_checked"},
         )
     rain_texts = {

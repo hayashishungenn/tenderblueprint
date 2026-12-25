@@ -19,7 +19,7 @@ GROUPS = ("civil", "mep", "decor", "manage", "other")
 
 
 def _old_pending_keys(group_dir: Path) -> set[str]:
-    path = group_dir / "双模式" / "internal" / "pending.json"
+    path = group_dir / "A4 文字版" / "internal" / "pending.json"
     if not path.is_file():
         return set()
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -42,7 +42,7 @@ def replay(root: Path) -> dict:
         request["draft_workspace"] = True
         plan = plan_composition(request, modules, texts)
         old_coverage = load_coverage_report(
-            group_dir / "双模式" / "internal" / "coverage.json"
+            group_dir / "A4 文字版" / "internal" / "coverage.json"
         )
         old_pending = int(old_coverage.get("summary", {}).get("pending_parameters", 0))
         new_pending = int(plan["summary"]["pending_parameters"])

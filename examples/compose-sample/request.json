@@ -75,7 +75,7 @@
       "response_depth": "full"
     }
   ],
-  "mode": "both",
+  "mode": "document",
   "source": {
     "workspace": "../distill-roof/expected"
   }

@@ -36,7 +36,6 @@ def _module(
         "excludes": extra.pop("excludes", []),
         "parameters": parameters or [],
         "blocks": [{"id": bid} for bid in texts],
-        "visual": {"blocks": list(texts)},
         "status": extra.pop("status", "reusable"),
         **extra,
     }
@@ -47,7 +46,7 @@ def _request(requirements: list[dict], conditions: list[str], **extra) -> dict:
     req = {
         "request_id": "s42-adjudication",
         "synthetic": True,
-        "mode": "both",
+        "mode": "document",
         "tender": {"title": "合成裁决测试", "bid_mode": "bright"},
         "conditions": conditions,
         "requirements": requirements,
@@ -95,10 +94,8 @@ def test_forbidden_practice_is_excluded_and_recorded(tmp_path) -> None:
 
     result = compose_modules(req, [coil], {"roof.coil": coil_texts}, tmp_path / "out")
     assert result["ok"]
-    doc = _typ_blob(tmp_path / "out/source/document", "chapters")
-    vis = _typ_blob(tmp_path / "out/source/visual", "pages")
+    doc = _typ_blob(tmp_path / "out/source", "chapters")
     assert "SBS改性沥青卷材铺贴" not in doc
-    assert "SBS改性沥青卷材铺贴" not in vis
     conflicts = json.loads(
         (tmp_path / "out/internal/conflicts.json").read_text(encoding="utf-8")
     )
@@ -151,7 +148,7 @@ def test_roof_forbidden_basement_allowed_only_basement_matched(tmp_path) -> None
         {"roof.coil": roof_texts, "basement.coil": basement_texts},
         tmp_path / "out",
     )
-    doc = _typ_blob(tmp_path / "out/source/document", "chapters")
+    doc = _typ_blob(tmp_path / "out/source", "chapters")
     assert "地下室防水采用卷材铺贴" in doc
     assert "屋面防水采用卷材铺贴。" not in doc
 

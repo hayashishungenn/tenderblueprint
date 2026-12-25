@@ -25,7 +25,7 @@
 | `parameters`（要求级） | 否 | 本条参数事实，与顶层事实合并绑定 |
 
 顶层 request 另可带 `tender{title,bid_mode,date}`、`mode`
-（`document`/`visual`/`both`，默认 `both`）、`parameters`/`project_facts`、
+（`document`）、`parameters`/`project_facts`、
 `evidence_online`、`revoked_sources`、`expected_kind`。
 
 卡片来源（二选一）：
@@ -57,17 +57,13 @@
    要求级 `project_conflicts` 与卡片未决冲突同样登记。含无支撑数值的
    块退出正文并登记。
 
-## 3. 双模式（同源，不重写）
+## 3. A4 文字版（同源，不重写）
 
-同一选材与同一批绑定正文同时生成：
 
-- **文字型 A4**（`source/document/`）：按要求组章，块以
+- **文字型 A4**（`source/`）：按要求组章，块以
   `#tb-block("capability_id/block_id")` 锚定，章节顺序即要求顺序。
-- **图册型 16:9**（`source/visual/`）：封面/目录/章节页 + 工序拆解页
-  （步骤标签由绑定正文提取，每页至多 5 步）+ 节点图页 + 检查清单页
-  （条目即绑定正文原文经 Typst 转义，每页至多 3 条）。
 
-块 qualified ID（`能力ID/块ID`）与正文在两模式一致；相同正文只完整
+块 qualified ID（`能力ID/块ID`）与正文一一对应；相同正文只完整
 呈现一次（归属第一呈现块，覆盖表可查）。无已响应内容的章节不生成
 空标题章，缺口汇总在后置说明与 `internal/gaps.json`。
 
@@ -96,7 +92,7 @@
 `internal/gaps.json` 逐条含 `req_id`、主题、原文、强制标记、评分
 关联、`code`（`no_matching_card`/`no_usable_blocks`/`conflict_blocked`/
 `package_missing` 等）、原因、需要资料（含卡片 `missing_questions`
-组成的图纸核对问题）、建议下一步。缺卡时纯模板流程可继续：双模式
+组成的图纸核对问题）、建议下一步。缺卡时纯模板流程可继续：A4 文字版
 工程仍生成（缺口说明页/章），不编造正文。
 
 ## 6. 私有包、资产白名单与回退
@@ -119,14 +115,14 @@
   回退失效），回退后重新校验并加载即恢复上一版卡片/引用。
 
 断开原始资料根与模型后，包仍可经 `load_cards_from_source` 检索
-选材、套用绑定并编译双模式工程；证据一律显示包内登记/离线。
+选材、套用绑定并编译A4 文字版工程；证据一律显示包内登记/离线。
 
 ## 7. 首例与反例口径
 
 首例（合成）：招标「说明屋面防水细部做法及质量控制」、部位
 「屋面穿出构件」、材料/节点详图/图纸齐备时，屋面卡（B01 图注与
 节点、B03 施工顺序与检查）与接口卡（B02/B04 设计接口）、保护卡
-入选，A4 含适用范围/准备与交接/工序/检查/成品保护，16:9 同块
+入选，A4 含适用范围/准备与交接/工序/检查/成品保护
 含工序、节点示意（非施工详图）、图例说明与检查清单。反例：去
 材料体系时屋面/接口/保护卡因「材料体系已确定」缺失与「材料体系
 未定」命中退出，缺口返回图纸核对问题（材料体系、详图编号）；
@@ -139,7 +135,7 @@
 ```python
 from tenderblueprint.distill.book_skill import (
     plan_book_skill,          # 纯计算：选材/绑定/缺口/冲突/证据
-    write_book_skill_project, # 写 source/document|visual + internal/*.json
+    write_book_skill_project, # 写 source/document + internal/*.json
     build_book_skill,         # 便捷：规划+写出
     load_cards_from_source,   # 内存卡片或 S25a 包 → 卡片 + 缺口
     build_book_package,       # reusable 卡 → S25a 私有包（含资产白名单）

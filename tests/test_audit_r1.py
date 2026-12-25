@@ -403,7 +403,6 @@ def _minimal_module() -> tuple[list[dict], dict[str, dict[str, str]]]:
         "synthetic.mod",
         topics=["合成"],
         blocks=[block],
-        visual={"layout": "continuous", "blocks": ["b01"]},
     )
     return [module], {"synthetic.mod": {"b01": "合成正文一句。"}}
 

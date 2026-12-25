@@ -8,7 +8,6 @@ import pytest
 from tenderblueprint.quality import export as delivery
 from tenderblueprint.workflow.state import load_state
 from test_export import (
-    add_visual,
     make_pdf,
     make_project,
     refresh_review,
@@ -27,12 +26,11 @@ def snapshot(root):
     }
 
 
-@pytest.mark.parametrize("mode", ["document", "visual"])
+@pytest.mark.parametrize("mode", ["document"])
 def test_r03_pdf_replaced_after_approval(tmp_path, monkeypatch, mode):
     root = make_project(tmp_path)
-    add_visual(root)
     refresh_review(root)
-    delivery.export_project(root, include_visual=True)
+    delivery.export_project(root)
     before = snapshot(root)
     original = delivery._validate_typography_gate
 
@@ -43,13 +41,13 @@ def test_r03_pdf_replaced_after_approval(tmp_path, monkeypatch, mode):
 
     monkeypatch.setattr(delivery, "_validate_typography_gate", edit_after_gate)
     with pytest.raises(delivery.ExportError, match="哈希不一致"):
-        delivery.export_project(root, include_visual=True)
+        delivery.export_project(root)
     assert snapshot(root) == before
 
 
 def _strip_all_creator(root) -> None:
     """R2.1.2 后 require_anonymity 按暗标检查：签认前去 Creator。"""
-    for mode in ("document", "visual"):
+    for mode in ("document",):
         pdf = root / "build" / mode / "main.pdf"
         if pdf.is_file():
             strip_creator_metadata(pdf)
@@ -57,11 +55,10 @@ def _strip_all_creator(root) -> None:
 
 def test_r04_scan_published_names(tmp_path):
     root = make_project(tmp_path)
-    add_visual(root)
     _strip_all_creator(root)
     refresh_review(root)
     write_json(root / "data/persons.json", [{"person_id": "p1", "name": "交付测试"}])
-    result = delivery.export_project(root, include_visual=True, require_anonymity=True)
+    result = delivery.export_project(root, require_anonymity=True)
     paths = [root / "deliverables/public" / f["output"] for f in result["files"]]
     assert all("交付测试" not in p.name for p in paths)
     assert delivery.scan_anonymity(root, pdf_paths=paths)["summary"]["hits"] == 0

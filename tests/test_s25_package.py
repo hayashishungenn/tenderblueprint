@@ -100,7 +100,6 @@ def test_build_private_release_contract(tmp_path):
         "assets", "reports/build-report.json",
         "modules/roof.waterproof/meta.json",
         "modules/roof.waterproof/body.md",
-        "modules/roof.waterproof/visual.json",
     ):
         assert (release / rel).exists(), rel
 
@@ -113,7 +112,7 @@ def test_build_private_release_contract(tmp_path):
     import hashlib
 
     for mid, entry in manifest["modules"].items():
-        for name, field in (("meta.json", "meta_sha256"), ("body.md", "body_sha256"), ("visual.json", "visual_sha256")):
+        for name, field in (("meta.json", "meta_sha256"), ("body.md", "body_sha256")):
             data = (release / "modules" / mid / name).read_bytes()
             assert hashlib.sha256(data).hexdigest() == entry[field]
 
@@ -304,7 +303,7 @@ def test_validate_detects_asset_damage_and_missing(tmp_path):
 
 def test_validate_detects_missing_module_file_and_unlisted_asset(tmp_path):
     _library, release = _lib_with_asset(tmp_path, "lib-missing")
-    (release / "modules" / "seasonal.rainy" / "visual.json").unlink()
+    (release / "modules" / "seasonal.rainy" / "body.md").unlink()
     (release / "assets" / "extra.txt").write_text("未登记合成资产\n", encoding="utf-8")
     report = validate_release(release)
     assert report["ok"] is False
@@ -625,10 +624,10 @@ def test_rebuild_catalog_after_hiding_workspace(tmp_path):
 def test_rebuild_catalog_rejects_corrupt_package(tmp_path):
     library, _ = _build(tmp_path)
     release = library / "releases" / "1.0.0"
-    visual = release / "modules" / "roof.waterproof" / "visual.json"
-    doc = json.loads(visual.read_text(encoding="utf-8"))
+    metadata = release / "modules" / "roof.waterproof" / "meta.json"
+    doc = json.loads(metadata.read_text(encoding="utf-8"))
     doc["blocks"] = doc["blocks"][:-1]
-    visual.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    metadata.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with pytest.raises(PackageError) as caught:
         rebuild_catalog(release)
     assert caught.value.code == "catalog_rebuild_failed"

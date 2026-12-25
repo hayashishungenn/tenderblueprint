@@ -178,9 +178,6 @@ def main_entry() -> int:
             (["review", "--project", str(project)], 0),
         ]
         for args, expected in steps:
-            if args[0] == "score":
-                from tenderblueprint.typesetting.visual import build_visual
-                build_visual(project)
             code = run(args)
             if code != expected:
                 raise SystemExit(f"步骤失败: {args} exit={code}")
@@ -208,12 +205,12 @@ def main_entry() -> int:
 
         from tenderblueprint.quality.export import ExportError, export_project
         try:
-            export_project(project, include_visual=True)
+            export_project(project)
         except ExportError:
             pass
         else:
             raise SystemExit("合成回填不应通过正式导出")
-        export_project(project, include_visual=True, draft=True)
+        export_project(project, draft=True)
     except BaseException:
         # 构建阶段失败：清理半成品暂存，旧目标原样保留。
         _discard_staging(project)

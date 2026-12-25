@@ -1,8 +1,0 @@
-{
-  "module_id": "quality.defects.rework",
-  "layout": "continuous",
-  "blocks": [
-    "b01",
-    "b02"
-  ]
-}

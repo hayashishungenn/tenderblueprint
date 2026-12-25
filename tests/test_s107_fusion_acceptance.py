@@ -1,7 +1,7 @@
-"""S107 主路径接入联测：合成基线双模式同源 + 六域反例留痕。
+"""S107 主路径接入联测：合成基线A4 文字版同源 + 六域反例留痕。
 
 覆盖：补遗两阶段（prepare 冻结/approve 更新/哈希失效/块重链）、
-章序与矩阵页码对齐、承诺新值双模式同源且旧值不残留、材料
+章序与矩阵页码对齐、承诺新值A4 文字版同源且旧值不残留、材料
 过期/串企业/缺件判定、身份泄漏注入定位且原件不变、检索
 误召回显式计数与检查点错续。待核项须由实测生成且区分正例与
 预期失败反例；四支在 main 汇合后走真实调用，未合入时只验可用性跟踪。
@@ -44,7 +44,7 @@ NEEDS_BUILD = pytest.mark.skipif(
     shutil.which("typst") is None
     or (shutil.which("pdftotext") is None and importlib.util.find_spec("pdfplumber") is None)
     or not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底与 SimSun/SimHei 做真实双模式构建",
+    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底与 SimSun/SimHei 做真实A4 文字版构建",
 )
 
 
@@ -183,16 +183,13 @@ def test_pending_verification_is_measured_not_hardcoded() -> None:
 
 
 @NEEDS_BUILD
-def test_dual_mode_same_source_and_counterexamples(tmp_path) -> None:
+def test_document_same_source_and_counterexamples(tmp_path) -> None:
     module = _load_script()
     summary = module.run(tmp_path / "proj", build=True)
     module.assert_baseline_summary(summary)
     checks = summary["checks"]
     assert checks["build"]["document_pages"] >= 1
-    assert checks["build"]["visual_pages"] == 8
     assert checks["build"]["document_size"] == [595.28, 841.89]
-    w, h = checks["build"]["visual_size"]
-    assert abs(w - 960.0) < 1.0 and abs(h - 540.0) < 1.0
     assert checks["chapter_order"]["ok"] is True
     assert checks["commitment_values"]["labor_peak_present"] is True
     leak = checks["identity_leak"]
@@ -203,7 +200,6 @@ def test_dual_mode_same_source_and_counterexamples(tmp_path) -> None:
     assert checks["pipeline"]["draft_manifest_present"] is True
     project = Path(summary["project"])
     assert (project / "build" / "document" / "main.pdf").is_file()
-    assert (project / "build" / "visual" / "main.pdf").is_file()
     assert (project / "summary.json").is_file()
 
 

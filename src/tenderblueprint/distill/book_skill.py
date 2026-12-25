@@ -1,4 +1,4 @@
-"""书籍卡片按招标调用（S31）：招标要求 → 方法卡选材 → 同源双模式草稿。
+"""书籍卡片按招标调用（S31）：招标要求 → 方法卡选材 → 同源A4 文字版草稿。
 
 纯 Python API，无新 CLI。输入为招标要求清单（``req_id``/章/评分关联/主题/
 部位/材料体系/适用条件/已有图纸清单/项目事实）与书籍内容来源（二选一）：
@@ -11,7 +11,7 @@
 ``requires``/``excludes`` 筛适用条件，最后只取已审核可复用（``reusable``）
 卡片进入正文；未命中、被排除、未复核、来源撤销、条件缺失一律写
 ``gaps``，不生成正文、不编造参数。同一选材与同一绑定正文同时生成
-文字型 A4 章节与 16:9 图册页（块 ID 一致、正文不重写）；缺尺寸的
+   A4 文字章节，正文按块引用。缺尺寸的
 节点示意为原创 SVG 并标注「非施工详图」。
 
 证据边界：每段/图题在内部表映射到 ``req_id``、卡片版本、块 ID、
@@ -23,15 +23,14 @@
 
 布局（``out_dir`` 下）::
 
-    source/document/   A4 工程（both 时）或 source/（单模式时同 compose 口径）
-    source/visual/     16:9 工程
+  source/           A4 工程
     internal/coverage.json   要求 → 卡片/块/页码
     internal/evidence.json   块 → 证据页/区域/项目证据/可用性
     internal/gaps.json       缺口（req_id、主题、缺什么、建议下一步）
     internal/conflicts.json  内部冲突表（矛盾详图两来源、卡片冲突、项目冲突）
     internal/pending.json    待核参数（受影响块、所需依据类型）
 
-不修改 ``book_contracts``/``book_cards``/``package``/``album``/``compose``
+不修改 ``book_contracts``/``book_cards``/``package``/``workspace``/``compose``
 既有语义，只复用其函数。
 """
 
@@ -46,8 +45,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from ..resources import resource_root
-from ..typesetting.album import render_main_typ, render_page_typ, slugify
-from .album import load_module_workspace
+from .workspace import slugify
+from .workspace import load_module_workspace
 from .book_cards import reusable_blockers, validate_card
 from .modules import (
     ModuleDistillError,
@@ -66,7 +65,7 @@ from .package import (
     validate_release,
 )
 
-MODES = ("document", "visual", "both")
+MODES = ("document",)
 # 私有包随包资产后缀白名单（可执行类一律拒绝，另见 package 的执行类名单）。
 ALLOWED_ASSET_SUFFIXES = frozenset(
     {".svg", ".png", ".jpg", ".jpeg", ".webp", ".typ", ".md", ".txt", ".json", ".csv"}
@@ -629,7 +628,7 @@ def load_cards_from_source(source, *, expected_kind: str | None = None) -> dict:
         raise BookSkillError(exc.code, str(exc), exc.details) from exc
     try:
         loaded = load_module_workspace(release_dir)
-    except Exception as exc:  # AlbumError 等：包已通过 validate 时不应至此
+    except Exception as exc:  # WorkspaceError 等：包已通过 validate 时不应至此
         raise BookSkillError("package_invalid", f"包内模块不可读: {exc}", {}) from exc
     available = set(rebuilt.get("available_module_ids") or [])
     cards = [
@@ -786,12 +785,11 @@ def plan_book_skill(
     ) or {"bright": "bright", "anonymous": "anonymous"}.get(bid_mode_raw.lower())
     if bid_mode is None:
         raise BookSkillError("bid_mode_invalid", f"未知明暗标 bid_mode: {bid_mode_raw!r}", {"bid_mode": bid_mode_raw})
-    mode_raw = str(_first(data, "mode", "modes", "模式") or "both").strip()
-    mode_alias = {"document": "document", "文字型": "document", "visual": "visual", "图册型": "visual",
-                  "图片型": "visual", "both": "both", "双模式": "both"}
+    mode_raw = str(_first(data, "mode", "modes", "模式") or "document").strip()
+    mode_alias = {"document": "document", "文字型": "document"}
     mode = mode_alias.get(mode_raw) or mode_alias.get(mode_raw.lower())
     if mode is None:
-        raise BookSkillError("mode_invalid", f"未知模式 mode: {mode_raw!r}（支持 document/visual/both）", {"mode": mode_raw})
+        raise BookSkillError("mode_invalid", f"未知模式 mode: {mode_raw!r}（支持 document）", {"mode": mode_raw})
 
     facts: dict = {}
     facts.update(copy.deepcopy(dict(_first(data, "parameters", "facts", "project_facts", "项目事实") or {})))
@@ -1095,7 +1093,7 @@ def plan_book_skill(
         "request": {"tender": tender, "mode": mode, "requirements": requirements},
         "tender": tender,
         "mode": mode,
-        "modes": ["document", "visual"] if mode == "both" else [mode],
+        "modes": [mode],
         "source_info": loaded.get("source_info") or {},
         "requirements": req_coverage,
         "delivered_by_req": delivered_by_req,
@@ -1301,164 +1299,6 @@ def _render_document_files(plan: dict) -> dict[str, str | bytes]:
     return files
 
 
-def _visual_pages_and_assets(plan: dict) -> tuple[list[dict], dict[str, str]]:
-    tender = plan["tender"]
-    title = tender["title"] or "技术标"
-    meta_parts = ["合成示例"] if tender.get("synthetic") else []
-    if tender["date"]:
-        meta_parts.append(tender["date"])
-    pages: list[dict] = [
-        {
-            "page_id": "cover",
-            "kind": "cover",
-            "component": "tb-cover",
-            "title": title,
-            "kicker": "技术标",
-            "subtitle": tender.get("subtitle") or "",
-            "meta": " · ".join(meta_parts),
-        },
-        {"page_id": "toc", "kind": "toc", "component": "tb-toc-page", "title": "内容目录", "kicker": "目录"},
-    ]
-    assets: dict[str, str] = {}
-    counter = 2
-    for cov in plan["requirements"]:
-        delivered = plan["delivered_by_req"].get(cov["req_id"]) or []
-        req_norm = next(r for r in plan["request"]["requirements"] if r["req_id"] == cov["req_id"])
-        slug = slugify(cov["req_id"])
-        if not delivered:
-            needed_parts: list[str] = []
-            for gap in plan["gaps"]:
-                if gap.get("req_id") == cov["req_id"]:
-                    needed_parts.extend(gap.get("needed_materials") or [])
-            if not needed_parts:
-                needed_parts = ["补齐适用卡片与参数依据"]
-            gap_items = [
-                f"{cov['req_id']}（{cov['theme']}）：未形成可复用卡片正文，见内部缺口清单；需要："
-                + "；".join(needed_parts)
-            ]
-            counter += 1
-            pages.append(
-                {
-                    "page_id": f"{slug}-gap",
-                    "kind": "checklist",
-                    "component": "tb-checklist",
-                    "title": cov["theme"],
-                    "kicker": "缺口说明",
-                    "items": gap_items,
-                    "block_ids": [],
-                    "module_id": "",
-                    "note": "本页为缺口说明（非卡片正文）；补齐资料后重跑调用生成实质内容。",
-                }
-            )
-            continue
-        counter += 1
-        pages.append(
-            {
-                "page_id": f"{slug}-section",
-                "kind": "section",
-                "component": "tb-section-divider",
-                "title": cov["theme"],
-                "kicker": "章节",
-                "subtitle": f"对应要求：{cov['req_id']}",
-            }
-        )
-        process_chunks = [delivered[i : i + 5] for i in range(0, len(delivered), 5)]
-        for chunk_index, chunk in enumerate(process_chunks):
-            counter += 1
-            process_id = f"{slug}-process" if chunk_index == 0 else f"{slug}-process-{chunk_index + 1:02d}"
-            pages.append(
-                {
-                    "page_id": process_id,
-                    "kind": "process",
-                    "component": "tb-process",
-                    "title": f"{cov['theme']}工序拆解" if chunk_index == 0 else f"{cov['theme']}工序拆解（续）",
-                    "kicker": "工序拆解",
-                    "steps": [_step_label(b["text"]) for b in chunk],
-                    "block_ids": [b["qualified_id"] for b in chunk],
-                    "module_id": chunk[0]["capability_id"] if chunk else "",
-                    "note": "步骤标签由同一绑定正文提取；完整正文见检查清单页（不重写）。",
-                }
-            )
-        # 原创节点示意大图页（同块 ID，缺尺寸标注非施工详图）。
-        asset_name = f"assets/{slug}-node-schematic.svg"
-        assets[asset_name] = build_node_schematic_svg(req_norm, delivered)
-        # 图题保持可同页（完整块/证据映射在 internal/evidence.json，块号亦见页首注释）。
-        caption = (
-            f"图 {cov['req_id']}　原创节点示意（非施工详图，尺寸待图纸核定）；"
-            f"共 {len(delivered)} 块，块号与证据页见内部证据表；离线定位未回看原页。"
-        )
-        counter += 1
-        pages.append(
-            {
-                "page_id": f"{slug}-schematic",
-                "kind": "bigimage",
-                "component": "tb-bigimage",
-                "title": "节点示意（非施工详图）",
-                "kicker": "原创示意",
-                "asset": asset_name,
-                "caption": caption,
-                "figure_id": f"FIG-{slug.upper()}",
-                "block_ids": [b["qualified_id"] for b in delivered],
-            }
-        )
-        chunks = [delivered[i : i + _VISUAL_ITEMS_PER_PAGE] for i in range(0, len(delivered), _VISUAL_ITEMS_PER_PAGE)]
-        for chunk_index, chunk in enumerate(chunks):
-            counter += 1
-            page_id = f"{slug}-checklist-{chunk_index + 1:02d}" if chunk_index else f"{slug}-checklist"
-            pages.append(
-                {
-                    "page_id": page_id,
-                    "kind": "checklist",
-                    "component": "tb-checklist",
-                    "title": cov["theme"] if chunk_index == 0 else f"{cov['theme']}（续）",
-                    "kicker": "检查清单",
-                    "items": [b["text"] for b in chunk],
-                    "block_ids": [b["qualified_id"] for b in chunk],
-                    "module_id": chunk[0]["capability_id"] if chunk else "",
-                    "note": "条目为与文字型同一绑定正文（不重写）；图例见节点示意页。",
-                }
-            )
-    for index, page in enumerate(pages, 1):
-        page["file"] = f"{index:02d}-{slugify(page['page_id'])}.typ"
-        page["expected_pdf_page"] = index
-    toc = next(p for p in pages if p["kind"] == "toc")
-    toc["toc_entries"] = [(str(p["title"]), str(p["page_id"])) for p in pages if p["kind"] != "toc"]
-    return pages, assets
-
-
-def _render_visual_files(plan: dict) -> tuple[dict[str, str | bytes], list[dict]]:
-    pages, assets = _visual_pages_and_assets(plan)
-    plan["_visual_pages"] = pages
-    files: dict[str, str | bytes] = {
-        "main.typ": render_main_typ(pages),
-        "README.md": (
-            f"# 图册型工程（{plan['tender']['title']}，S31 书籍卡片调用）\n\n"
-            "由 `distill.book_skill` 与文字型共用同一选材与绑定正文生成；整份复制到仓库外后执行 `typst compile main.typ`。\n"
-            "- 节点图为原创示意（非施工详图）；证据定位/离线状态见图注与 internal/evidence.json。\n"
-        ),
-    }
-    for page in pages:
-        page_text = render_page_typ(page)
-        if page.get("block_ids"):
-            first_nl = page_text.find("\n")
-            marker = f"// 内容块：{'、'.join(page['block_ids'])}\n"
-            page_text = page_text[: first_nl + 1] + marker + page_text[first_nl + 1 :] if first_nl >= 0 else marker + page_text
-        files[f"pages/{page['file']}"] = page_text
-    for rel, content in assets.items():
-        files[rel] = content
-    templates_dir = resource_root("templates") / "visual"
-    template_files = {
-        "base.typ": templates_dir / "base.typ",
-        "layouts.typ": templates_dir / "layouts.typ",
-        "theme.typ": templates_dir / "themes" / "engineering.typ",
-    }
-    for name, path in template_files.items():
-        if not path.is_file():
-            raise BookSkillError("template_missing", f"缺少图册模板文件: {name}", {"file": name})
-        files[name] = path.read_bytes()
-    return files, pages
-
-
 def _write_files(root: Path, files: dict[str, str | bytes]) -> None:
     for relative, content in sorted(files.items()):
         target = root / relative
@@ -1487,7 +1327,7 @@ def _public_coverage(plan: dict) -> dict:
         "complete": bool(plan["complete"]),
         "blocked": bool(plan["blocked"]),
         "summary": copy.deepcopy(plan["summary"]),
-        "page_basis": "expected_visual_page_order_not_compiled",
+        "page_basis": "not_compiled",
         "requirements": requirements,
     }
 
@@ -1498,31 +1338,16 @@ def write_book_skill_project(
     *,
     compile_pdf: bool = False,
 ) -> dict:
-    """写出双模式工程与内部表；``compile_pdf`` 时仓内编译并回填实际页码。"""
+    """写出A4 文字版工程与内部表；``compile_pdf`` 时仓内编译并回填实际页码。"""
     root = Path(out_dir).expanduser().resolve()
     mode = plan["mode"]
     source_root = root / "source"
-    visual_pages: list[dict] = []
     if "document" in plan["modes"]:
         doc_files = _render_document_files(plan)
-        doc_root = source_root / "document" if mode == "both" else source_root
+        doc_root = source_root
         _write_files(doc_root, doc_files)
-    if "visual" in plan["modes"]:
-        vis_files, visual_pages = _render_visual_files(plan)
-        vis_root = source_root / "visual" if mode == "both" else source_root
-        _write_files(vis_root, vis_files)
 
     coverage = _public_coverage(plan)
-    if visual_pages:
-        coverage["summary"]["expected_visual_pages"] = len(visual_pages)
-        # 图册预期页回填到要求级（编译后由 backfill 覆盖为实际页）。
-        by_block: dict[str, int] = {}
-        for page in visual_pages:
-            for qualified in page.get("block_ids") or []:
-                by_block.setdefault(str(qualified), int(page["expected_pdf_page"]))
-        for cov in coverage["requirements"]:
-            found = sorted({by_block[b["qualified_id"]] for b in cov.get("blocks") or [] if b["qualified_id"] in by_block})
-            cov.setdefault("pages", {})["visual_expected"] = found
 
     internal = root / "internal"
     internal.mkdir(parents=True, exist_ok=True)
@@ -1590,17 +1415,6 @@ def write_book_skill_project(
         "summary": copy.deepcopy(plan["summary"]),
         "coverage": coverage,
         "bound_blocks": dict(plan["bound_blocks"]),
-        "visual_pages": [
-            {
-                "page_id": p["page_id"],
-                "title": p["title"],
-                "kind": p["kind"],
-                "file": p["file"],
-                "expected_pdf_page": p["expected_pdf_page"],
-                "block_ids": list(p.get("block_ids") or []),
-            }
-            for p in visual_pages
-        ],
     }
 
 

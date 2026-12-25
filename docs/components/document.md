@@ -6,7 +6,7 @@
 
 | 标记 | 含义 |
 |---|---|
-| 原生可用 | 只依赖 Typst 0.15.1 与系统字体即可编译，`tests/test_document_components.py`、`tests/test_visual_regressions.py` 或最小示例有合成编译证据 |
+| 原生可用 | 只依赖 Typst 0.15.1 与系统字体即可编译，`tests/test_document_components.py`、`tests/test_document_regressions.py` 或最小示例有合成编译证据 |
 | 依赖可选工具 | 本身可用，但字体、图片资产或 PDF 几何核验依赖本机可选工具（字体包、`pdftotext -bbox`、pypdf）；缺失时按第 5、6 节处理，不得假称通过 |
 | 计划实现 | 模板/代码尚无此能力（见第 8 节），不得以占位组件冒充 |
 
@@ -103,7 +103,7 @@
 ```
 
 - 字段：`value`。字符串时逐字簇插断点；content 型原样返回。仅行宽不足才断行。
-- 代价：PDF 文本层可能含 U+200B，结构性检查须先归一化再匹配原文；调用方仍应使用连字符分隔的型号写法。`tb-metric-grid` 内部已自动调用。示例：`tests/test_visual_regressions.py` 长 token 用例（`tb-metric-grid` 型号串）。
+- 代价：PDF 文本层可能含 U+200B，结构性检查须先归一化再匹配原文；调用方仍应使用连字符分隔的型号写法。`tb-metric-grid` 内部已自动调用。示例：`tests/test_document_regressions.py` 长 token 用例（`tb-metric-grid` 型号串）。
 
 ## 5. 字体回退与 T04 校准边界
 
@@ -157,7 +157,7 @@ T04 校准（Typst 0.15.1 / Word Office16，`document.py:FONT_TYPOGRAPHY_CALIBRA
 
 ### D04 `tb-risk-table(rows, caption: none)` — 三列表：风险/主要措施/验收要求
 
-列宽 `(auto, 1fr, 1fr)`，调用同 D02。示例：仅 `tests/test_document_components.py`/`test_visual_regressions.py` 合成调用（最小示例未含），无独立示例页。对应页型 PT-04/PT-10（`skills/tenderblueprint/references/authoring/page-types.md`）。
+列宽 `(auto, 1fr, 1fr)`，调用同 D02。示例：仅 `tests/test_document_components.py`/`test_document_regressions.py` 合成调用（最小示例未含），无独立示例页。对应页型 PT-04/PT-10（`skills/tenderblueprint/references/authoring/page-types.md`）。
 
 ### D05 `tb-people-table(rows, caption: none)` — 三列表：岗位/人数/资格要求
 
@@ -225,7 +225,7 @@ T04 校准（Typst 0.15.1 / Word Office16，`document.py:FONT_TYPOGRAPHY_CALIBRA
 #tb-appendix([附录一　计算书], [附录正文……])
 ```
 
-- 先 `pagebreak()` 再一级标题（走 tb-document 标题样式与 `1.1` 编号——注意附录标题仍被编号，附录命名口径须人工确认）。示例：`tests/test_visual_regressions.py` 合成调用（APPENDIXONE 标记）；最小示例未含。故障：文档首个 appendix 前已是目录页分页时多一面空白页，渲染检查须核。
+- 先 `pagebreak()` 再一级标题（走 tb-document 标题样式与 `1.1` 编号——注意附录标题仍被编号，附录命名口径须人工确认）。示例：`tests/test_document_regressions.py` 合成调用（APPENDIXONE 标记）；最小示例未含。故障：文档首个 appendix 前已是目录页分页时多一面空白页，渲染检查须核。
 
 ### D13 `tb-signature-block(rows)` — 三列签字表（单位/岗位/签字日期）
 
@@ -251,7 +251,7 @@ T04 校准（Typst 0.15.1 / Word Office16，`document.py:FONT_TYPOGRAPHY_CALIBRA
 
 - 字段：`image` 位置参数（已构造的 image 内容）；`caption` content 图题（含手工图号）；`width` 约束图块宽度（默认满行宽，图片自带宽度如 62% 时以图片为准，块内居中）；`source` 数据来源/状态小字行（8pt，随题注输出；仅 source 时题行为「来源：#source」）。
 - 约束：整组 `block(breakable: false)` 包裹，放不下当页剩余高度时整组移次页，图与题注、来源**同页不分离**。残余限制：不可断块使后置 `<label>` 无法附加到内部 figure，**不提供 `@label` 自动交叉引用**；图号写进 caption 文本，编号一致性全文检索复核（与 D07 手工编号同口径）。
-- 示例：`02-process.typ`「插图与图题」节图 2-1（`assets/process-flow.svg`，62% 宽）；回归测试图题同页断言；S24 文字型文内引用同一进度图用 `typesetting/album.py:render_document_figure_snippet` 生成本调用（见图册手册）。
+- 示例：`02-process.typ`「插图与图题」节图 2-1（`assets/process-flow.svg`，62% 宽）；回归测试图题同页断言。
 - 故障：图题分离改用裸 `#figure(image(...))` 时可能发生（后置图题跨页）；缺图时 Typst 编译直接报错（无缺图诊断封装，引用存在性由仓外编译测试守住）；宽图满行宽时注意有效分辨率按最终尺寸检查。
 
 ### D17 `tb-formula-block(formula, caption: none)` — 公式居中块

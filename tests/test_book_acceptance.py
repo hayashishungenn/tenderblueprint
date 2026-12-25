@@ -1,4 +1,4 @@
-"""S32 验收运行器测试：K01 计数/状态合计、K04 故障恢复、K06 双模式/回退、
+"""S32 验收运行器测试：K01 计数/状态合计、K04 故障恢复、K06 A4 文字版/回退、
 K07 泄漏反例、K08 祖先检查逻辑（全部合成）；真实项只读冒烟或 pending。
 
 真实配置/清册/OCR 缓存存在时执行只读冒烟（仅断言计数与状态，不写断言
@@ -243,30 +243,26 @@ def test_k05_structural_assertions_pass_but_pending_human():
 
 
 # ---------------------------------------------------------------------------
-# K06 双模式与回退（合成招标 + 仓外编译）
+# K06 A4 文字版与回退（合成招标 + 仓外编译）
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst 才能编译双模式 PDF")
-def test_k06_dual_mode_compile_and_rollback(tmp_path):
+@pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst 才能编译A4 文字版 PDF")
+def test_k06_document_compile_and_rollback(tmp_path):
     result = ra.evaluate_k06(tmp_path / "k06")
     assert result["status"] == "pending_human"  # 机器检查过、人工视觉未签认
     assert "pending_human_visual" in result["codes"]
     check_names = {c["name"] for c in result["checks"]}
     assert "rollback_restores_previous_catalog_and_refs" in check_names
-    assert "four_pdfs_compiled_outside_repo" in check_names
+    assert "two_pdfs_compiled_outside_repo" in check_names
     assert all(c["ok"] for c in result["checks"]), [
         (c["name"], c["code"]) for c in result["checks"] if not c["ok"]
     ]
     pdfs = result["details"]["pdfs"]
-    assert set(pdfs) == {"a-document", "a-visual", "b-document", "b-visual"}
+    assert set(pdfs) == {"a-document", "b-document"}
     for key in ("a-document", "b-document"):
         assert abs(pdfs[key]["width_pt"] - 595.28) <= 2.0
         assert abs(pdfs[key]["height_pt"] - 841.89) <= 2.0
-        assert pdfs[key]["pages"] >= 1 and pdfs[key]["key_text_present"] is True
-    for key in ("a-visual", "b-visual"):
-        assert abs(pdfs[key]["width_pt"] - 960.0) <= 1.0
-        assert abs(pdfs[key]["height_pt"] - 540.0) <= 1.0
         assert pdfs[key]["pages"] >= 1 and pdfs[key]["key_text_present"] is True
 
 

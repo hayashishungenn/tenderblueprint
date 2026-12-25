@@ -1,9 +1,8 @@
 """S22c 最小可复制 Typst 工程测试：仓外复制编译、PDF 结构与路径自包含。
 
-两个示例（examples/template-document-min、examples/template-visual-min）
+A4 最小示例 examples/template-document-min
 复制到仓库外临时目录后，只执行 `typst compile main.typ`：
 - 文档型断言 A4 尺寸、页数下限、目录页码与关键中文文本可检索；
-- 图册型断言 16:9 尺寸、精确页数与目录自动页码与实际页一致；
 - 两套示例的 .typ 引用只允许指向示例目录内的相对路径；
 - 示例内的模板副本须与 templates/ 下对应文件逐字一致（防副本漂移）。
 
@@ -23,7 +22,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOC_EXAMPLE = REPO_ROOT / "examples" / "template-document-min"
-VIS_EXAMPLE = REPO_ROOT / "examples" / "template-visual-min"
 
 DOC_BODY_FONTS = ("SimSun", "Noto Serif SC", "Source Han Serif SC", "DejaVu Serif")
 DOC_HEADING_FONTS = ("SimHei", "Noto Sans SC", "Source Han Sans", "DejaVu Sans")
@@ -132,7 +130,7 @@ def _example_refs(example: Path) -> list[tuple[Path, str]]:
     return refs
 
 
-@pytest.mark.parametrize("example", [DOC_EXAMPLE, VIS_EXAMPLE], ids=["document", "visual"])
+@pytest.mark.parametrize("example", [DOC_EXAMPLE], ids=["document"])
 def test_min_example_refs_stay_inside_example(example: Path) -> None:
     assert (example / "main.typ").is_file()
     assert (example / "README.md").is_file()
@@ -156,12 +154,6 @@ def test_min_example_template_copies_match_repo_templates() -> None:
         (
             DOC_EXAMPLE / "components.typ",
             REPO_ROOT / "templates" / "document" / "components.typ",
-        ),
-        (VIS_EXAMPLE / "base.typ", REPO_ROOT / "templates" / "visual" / "base.typ"),
-        (VIS_EXAMPLE / "layouts.typ", REPO_ROOT / "templates" / "visual" / "layouts.typ"),
-        (
-            VIS_EXAMPLE / "theme.typ",
-            REPO_ROOT / "templates" / "visual" / "themes" / "engineering.typ",
         ),
     ]
     for copy_path, template_path in pairs:
@@ -230,49 +222,3 @@ def test_document_min_compiles_outside_repo(tmp_path) -> None:
     for idx in fig:
         assert "图2-1合成工序流程示意（非施工图）" in _normalized(pages[idx])
         assert "尺寸及做法待核实" in pages[idx]
-
-
-@NEEDS_TYPST_VIS
-def test_visual_min_compiles_outside_repo(tmp_path) -> None:
-    workdir = _copy_example(tmp_path, VIS_EXAMPLE, "vis-min")
-    pdf = _compile_example(workdir)
-    from pypdf import PdfReader
-
-    reader = PdfReader(str(pdf))
-    # 每页一个 tb-visual-page 包装且内容均在一页内：页数须精确等于 7，
-    # 多页即内容溢出或包装错误，少于 7 即页面丢失。
-    assert len(reader.pages) == 7
-    box = reader.pages[0].mediabox
-    assert abs(float(box.width) - 960.0) <= 1.0
-    assert abs(float(box.height) - 540.0) <= 1.0
-
-    pages = _page_texts(pdf)
-    expected_by_page = [
-        ("屋面防水施工图册", "合成图册示例"),
-        ("内容目录",),
-        ("施工部署", "屋面防水工序、参数与检查安排"),
-        ("屋面防水四道工序", "成品保护"),
-        ("合成演示指标", "待核定"),
-        ("参数表（合成演示）", "检查频次"),
-        ("图7-1", "非施工图，尺寸及站位待核实"),
-    ]
-    for index, needles in enumerate(expected_by_page):
-        normalized_page = _normalized(pages[index])
-        for needle in needles:
-            assert _normalized(needle) in normalized_page, (
-                f"图册第 {index + 1} 页未找到关键文本: {needle}"
-            )
-
-    # 目录页（第 2 页）自动页码：封面 1、章节页 3、工序拆解 4、关键指标 5、参数表 6、整页大图 7
-    toc_text = pages[1]
-    for title, page_no in (
-        ("封面", "1"),
-        ("章节页", "3"),
-        ("工序拆解", "4"),
-        ("关键指标", "5"),
-        ("参数表", "6"),
-        ("整页大图", "7"),
-    ):
-        assert _line_ending_with(toc_text, title, page_no), (
-            f"目录页未以页码 {page_no} 收尾条目: {title}"
-        )

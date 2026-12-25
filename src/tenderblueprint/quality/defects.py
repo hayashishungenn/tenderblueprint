@@ -523,7 +523,7 @@ def classify_issues(issues: list[dict]) -> dict[str, list[dict]]:
 def run_machine_prescreen(
     root: Path, pdfs: dict[str, Path], *, generated_at: str
 ) -> dict:
-    """对当前 document/visual PDF 生成 machine-prescreen 报告（不写文件）。
+    """对当前 document PDF 生成 machine-prescreen 报告（不写文件）。
 
     每模式调用 detect_pdf_defects；依赖缺失记 status=unavailable、
     其他 VisualDefectError 记 status=failed，均在条目内明确原因，

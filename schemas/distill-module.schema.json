@@ -5,7 +5,7 @@
   "description": "单模块语义蒸馏模块元数据（S23a，ADR-0045 修订）。正文存同目录 body.md 的 tb:block 块，meta.json 只登记条件、参数、来源匿名映射与状态；参数禁止 default（旧值不得作默认）。关键对象 additionalProperties:false 白名单。本 schema 只供直接校验，暂不注册进 validate 注册表。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["module_id", "version", "status", "topics", "requires", "excludes", "parameters", "blocks", "visual", "review"],
+  "required": ["module_id", "version", "status", "topics", "requires", "excludes", "parameters", "blocks", "review"],
   "properties": {
     "module_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]*$" },
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
@@ -58,15 +58,6 @@
           "locator": { "type": "object" },
           "reason": { "type": "string", "minLength": 1 }
         }
-      }
-    },
-    "visual": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["layout", "blocks"],
-      "properties": {
-        "layout": { "type": "string", "minLength": 1 },
-        "blocks": { "type": "array", "items": { "type": "string" } }
       }
     },
     "review": {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PoC PDF 结构检查：页数、尺寸、字体嵌入、中文文本、图片与表格表头重复。
 
-用法: python examples/poc/verify_pdf.py examples/poc/out/document.pdf examples/poc/out/visual.pdf
+用法: python examples/poc/verify_pdf.py examples/poc/out/document.pdf
 仅用于 PoC 验证，不替代完整交付检查。
 """
 

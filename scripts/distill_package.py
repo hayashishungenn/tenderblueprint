@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("validate", help="校验发布版（或库根经当前指针）")
     p.add_argument("--release", required=True, help="发布目录或私有库根")
 
-    p = sub.add_parser("rebuild", help="仅凭包内 meta/body/visual 离线重建目录与检索索引")
+    p = sub.add_parser("rebuild", help="仅凭包内 meta/body 离线重建目录与检索索引")
     p.add_argument("--release", required=True, help="发布目录或私有库根")
     p.add_argument("--write", action="store_true", help="把重算目录写回 catalog.json 并同步 manifest 哈希")
 

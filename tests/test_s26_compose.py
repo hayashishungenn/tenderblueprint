@@ -1,4 +1,4 @@
-"""S26 按标组稿测试：任意章名/顺序、双模式共用选材绑定、缺口不编造、页码回填。
+"""S26 按标组稿测试：任意章名/顺序、A4 文字版共用选材绑定、缺口不编造、页码回填。
 
 覆盖 ``distill.compose`` 与 ``distill.catalog_coverage``：请求归一与校验、
 条件选材（只用 reusable 非空模块）、互斥 fail-closed、参数绑定 pending、
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tenderblueprint.distill.album import load_module_workspace
+from tenderblueprint.distill.workspace import load_module_workspace
 from tenderblueprint.distill.catalog_coverage import (
     build_catalog_coverage,
     coverage_from_workspace,
@@ -114,7 +114,7 @@ BASE_REQUEST: dict = {
             "topics": ["钢结构"],
         },
     ],
-    "mode": "both",
+    "mode": "document",
 }
 
 
@@ -194,7 +194,7 @@ def test_normalize_aliases_and_duplicate_req_id() -> None:
     req["requirements"][0]["id"] = req["requirements"][0].pop("req_id")
     normalized = normalize_request(req)
     assert normalized["requirements"][0]["req_id"] == "REQ-ROOF"
-    assert normalized["mode"] == "both"
+    assert normalized["mode"] == "document"
 
     dup = _request()
     dup["requirements"][1]["req_id"] = "REQ-ROOF"
@@ -248,7 +248,7 @@ def test_no_chapter_spec_groups_by_requirement() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_document_visual_share_selection_binding_and_block_ids(tmp_path) -> None:
+def test_document_selection_binding_and_block_ids(tmp_path) -> None:
     ws = _workspace()
     req = _request()
     selection = select_modules(ws["modules"], req["conditions"])
@@ -262,26 +262,18 @@ def test_document_visual_share_selection_binding_and_block_ids(tmp_path) -> None
     ]
 
     plan = plan_composition(req, ws["modules"], ws["texts_by_module"])
-    doc_blob = _typ_blob(out / "source" / "document", "chapters")
-    vis_blob = _typ_blob(out / "source" / "visual", "pages")
+    doc_blob = _typ_blob(out / "source", "chapters")
 
     doc_block_ids = set(re.findall(r'#tb-block\("([^"]+)"\)', doc_blob))
-    vis_block_ids = set(re.findall(r"内容块：(.+)", vis_blob))
-    vis_ids: set[str] = set()
-    for chunk in vis_block_ids:
-        vis_ids.update(x.strip() for x in chunk.split("、") if x.strip())
     rendered = {
         b["qualified_id"] for c in plan["chapters"] for b in c["render_blocks"]
     }
     assert doc_block_ids == rendered
-    assert vis_ids == rendered  # 同一 request 两模式输出块 ID 一致
 
-    # 同一绑定正文两模式都以同一转义形态呈现（图册未重写正文）。
     for qualified, text in result["bound_blocks"].items():
         if qualified in rendered:
             escaped = escape_typst_literal(text)
             assert escaped in doc_blob, qualified
-            assert escaped in vis_blob, qualified
 
     cov = _coverage(out)
     assert {b["qualified_id"] for r in cov["requirements"] for b in r["blocks"]} <= rendered | {
@@ -310,10 +302,9 @@ def test_missing_module_gap_no_fabrication_and_mandatory_blocked(tmp_path) -> No
     assert cov["complete"] is False and cov["blocked"] is True
     assert cov["summary"]["mandatory_gap_req_ids"] == ["REQ-STEEL"]
 
-    doc_blob = _typ_blob(out / "source" / "document", "chapters")
-    vis_blob = _typ_blob(out / "source" / "visual", "pages")
+    doc_blob = _typ_blob(out / "source", "chapters")
     # 无模块时不编造钢结构正文，也不生成只有标题的空章节。
-    assert "钢结构安装时" not in doc_blob and "钢结构安装时" not in vis_blob
+    assert "钢结构安装时" not in doc_blob
     assert "\n= 钢结构" not in doc_blob
     steel_chapter = next(c for c in cov["chapters"] if "REQ-STEEL" in c["req_ids"])
     assert steel_chapter["status"] == "gap" and steel_chapter["blocks"] == []
@@ -330,7 +321,7 @@ def test_missing_figure_is_partial_and_blocks_complete(tmp_path) -> None:
     gaps = json.loads((out / "internal" / "gaps.json").read_text(encoding="utf-8"))["gaps"]
     fig_gap = next(g for g in gaps if g["req_id"] == "REQ-ROOF")
     assert fig_gap["code"] == "missing_figure" and "屋面节点大样图" in fig_gap["needed_materials"][0]
-    doc_blob = _typ_blob(out / "source" / "document", "chapters")
+    doc_blob = _typ_blob(out / "source", "chapters")
     assert "指定图表待补" in doc_blob and "屋面节点大样图" in doc_blob
 
 
@@ -379,7 +370,7 @@ def test_missing_parameters_pending_no_old_values(tmp_path) -> None:
     assert "REQ-ROOF" in keys["thickness_mm"]["affected_req_ids"]
     assert keys["rainfall_threshold_mm"]["needed_from"] == "standard"
 
-    doc_blob = _typ_blob(out / "source" / "document", "chapters")
+    doc_blob = _typ_blob(out / "source", "chapters")
     assert "【待核：防水层厚度】" in doc_blob
     assert f"{ZONE}屋面防水层采用" in doc_blob
     for old in FORBIDDEN_OLD:
@@ -424,11 +415,6 @@ def test_single_modes_layouts(tmp_path) -> None:
     assert (doc_out / "source" / "main.typ").is_file()
     assert (doc_out / "source" / "chapters").is_dir()
 
-    vis_req = _request(mode="visual")
-    vis_out = tmp_path / "vis-out"
-    compose_modules(vis_req, ws["modules"], ws["texts_by_module"], vis_out)
-    assert (vis_out / "source" / "main.typ").is_file()
-    assert (vis_out / "source" / "pages").is_dir()
 
 
 # ---------------------------------------------------------------------------
@@ -543,13 +529,12 @@ def test_committed_example_matches_regeneration(tmp_path) -> None:
         "internal/gaps.json",
         "internal/catalog-coverage.json",
         "catalog-coverage.md",
-        "source/document/main.typ",
-        "source/visual/main.typ",
+        "source/main.typ",
     ):
         assert (tmp_path / "regen" / rel).read_text(encoding="utf-8") == (
             committed / rel
         ).read_text(encoding="utf-8"), rel
-    chapter_files = sorted((committed / "source" / "document" / "chapters").glob("*.typ"))
+    chapter_files = sorted((committed / "source" / "chapters").glob("*.typ"))
     assert chapter_files
     blob = "\n".join(p.read_text(encoding="utf-8") for p in chapter_files)
     for old in FORBIDDEN_OLD:
@@ -570,9 +555,9 @@ def test_external_compile_and_page_backfill(tmp_path) -> None:
     out = tmp_path / "out"
     _compose_tmp(tmp_path)
     # 仓外复制编译：整份复制到仓库外临时目录，只需 typst 与系统字体。
-    for mode, size in (("document", (595.28, 841.89)), ("visual", (960.0, 540.0))):
+    for mode, size in (("document", (595.28, 841.89)),):
         copied = tmp_path / f"external-{mode}"
-        shutil.copytree(out / "source" / mode, copied)
+        shutil.copytree(out / "source", copied)
         proc = subprocess.run(
             [shutil.which("typst"), "compile", "main.typ"],
             cwd=str(copied),
@@ -591,18 +576,15 @@ def test_external_compile_and_page_backfill(tmp_path) -> None:
         if mode == "document":
             doc_pages = pages
             assert 2 <= doc_pages <= 8
-        else:
-            vis_pages = pages
 
     cov = compile_and_backfill(out)
     assert cov["page_basis"] == "compiled_pdf_backfill"
-    assert cov["summary"]["page_counts"] == {"document": doc_pages, "visual": vis_pages}
+    assert cov["summary"]["page_counts"] == {"document": doc_pages}
     by_req = {r["req_id"]: r for r in cov["requirements"]}
     assert by_req["REQ-ROOF"]["pages"]["document"]
-    assert by_req["REQ-ROOF"]["pages"]["visual"]
-    assert by_req["REQ-STEEL"]["pages"] == {"document": [], "visual": []}
+    assert by_req["REQ-STEEL"]["pages"] == {"document": []}
     # metadata 索引与文本回填一致（document 块锚点真实存在）。
-    meta = index_typst_metadata(out / "source" / "document")
+    meta = index_typst_metadata(out / "source")
     assert meta["blocks"].get("seasonal.rainy/b01")
     assert meta["blocks"].get("roof.waterproof/b01")
 
@@ -619,8 +601,7 @@ def test_chapter_reorder_relocates_pages(tmp_path) -> None:
     roof_first = list(reversed(rain_first))
 
     def trimmed(reqs_chapters):
-        # 图册逐页一页，章节先后必反映在物理页码上（文字型两章可同页起始，不作此断言）。
-        req = _request(mode="visual")
+        req = _request(mode="document")
         req["requirements"] = [r for r in req["requirements"] if r["req_id"] in ("REQ-RAIN", "REQ-ROOF")]
         req["chapters"] = reqs_chapters
         return req
@@ -630,13 +611,15 @@ def test_chapter_reorder_relocates_pages(tmp_path) -> None:
         req = trimmed(chapters)
         out = tmp_path / label
         compose_modules(req, ws["modules"], ws["texts_by_module"], out)
+        second = sorted((out / "source/chapters").glob("*.typ"))[1]
+        second.write_text("#pagebreak(weak: true)\n" + second.read_text(encoding="utf-8"), encoding="utf-8")
         cov = compile_and_backfill(out)
         results[label] = {r["req_id"]: r for r in cov["requirements"]}
 
-    rain_pages_a = results["rain-first"]["REQ-RAIN"]["pages"]["visual"]
-    roof_pages_a = results["rain-first"]["REQ-ROOF"]["pages"]["visual"]
-    rain_pages_b = results["roof-first"]["REQ-RAIN"]["pages"]["visual"]
-    roof_pages_b = results["roof-first"]["REQ-ROOF"]["pages"]["visual"]
+    rain_pages_a = results["rain-first"]["REQ-RAIN"]["pages"]["document"]
+    roof_pages_a = results["rain-first"]["REQ-ROOF"]["pages"]["document"]
+    rain_pages_b = results["roof-first"]["REQ-RAIN"]["pages"]["document"]
+    roof_pages_b = results["roof-first"]["REQ-ROOF"]["pages"]["document"]
     assert rain_pages_a and roof_pages_a and rain_pages_b and roof_pages_b
     # 季节章在前时其页码在前；调换后两者先后互换（页码为实际回填值）。
     assert min(rain_pages_a) < min(roof_pages_a)

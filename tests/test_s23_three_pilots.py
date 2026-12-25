@@ -429,7 +429,7 @@ def test_workspace_diff_and_committed_outputs_sanitized(pilot):
         "quality.defects.rework",
         "seasonal.rainy",
     ):
-        for name in ("meta.json", "body.md", "visual.json"):
+        for name in ("meta.json", "body.md"):
             assert (expected_dir / "modules" / module_id / name).is_file()
         body = (expected_dir / "modules" / module_id / "body.md").read_text(encoding="utf-8")
         assert parse_body_markdown(body) == pilot["result"]["texts_by_module"][module_id]

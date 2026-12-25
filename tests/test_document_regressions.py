@@ -1,8 +1,7 @@
 """T07/A07 可复核视觉与长文本回归（结构性检查，非人工视觉签认）。
 
 覆盖范围：
-- 文字型 20 组件（templates/document/components.typ）与图片型 30 版式
-  （templates/visual/layouts.typ）、5 套主题；
+- 文字型 20 组件（templates/document/components.typ）；
 - 内容类别：普通内容、超长中文、连字符英文型号与不可断长 token、
   空值/零值/极值、缺图（Markdown 相对路径缺图、Typst 引用缺图、
   视觉版式无图占位）、缺字体（显式报告，不静默通过）、窄幅 A4、
@@ -34,7 +33,6 @@ import pytest
 
 from tenderblueprint.resources import resource_root
 from tenderblueprint.typesetting.document import DocumentBuildError, build_document
-from tenderblueprint.typesetting.visual import build_visual
 from tenderblueprint.workflow.state import init_project
 
 pytestmark = pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
@@ -74,7 +72,6 @@ RENDER_SCALE = RENDER_DPI / 72.0
 ZWSP = "\u200b"
 A4_PORTRAIT_PT = (595.28, 841.89)
 A4_LANDSCAPE_PT = (841.89, 595.28)
-VISUAL_PT = (960.0, 540.0)
 SIZE_TOL_PT = 1.5
 
 LONG_CN = "施工部署应结合现场条件分区分段组织，严格落实三检制与旁站值守，确保各工序衔接有序。"
@@ -89,26 +86,6 @@ DOCUMENT_COMPONENTS = {
     "tb-image-triplet", "tb-formula-block", "tb-toc",
     "tb-attachment-index", "tb-revision-table",
 }
-
-VISUAL_LAYOUTS = {
-    "tb-cover", "tb-kpi", "tb-image-text", "tb-process", "tb-compare",
-    "tb-table-page", "tb-timeline", "tb-grid-2x2", "tb-image-gallery",
-    "tb-big-number", "tb-checklist", "tb-org", "tb-section-divider",
-    "tb-quote", "tb-columns", "tb-definition-table", "tb-status-board",
-    "tb-gantt-strip", "tb-toc-page", "tb-contact-sheet", "tb-arrow-flow",
-    "tb-metric-bar", "tb-party-list", "tb-warning-box", "tb-two-images",
-    "tb-wide-table", "tb-checklist-grid", "tb-pyramid", "tb-cycle",
-    "tb-summary-page", "tb-review-question",
-}
-
-THEME_ACCENTS = {
-    "engineering": "#E8A33D",
-    "blue": "#2F6FB0",
-    "green": "#3D8B55",
-    "warm": "#C25B3A",
-    "anonymous": "#333333",
-}
-
 
 def _norm(text: str) -> str:
     """归一化：去掉空白与零宽断行点后比对（模板可能插入 U+200B）。"""
@@ -308,30 +285,9 @@ def _make_document_project(base: Path, chapters: list[str], config: dict) -> Pat
     return base
 
 
-def _make_visual_project(base: Path, pages: list[str], config: dict) -> Path:
-    init_project(base, name="回归测试")
-    (base / "pages").mkdir(exist_ok=True)
-    for i, text in enumerate(pages, 1):
-        (base / "pages" / f"{i:02d}.typ").write_text(text, encoding="utf-8")
-    cfg = {"title": "回归测试图册", "theme": "green"}
-    cfg.update(config)
-    cfg["pages"] = [
-        {"id": str(i), "title": f"第{i}页", "path": f"pages/{i:02d}.typ"}
-        for i in range(1, len(pages) + 1)
-    ]
-    _write_json(base / "data" / "visual_config.json", cfg)
-    return base
-
-
-def test_component_and_layout_inventory() -> None:
-    """20 组件 / 30 版式清单与模板定义一一对应（计数不靠空模板凑数）。"""
+def test_document_component_inventory() -> None:
     doc_lets = set(re.findall(r"#let (tb-[a-z0-9-]+)\(", (resource_root("templates") / "document" / "components.typ").read_text(encoding="utf-8")))
     assert DOCUMENT_COMPONENTS <= doc_lets, f"组件缺失: {sorted(DOCUMENT_COMPONENTS - doc_lets)}"
-    vis_lets = set(re.findall(r"#let (tb-[a-z0-9-]+)\(", (resource_root("templates") / "visual" / "layouts.typ").read_text(encoding="utf-8")))
-    assert VISUAL_LAYOUTS <= vis_lets, f"版式缺失: {sorted(VISUAL_LAYOUTS - vis_lets)}"
-    assert set(THEME_ACCENTS) == {
-        p.stem for p in (resource_root("templates") / "visual" / "themes").glob("*.typ")
-    }
 
 
 @NEEDS_SIMSUN_SIMHEI
@@ -500,152 +456,3 @@ def test_document_missing_image_typ_rejected(tmp_path) -> None:
     with pytest.raises(DocumentBuildError) as exc:
         build_document(project)
     assert exc.value.code == "pdf_build_failed"
-
-
-def _visual_pages() -> tuple[list[str], list[list[str]], tuple[int, ...]]:
-    """30 版式各一页：长文本/型号/空值极值/真实 PNG/无图占位分布其中。"""
-    long3 = LONG_CN * 3
-    long4 = LONG_CN * 4
-    long6 = LONG_CN * 6
-    img = '#image("../assets/plan.png", width: 100%)'
-    pages = [
-        f'#import "../layouts.typ": *\n#tb-cover("01 / 封面", "__MODEL__机电安装工程技术标", "__LONG2__", "合成示例META")',
-        '#import "../layouts.typ": *\n#tb-kpi([02 / 指标], [关键指标], (("__TOKEN__", "超长不可断型号"), ("__MODEL__", "连字符型号"), ("0", "零值指标"), ("999,999", "极值计数")))',
-        f'#import "../layouts.typ": *\n#tb-image-text([03 / 图文], [施工部署], [__LONG6__尾部标记QZTAIL99。])',
-        '#import "../layouts.typ": *\n#tb-process([04 / 工序], [主工序], ([预留预埋与套管安装定位复核], [主干管安装与阀门调试], [调试验收]))',
-        f'#import "../layouts.typ": *\n#tb-compare([05 / 对比], [方案对比], [方案甲], [__LONG3__], [方案乙], [__LONG2__])',
-        '#import "../layouts.typ": *\n#tb-table-page([06 / 参数], [主要参数], ([参数], [数值]), (([设备型号], [__MODEL__]), ([极值], [999,999,999.99]), ([空值], [])))',
-        f'#import "../layouts.typ": *\n#tb-timeline([07 / 时间线], [阶段节点], (([第1月], [准备], [__LONG2__]), ([第3月], [主干管], [安装])))',
-        f'#import "../layouts.typ": *\n#tb-grid-2x2([08 / 四宫格], [管理要点], (("质量", "__LONG4__"), ("安全", "作业许可"), ("进度", "周计划"), ("资源", "峰值控制")))',
-        f'#import "../layouts.typ": *\n#tb-image-gallery([09 / 三图], [工程图片], ([{img}], [{img}], [{img}]))',
-        '#import "../layouts.typ": *\n#tb-big-number([10 / 数字], [关键数字], "__TOKEN__", [超长不可断型号], [说明文字])',
-        f'#import "../layouts.typ": *\n#tb-checklist([11 / 清单], [检查清单], ([临边防护与洞口围护检查], [], [试压记录]))',
-        '#import "../layouts.typ": *\n#tb-org([12 / 组织], [项目组织], [项目经理], ([技术负责人], "__MODEL__", [质量安全]))',
-        '#import "../layouts.typ": *\n#tb-section-divider([13 / 章节], [__MODEL__施工部署], [总体安排])',
-        '#import "../layouts.typ": *\n#tb-quote([14 / 引言], "__LONG3__", [项目技术负责人])',
-        f'#import "../layouts.typ": *\n#tb-columns([15 / 双栏], [部署原则], [分区组织], [__LONG3__], [穿插施工], [__LONG2__机电先行])',
-        '#import "../layouts.typ": *\n#tb-definition-table([16 / 术语], [术语表], (([__MODEL__], [设备型号全称代码]), ([BIM], [建筑信息模型])))',
-        '#import "../layouts.typ": *\n#tb-status-board([17 / 状态], [手续状态], (([施工许可], [], [建设单位]), ([消防审查], [办理中], [建设单位])))',
-        '#import "../layouts.typ": *\n#tb-gantt-strip([18 / 进度], [阶段进度], (([准备], 0, 30), ([末尾条], 380, 40), ([调试], 260, 130), ([零长], 200, 0)))',
-        f'#import "../layouts.typ": *\n#tb-toc-page([19 / 目录], [图册目录], ([__LONG1__], [施工部署], [进度计划]))',
-        f'#import "../layouts.typ": *\n#tb-contact-sheet([20 / 图集], [现场图片], ([{img}], [{img}], [{img}], [{img}], [{img}], [{img}]))',
-        '#import "../layouts.typ": *\n#tb-arrow-flow([21 / 流程], [六步流程], ([申报], [受理], [初审], [复核], [审定], [批复]))',
-        '#import "../layouts.typ": *\n#tb-metric-bar([22 / 指标条], [完成比例], (([预埋], 80, 100), ([满值], 100, 100), ([零值], 0, 100), ([满值], 100, 100)))',
-        f'#import "../layouts.typ": *\n#tb-party-list([23 / 单位], [参建单位], (([建设单位], [1], [__LONG2__]), ([施工单位], [1], [总承包])))',
-        f'#import "../layouts.typ": *\n#tb-warning-box([24 / 提示], [风险提示], [__LONG3__吊装作业需专项方案。])',
-        f'#import "../layouts.typ": *\n#tb-two-images([25 / 双图], [方案对比图], {img[1:]}, {img[1:]}, left_caption: [图一], right_caption: [图二])',
-        '#import "../layouts.typ": *\n#tb-wide-table([26 / 宽表], [设备清单], ([序号], [名称], [规格], [数量]), (([1], [设备一], [__MODEL__], [2]), ([2], [], [B], [3])))',
-        '#import "../layouts.typ": *\n#tb-checklist-grid([27 / 清单格], [检查项], ([临边防护与洞口围护], [漏保], [], [试压]))',
-        '#import "../layouts.typ": *\n#tb-pyramid([28 / 层级], [管理层级], ([决策层], [__MODEL__管理层], [执行层]))',
-        '#import "../layouts.typ": *\n#tb-cycle([29 / 循环], [质量循环], ([计划], [执行], [检查], [改进]), cycle-note: [循环推进：计划→执行→检查→改进（本页步骤闭环口径）])',
-        f'#import "../layouts.typ": *\n#tb-summary-page([30 / 总结], [关键结论], ([__LONG1__], [工期可控], [安全受控]))',
-    ]
-    needles = [
-        [MODEL, "机电安装工程"], [TOKEN, MODEL], ["QZTAIL99"], ["预留预埋与套管"],
-        ["方案甲", "方案乙"], [MODEL, "999,999"], ["阶段节点"],
-        ["管理要点", "质量"], ["工程图片"], [TOKEN], ["检查清单"],
-        [MODEL], [MODEL], ["施工部署"], ["部署原则"], [MODEL],
-        ["手续状态"], ["末尾条", "零长"], ["图册目录"], ["现场图片"],
-        ["申报", "批复"], ["满值"], ["参建单位"], ["风险提示"],
-        ["方案对比图"], [MODEL], ["检查项"], [MODEL], ["质量循环"], ["关键结论"],
-    ]
-    rendered = [
-        p.replace("__MODEL__", MODEL)
-        .replace("__TOKEN__", TOKEN)
-        .replace("__LONG1__", LONG_CN)
-        .replace("__LONG2__", LONG_CN * 2)
-        .replace("__LONG3__", long3)
-        .replace("__LONG4__", long4)
-        .replace("__LONG6__", long6)
-        for p in pages
-    ]
-    return rendered, needles, (1, 13)
-
-
-def test_visual_all_layouts_long_and_extreme(tmp_path) -> None:
-    """30 版式逐页：长文本/型号/空值极值/真实图片/无图占位，固定 DPI 结构检查。"""
-    pages, needles, edge_exempt = _visual_pages()
-    assert len(pages) == 30
-    project = _make_visual_project(tmp_path, pages, {"theme": "green", "max_pages": 30})
-    _write_png(project / "assets" / "plan.png")
-    report = build_visual(project)
-    assert report["pages"] == 30, report["issues"]
-    records = _render_check(
-        project / "build" / "visual" / "main.pdf",
-        expected_pages=30,
-        allowed_sizes_pt=(VISUAL_PT,),
-        edge_exempt_pages=edge_exempt,
-    )
-    for record, page_needles in zip(records, needles, strict=True):
-        for needle in page_needles:
-            assert _norm(needle) in record["norm"], f"第 {record['page']} 页缺文本: {needle}"
-        assert record["norm"], f"第 {record['page']} 页无文本"
-    # 箭头流程（第 21 页）：六步须在同一行内顺序出现（动态列宽回归）
-    arrow_text = records[20]["text"]
-    steps = ["申报", "受理", "初审", "复核", "审定", "批复"]
-    assert any(
-        all(_norm(step) in _norm(segment) for step in steps)
-        and [_norm(segment).index(_norm(step)) for step in steps] == sorted(_norm(segment).index(_norm(step)) for step in steps)
-        for segment in arrow_text.splitlines()
-    ), f"六步流程未单行顺序出现: {arrow_text!r}"
-
-
-def test_visual_themes_and_repeatable_render(tmp_path) -> None:
-    """5 主题各一页构建 + 同主题重复构建逐页渲染结果一致（不比较 PDF 字节）。"""
-    page = '#import "../layouts.typ": *\n#tb-kpi([01 / 指标], [关键指标], (("__TOKEN__", "超长不可断型号"), ("420 天", "工期")))'.replace("__TOKEN__", TOKEN)
-    engineering_records = None
-    for theme, accent in THEME_ACCENTS.items():
-        project = _make_visual_project(tmp_path / theme, [page], {"theme": theme})
-        report = build_visual(project)
-        assert report["theme"] == theme
-        theme_text = (project / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
-        assert accent in theme_text, f"主题 {theme} accent {accent} 未生效"
-        records = _render_check(
-            project / "build" / "visual" / "main.pdf",
-            expected_pages=1,
-            allowed_sizes_pt=(VISUAL_PT,),
-        )
-        assert _norm(TOKEN) in records[0]["norm"]
-        if theme == "engineering":
-            engineering_records = records
-    # 重复构建（独立目录、相同输入与固定 DPI/字体）：页数/文本/像素哈希须一致
-    again = _make_visual_project(tmp_path / "engineering-again", [page], {"theme": "engineering"})
-    build_visual(again)
-    again_records = _render_check(
-        again / "build" / "visual" / "main.pdf",
-        expected_pages=1,
-        allowed_sizes_pt=(VISUAL_PT,),
-    )
-    assert again_records[0]["norm"] == engineering_records[0]["norm"]
-    assert again_records[0]["size_pt"] == engineering_records[0]["size_pt"]
-    assert again_records[0]["png_sha256"] == engineering_records[0]["png_sha256"]
-
-
-def test_visual_missing_font_reported(tmp_path) -> None:
-    """图片型缺字体须显式报告 font_missing 并阻断，不静默回退当作通过。"""
-    page = '#import "../layouts.typ": *\n#tb-kpi([01 / 指标], [关键指标], (("1", "测试"),))'
-    project = _make_visual_project(tmp_path, [page], {"font_family": "T07MissingFontXYZ"})
-    report = build_visual(project)
-    codes = [issue.get("code") for issue in report["issues"]]
-    assert "font_missing" in codes, report["issues"]
-    assert report["blockers"] is True
-
-
-def test_visual_anonymous_theme_no_identity(tmp_path) -> None:
-    """暗标主题页：灰阶主题生效且页面不含投标人 canary 文本。"""
-    canary = "T07CANARY投标人"
-    page = '#import "../layouts.typ": *\n#tb-kpi([01 / 指标], [关键指标], (("420 天", "工期"),))'
-    project = _make_visual_project(
-        tmp_path,
-        [page],
-        {"theme": "anonymous", "bid_mode": "anonymous"},
-    )
-    build_visual(project)
-    records = _render_check(
-        project / "build" / "visual" / "main.pdf",
-        expected_pages=1,
-        allowed_sizes_pt=(VISUAL_PT,),
-    )
-    assert canary not in records[0]["text"]
-    theme_text = (project / "typesetting" / "visual" / "theme.typ").read_text(encoding="utf-8")
-    assert "#333333" in theme_text and "#000000" in theme_text

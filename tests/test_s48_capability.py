@@ -92,10 +92,10 @@ def test_thin_entry_script_parse_route_probe(capfd, monkeypatch):
     spec = importlib.util.spec_from_file_location("s48_entry_under_test", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.main(["parse", "做江苏项目的A4技术标，同时给我一套图册。"]) == 0
+    assert module.main(["parse", "做江苏项目的A4技术标。"]) == 0
     parsed = json.loads(capfd.readouterr().out)
     assert parsed["location"] == "江苏"
-    assert parsed["output_modes"] == ["document", "visual"]
+    assert parsed["output_modes"] == ["document"]
     assert module.main(["route", "只要纯模板"]) == 0
     routed = json.loads(capfd.readouterr().out)
     assert routed["routing"]["route"] == "pure_template"

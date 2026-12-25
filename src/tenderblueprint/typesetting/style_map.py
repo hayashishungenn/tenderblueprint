@@ -1,4 +1,4 @@
-"""历史 DOCX/PPTX 样式 → Typst 配置候选映射。
+"""历史 DOCX 样式 → Typst 配置候选映射。
 
 只做参数映射，不承诺逐页复刻；缺失值给出显式默认。
 
@@ -79,20 +79,3 @@ def map_docx_style(style: dict, name: str = "imported") -> dict:
 
     profile["notes"] = "；".join(notes)
     return profile
-
-
-def map_pptx_style(style: dict, name: str = "imported") -> dict:
-    samples = style.get("font_samples") or []
-    font_family = "Source Han Sans"
-    if samples:
-        font_family = str(samples[0].get("font_size", "")).split("|")[0] or font_family
-    return {
-        "style_profile": name,
-        "theme": "engineering",
-        "width_cm": style.get("slide_width_cm") or 33.867,
-        "height_cm": style.get("slide_height_cm") or 19.05,
-        "font_family": font_family,
-        "font_size_pt": 10,
-        "page_numbering": True,
-        "notes": "由 PPTX 页面与字体样本映射；主题色/母版需人工复核",
-    }

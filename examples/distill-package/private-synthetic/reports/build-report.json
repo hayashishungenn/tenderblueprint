@@ -41,7 +41,7 @@
     "self_contained_no_absolute_paths",
     "no_symlinks_or_junctions",
     "no_external_references",
-    "body_meta_visual_consistency",
+    "body_meta_consistency",
     "module_and_asset_sha256"
   ]
 }

@@ -8,8 +8,8 @@
 不合并、不换算；招标页限（快照）优先于用户偏好，二者分列登记。
 
 输出请求可直接被 distill.compose.normalize_request 接受
-（document/visual/both 三种模式共用同一要求与事实，仅 mode 不同）。
-冲突各产出一条可追溯开放问题：工期口径、屋面材料、图册页限偏好。
+（document 三种模式共用同一要求与事实，仅 mode 不同）。
+冲突各产出一条可追溯开放问题：工期口径、屋面材料、正文页限偏好。
 状态字符串取 contracts（审核状态）与既有 open-question 口径
 （status=open），不另造同义值。
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 from ..contracts import REVIEW_STATUSES, stable_id
 from .snapshot import build_snapshot_from_project, field_value, load_snapshot
 
-_MODES = ("document", "visual", "both")
+_MODES = ("document",)
 _CLASS_TO_CATEGORY = {
     "technical_mandatory": "MAND",
     "disqualifying": "DISQ",
@@ -253,9 +253,9 @@ def detect_open_questions(
                 str(tender_limit), str(pref_limit),
             ),
             "kind": "page_limit_conflict",
-            "topic": "图册限页与用户偏好冲突",
+            "topic": "正文限页与用户偏好冲突",
             "question": (
-                f"招标图册限页为 {tender_limit} 页，用户偏好为 {pref_limit} 页；"
+                f"招标正文限页为 {tender_limit} 页，用户偏好为 {pref_limit} 页；"
                 "请求按招标限页组稿（不得超限），请确认是否按偏好另行处理超限页。"
             ),
             "status": "open",
@@ -306,7 +306,7 @@ def build_composition_request(
     """
     if mode not in _MODES:
         raise CompositionRequestError(
-            "mode_invalid", f"模式无效: {mode!r}（支持 document/visual/both）"
+            "mode_invalid", f"模式无效: {mode!r}（支持 document）"
         )
     facts = dict(facts or {})
     preferences = dict(preferences or {})
@@ -424,8 +424,8 @@ def build_composition_request(
     return request
 
 
-def build_dual_mode_requests(**kwargs) -> dict[str, dict]:
-    """双模式样例：document/visual/both 共用事实与要求，仅 mode 与 id 不同。"""
+def build_document_requests(**kwargs) -> dict[str, dict]:
+    """A4 文字版样例：document 共用事实与要求，仅 mode 与 id 不同。"""
     out: dict[str, dict] = {}
     base_id = str(kwargs.get("request_id") or "")
     for mode in _MODES:
@@ -536,11 +536,11 @@ def build_composition_requests_from_project(
     preferences: dict | None = None,
     source: dict | str | None = None,
 ) -> dict[str, dict]:
-    """由项目快照文件（或现构建）与有效要求报告生成双模式请求。
+    """由项目快照文件（或现构建）与有效要求报告生成A4 文字版请求。
 
     快照缺失时以登记事实现构建但不写文件；facts 显式入参覆盖
     engineering_facts 登记派生值（同名键）。返回
-    {document, visual, both}，每份含 s43.open_questions；
+    {document}，每份含 s43.open_questions；
     三份开放问题一致（模式无关）。
     """
     from .effective import build_effective_report_from_project, load_effective_report
@@ -554,7 +554,7 @@ def build_composition_requests_from_project(
     merged_facts.update(dict(facts or {}))
     if "assertions" not in (facts or {}) and merged_facts.get("assertions"):
         pass  # 登记派生断言保留
-    return build_dual_mode_requests(
+    return build_document_requests(
         snapshot=snapshot,
         effective_reqs=all_reqs,
         facts=merged_facts,
@@ -568,7 +568,7 @@ __all__ = [
     "CompositionRequestError",
     "build_composition_request",
     "build_composition_requests_from_project",
-    "build_dual_mode_requests",
+    "build_document_requests",
     "detect_open_questions",
     "validate_composition_request",
 ]

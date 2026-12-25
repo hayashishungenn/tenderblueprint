@@ -83,16 +83,13 @@ def _assert_case_passed(result: dict) -> None:
 
 @NEEDS_TYPST_DOC
 @NEEDS_TYPST_VIS
-def test_case_a_blind_package_both_modes_external_compile(tmp_path) -> None:
+def test_case_a_blind_package_document_external_compile(tmp_path) -> None:
     result = ra.case_a(tmp_path / "case-a")
     _assert_case_passed(result)
     details = result["details"]
-    # A4 纵向与 16:9 图册尺寸口径（pt）。
     assert abs(details["document"]["width_pt"] - 595.28) < 1.0
     assert abs(details["document"]["height_pt"] - 841.89) < 1.0
-    assert abs(details["visual"]["width_pt"] - 960.0) < 1.0
-    assert abs(details["visual"]["height_pt"] - 540.0) < 1.0
-    assert details["document"]["pages"] >= 2 and details["visual"]["pages"] >= 4
+    assert details["document"]["pages"] >= 2
     assert details["page_counts"]["document"] >= 2
     # 盲验新项目：标题/章序为合成新值，不含 S23 屋面/S26 示例标题。
     assert set(details["selected"]) == {
@@ -114,7 +111,6 @@ def test_case_c_addendum_conflict_manual_preserved(tmp_path) -> None:
     # D12：双方均变化/仅手改保留/补遗删除三类同现（D12）。
     assert {"both_changed_deleted", "manual_only_preserved", "deleted_by_addendum"} <= kinds
     assert result["details"]["doc_patches"] >= 1
-    assert result["details"]["vis_patches"] >= 1
     diff_path = tmp_path / "case-c" / "out-c-v2" / "internal" / "s27-difference.json"
     diff = json.loads(diff_path.read_text(encoding="utf-8"))
     conflict = next(r for r in diff["rows"] if r["qualified_id"] == "basement.seepage.cement/b02")
@@ -176,7 +172,7 @@ def test_d02_missing_params_pending_no_old_values(tmp_path) -> None:
     library = tmp_path / "lib-d02"
     ra._build_package(ws, library)
     out = tmp_path / "out-d02"
-    report = ra._compose_from_package(ra.blind_request("both"), library, out)
+    report = ra._compose_from_package(ra.blind_request("document"), library, out)
     pending = (out / "internal" / "pending.json").read_text(encoding="utf-8")
     pending_doc = json.loads(pending)
     keys = {p["key"] for p in pending_doc["parameters"]}
@@ -238,7 +234,6 @@ def test_d03_rename_offline_and_same_length_content_change(tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# D06 章节调换页码重定位（图册逐页口径，与 test_s26 同法但用盲验语料）
 # ---------------------------------------------------------------------------
 
 
@@ -252,14 +247,16 @@ def test_d06_chapter_swap_relocates_pages(tmp_path) -> None:
     pages_by_variant: dict[str, dict[str, list[int]]] = {}
     for label, order in (("seep-first", ["REQ-SEEP", "REQ-JOINT"]),
                          ("joint-first", ["REQ-JOINT", "REQ-SEEP"])):
-        req = ra.blind_request("visual", include_missing=False)
+        req = ra.blind_request("document", include_missing=False)
         req["requirements"] = [r for r in req["requirements"] if r["req_id"] in order]
         req["chapters"] = [{"title": f"章·{rid}", "req_ids": [rid]} for rid in order]
         out = tmp_path / label
         ra._compose_from_package(req, library, out)
+        second = sorted((out / "source/chapters").glob("*.typ"))[1]
+        second.write_text("#pagebreak(weak: true)\n" + second.read_text(encoding="utf-8"), encoding="utf-8")
         filled = compile_and_backfill(out)
         assert filled["page_basis"] == "compiled_pdf_backfill"
-        pages_by_variant[label] = {r["req_id"]: (r["pages"].get("visual") or [])
+        pages_by_variant[label] = {r["req_id"]: (r["pages"].get("document") or [])
                                    for r in filled["requirements"]}
     first = pages_by_variant["seep-first"]
     second = pages_by_variant["joint-first"]

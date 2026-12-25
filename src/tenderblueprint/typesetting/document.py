@@ -54,7 +54,6 @@ DEFAULTS = {
     "allow_toc": True,
     # S47：自动图表目录与 A3 插页开关（A3 仅招标允许时启用，默认关）。
     "show_figure_index": True,
-    "allow_a3_insert": False,
     "allow_bold": True,
     "header_text": "",
     "page_numbering": "1",
@@ -2053,6 +2052,11 @@ def build_document(
     with ProjectLock(root, purpose="build-document"):
         state = load_state(root)
         config, typography = _load_config(root, DEFAULTS)
+        for chapter in config["chapters"]:
+            if chapter.get("landscape") or any(
+                chapter.get(key, "a4") != "a4" for key in ("paper", "insert_paper")
+            ):
+                raise DocumentBuildError("paper_invalid", "章节只支持 A4 纵向", {"chapter_id": chapter.get("id")})
         if not config.get("date"):
             config["date"] = str(state.get("created_at") or "")[:10]
         out_dir = root / "typesetting" / "document"
@@ -2109,13 +2113,6 @@ def build_document(
             "",
         ]
         for chapter, include in zip(config["chapters"], includes):
-            insert_paper = str(chapter.get("paper") or chapter.get("insert_paper") or "").lower()
-            if insert_paper == "a3" and not bool(config.get("allow_a3_insert")):
-                raise DocumentBuildError(
-                    "a3_insert_not_allowed",
-                    f"章节 {chapter.get('id') or chapter.get('path') or ''} 请求 A3 插页，但招标未允许（allow_a3_insert=false），拒绝启用",
-                    {"chapter_id": chapter.get("id")},
-                )
             main.append(
                 '#metadata((chapter_id: '
                 + json.dumps(str(chapter.get("id") or ""), ensure_ascii=False)
@@ -2123,16 +2120,7 @@ def build_document(
                 + json.dumps(str(chapter.get("title") or ""), ensure_ascii=False)
                 + "))"
             )
-            if insert_paper == "a3":
-                main.append(
-                    '#page(paper: "a3", flipped: '
-                    + str(bool(config.get("landscape"))).lower()
-                    + f", margin: (x: {float(config.get('margin_x_cm') or 2.5)}cm, y: {float(config.get('margin_y_cm') or 2.5)}cm))["
-                )
-                main.append(include)
-                main.append("]")
-            else:
-                main.append(include)
+            main.append(include)
             main.append("")
         main.append("")
         (out_dir / "main.typ").write_text(
@@ -2179,6 +2167,11 @@ def build_document(
             from pypdf import PdfReader
 
             reader = PdfReader(str(pdf_path))
+            from .delivery import non_a4_pages
+
+            invalid = non_a4_pages(reader)
+            if invalid:
+                raise DocumentBuildError("paper_invalid", "成稿含非 A4 页面", {"pages": invalid})
             pages = len(reader.pages)
             box = reader.pages[0].mediabox
             size = [round(float(box.width), 2), round(float(box.height), 2)]
@@ -2485,7 +2478,6 @@ def build_document(
         )
         stage["status"] = "needs_review" if blockers else "in_progress"
         stage["started_at"] = stage.get("started_at") or utc_now()
-        # R2.5.26：按前缀增量替换 visual 产物（先建后建互不覆写）。
         _kept = [
             a for a in stage.get("artifacts", [])
             if not str(a.get("path", "")).startswith("build/document/")

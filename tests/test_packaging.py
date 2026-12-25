@@ -16,8 +16,6 @@ def test_schema_and_template_resources_exist() -> None:
     templates = resource_root("templates")
     assert (templates / "document" / "base.typ").is_file()
     assert (templates / "document" / "profiles" / "traditional.json").is_file()
-    assert (templates / "visual" / "base.typ").is_file()
-    assert (templates / "visual" / "themes" / "engineering.typ").is_file()
 
 
 def test_wheel_force_includes_runtime_resources() -> None:

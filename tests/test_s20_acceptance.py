@@ -1,13 +1,13 @@
 """S20 独立样本验证与反例（三套合成案例金标准追溯/一致性/失效/隐私/交付）。
 
 覆盖任务书 S20 验收表：
-- 追溯：金标准强制项、否决项、评分项逐条匹配正文/图册/矩阵，缺项显式列示；
+- 追溯：金标准强制项、否决项、评分项逐条匹配正文/矩阵，缺项显式列示；
 - 一致性：分值、数量、工期、分区、资源、交接逐项比对，故意注入错误须定位字段与页；
 - 失效：补遗变更、证据驳回、来源删除、PDF 改动后旧结论哈希失效并重生成报告；
 - 隐私：暗标测试标识植入正文/页眉页脚/附件名/元数据/文件名，图片文字列待审；
 - 交付：草稿哈希清单可复核，缺签认正式导出 fail-closed 且原交付目录保持完整。
 
-全部合成、脱敏数据；12 份草稿由现有 Typst 管线（run_content_slice）生成。
+全部合成、脱敏数据；6 份草稿由现有 Typst 管线（run_content_slice）生成。
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ NEEDS_BUILD = pytest.mark.skipif(
     shutil.which("typst") is None
     or (shutil.which("pdftotext") is None and importlib.util.find_spec("pdfplumber") is None)
     or not (_typst_has_font("SimSun") and _typst_has_font("SimHei")),
-    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底(S60.1)与 SimSun/SimHei 做真实双模式构建",
+    reason="需要 typst、pdftotext -bbox 或 pdfplumber 兜底(S60.1)与 SimSun/SimHei 做真实A4 文字版构建",
 )
 
 
@@ -192,12 +192,6 @@ def _trace_failures(project: Path, case: str, golden: dict, variant: str) -> lis
         failures.append(message)
 
     chapters = _chapter_files(project)
-    pages_dir = project / "pages"
-    vis_text = (
-        "\n".join(p.read_text(encoding="utf-8") for p in sorted(pages_dir.glob("*.typ")))
-        if pages_dir.is_dir()
-        else ""
-    )
     doc_text = "\n".join(text for _rel, text in chapters.values())
     blocks = _items(_read_json(project / "data" / "content_blocks.json"))
     block_chapter = {str(b.get("block_id")): str(b.get("chapter") or "") for b in blocks}
@@ -211,7 +205,7 @@ def _trace_failures(project: Path, case: str, golden: dict, variant: str) -> lis
             bid for bid, ch in block_chapter.items() if ch in set(chapter_ids)
         )
 
-    # 分区一致性：金标准分区与物化输入逐项一致，且正文第1章/图册须出现分区名。
+    # 分区一致性：金标准分区与物化输入逐项一致，且正文第1章须出现分区名。
     flow_input = _read_json(project / "data" / "flow-input.json")
     actual_segments = [
         {"segment_id": s.get("segment_id"), "name": s.get("name")}
@@ -230,11 +224,6 @@ def _trace_failures(project: Path, case: str, golden: dict, variant: str) -> lis
             fail(
                 f"segment[{seg['segment_id']}] field=name expected={seg['name']!r} "
                 f"location={ch1_rel} block_pages={ch1_pages}"
-            )
-        if seg["name"] not in vis_text:
-            fail(
-                f"segment[{seg['segment_id']}] field=name expected={seg['name']!r} "
-                "location=pages/*.typ"
             )
 
     # 数值一致性（基线金标准）：完成日/工期/峰值/人日与编译结果一致。
@@ -255,7 +244,7 @@ def _trace_failures(project: Path, case: str, golden: dict, variant: str) -> lis
                     f"consistency.{field} field={field} expected={expected[field]} "
                     f"actual={actual} location=plans/flow.json|plans/labor.json"
                 )
-    for label, text in (("正文", doc_text), ("图册", vis_text)):
+    for label, text in (("正文", doc_text),):
         for field in ("finish_date", "deadline_date", "labor_peak_date"):
             value = kn.get(field)
             if value and str(value) not in text:
@@ -390,7 +379,7 @@ def _trace_failures(project: Path, case: str, golden: dict, variant: str) -> lis
                 f"{sid} field=pdf_pages expected={expected_pages} actual={row.get('pdf_pages')} "
                 "location=analysis/response-matrix.json"
             )
-        for label, text in (("正文", doc_text), ("图册", vis_text)):
+        for label, text in (("正文", doc_text),):
             if str(brief_item["name"]) not in text:
                 fail(f"{sid} field=name value={brief_item['name']} location={label}")
             needle = f"{module.fmt_num(brief_item['weight'])} 分"
@@ -690,12 +679,12 @@ def test_s20_evidence_rejection_and_source_deletion_invalidate(tmp_path) -> None
 
 
 # ---------------------------------------------------------------------------
-# 双模式构建：12 份草稿与金标准追溯（真实 Typst）
+# A4 文字版构建：6 份草稿与金标准追溯（真实 Typst）
 # ---------------------------------------------------------------------------
 
 
 @NEEDS_BUILD
-def test_s20_twelve_drafts_traceability_and_draft_hashes(tmp_path) -> None:
+def test_s20_six_drafts_traceability_and_draft_hashes(tmp_path) -> None:
     from tenderblueprint.requirements.matrix import build_response_matrix
 
     module = _load_script()
@@ -710,21 +699,19 @@ def test_s20_twelve_drafts_traceability_and_draft_hashes(tmp_path) -> None:
             project = Path(summary["project"])
             assert summary["synthetic"] is True and summary["draft"] is True
             assert summary["bid_mode"] == golden["bid_mode_expected"], (case, variant)
-            for config_name in ("document_config.json", "visual_config.json"):
+            for config_name in ("document_config.json",):
                 config = _read_json(project / "data" / config_name)
                 assert config["bid_mode"] == golden["bid_mode_expected"], (case, variant, config_name)
             doc_pages = summary["document"]["pages"]
-            vis_pages = summary["visual"]["pages"]
             assert 12 <= doc_pages <= 20, (case, variant, doc_pages)
-            assert 10 <= vis_pages <= 14, (case, variant, vis_pages)
-            assert vis_pages == 12, (case, variant, vis_pages)
             assert [s["exit"] for s in summary["pipeline"]["steps"]] == [0, 0, 0, 0]
             assert summary["pipeline"]["draft"] is True
             for file_info in summary["pipeline"]["files"]:
                 delivered = project / "deliverables" / "draft" / file_info["output"]
                 assert delivered.is_file(), delivered
                 assert _sha256(delivered) == file_info["sha256"], file_info
-                expected_pages = doc_pages if file_info["kind"] == "document" else vis_pages
+                assert file_info["kind"] == "document"
+                expected_pages = doc_pages
                 assert file_info["pages"] == expected_pages, file_info
             # 金标准追溯：登记强制/否决项后重建矩阵，逐条须无失败。
             _seed_golden_trace(project, case, golden)
@@ -911,7 +898,7 @@ def test_s20_anonymous_case_bid_mode_enforced(tmp_path) -> None:
     )
     project = Path(summary["project"])
     assert summary["bid_mode"] == "anonymous"
-    for config_name in ("document_config.json", "visual_config.json"):
+    for config_name in ("document_config.json",):
         assert _read_json(project / "data" / config_name)["bid_mode"] == "anonymous"
     # 缺失 bid_mode 须 fail-closed（正式导出入口），不得默认明标放行。
     from tenderblueprint.quality.export import ExportError, export_project
@@ -921,7 +908,7 @@ def test_s20_anonymous_case_bid_mode_enforced(tmp_path) -> None:
     del config["bid_mode"]
     _write_json(config_path, config)
     with pytest.raises(ExportError) as exc:
-        export_project(project, include_visual=True)
+        export_project(project)
     assert exc.value.code == "bid_mode_missing"
 
 
@@ -961,7 +948,7 @@ def test_s20_delivery_draft_hash_formal_failclosed_and_pdf_change(tmp_path) -> N
     before = _snapshot_tree(public)
 
     with pytest.raises(ExportError):
-        export_project(project, include_visual=True)
+        export_project(project)
     assert _snapshot_tree(public) == before
     assert not list((project / "deliverables").glob(".public-staging-*"))
 

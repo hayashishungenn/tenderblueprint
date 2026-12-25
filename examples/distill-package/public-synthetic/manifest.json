@@ -14,51 +14,44 @@
     "finish.protection": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "97e837e763e949f18515936950e102077040a9e388cf42de73f4f4a691c8a482",
-      "body_sha256": "ad055edb3e8a6e34f063a39fd3bb05b64d275c909a39dfe98c1b929aad95e935",
-      "visual_sha256": "56f81b49b41ee941166f9807d8fc6e4f9fcc3ea3abb6cb2ac98fb813aa7ebc14"
+      "meta_sha256": "27bc2ecad75b54ec8474f39c1dd47ad16398383669a3896802aa56afaddd5d7f",
+      "body_sha256": "ad055edb3e8a6e34f063a39fd3bb05b64d275c909a39dfe98c1b929aad95e935"
     },
     "quality.defects": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "f934e8e4b332a40656150b641cc533532ca02d9869802d21aa179928ec93298d",
-      "body_sha256": "47d8fd40a3f32f3bfb58f80ce67da596c5e87335f9557ef0d984e84e733accee",
-      "visual_sha256": "2ef75208bc49190f43ef17a8dd8e48865b33296453b12864e6ca793bb10270f2"
+      "meta_sha256": "cc3bce8637332f57ea1930298d1813d04629793d19b5b0b003aa0e5bb9c8bb3a",
+      "body_sha256": "47d8fd40a3f32f3bfb58f80ce67da596c5e87335f9557ef0d984e84e733accee"
     },
     "quality.defects.local": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "2d2978ae68df215aca4f637b5cf29be29d4eec550791d53766e2b98b58877054",
-      "body_sha256": "da6040b2683f2b397624fefd2c34ac207348d25667982937e4f30c7f999cdb72",
-      "visual_sha256": "c09ab1789937d793870e5b11666c2b0191e5a45a674168f3ae0cb008cb618c65"
+      "meta_sha256": "c5e81dcab814bfd9a29e29476f24604f2275551d40f05b68821691bb3cf05a9b",
+      "body_sha256": "da6040b2683f2b397624fefd2c34ac207348d25667982937e4f30c7f999cdb72"
     },
     "quality.defects.rework": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "d84bd3048a76466fe7c1201f28156c7b716ecdc132b6cf79e3e7219ce8d5705d",
-      "body_sha256": "ef25c1112911fe70a3a97c47feb3305ef7fea866e65766c192f384a4c3c83fcb",
-      "visual_sha256": "35d10b7a50cb9098586dd3b7cdca5fc3f82bae3dc650b8fb6d3d65c7b080ec80"
+      "meta_sha256": "9d355e994d03669f110f29d5826153856e5acec128ceedb095128e6be34e139a",
+      "body_sha256": "ef25c1112911fe70a3a97c47feb3305ef7fea866e65766c192f384a4c3c83fcb"
     },
     "roof.waterproof": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "ecbae6239f093847b45183f189d5c4897321d0e985c91db894535db2b3cef7c1",
-      "body_sha256": "4df054035136e31b8fa25d4b5772005bedb6dfc6347d305aaa7f694d269bd757",
-      "visual_sha256": "c028081a43a7c98ac8275260eaa24077bc226bec0185d3970c35e418cbb92469"
+      "meta_sha256": "a5088977055152d50cc19be344e57d064f0544494009259d1e0c4f6b8fb1f4e3",
+      "body_sha256": "4df054035136e31b8fa25d4b5772005bedb6dfc6347d305aaa7f694d269bd757"
     },
     "roof.waterproof.coating": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "462d2b729f1303a5df17f73df29a8058bfe1e283a81da8b40bd88c7992635d0b",
-      "body_sha256": "e15fd779ce5fe14045106df1bdd51e85e16a01073359da222e2cc4ced1a664fb",
-      "visual_sha256": "5ee4a7acef18a8747fa850bc539e11444869dbd110d451c8fcbfe883c6de2e00"
+      "meta_sha256": "e0d2de8c0ac9722206e9c1feaa1763d6f3391f3b4076dc745f221b9b9214e56d",
+      "body_sha256": "e15fd779ce5fe14045106df1bdd51e85e16a01073359da222e2cc4ced1a664fb"
     },
     "seasonal.rainy": {
       "version": "1.0.0",
       "status": "reusable",
-      "meta_sha256": "a6acd5a2898b1babe6c8756059d9c86e65ce0c2a5384b18c74a74234e80096c1",
-      "body_sha256": "3a2de533ca16f82fed0cc13bd74156e0d62bd3e857ca1b4bd5273f3819404956",
-      "visual_sha256": "b7374df6be8230c953f8957b69bcee4387f876770ca377c8c4d46cebdb08eab4"
+      "meta_sha256": "26d99815de05e5c5bbb7859668c685a6e4324ab27c7778cc04eef2e8505ea2b8",
+      "body_sha256": "3a2de533ca16f82fed0cc13bd74156e0d62bd3e857ca1b4bd5273f3819404956"
     }
   },
   "assets": {},

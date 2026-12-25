@@ -34,7 +34,6 @@ PROJECT_DIRS = (
     "plans",
     "assets",
     "typesetting/document",
-    "typesetting/visual",
     "build",
     "review",
     "deliverables/public",

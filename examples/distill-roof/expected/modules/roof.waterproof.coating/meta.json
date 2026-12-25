@@ -53,13 +53,6 @@
       "reason": "C 涂料固化与检查要求随分支保存，与主工法互斥选择"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

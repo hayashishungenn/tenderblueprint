@@ -5,14 +5,14 @@
 ## 用途
 
 - `baseline.json` 是可复现的合成种子：来源、要求、评分项、承诺台账、内容块与反例清单。
-- `scripts/e2e/s107_fusion_acceptance.py` 读该种子，经正常入口（`init` 物化守卫 → `build document/visual` → `analyze/score/review` → `export --draft`）生成同源 A4 与 16:9 草稿，并逐项留痕正反例。
+- `scripts/e2e/s107_fusion_acceptance.py` 读该种子，经正常入口（`init` 物化守卫 → `build document` → `analyze/score/review` → `export --draft`）生成同源 A4 草稿，并逐项留痕正反例。
 
 ## 反例域
 
 | 域 | 正例断言 | 反例断言 |
 |---|---|---|
 | 补遗 | prepare→approve 后有效要求更新、旧矩阵哈希失效 | 未 approve 时下游仍用旧值须被定位 |
-| 章序 | 双模式页序与章节一致、矩阵页码与 block 索引对齐 | 章序错位须被定位 |
+| 章序 | A4 文字版页序与章节一致、矩阵页码与 block 索引对齐 | 章序错位须被定位 |
 | 承诺值 | 承诺数字全部可溯、无冲突残留 | 无来源数字、单位混用、工期矛盾、旧值残留逐项拦截 |
 | 缺材料 | 材料按主体与有效期命中 | 缺件 pending、过期不计合格、串企业须拦截 |
 | 身份泄漏 | 暗标术语未命中 | 术语命中逐项报告且不改原件 |

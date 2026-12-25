@@ -83,7 +83,7 @@ def test_snapshot_complete_and_tender_version_from_sources():
     assert snap["fields"]["baseline_date"]["review_status"] == "verified"
     assert snap["fields"]["tender_version"]["value"] == "v1"
     assert snap["fields"]["page_limit"]["value"] == 30
-    assert snap["fields"]["mode"]["value"] == "both"
+    assert snap["fields"]["mode"]["value"] == "document"
     assert not _errors(validate_snapshot(snap))
 
 

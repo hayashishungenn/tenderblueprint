@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T08 合成暖通基准：物化 benchmark-hvac → plan/draw → 双模式 build → 校验。
+"""T08 合成暖通基准：物化 benchmark-hvac → plan/draw → A4 文字版 build → 校验。
 
 复用 examples/phase5-demo 的共享数据与 SVG 资产（物化时复制，不在基准目录
 重复入库），模板由 build 命令从包内模板注入。正式 export 不在本脚本
@@ -203,33 +203,20 @@ def verify_project(project: Path, final_project: Path | None = None) -> dict:
     )
     doc_report = json.loads(
         (project / "build" / "document" / "report.json").read_text(encoding="utf-8"))
-    vis_report = json.loads(
-        (project / "build" / "visual" / "report.json").read_text(encoding="utf-8"))
     doc_index = json.loads(
         (project / "build" / "document" / "page-index.json").read_text(encoding="utf-8"))
     block_index = json.loads(
         (project / "build" / "document" / "block-page-index.json").read_text(encoding="utf-8"))
-    vis_index = json.loads(
-        (project / "build" / "visual" / "page-index.json").read_text(encoding="utf-8"))
-    vis_config = json.loads(
-        (project / "data" / "visual_config.json").read_text(encoding="utf-8"))
 
     assert doc_report["blockers"] is False, doc_report["issues"]
-    assert vis_report["blockers"] is False, vis_report["issues"]
     assert 12 <= doc_report["pages"] <= 20, doc_report["pages"]
     assert doc_report["page_size_pt"] == [595.28, 841.89], doc_report["page_size_pt"]
-    assert 10 <= vis_report["pages"] <= 15, vis_report["pages"]
-    assert vis_report["pages"] == len(vis_config["pages"]), vis_report["pages"]
-    w, h = vis_report["page_size_pt"]
-    assert abs(w - 960.0) < 1.0 and abs(h - 540.0) < 1.0, vis_report["page_size_pt"]
 
     ch1 = next(e for e in doc_index if e["chapter_id"] == "ch1")
     block1 = next(e for e in block_index if e["block_id"] == "block-1")
     assert ch1["start_page"] is not None, doc_index
     assert block1["page"] == ch1["start_page"], (block_index, doc_index)
     assert 1 <= block1["page"] <= doc_report["pages"]
-    assert [e["pdf_page"] for e in vis_index] == list(range(1, vis_report["pages"] + 1))
-    assert all(e["title_found"] for e in vis_index), vis_index
 
     for name in SHARED_ASSETS:
         svg = project / "assets" / name
@@ -244,10 +231,6 @@ def verify_project(project: Path, final_project: Path | None = None) -> dict:
     for needle in ("暖通空调改造", "21600", "280日历天", "482", "风机盘管186台",
                    "工程概况与改造范围", "合成基准", "冷冻水"):
         assert needle in doc_text, needle
-    vis_text = _normalize(_pdf_text(project / "build" / "visual" / "main.pdf"))
-    for needle in ("暖通空调改造", "21600", "280天", "195天",
-                   "改造范围与专业界面", "现场调查与拆除保护", "合成基准"):
-        assert needle in vis_text, needle
 
     return {
         "project": str(published_project),
@@ -257,15 +240,8 @@ def verify_project(project: Path, final_project: Path | None = None) -> dict:
             "text_chars": doc_report["text_chars"],
             "blockers": doc_report["blockers"],
         },
-        "visual": {
-            "pages": vis_report["pages"],
-            "page_size_pt": vis_report["page_size_pt"],
-            "text_chars": vis_report["text_chars"],
-            "blockers": vis_report["blockers"],
-        },
         "document_page_index": doc_index,
         "block_page_index": block_index,
-        "visual_page_index": vis_index,
         "synthetic": True,
         "formal_export": "not_run（无人工逐页视觉审核，不冒充正式交付）",
     }
@@ -279,7 +255,7 @@ def run(args: list[str]) -> int:
 
 
 def main_entry(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="T08 合成暖通基准物化与双模式构建校验")
+    parser = argparse.ArgumentParser(description="T08 合成暖通基准物化与A4 文字版构建校验")
     parser.add_argument(
         "--dest",
         default=str(ROOT / ".research-cache" / "benchmark-hvac" / "project"),
@@ -303,8 +279,6 @@ def main_entry(argv: list[str] | None = None) -> int:
             code = run(step)
             if code != 0:
                 raise SystemExit(f"步骤失败: {step} exit={code}")
-        from tenderblueprint.typesetting.visual import build_visual
-        build_visual(project)
         summary = verify_project(project, final_project=dest)
         # 摘要发布前按最终目标路径写进暂存，发布后不做字符串改写。
         atomic_write_json(project / "summary.json", summary)

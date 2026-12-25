@@ -178,18 +178,6 @@
       "reason": "历史记录提示原样保留在模块正文，生成 Typst 样稿时按普通文本转义"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02",
-      "b03",
-      "b04",
-      "b05",
-      "b06",
-      "b07"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

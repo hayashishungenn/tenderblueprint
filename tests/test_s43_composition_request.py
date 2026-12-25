@@ -1,4 +1,4 @@
-"""S43 组稿请求测试：事实来源、日历/工作日分列、三冲突各一条、双模式。"""
+"""S43 组稿请求测试：事实来源、日历/工作日分列、三冲突各一条、A4 文字版。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from tenderblueprint.distill.compose import normalize_request
 from tenderblueprint.requirements.composition_request import (
     build_composition_request,
     build_composition_requests_from_project,
-    build_dual_mode_requests,
+    build_document_requests,
     detect_open_questions,
     validate_composition_request,
 )
@@ -97,13 +97,13 @@ def test_no_conflict_no_question_and_generic_duration_question():
     assert questions[0]["fact_refs"]["duration_days"] == 90
 
 
-def test_dual_mode_requests_normalizable_and_facts_separated():
-    requests = build_dual_mode_requests(
+def test_document_requests_normalizable_and_facts_separated():
+    requests = build_document_requests(
         snapshot=_snapshot(), effective_reqs=_gold_records(),
         facts=composition_facts(), preferences={"page_limit": 50},
         synthetic=True,
     )
-    assert set(requests) == {"document", "visual", "both"}
+    assert set(requests) == {"document"}
     expected_ids = {g["req_id"] for g in GOLD if g["req_id"] != "req-personnel"}
     for mode, request in requests.items():
         normalized = normalize_request(request)
@@ -124,9 +124,6 @@ def test_dual_mode_requests_normalizable_and_facts_separated():
             request, snapshot=_snapshot(),
             effective_reqs=_gold_records(), facts=composition_facts(),
         ) == []
-    # 双模式共用同一事实与要求：参数与要求集逐模式一致
-    docs = [r["parameters"] for r in requests.values()]
-    assert docs[0] == docs[1] == docs[2]
 
 
 def test_conditions_only_from_facts_and_tamper_validation():
@@ -164,13 +161,13 @@ def test_deleted_and_frozen_excluded_from_request():
             rec["effective"] = False
     request = build_composition_request(
         snapshot=_snapshot(), effective_reqs=records,
-        facts=composition_facts(), mode="visual", synthetic=True,
+        facts=composition_facts(), mode="document", synthetic=True,
     )
     ids = {r["req_id"] for r in request["requirements"]}
     assert "req-scheme" not in ids and "req-schedule" not in ids
 
 
-def test_from_project_dual_mode_requests(tmp_path):
+def test_from_project_document_requests(tmp_path):
     root = make_project(tmp_path)
     build_effective_report_from_project(root)
     snap = build_snapshot_from_project(root, facts=snapshot_facts())
@@ -178,9 +175,9 @@ def test_from_project_dual_mode_requests(tmp_path):
     requests = build_composition_requests_from_project(
         root, facts=composition_facts(), preferences={"page_limit": 50},
     )
-    assert set(requests) == {"document", "visual", "both"}
+    assert set(requests) == {"document"}
     normalized = normalize_request(requests["document"])
     assert normalized["mode"] == "document"
     assert normalized["tender"]["page_limit"] == 30
-    kinds = {q["kind"] for q in requests["visual"]["s43"]["open_questions"]}
+    kinds = {q["kind"] for q in requests["document"]["s43"]["open_questions"]}
     assert kinds == {"duration_unit_conflict", "roof_material_conflict", "page_limit_conflict"}

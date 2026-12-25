@@ -986,7 +986,6 @@ def cmd_anonymity(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     manifest = export_project(
         Path(args.project),
-        include_visual=False,
         draft=args.draft,
         require_visual_review=args.require_visual_review,
         require_anonymity=args.require_anonymity,

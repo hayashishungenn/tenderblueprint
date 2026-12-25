@@ -35,7 +35,7 @@ SNAPSHOT_FIELDS = (
     "page_limit",
 )
 
-_VALID_MODES = ("document", "visual", "both")
+_VALID_MODES = ("document",)
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SNAPSHOT_REL = "analysis/project-snapshot.json"
 
@@ -132,7 +132,7 @@ def _validate_field_values(fields: dict) -> list[dict]:
     if mode is not None and mode not in _VALID_MODES:
         issues.append(_issue(
             "mode_invalid", "error",
-            f"模式无效: {mode!r}（支持 document/visual/both）", "mode",
+            f"模式无效: {mode!r}（支持 document）", "mode",
         ))
     limit = (fields.get("page_limit") or {}).get("value")
     if limit is not None:

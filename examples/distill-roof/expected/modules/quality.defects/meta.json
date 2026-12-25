@@ -87,15 +87,6 @@
       "reason": "F 通病标识、返修后同一方法复查与复验记录通用要求保留；具体处理做法见互斥分支"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02",
-      "b03",
-      "b04"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

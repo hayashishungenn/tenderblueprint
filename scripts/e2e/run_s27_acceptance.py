@@ -6,7 +6,7 @@
 与 S23 屋面试点、S26 组稿示例无共用标题、章名、材料值与保留句。
 
 案例：
-- A 盲验：模块工作区 → 私有包（``private``）→ 隐藏工作区 → 仅用包双模式组稿
+- A 盲验：模块工作区 → 私有包（``private``）→ 隐藏工作区 → 仅用包A4 文字版组稿
   → 复制到仓库外 ``typst compile`` → 选材/原句/去重/旧值清零/待核内联在
   正文/缺项与缺图/页码回填/私有路径零泄漏，并含 D01 否定句、D06 调换页码。
 - B 断源：包复制到干净目录，原工作区/来源根/原库改名隐藏，``rebuild_catalog``
@@ -218,7 +218,6 @@ def build_blind_modules() -> tuple[list[dict], dict[str, dict[str, str]]]:
             make_block_record("b05", "parameterized", [s_b],
                               reason="归档要求并入主模块，作业区域改为参数"),
         ],
-        visual={"layout": "continuous", "blocks": ["b01", "b02", "b03", "b04", "b05"]},
         review={"status": "draft_checked"},
     )
     cement_texts = {"b01": SENT_BASE, "b02": SENT_APPLY_PARAM, "b03": SENT_CURE,
@@ -232,7 +231,6 @@ def build_blind_modules() -> tuple[list[dict], dict[str, dict[str, str]]]:
             make_block_record("b01", "retained", [s_c], reason="另一材料体系另存互斥分支"),
             make_block_record("b02", "retained", [s_c], reason="涂膜固化与检查要求随分支保存"),
         ],
-        visual={"layout": "continuous", "blocks": ["b01", "b02"]},
         review={"status": "draft_checked"},
         branch_of="basement.seepage.cement",
         mutually_exclusive_with=["basement.seepage.cement"],
@@ -249,7 +247,6 @@ def build_blind_modules() -> tuple[list[dict], dict[str, dict[str, str]]]:
             make_block_record("b02", "parameterized", [s_d],
                               reason="缝宽改为本次项目参数，缺值进待核清单"),
         ],
-        visual={"layout": "continuous", "blocks": ["b01", "b02"]},
         review={"status": "draft_checked"},
     )
     handover = make_module(
@@ -264,7 +261,6 @@ def build_blind_modules() -> tuple[list[dict], dict[str, dict[str, str]]]:
             make_block_record("b02", "parameterized", [s_e], reason="交接归档区域改为参数"),
             make_block_record("b03", "retained", [s_e], reason="交接检查原句保留"),
         ],
-        visual={"layout": "continuous", "blocks": ["b01", "b02", "b03"]},
         review={"status": "draft_checked"},
     )
     modules = [
@@ -315,7 +311,7 @@ def build_blind_workspace(dest: Path) -> Path:
     return dest
 
 
-def blind_request(mode: str = "both", *, material: str = "cement",
+def blind_request(mode: str = "document", *, material: str = "cement",
                   include_joint: bool = True, include_missing: bool = True) -> dict:
     """盲验 composition request：新标题/新章序（丙篇在前、甲篇在后）。"""
     if material == "cement":
@@ -515,12 +511,11 @@ def case_a(work: Path) -> dict:
     ws_gone = not ws.exists()
 
     out = work / "out-a"
-    report = _compose_from_package(blind_request("both"), library, out)
+    report = _compose_from_package(blind_request("document"), library, out)
     coverage = json.loads((out / "internal" / "coverage.json").read_text(encoding="utf-8"))
     pending = json.loads((out / "internal" / "pending.json").read_text(encoding="utf-8"))["parameters"]
     gaps = json.loads((out / "internal" / "gaps.json").read_text(encoding="utf-8"))["gaps"]
-    doc_blob = _typ_blob(out / "source" / "document" / "chapters")
-    vis_blob = _typ_blob(out / "source" / "visual" / "pages")
+    doc_blob = _typ_blob(out / "source" / "chapters")
     by_req = {r["req_id"]: r for r in coverage["requirements"]}
     pending_keys = {p["key"] for p in pending}
 
@@ -544,17 +539,17 @@ def case_a(work: Path) -> dict:
                          "重复段只完整呈现一次（D01）"))
     retained = [SENT_BASE, SENT_CURE, SENT_HANDOVER_CHECK]
     retained_hit = sum(1 for s in retained
-                       if escape_typst_literal(s) in doc_blob and escape_typst_literal(s) in vis_blob)
-    checks.append(_check("retained_sentences_both_modes", retained_hit == len(retained),
+                       if escape_typst_literal(s) in doc_blob)
+    checks.append(_check("retained_sentences_document", retained_hit == len(retained),
                          retained_hit, len(retained),
                          "" if retained_hit == len(retained) else "retained_missing",
-                         "原句两模式一致保留"))
-    old_hits = sum(doc_blob.count(o) + vis_blob.count(o) for o in OLD_SENTINELS)
+                         "原句正文一致保留"))
+    old_hits = sum(doc_blob.count(o) for o in OLD_SENTINELS)
     internal_texts = _read_texts_under(out / "internal", (".json",))
     old_hits += sum(t.count(o) for t in internal_texts for o in OLD_SENTINELS)
     checks.append(_check("old_values_zero", old_hits == 0, 1, 1,
                          "" if old_hits == 0 else "old_value_leaked",
-                         "旧哨兵值在正文/图册/内部报告为零（D02）"))
+                         "旧哨兵值在正文/内部报告为零（D02）"))
     checks.append(_check("pending_inline_no_old_value",
                          pending_keys == {"penetration_mm", "joint_width_mm"}
                          and "【待核：渗透深度】" in doc_blob and "【待核：后浇带缝宽】" in doc_blob,
@@ -579,12 +574,10 @@ def case_a(work: Path) -> dict:
                          "" if neg.get("merge_allowed") is False else "negation_merged",
                          f"similarity={neg.get('similarity')}（D01）"))
 
-    # 仓外编译（双模式源工程复制后只用 typst）。
-    ext_doc = _compile_external(out / "source" / "document", work / "ext-a-doc", work)
-    ext_vis = _compile_external(out / "source" / "visual", work / "ext-a-vis", work)
+    # 仓外编译（A4 文字版源工程复制后只用 typst）。
+    ext_doc = _compile_external(out / "source", work / "ext-a-doc", work)
     details: dict = {"selected": sorted(report["selected"])}
-    for label, ext, size in (("document", ext_doc, (595.28, 841.89)),
-                             ("visual", ext_vis, (960.0, 540.0))):
+    for label, ext, size in (("document", ext_doc, (595.28, 841.89)),):
         if not ext["ok"]:
             if ext.get("code") == "typst_missing":
                 checks.append(_skipped_check(f"external_compile_{label}", "typst_missing", ext["detail"]))
@@ -611,9 +604,8 @@ def case_a(work: Path) -> dict:
     try:
         filled = compile_and_backfill(out)
         filled_by = {r["req_id"]: r for r in filled["requirements"]}
-        page_ok = bool(filled_by["REQ-SEEP"]["pages"].get("document")) and bool(
-            filled_by["REQ-SEEP"]["pages"].get("visual")) and filled_by["REQ-MISSING"]["pages"] == {
-            "document": [], "visual": []}
+        page_ok = bool(filled_by["REQ-SEEP"]["pages"].get("document")) and filled_by["REQ-MISSING"]["pages"] == {
+            "document": []}
         checks.append(_check("page_backfill_inline", page_ok, 1, 1,
                              "" if page_ok else "page_backfill_missing",
                              f"page_counts={filled['summary'].get('page_counts')}"))
@@ -625,17 +617,18 @@ def case_a(work: Path) -> dict:
         else:
             checks.append(_check("page_backfill_inline", False, 0, 1, exc.code, _scrub(str(exc), work)))
 
-    # D06：调换章节顺序后图册页码重新定位（视觉模式逐页，两变体互换先后）。
     try:
         swap_pages = {}
         for label, order in (("seep_first", ["REQ-SEEP", "REQ-JOINT"]),
                              ("joint_first", ["REQ-JOINT", "REQ-SEEP"])):
-            req = blind_request("visual", include_missing=False)
+            req = blind_request("document", include_missing=False)
             req["requirements"] = [r for r in req["requirements"] if r["req_id"] in order]
             req["chapters"] = [{"title": f"章·{rid}", "req_ids": [rid]} for rid in order]
             _compose_from_package(req, library, work / f"swap-{label}")
+            second = sorted(((work / f"swap-{label}") / "source/chapters").glob("*.typ"))[1]
+            second.write_text("#pagebreak(weak: true)\n" + second.read_text(encoding="utf-8"), encoding="utf-8")
             filled = compile_and_backfill(work / f"swap-{label}")
-            swap_pages[label] = {r["req_id"]: (r["pages"].get("visual") or []) for r in filled["requirements"]}
+            swap_pages[label] = {r["req_id"]: (r["pages"].get("document") or []) for r in filled["requirements"]}
         d06_ok = (min(swap_pages["seep_first"]["REQ-SEEP"]) < min(swap_pages["seep_first"]["REQ-JOINT"])
                   and min(swap_pages["joint_first"]["REQ-JOINT"]) < min(swap_pages["joint_first"]["REQ-SEEP"]))
         checks.append(_check("d06_chapter_swap_relocates_pages", d06_ok, 1, 1,
@@ -659,8 +652,8 @@ def case_a(work: Path) -> dict:
                          "" if hits == 0 else "private_path_leaked",
                          f"扫描文件 {len(scan_texts)} 命中 {hits}"))
     details["package_files_before"] = len(pkg_hashes_before)
-    return _result("A", "断源盲验（私有包双模式组稿与仓外编译）", checks, details=details,
-                   evidence="caseA/out-a + ext-a-doc/ext-a-vis")
+    return _result("A", "断源盲验（私有包A4 文字版组稿与仓外编译）", checks, details=details,
+                   evidence="caseA/out-a + ext-a-doc")
 
 
 # ---------------------------------------------------------------------------
@@ -704,7 +697,7 @@ def case_b(work: Path) -> dict:
     try:
         rebuilt = rebuild_catalog(copied_release)
         out = work / "out-b"
-        report = _compose_from_package(blind_request("both"), copied, out)
+        report = _compose_from_package(blind_request("document"), copied, out)
     finally:
         _AUDIT["active"] = False
     audit_hits = list(_AUDIT["hits"])
@@ -733,13 +726,12 @@ def case_b(work: Path) -> dict:
     hashes_ok = _tree_hashes(copied) == copied_hashes_before and _tree_hashes(hidden_ws) == ws_hashes_before
     checks.append(_check("hashes_unchanged_disconnect", hashes_ok, 1, 1,
                          "" if hashes_ok else "hash_changed", "断源前后包与隐藏工作区哈希不变"))
-    doc_blob = _typ_blob(out / "source" / "document" / "chapters")
+    doc_blob = _typ_blob(out / "source" / "chapters")
     checks.append(_check("blind_texts_present_after_disconnect", escape_typst_literal(SENT_CURE) in doc_blob,
                          1, 1, "", "断源后仍生成盲验正文"))
-    ext_doc = _compile_external(out / "source" / "document", work / "ext-b-doc", work)
-    ext_vis = _compile_external(out / "source" / "visual", work / "ext-b-vis", work)
+    ext_doc = _compile_external(out / "source", work / "ext-b-doc", work)
     details: dict = {"audit_hits": len(audit_hits), "available": rebuilt.get("available_module_ids")}
-    for label, ext in (("document", ext_doc), ("visual", ext_vis)):
+    for label, ext in (("document", ext_doc),):
         if not ext["ok"]:
             if ext.get("code") == "typst_missing":
                 checks.append(_skipped_check(f"external_compile_{label}", "typst_missing", ext["detail"]))
@@ -779,7 +771,7 @@ def case_c(work: Path) -> dict:
     library = work / "lib-c"
     _build_package(ws, library)
     out1 = work / "out-c-v1"
-    v1 = _compose_from_package(blind_request("both"), library, out1)
+    v1 = _compose_from_package(blind_request("document"), library, out1)
     base_bound = dict(v1["bound_blocks"])
 
     # 人工编辑（验收层模拟 5.3）：无关段 handover/b03 仅手改；受影响段
@@ -792,15 +784,14 @@ def case_c(work: Path) -> dict:
 
     # 补遗后请求：材料体系换聚氨酯（涂膜分支），删除后浇带整条要求。
     out2 = work / "out-c-v2"
-    v2_req = blind_request("both", material="coating", include_joint=False, include_missing=False)
+    v2_req = blind_request("document", material="coating", include_joint=False, include_missing=False)
     v2 = _compose_from_package(v2_req, library, out2)
     new_bound = dict(v2["bound_blocks"])
 
-    # 仅手改段原样保留：把人工段落回写到新稿对应块（两模式源文件同步）。
+    # 仅手改段原样保留：把人工段落回写到新稿对应块（正文源文件同步）。
     patch_old = escape_typst_literal(SENT_HANDOVER_CHECK)
     patch_new = escape_typst_literal(manual_handover)
-    doc_patches = _patch_typ_tree(out2 / "source" / "document", patch_old, patch_new)
-    vis_patches = _patch_typ_tree(out2 / "source" / "visual", patch_old, patch_new)
+    doc_patches = _patch_typ_tree(out2 / "source", patch_old, patch_new)
 
     # 内部差异表：逐块分类（未手改可更新/仅手改保留/双方变化并列/删除退出正文）。
     rows: list[dict] = []
@@ -840,12 +831,10 @@ def case_c(work: Path) -> dict:
     (out2 / "internal" / "s27-difference.md").write_text("\n".join(md_lines) + "\n",
                                                         encoding="utf-8", newline="\n")
 
-    doc_blob = _typ_blob(out2 / "source" / "document")
-    vis_blob = _typ_blob(out2 / "source" / "visual")
+    doc_blob = _typ_blob(out2 / "source")
     coverage2 = json.loads((out2 / "internal" / "coverage.json").read_text(encoding="utf-8"))
     kinds_present = {r["kind"] for r in rows}
     cement_gone = (escape_typst_literal(SENT_CURE) not in doc_blob
-                   and escape_typst_literal(SENT_CURE) not in vis_blob
                    and "basement.seepage.cement/b02" not in new_bound)
     joint_gone = (escape_typst_literal(SENT_JOINT_1) not in doc_blob
                   and all(r["req_id"] != "REQ-JOINT" for r in coverage2["requirements"]))
@@ -856,22 +845,22 @@ def case_c(work: Path) -> dict:
                "basement.seepage.coating" in v2["selected"] and "basement.seepage.cement" not in v2["selected"],
                len(v2["selected"]), 2, "", f"selected={sorted(v2['selected'])}"),
         _check("old_method_removed_everywhere", cement_gone, 1, 1,
-               "" if cement_gone else "old_method_present", "旧水泥基做法正文/图册/coverage 为零"),
+               "" if cement_gone else "old_method_present", "旧水泥基做法正文/coverage 为零"),
         _check("deleted_requirement_removed", joint_gone, 1, 1,
                "" if joint_gone else "deleted_req_present", "补遗删除的后浇带要求退出正文"),
         _check("new_method_present", escape_typst_literal(SENT_COAT_1) in doc_blob
-               and escape_typst_literal(SENT_COAT_1) in vis_blob, 1, 1, "", "新涂膜做法两模式呈现"),
+               , 1, 1, "", "新涂膜做法正文呈现"),
         _check("manual_only_paragraph_preserved",
                MANUAL_KEEP_SENTINEL in _norm(doc_blob) or MANUAL_KEEP_SENTINEL in doc_blob
-               and doc_patches >= 1 and vis_patches >= 1,
-               (doc_patches > 0) + (vis_patches > 0), 2,
-               "" if doc_patches >= 1 and vis_patches >= 1 else "manual_edit_lost",
-               f"回写 doc={doc_patches} vis={vis_patches}"),
+               and doc_patches >= 1,
+               int(doc_patches > 0), 1,
+               "" if doc_patches >= 1 else "manual_edit_lost",
+               f"回写 doc={doc_patches}"),
         _check("conflict_in_difference_table",
                "both_changed_deleted" in kinds_present
                and "manual_only_preserved" in kinds_present
                and "deleted_by_addendum" in kinds_present
-               and MANUAL_CONFLICT_SENTINEL not in doc_blob and MANUAL_CONFLICT_SENTINEL not in vis_blob,
+               and MANUAL_CONFLICT_SENTINEL not in doc_blob,
                len(kinds_present & {"both_changed_deleted", "manual_only_preserved",
                                     "deleted_by_addendum"}), 3,
                "" if "both_changed_deleted" in kinds_present else "conflict_not_recorded",
@@ -879,12 +868,11 @@ def case_c(work: Path) -> dict:
         _check("unaffected_chapters_unchanged", unaffected, 1, 1,
                "" if unaffected else "unaffected_changed", "交接块未受补遗影响（人工块除外）保持一致"),
     ]
-    ext_doc = _compile_external(out2 / "source" / "document", work / "ext-c-doc", work)
-    ext_vis = _compile_external(out2 / "source" / "visual", work / "ext-c-vis", work)
-    details: dict = {"doc_patches": doc_patches, "vis_patches": vis_patches,
+    ext_doc = _compile_external(out2 / "source", work / "ext-c-doc", work)
+    details: dict = {"doc_patches": doc_patches,
                      "difference_kinds": sorted(kinds_present),
                      "v1_blocks": len(base_bound), "v2_blocks": len(new_bound)}
-    for label, ext in (("document", ext_doc), ("visual", ext_vis)):
+    for label, ext in (("document", ext_doc),):
         if not ext["ok"]:
             if ext.get("code") == "typst_missing":
                 checks.append(_skipped_check(f"external_compile_{label}", "typst_missing", ext["detail"]))
@@ -919,7 +907,7 @@ def case_d(work: Path) -> dict:
             "modules": [{"module_id": "basement.seepage.cement"}],
             "locked_package_version": "1.1.0"}
     out_before = work / "out-d-before"
-    before = _compose_from_package(blind_request("both", include_missing=False), library, out_before)
+    before = _compose_from_package(blind_request("document", include_missing=False), library, out_before)
     coverage_before_hash = hashlib.sha256(
         (out_before / "internal" / "coverage.json").read_bytes()).hexdigest()
     checks: list[dict] = []
@@ -944,7 +932,7 @@ def case_d(work: Path) -> dict:
                          "" if "s27-blind-project" in affected_ids else "affected_project_missing",
                          f"affected={sorted(str(x) for x in affected_ids)}"))
     out_after = work / "out-d-after"
-    after = _compose_from_package(blind_request("both", include_missing=False), library, out_after)
+    after = _compose_from_package(blind_request("document", include_missing=False), library, out_after)
     cov_after = json.loads((out_after / "internal" / "coverage.json").read_text(encoding="utf-8"))
     seep_after = next(r for r in cov_after["requirements"] if r["req_id"] == "REQ-SEEP")
     checks.append(_check("revoked_module_not_recomposed",
@@ -969,7 +957,7 @@ def case_d(work: Path) -> dict:
                          1, 1, "" if "basement.seepage.cement" in (rolled.get("applied_revocations") or []) else "revoked_reenabled",
                          "回退后撤销仍生效，不能重新启用"))
     out_rb = work / "out-d-rollback"
-    rb = _compose_from_package(blind_request("both", include_missing=False), library, out_rb)
+    rb = _compose_from_package(blind_request("document", include_missing=False), library, out_rb)
     checks.append(_check("rollback_compose_excludes_revoked",
                          "basement.seepage.cement" not in rb["selected"], 1, 1,
                          "" if "basement.seepage.cement" not in rb["selected"] else "revoked_reenabled",
@@ -1127,7 +1115,7 @@ def case_e(work: Path) -> dict:
 def pending_human_result() -> dict:
     checks = [
         _check("human_visual_signoff", False, 0, 1, "pending_human_visual",
-               "逐页视觉签认未执行：需人工逐页复核两模式 PDF"),
+               "逐页视觉签认未执行：需人工逐页复核正文 PDF"),
         _check("expert_technical_review", False, 0, 1, "pending_human_review",
                "专家复核未执行：需真实工程专家复核工法适用性"),
         _check("real_project_blind_review", False, 0, 1, "pending_human_blind",
@@ -1144,7 +1132,7 @@ def pending_human_result() -> dict:
 
 _CASE_FUNCS = {"A": case_a, "B": case_b, "C": case_c, "D": case_d, "E": case_e}
 _CASE_NAMES = {
-    "A": "断源盲验（私有包双模式组稿与仓外编译，含 D01/D02/D06/D11）",
+    "A": "断源盲验（私有包A4 文字版组稿与仓外编译，含 D01/D02/D06/D11）",
     "B": "断源再编（干净复制/改名隐藏/访问零命中，含 D03）",
     "C": "修订冲突（补遗替换/删除 + 人工段保留与差异表，含 D12）",
     "D": "撤销/回退（引用失效且回退不重启用，含 D04）",
@@ -1159,7 +1147,7 @@ D_COVERAGE = [
     ("D04", "资产损坏/模块撤销与回退隔离", "S27 案例 D + 既有 test_s25_package"),
     ("D05", "来源删除/证据驳回强制失效", "既有 test_s20_acceptance/test_s22a_baseline（S27 不重复实现，仅矩阵引用）"),
     ("D06", "章节调换页码重定位", "S27 案例 A（d06_chapter_swap_relocates_pages）+ test_s26_compose 既有"),
-    ("D07", "缺图/字体/超长表定位", "S27 案例 A 缺图部分响应 + 既有 test_s24_album/test_s26_compose"),
+    ("D07", "缺图/字体/超长表定位", "S27 案例 A 缺图部分响应 + 既有 test_s26_compose"),
     ("D08", "旧名藏表格/图注/元数据/图片", "S27 案例 E 扫描 + 案例 A 哨兵清零；图片文字未核实项见报告限制"),
     ("D09", "失败保留手工文件与上次版本", "test_s27_acceptance 新增用例 + 既有 test_s25_package/test_s22a_baseline"),
     ("D10", "缺私有包不得以样例填充", "S27 案例 E（kind_mismatch_fail_closed）+ 既有 test_s26_compose"),
@@ -1194,8 +1182,8 @@ def render_report_markdown(report: dict) -> str:
         "",
         "- 人工逐页视觉签认、专家复核、真实项目盲验：pending_human（见 H 项），不以合成通过替代。",
         "- 案例 C 的三方合并为验收层按任务书 5.3 规则演示（compose 本体无合并入口），差异表落盘内部目录。",
-        "- D08 图片文字/水印核实、D07 图册整页工程图可读性需人工视觉项，本运行器只做文本/元数据扫描与缺图定位。",
-        "- 字体为系统回退列表；仓外编译页数随字体回退变化，尺寸断言按 A4/16:9 pt 口径。",
+        "- D08 图片文字/水印核实、D07 正文工程图可读性需人工视觉项，本运行器只做文本/元数据扫描与缺图定位。",
+        "- 字体为系统回退列表；仓外编译页数随字体回退变化，尺寸断言按 A4 pt 口径。",
         "",
     ]
     return "\n".join(lines)

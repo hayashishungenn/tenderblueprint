@@ -1,4 +1,4 @@
-"""T08 合成暖通基准：双模式真实构建、页数范围、关键文本与页码索引一致。
+"""T08 合成暖通基准：A4 文字版真实构建、页数范围、关键文本与页码索引一致。
 
 合成数据，未获真实项目授权；正式 export 不在本测试范围（无人工逐页视觉审核）。
 """
@@ -41,7 +41,7 @@ def _typst_has_font(family: str) -> bool:
 
 
 def _benchmark_fonts_available() -> bool:
-    """示例配置声明的字体须全部可用（断言双模式 blockers=False）。
+    """示例配置声明的字体须全部可用（断言A4 文字版 blockers=False）。
 
     原仓库配置为 SimSun/SimHei 与 Source Han Sans；CI compile job 的临时
     副本将配置适配为 Noto CJK（见 ci.yml），此时按适配后配置判断。
@@ -49,13 +49,9 @@ def _benchmark_fonts_available() -> bool:
     doc_config = json.loads(
         (BENCH / "data" / "document_config.json").read_text(encoding="utf-8")
     )
-    vis_config = json.loads(
-        (BENCH / "data" / "visual_config.json").read_text(encoding="utf-8")
-    )
     families = {
         doc_config.get("font_body") or "SimSun",
         doc_config.get("font_heading") or "SimHei",
-        vis_config.get("font_family") or "Source Han Sans",
     }
     return all(_typst_has_font(family) for family in families)
 
@@ -87,10 +83,6 @@ def test_benchmark_static_contract() -> None:
     assert doc_config["max_pages"] == 20
     assert "合成基准" in doc_config["title"] + doc_config["subtitle"]
 
-    vis_config = json.loads((BENCH / "data" / "visual_config.json").read_text(encoding="utf-8"))
-    assert 10 <= len(vis_config["pages"]) <= 15
-    for page in vis_config["pages"]:
-        assert (BENCH / page["path"]).is_file(), page["path"]
 
     chapter = (BENCH / "chapters" / "01.typ").read_text(encoding="utf-8")
     for needle in ("工程概况与改造范围", "21,600", "280", "482",
@@ -158,7 +150,7 @@ def test_benchmark_publish_move_failure_restores_old_and_keeps_staging(tmp_path,
 @pytest.mark.skipif(shutil.which("typst") is None, reason="需要 typst")
 @NEEDS_BENCHMARK_FONTS
 @NEEDS_PDFTOTEXT
-def test_benchmark_dual_mode_build(tmp_path) -> None:
+def test_benchmark_document_build(tmp_path) -> None:
     module = _load_script_module()
     project = module.materialize_project(tmp_path / "proj")
 
@@ -171,19 +163,14 @@ def test_benchmark_dual_mode_build(tmp_path) -> None:
     for step in steps:
         assert main(step) == 0, step
 
-    from tenderblueprint.typesetting.visual import build_visual
-    build_visual(project)
     summary = module.verify_project(project)
     assert summary["synthetic"] is True
     assert 12 <= summary["document"]["pages"] <= 20
-    assert 10 <= summary["visual"]["pages"] <= 15
     assert summary["document"]["blockers"] is False
-    assert summary["visual"]["blockers"] is False
     assert summary["block_page_index"][0]["page"] == (
         summary["document_page_index"][0]["start_page"])
 
     assert (project / "build" / "document" / "main.pdf").is_file()
-    assert (project / "build" / "visual" / "main.pdf").is_file()
     assert (project / "build" / "document" / "page-index.json").is_file()
     assert (project / "build" / "document" / "block-page-index.json").is_file()
     assert (project / "plans" / "gantt.svg").is_file()

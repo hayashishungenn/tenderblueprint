@@ -5,7 +5,7 @@ from tenderblueprint.quality.export import export_project, ExportError
 from tenderblueprint.requirements.effective import PENDING_REL
 from tenderblueprint.standards.integration import formal_check
 from tests.test_s42_review_regressions import _module, _request
-from tests.test_s47_export import make_both_project, write_json
+from tests.test_s47_export import make_document_project, write_json
 
 
 def sample(code="GB 55030-2022"):
@@ -41,7 +41,7 @@ def test_incomplete_or_unverified_reference(change):
 
 
 def test_export_rechecks_standard_digest(tmp_path):
-    root = make_both_project(tmp_path)
+    root = make_document_project(tmp_path)
     coverage = _public_coverage(plan_composition(*sample()))
     path = root / "internal/coverage.json"
     write_json(path, coverage)
@@ -54,7 +54,7 @@ def test_export_rechecks_standard_digest(tmp_path):
 
 
 def test_pending_invalidates_old_review(tmp_path):
-    root = make_both_project(tmp_path)
+    root = make_document_project(tmp_path)
     write_json(root / PENDING_REL, {})
     with pytest.raises(ExportError) as exc:
         export_project(root)

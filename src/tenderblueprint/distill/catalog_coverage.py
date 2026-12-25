@@ -288,7 +288,7 @@ def coverage_from_workspace(path: Path | str) -> dict:
     ``current.json``（只取目录中 ``available_module_ids`` 的模块，已撤销
     模块不计可用）。报告的 ``source`` 只记目录名/包版本，不记绝对路径。
     """
-    from .album import AlbumError, load_module_workspace
+    from .workspace import WorkspaceError, load_module_workspace
 
     raw = Path(path).expanduser()
     resolved = raw if raw.is_absolute() else (Path.cwd() / raw)
@@ -327,7 +327,7 @@ def coverage_from_workspace(path: Path | str) -> dict:
         available = set(rebuilt.get("available_module_ids") or [])
         try:
             loaded = load_module_workspace(release_dir)
-        except AlbumError as exc:
+        except WorkspaceError as exc:
             raise ValueError(f"内容包模块不可读，无法统计覆盖: {exc.code}") from exc
         modules = [m for m in loaded["modules"] if str(m.get("module_id")) in available]
         texts = {mid: loaded["texts_by_module"][mid] for mid in available if mid in loaded["texts_by_module"]}
@@ -344,7 +344,7 @@ def coverage_from_workspace(path: Path | str) -> dict:
     else:
         try:
             loaded = load_module_workspace(resolved)
-        except AlbumError as exc:
+        except WorkspaceError as exc:
             raise ValueError(f"模块工作区不可读，无法统计覆盖: {exc.code}") from exc
         modules = list(loaded["modules"])
         texts = dict(loaded["texts_by_module"])

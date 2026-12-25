@@ -431,7 +431,7 @@ def _plan_structurally_self_contained(plan: dict | None) -> bool:
 
 
 def apply_change(plan: dict, change: dict) -> dict:
-    """变更失效传播：返回受影响工序、检查表、图册与进度引用。
+    """变更失效传播：返回受影响工序、检查表、插图与进度引用。
 
     未重新核定的受影响块不得继续标完成；结果中的
     still_complete_sections 为未受影响且原检查通过的栏目。
@@ -507,7 +507,7 @@ def apply_change(plan: dict, change: dict) -> dict:
         sk = str(b.get("section_key") or "")
         if sk and sk not in affected_sections:
             affected_sections.append(sk)
-    # 图册文件级引用：figures 条目依赖材料/来源/进度命中时一并列入。
+    # 插图文件级引用：figures 条目依赖材料/来源/进度命中时一并列入。
     figure_invalidated = False
     for fig in plan.get("figures") or []:
         fid = str(fig.get("figure_id") or "")
@@ -557,7 +557,7 @@ def apply_change(plan: dict, change: dict) -> dict:
             and not figure_invalidated
         ),
         "next_steps": [
-            "受影响工序、检查表、图册和进度引用重新核定后才可恢复完成标记",
+            "受影响工序、检查表、插图和进度引用重新核定后才可恢复完成标记",
             "未受影响栏目可复用已核事实，整份方案仍须重新检查",
         ],
         "missing_drawings": missing_drawings(plan),

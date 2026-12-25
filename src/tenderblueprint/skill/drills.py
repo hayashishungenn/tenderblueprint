@@ -63,7 +63,7 @@ def _sha256(path: Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 合成项目生成（纯模板 / 单章 / 双模式），供仓外安装与失败恢复演练复用
+# 合成项目生成（纯模板 / 单章），供仓外安装与失败恢复演练复用
 # ---------------------------------------------------------------------------
 
 def _doc_config(title: str, chapters: list[tuple[str, str]]) -> dict:
@@ -75,38 +75,11 @@ def _doc_config(title: str, chapters: list[tuple[str, str]]) -> dict:
     }
 
 
-def _visual_config(title: str) -> dict:
-    return {
-        "title": title, "subtitle": "施工组织与工序（合成草稿）",
-        "width_cm": 33.867, "height_cm": 19.05, "margin_cm": 1.2,
-        "font_family": "Source Han Sans", "font_size_pt": 10,
-        "page_numbering": True, "max_pages": None,
-        "pages": [
-            {"id": "cover", "title": "项目概况", "path": "pages/01.typ"},
-            {"id": "process", "title": "施工工序", "path": "pages/02.typ"},
-        ],
-    }
-
-
 def _chapter_typ(block_id: str, heading: str, body: str) -> str:
     return (
         '#import "../base.typ": tb-block\n'
         f'#tb-block("{block_id}")\n\n= {heading}\n\n{body}\n'
     )
-
-
-def _pages_typ() -> tuple[str, str]:
-    p1 = (
-        '#import "../base.typ": tb-kicker, tb-title\n'
-        "#tb-kicker[01 / 项目概况]\n#tb-title[S48合成项目概况]\n"
-    )
-    p2 = (
-        '#import "../base.typ": tb-kicker, tb-title, tb-card\n'
-        "#tb-kicker[02 / 施工工序]\n#tb-title[S48合成主工序]\n"
-        "#grid(columns: (1fr, 1fr), gutter: 12pt, "
-        "tb-card([基层处理], [合成工序]), tb-card([验收], [合成检查]))\n"
-    )
-    return p1, p2
 
 
 def make_document_project(base: Path, name: str, heading: str, body: str) -> Path:
@@ -120,48 +93,11 @@ def make_document_project(base: Path, name: str, heading: str, body: str) -> Pat
     return base
 
 
-def make_visual_project(base: Path, name: str) -> Path:
-    from ..workflow.state import init_project
-
-    base.mkdir(parents=True, exist_ok=True)
-    init_project(base, name=name)
-    _write_json(base / "data" / "visual_config.json", _visual_config(f"{name}技术图册"))
-    (base / "pages").mkdir(parents=True, exist_ok=True)
-    p1, p2 = _pages_typ()
-    (base / "pages" / "01.typ").write_text(p1, encoding="utf-8")
-    (base / "pages" / "02.typ").write_text(p2, encoding="utf-8")
-    return base
-
-
-def make_dual_project(base: Path, name: str) -> Path:
-    from ..workflow.state import init_project
-
-    base.mkdir(parents=True, exist_ok=True)
-    init_project(base, name=name)
-    _write_json(base / "data" / "document_config.json", _doc_config(f"{name}技术标", [("01", "工程概况")]))
-    _write_json(base / "data" / "visual_config.json", _visual_config(f"{name}技术图册"))
-    (base / "chapters").mkdir(parents=True, exist_ok=True)
-    (base / "pages").mkdir(parents=True, exist_ok=True)
-    (base / "chapters" / "01.typ").write_text(
-        _chapter_typ("s48-dual-1", "工程概况", "本项目为合成双模式项目，文字稿与图册同源。"), encoding="utf-8"
-    )
-    p1, p2 = _pages_typ()
-    (base / "pages" / "01.typ").write_text(p1, encoding="utf-8")
-    (base / "pages" / "02.typ").write_text(p2, encoding="utf-8")
-    return base
-
-
 def _build_summary(project: Path, mode: str) -> dict:
-    if mode == "document":
-        from ..typesetting.document import build_document
+    from ..typesetting.document import build_document
 
-        report = build_document(project)
-        pdf_rel = "build/document/main.pdf"
-    else:
-        from ..typesetting.visual import build_visual
-
-        report = build_visual(project)
-        pdf_rel = "build/visual/main.pdf"
+    report = build_document(project)
+    pdf_rel = "build/document/main.pdf"
     pdf = project / pdf_rel
     return {
         "pdf_exists": pdf.is_file(),
@@ -173,7 +109,7 @@ def _build_summary(project: Path, mode: str) -> dict:
 
 
 def generate_and_build_projects(base: Path) -> dict:
-    """在当前解释器下生成纯模板/单章/双模式并编译（仓外 runner 调用）。"""
+    """在当前解释器下生成纯模板/单章并编译（仓外 runner 调用）。"""
     base = Path(base)
     base.mkdir(parents=True, exist_ok=True)
     pure = make_document_project(
@@ -184,12 +120,9 @@ def generate_and_build_projects(base: Path) -> dict:
         base / "single-chapter", "S48单章", "屋面防水做法",
         "本章为合成单章示例，做法参数待核实，不引用未核实规范数值。",
     )
-    dual = make_dual_project(base / "dual-mode", "S48双模式")
     return {
         "pure_template": _build_summary(pure, "document"),
         "single_chapter": _build_summary(single, "document"),
-        "dual_document": _build_summary(dual, "document"),
-        "dual_visual": _build_summary(dual, "visual"),
     }
 
 
@@ -300,7 +233,7 @@ def fresh_install_drill(workdir: Path, *, install_timeout: int = 600, build_time
     details["projects"] = result
     ok = all(
         bool((result.get(k) or {}).get("pdf_exists"))
-        for k in ("pure_template", "single_chapter", "dual_document", "dual_visual")
+        for k in ("pure_template", "single_chapter")
     )
     return {"status": "passed" if ok else "failed", "reason": "" if ok else "pdf_missing", "details": details}
 

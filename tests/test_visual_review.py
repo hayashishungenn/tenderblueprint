@@ -37,10 +37,6 @@ def make_project(tmp_path: Path) -> Path:
             "status": "pending",
             "documents": {
                 "document": {"sha256": "c" * 64, "pages": pages},
-                "visual": {
-                    "sha256": "d" * 64,
-                    "pages": [{"page": 1, "status": "pending", "sha256": "e" * 64}],
-                },
             },
             "pages": pages,
         },
@@ -60,12 +56,10 @@ def test_update_status_and_summary(tmp_path) -> None:
     assert result["rejected_pages"] == [2]
 
 
-def test_modes_are_isolated(tmp_path) -> None:
+def test_rejected_page_status_is_recorded(tmp_path) -> None:
     project = make_project(tmp_path)
-    update_page_status(project, 1, "rejected", "文档页问题")
-    data = update_page_status(project, 1, "reviewed", "图册页通过", mode="visual")
+    data = update_page_status(project, 1, "rejected", "文档页问题")
     assert data["documents"]["document"]["pages"][0]["status"] == "rejected"
-    assert data["documents"]["visual"]["pages"][0]["status"] == "reviewed"
 
 
 def test_invalid_page(tmp_path) -> None:

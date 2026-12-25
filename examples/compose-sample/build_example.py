@@ -1,8 +1,8 @@
-"""S26 compose-sample 生成脚本：request.json + 7 模块工作区 → 双模式工程。
+"""S26 compose-sample 生成脚本：request.json + 7 模块工作区 → A4 文字版工程。
 
 只处理合成数据：读取本目录 ``request.json``（合成项目，不沿用既有案例名
 与固定章节），调用 ``tenderblueprint.distill.compose.compose`` 生成
-``output/source/document`` 与 ``output/source/visual`` 及
+``output/source`` 及
 ``output/internal/{coverage,pending,gaps}.json``，另写 42 类覆盖报告
 ``output/internal/catalog-coverage.json``。不编译 PDF（仓外编译见
 README.md）；不写绝对路径与时间戳，输出可逐字节复现比对。

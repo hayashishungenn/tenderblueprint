@@ -1226,7 +1226,7 @@ def revoke_source(
     reason: str = "",
     downstream_refs: list[dict] | None = None,
 ) -> dict:
-    """来源撤销：反查卡片/正文/图册引用并标失效（retired），禁止继续引用。"""
+    """来源撤销：反查卡片/正文引用并标失效（retired），禁止继续引用。"""
     updated_cards = copy.deepcopy(cards)
     affected: list[str] = []
     invalidated_refs: list[dict] = []
@@ -1349,7 +1349,6 @@ def card_to_module(card: dict) -> dict:
         excludes=list(card.get("excludes") or []),
         parameters=parameters,
         blocks=blocks,
-        visual={"layout": "continuous", "blocks": [b["id"] for b in blocks]},
         review={
             "status": review.get("status") if review.get("status") in ("unreviewed", "draft_checked", "reviewed") else "unreviewed",
             "conflicts": [str(c.get("detail") if isinstance(c, dict) else c) for c in (review.get("conflicts") or [])],

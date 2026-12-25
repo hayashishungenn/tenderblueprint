@@ -49,7 +49,7 @@ python <已安装Skill目录>/scripts/intent_entry.py probe --private-library <�
 
 | Harness | Skill 目录 | 非交互入口 | 当前实测 |
 |---|---|---|---|
-| ZCode | `~/.zcode/skills/tenderblueprint` | 会话 `Skill` 工具 | 已加载并完成合成双模式流水线 |
+| ZCode | `~/.zcode/skills/tenderblueprint` | 会话 `Skill` 工具 | 已加载并完成合成样例验收（历史记录） |
 | Claude Code | `~/.claude/skills/tenderblueprint` | `claude -p` | 自动发现；doctor/derive 成功；后续外部模型 403 |
 | OpenCode | `~/.config/opencode/skills/tenderblueprint` | `opencode run --model opencode-go/step-5 --auto` | 自动发现；doctor/derive/status/validate/reflib 成功 |
 | Codex | `~/.codex/skills/tenderblueprint` | `codex exec` | Skill 可读；运行时被沙箱阻断 |

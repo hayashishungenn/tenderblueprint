@@ -1,6 +1,6 @@
 # 书籍卡片调用（S31，简短路由）
 
-本册内化调用边界（自仓内 `docs/book-skill.md`），仓外可独立使用，不硬依赖仓外文件。无新 CLI，入口是纯 Python API `tenderblueprint.distill.book_skill`，禁止虚构子命令。核心契约：请求须含 `req_id`/原文/章/评分关联/部位/材料体系/适用条件/项目事实；`plan_book_skill(request, cards_or_package)` 只筛已审核 `reusable` 卡，`write_book_skill_project(plan, out_dir)` 同源生成 A4/16:9；私有包经 `load_cards_from_source(package_path, expected_kind="private")` 加载，包缺失/类型不符只报缺口；建包 `build_book_package`（只收已审核卡）/`rollback_book_package`/`validate_book_assets`。
+本册内化调用边界（自仓内 `docs/book-skill.md`），仓外可独立使用，不硬依赖仓外文件。无新 CLI，入口是纯 Python API `tenderblueprint.distill.book_skill`，禁止虚构子命令。核心契约：请求须含 `req_id`/原文/章/评分关联/部位/材料体系/适用条件/项目事实；`plan_book_skill(request, cards_or_package)` 只筛已审核 `reusable` 卡，`write_book_skill_project(plan, out_dir)` 同源生成 A4；私有包经 `load_cards_from_source(package_path, expected_kind="private")` 加载，包缺失/类型不符只报缺口；建包 `build_book_package`（只收已审核卡）/`rollback_book_package`/`validate_book_assets`。
 
 ## 路由
 
@@ -26,7 +26,7 @@
 
 1. 先筛适用/排除条件，再取已审核可复用卡；缺卡、未审核、条件缺失
    一律进 `internal/gaps.json`（含图纸核对问题），不编造正文或参数。
-2. 同一选材同源生成 A4 与 16:9：块 ID 一致、正文不重写；缺尺寸的
+2. 同一选材同源生成 A4：块 ID 一致、正文不重写；缺尺寸的
    节点图是原创示意，必须标注「非施工详图（尺寸待图纸核定）」。
 3. 每段/图题须映射 `req_id`、卡片版本、块 ID、证据页/区域与项目
    证据（见 `internal/evidence.json`）；来源撤销/断源时证据显示

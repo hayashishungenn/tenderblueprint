@@ -29,5 +29,5 @@ typst compile --root . examples/poc/antv/gallery.typ examples/poc/antv/out/galle
 ## 限制
 
 - 后处理按字符宽度估算换行/对齐，复杂 flex 布局与富文本会失真。
-- 10 个模板；长文本、窄版 A4、16:9、黑白暗标未验证。
+- 10 个模板；长文本、窄版 A4、黑白暗标未验证。
 - 不声明 AntV 已集成；细节与决策见 `docs/research/antv-infographic.md`、`docs/adr/0009-antv-infographic.md`。

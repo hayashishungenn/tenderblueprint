@@ -27,7 +27,6 @@ def _group_modules(group: str) -> tuple[list[dict], dict[str, dict[str, str]]]:
                     {"key": "thickness", "label": "厚度", "type": "text", "required": True, "missing": "pending"},
                 ],
                 "blocks": [{"id": "method"}, {"id": "checks"}],
-                "visual": {"blocks": ["method", "checks"]},
                 "status": "reusable",
             }
         )
@@ -40,7 +39,7 @@ def test_five_groups_never_content_ready_with_required_pending() -> None:
         request = {
             "request_id": f"s42-{group}",
             "synthetic": True,
-            "mode": "both",
+            "mode": "document",
             "tender": {"title": f"{group}合成组稿", "bid_mode": "bright"},
             "conditions": [],
             "requirements": [

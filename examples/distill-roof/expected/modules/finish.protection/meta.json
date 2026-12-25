@@ -122,16 +122,6 @@
       "reason": "E 旧部位名改为作业区域参数，巡查、修复与移交记录按作业面归档"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02",
-      "b03",
-      "b04",
-      "b05"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

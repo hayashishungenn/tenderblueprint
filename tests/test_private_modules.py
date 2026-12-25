@@ -1,4 +1,4 @@
-"""S34 模拟本机卡片、候选索引和双模式 S26 草稿。"""
+"""S34 模拟本机卡片、候选索引和A4 文字版 S26 草稿。"""
 
 import hashlib
 import json
@@ -58,7 +58,7 @@ def test_two_modes_and_pending_not_publishable(sample, tmp_path):
         "旧版 9号楼的隐蔽记录。".encode()
     ).hexdigest()
     req = {
-        "mode": "both", "synthetic": True, "draft_workspace": True, "conditions": m["requires"],
+        "mode": "document", "synthetic": True, "draft_workspace": True, "conditions": m["requires"],
         "requirements": [{"req_id": "R1", "text": "屋面防水", "module_ids": [mid]}],
         "parameters": {m["parameters"][0]["key"]: "南区"},
     }
@@ -67,8 +67,8 @@ def test_two_modes_and_pending_not_publishable(sample, tmp_path):
     assert not plan_composition({**req, "conditions": []}, modules, texts)["selected"]
     out = tmp_path / "draft"
     compose_modules(req, modules, texts, out)
-    for mode in ("document", "visual"):
-        rendered = "\n".join(f.read_text(encoding="utf-8") for f in (out / "source" / mode).rglob("*.typ"))
+    for mode in ("document",):
+        rendered = "\n".join(f.read_text(encoding="utf-8") for f in (out / "source").rglob("*.typ"))
         for term in ("南区", "【待核：记录编号】", card["when"], card["body"], card["avoid"]):
             assert term in rendered
         assert not any(term in rendered for term in ("9号楼", "opaque-id", "opaque-source", "p31"))
@@ -152,7 +152,7 @@ def test_private_typst_batch(sample):
     if not any(f in fonts for f in ("SimSun", "Noto Serif SC", "Source Han Serif SC")) or not any(
         f in fonts for f in ("SimHei", "Noto Sans SC", "Source Han Sans")
     ):
-        pytest.skip("需要文字型和图册型中文字体")
+        pytest.skip("需要文字型中文字体")
     src, db, card = sample
     root = src.parent
     db.rename(root / "施工素材.sqlite")
@@ -162,10 +162,8 @@ def test_private_typst_batch(sample):
     (root / "专项编制卡.json").write_text(json.dumps(cards), encoding="utf-8")
     result = make_draft(root, "样稿")
     assert result["approved"] is False and result["pending"] == 22
-    assert result["pages"]["visual"] == 24
-    assert result["check_pages"] == 11
     dest = root / "样稿"
-    doc = dest / "双模式/source/document/main.pdf"
+    doc = dest / "A4 文字版/source/main.pdf"
     text = "".join(p.extract_text() for p in PdfReader(doc).pages)
     assert "opaque-source" not in text and "draft-" not in text
     assert "记录编号" in text and "待核" in text

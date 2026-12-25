@@ -69,31 +69,6 @@ def _verify_refs(cards: list[dict], db_path: Path) -> dict[tuple[str, ...], str]
     return hashes
 
 
-def bound_check_card(page: dict) -> dict:
-    """从已绑定的三个正文块还原检查页，卡片原字段已在入口拒绝换行。"""
-    ids = page["block_ids"]
-    if len(ids) != 3 or len(page["items"]) != 3:
-        raise ValueError("检查页缺少已绑定的正文块")
-    if [qid.rsplit("/", 1)[-1] for qid in ids] != ["method", "checks", "scope"]:
-        raise ValueError("检查页正文块顺序错误")
-    method, checks, scope = (item.split("\n") for item in page["items"])
-    if (not checks[0].startswith("项目核对　") or len(scope) < 2
-            or not scope[0].startswith("适用条件　") or not scope[1].startswith("复核提醒　")):
-        raise ValueError("检查页项目核对或适用条件信息缺失")
-    card = {
-        "title": page["title"], "body": method[0],
-        "fields": checks[0].removeprefix("项目核对　"),
-        "when": scope[0].removeprefix("适用条件　"),
-        "avoid": scope[1].removeprefix("复核提醒　"),
-        "block_ids": ids, "basis_version": page["basis_version"],
-    }
-    names = {label: key for key, (_, label) in _DETAILS.items()}
-    for line in method[1:] + checks[1:] + scope[2:]:
-        label, _, value = line.partition("　")
-        if label not in names or not value or names[label] in card:
-            raise ValueError("检查页扩展字段无效")
-        card[names[label]] = value
-    return card
 
 
 def build_modules(
@@ -156,7 +131,6 @@ def build_modules(
             "review_status": "pending_review",
             "review": {"status": "unreviewed", "draft_material_only": True},
             "blocks": [{"id": bid, "origin": "pending"} for bid in texts[mid]],
-            "visual": {"blocks": list(texts[mid])},
         })
         provenance.append({
             "module_id": mid, "title": title, "status": "pending_review",

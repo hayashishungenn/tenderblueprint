@@ -1,4 +1,4 @@
-"""R13 合成卡逐字段变更，检查双模式及同源检查手册。"""
+"""R13 合成卡逐字段变更，检查A4 文字版及同源检查手册。"""
 
 import json
 import shutil
@@ -51,13 +51,7 @@ def test_three_pdfs_keep_details_and_shared_blocks(sample):
     (root / "专项编制卡.json").write_text(json.dumps(cards), encoding="utf-8")
     result = make_draft(root, "合成样稿")
     dest = root / "合成样稿"
-    rows = json.loads((dest / "检查图册/cards.json").read_text(encoding="utf-8"))
-    assert result["check_pages"] == len(rows) == 2
-    for row, source in zip(rows, cards):
-        assert row["basis_version"] == result["basis_version"]
-        assert len(row["block_ids"]) == 3
-        assert all(row[k] == source[k] for k in DETAILS)
-    for path in ("双模式/source/document", "双模式/source/visual", "检查图册"):
+    for path in ("A4 文字版/source",):
         pdf = PdfReader(dest / path / "main.pdf")
         text = "".join("".join(p.extract_text() for p in pdf.pages).split())
         for value in (*DETAILS.values(), cards[1]["checks"]):

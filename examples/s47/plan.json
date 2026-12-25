@@ -2,7 +2,7 @@
   "title": "合成项目技术标",
   "basis_version": "req-v1",
   "bid_mode": "bright",
-  "paper": "16:9",
+  "paper": "a4",
   "parameters": {"工期": "30日"},
   "chapters": [
     {

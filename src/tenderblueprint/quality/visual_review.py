@@ -1,4 +1,4 @@
-"""视觉审核逐页状态回填（v2：双模式 + PDF/渲染哈希绑定）。
+"""视觉审核逐页状态回填（v2：A4 文字版 + PDF/渲染哈希绑定）。
 
 结构（review/visual-review.json）：
 {
@@ -7,7 +7,6 @@
   "documents": {
     "document": {"pdf": "build/document/main.pdf", "sha256": ..., "page_count": N,
                  "pages": [{"page":1,"png":...,"sha256":...,"status":"pending",...}]},
-    "visual": {...}
   },
   "pages": [...]   # document 页的兼容别名（旧读取方用）
 }
@@ -28,7 +27,7 @@ from pathlib import Path
 from ..workflow.state import atomic_write_json, utc_now
 
 VALID_STATUS = {"pending", "reviewed", "rejected"}
-MODES = ("document", "visual")
+MODES = ("document",)
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -221,7 +220,7 @@ def validate_visual_review(
         return [
             {
                 "code": "visual_review_v1_unsupported",
-                "message": "视觉审核记录缺少 documents 双模式结构（v2），请重新运行 review",
+                "message": "视觉审核记录缺少 documents A4 文字版结构（v2），请重新运行 review",
             }
         ]
     for mode, want in expected.items():

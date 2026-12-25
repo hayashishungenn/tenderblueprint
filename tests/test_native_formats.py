@@ -173,58 +173,8 @@ PPTX_SLIDES = [
 ]
 
 
-@needs_pptx
-def test_pptx_generate_inspect_roundtrip(tmp_path: Path) -> None:
-    from tenderblueprint.interchange.pptx_native import inspect_pptx, write_pptx
-
-    out = tmp_path / "out.pptx"
-    report = write_pptx(PPTX_SLIDES, out)
-    assert out.exists()
-    assert report["slide_count"] == 4
-    # 16:9：宽高比约 16:9
-    assert report["slide_width_cm"] / report["slide_height_cm"] == pytest.approx(16 / 9, rel=0.02)
-    assert report["image_count"] == 1
-    assert report["table_count"] == 1
-    all_text = "\n".join(t for s in report["slides"] for t in s["texts"])
-    assert "合成项目汇报" in all_text
-    assert "第一步：合成准备" in all_text
-    assert "1 / 4" in all_text  # 静态页码
-    assert report["slides"][2]["tables"][0]["grid"][0] == ["序号", "任务"]
-    assert all(s["layout"] for s in report["slides"])
-
-    again = inspect_pptx(out)
-    assert again["slide_count"] == 4
 
 
-@needs_pptx
-def test_pptx_template_mode_and_rejects(tmp_path: Path) -> None:
-    from tenderblueprint.interchange.pptx_native import PptxNativeError, write_pptx
-
-    template = tmp_path / "tpl.pptx"
-    write_pptx([{"title": "模板页", "body": ["原有内容"]}], template)
-    out = tmp_path / "from_tpl.pptx"
-    report = write_pptx([{"title": "新增页", "body": ["追加内容"]}], out, template_path=template)
-    assert report["slide_count"] == 2
-    all_text = "\n".join(t for s in report["slides"] for t in s["texts"])
-    assert "模板页" in all_text and "新增页" in all_text
-
-    with pytest.raises(PptxNativeError) as excinfo:
-        write_pptx([{"title": "x"}], tmp_path / "a.pptx", template_path=tmp_path / "nope.pptx")
-    assert excinfo.value.code == "template_missing"
-
-    bad = tmp_path / "bad.pptx"
-    bad.write_bytes(b"junk")
-    with pytest.raises(PptxNativeError) as excinfo:
-        write_pptx([{"title": "x"}], tmp_path / "a.pptx", template_path=bad)
-    assert excinfo.value.code == "template_invalid"
-
-    with pytest.raises(PptxNativeError) as excinfo:
-        write_pptx([{"title": "x", "image_path": str(tmp_path / "missing.png")}], tmp_path / "a.pptx")
-    assert excinfo.value.code == "image_missing"
-
-    with pytest.raises(PptxNativeError) as excinfo:
-        write_pptx([{"table": {"header": ["a", "b"], "rows": [["1"]]}}], tmp_path / "a.pptx")
-    assert excinfo.value.code == "invalid_table"
 
 
 # ---------------------------------------------------------------------------

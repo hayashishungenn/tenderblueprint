@@ -4,7 +4,7 @@
 **结构归并与取舍**——全文哈希去重、段落相似度仅作候选、否定词/数值/
 单位/顺序/工法差异逐项比较、历史专有值参数化、残留清除、来源匿名映射
 与 candidate→pending→reusable→retired 状态流转。不做四模块批量（S23
-其余模块）、不做图册型（S24）、不做自足包分发（S25）。
+其余模块）、不做自足包分发（S25）。
 
 三类信息分别管理（任务书第 3 节）：通用施工表述整段沿用、条件化做法
 按 requires/excludes 筛选、当前项目事实只从本次项目输入绑定，禁止继承
@@ -94,7 +94,7 @@ _STANDARD_CODE_PREFIXES = ("gb", "jgj", "cjjs", "cjj", "dl", "sh", "hg", "jtg", 
 # 白名单键集（与 schemas/distill-module.schema.json 的 additionalProperties:false 对齐）。
 _MODULE_KEYS = {
     "module_id", "version", "status", "topics", "requires", "excludes",
-    "parameters", "blocks", "visual", "review", "status_history",
+    "parameters", "blocks", "review", "status_history",
     "branch_of", "mutually_exclusive_with",
 }
 _MODULE_CORE_KEYS = _MODULE_KEYS - {"branch_of", "mutually_exclusive_with"}
@@ -102,7 +102,6 @@ _MODULE_EXTRA_KEYS = {"branch_of", "mutually_exclusive_with"}
 _PARAM_KEYS = {"key", "label", "type", "source", "missing", "unit", "required", "values", "description"}
 _BLOCK_KEYS = {"id", "origin", "sources", "locator", "reason"}
 _SOURCE_KEYS = {"source_id", "locator", "family"}
-_VISUAL_KEYS = {"layout", "blocks"}
 _REVIEW_KEYS = {"status", "checks", "conflicts", "missing_attachments", "draft_material_only", "note"}
 _STATUS_HISTORY_KEYS = {"from", "to", "reason"}
 _SOURCE_REQUIRED_ORIGINS = ("retained", "parameterized", "merged", "edited")
@@ -479,7 +478,6 @@ def make_module(
     excludes: list[str] | None = None,
     parameters: list[dict] | None = None,
     blocks: list[dict] | None = None,
-    visual: dict | None = None,
     review: dict | None = None,
     **extra: object,
 ) -> dict:
@@ -531,7 +529,6 @@ def make_module(
         "excludes": list(excludes or []),
         "parameters": list(parameters or []),
         "blocks": list(blocks or []),
-        "visual": dict(visual or {"layout": "continuous", "blocks": []}),
         "review": review_doc,
         "status_history": [],
     }
@@ -618,12 +615,6 @@ def _validate_module_core(module: dict, block_texts: dict[str, str] | None = Non
         if not isinstance(block.get("locator"), dict):
             errors.append(f"块 {bid} locator 须为字典（页/段定位）")
 
-    visual = module.get("visual") or {}
-    for unknown_key in sorted(set(visual) - _VISUAL_KEYS):
-        errors.append(f"visual 出现不允许字段: {unknown_key}")
-    for ref in visual.get("blocks") or []:
-        if ref not in block_ids:
-            errors.append(f"visual.blocks 引用不存在的块: {ref}")
     review = module.get("review") or {}
     for unknown_key in sorted(set(review) - _REVIEW_KEYS):
         errors.append(f"review 出现不允许字段: {unknown_key}")
@@ -1096,11 +1087,6 @@ def _ordered_subset(data: dict, keys: tuple[str, ...]) -> dict:
 
 def _serialize_module(module: dict) -> dict:
     """白名单序列化：meta.json 只写 schema 字段，任意 extra 字段不落盘。"""
-    visual_raw = module.get("visual") or {}
-    visual = {
-        "layout": visual_raw.get("layout", "continuous"),
-        "blocks": list(visual_raw.get("blocks") or []),
-    }
     doc: dict = {
         "module_id": module.get("module_id"),
         "version": module.get("version"),
@@ -1127,7 +1113,6 @@ def _serialize_module(module: dict) -> dict:
             } if isinstance(b, dict) else copy.deepcopy(b)
             for b in module.get("blocks") or []
         ],
-        "visual": visual,
         "review": _ordered_subset(
             module.get("review") or {},
             ("status", "checks", "conflicts", "missing_attachments", "draft_material_only", "note"),
@@ -1152,7 +1137,7 @@ def write_module_workspace(
     catalog_version: str = "1.0.0",
     forbidden_terms: list[str] | None = None,
 ) -> dict:
-    """写发布目录契约：modules/<id>/{meta,body,visual} + provenance.json + catalog.json。
+    """写发布目录契约：modules/<id>/{meta,body} + provenance.json + catalog.json。
 
     只写匿名来源与定位。写出前成套预检：重复 module_id 直接报错；
     逐模块校验（含 reusable 阻断与正文占位符一致性）、body.md
@@ -1237,8 +1222,6 @@ def write_module_workspace(
         serialized = _serialize_module(module)
         contents[f"modules/{mid}/meta.json"] = json.dumps(serialized, ensure_ascii=False, indent=2) + "\n"
         contents[f"modules/{mid}/body.md"] = rendered_body
-        visual_doc = {"module_id": mid, **serialized["visual"]}
-        contents[f"modules/{mid}/visual.json"] = json.dumps(visual_doc, ensure_ascii=False, indent=2) + "\n"
         catalog_modules.append(_catalog_entry(module))
 
     provenance_doc = dict(provenance or {})

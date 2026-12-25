@@ -55,7 +55,6 @@ def test_wheel_contains_skill_core_and_resources(tmp_path):
         "tenderblueprint/skills/tenderblueprint/scripts/intent_entry.py",
         "tenderblueprint/skills/tenderblueprint/scripts/s48_entry.py",
         "tenderblueprint/templates/document/base.typ",
-        "tenderblueprint/templates/visual/base.typ",
     ):
         assert expected in names, f"wheel 缺少 {expected}"
     for retired in ("/engineering/calc/", "/engineering/data/", "/engineering/materials.py", "/standards/data/standards_catalog.json", "/engineering-calculations.md", "/engineering-calc-result.schema.json", "/gb-taxonomy.schema.json"):
@@ -74,7 +73,7 @@ def test_fresh_install_drill_in_venv(tmp_path):
     result = fresh_install_drill(tmp_path / "fresh-install")
     assert result["status"] == "passed", str(result.get("details"))[:3000]
     projects = result["details"]["projects"]
-    for key in ("pure_template", "single_chapter", "dual_document", "dual_visual"):
+    for key in ("pure_template", "single_chapter"):
         assert projects[key]["pdf_exists"] is True
     assert "site-packages" in str(result["details"].get("imported_from") or "")
     assert str(REPO_ROOT) not in str(result["details"].get("imported_from") or "")

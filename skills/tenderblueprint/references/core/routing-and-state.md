@@ -57,4 +57,4 @@
 uv run python scripts/s48_handover_drill.py --work-dir <仓外临时目录> [--skip-fresh-install]
 ```
 
-六类演练（`tenderblueprint.skill.drills`）：全新安装（`uv build` + 仓外 venv 安装 wheel + 安装后 import 路径核验 + 纯模板/单章/双模式编译）、地域切换（江苏→上海→浙江，住宅/厂房档案比较）、需求变化（改分/禁用材料/取消评分项/变页限的局部失效）、历史复用（断开原件从私有包重建、撤销拒用、公开文本隔离扫描）、低负载（无 OCR/GPU/模型缺省）、失败恢复（编译失败/写盘失败/记录损坏/编辑冲突/不可读）。退出码 0 通过、2 环境阻塞、1 失败；报告写 `<work-dir>/s48-drill-report.json`，不得以生成 PDF 代替招标符合性核验。
+六类演练（`tenderblueprint.skill.drills`）：全新安装（`uv build` + 仓外 venv 安装 wheel + 安装后 import 路径核验 + 纯模板/单章编译）、地域切换（江苏→上海→浙江，住宅/厂房档案比较）、需求变化（改分/禁用材料/取消评分项/变页限的局部失效）、历史复用（断开原件从私有包重建、撤销拒用、公开文本隔离扫描）、低负载（无 OCR/GPU/模型缺省）、失败恢复（编译失败/写盘失败/记录损坏/编辑冲突/不可读）。退出码 0 通过、2 环境阻塞、1 失败；报告写 `<work-dir>/s48-drill-report.json`，不得以生成 PDF 代替招标符合性核验。

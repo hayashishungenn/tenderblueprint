@@ -29,20 +29,20 @@ def test_overwrite_exchanges_complete_tree_and_preserves_manual_backup(tmp_path)
     bright["tender"].update(tenderer="OLD-BIDDER")
     _compose_tmp(tmp_path, bright)
     out = tmp_path / "out"
-    old = out / "source/document/main.typ"
+    old = out / "source/main.typ"
     assert "OLD-BIDDER" in old.read_text(encoding="utf-8")
     (out / "manual.txt").write_text("私有原件", encoding="utf-8")
-    request = _request(mode="visual")
+    request = _request(mode="document")
     request["tender"].update(bid_mode="anonymous")
     result = _compose_tmp(tmp_path, request)
-    assert not old.exists()
-    assert (out / "source/pages").is_dir()
+    assert old.is_file() and "OLD-BIDDER" not in old.read_text(encoding="utf-8")
+    assert (out / "source/chapters").is_dir()
     assert (Path(result["backup_dir"]) / "manual.txt").read_text(encoding="utf-8") == "私有原件"
     assert all(b"OLD-BIDDER" not in p.read_bytes() for p in out.rglob("*") if p.is_file())
 
 
 @NEEDS_TYPST_DOC
-def test_both_to_document_dark_compiles_current_entry_even_with_stale_subdir(tmp_path):
+def test_document_dark_compiles_current_entry_even_with_stale_subdir(tmp_path):
     bright = _request()
     bright["tender"].update(tenderer="OLD-BIDDER")
     _compose_tmp(tmp_path, bright)
@@ -62,7 +62,7 @@ def test_both_to_document_dark_compiles_current_entry_even_with_stale_subdir(tmp
 
 def test_failed_compile_leaves_last_output(tmp_path, monkeypatch):
     _compose_tmp(tmp_path)
-    source = tmp_path / "out/source/document/main.typ"
+    source = tmp_path / "out/source/main.typ"
     old = source.read_bytes()
 
     def fail(_path):
@@ -70,7 +70,7 @@ def test_failed_compile_leaves_last_output(tmp_path, monkeypatch):
 
     monkeypatch.setattr("tenderblueprint.distill.compose.compile_project", fail)
     with pytest.raises(ComposeError, match="合成失败"):
-        _compose_tmp(tmp_path, _request(mode="visual"), compile_pdf=True)
+        _compose_tmp(tmp_path, _request(mode="document"), compile_pdf=True)
     assert source.read_bytes() == old
 
 
@@ -135,7 +135,7 @@ def test_required_modules_all_by_default_and_explicit_any(tmp_path):
 
 
 def test_concurrent_package_edit_discards_in_memory_result(tmp_path, monkeypatch):
-    from tenderblueprint.distill.album import load_module_workspace
+    from tenderblueprint.distill.workspace import load_module_workspace
 
     lib, _ = _build(tmp_path)
 
@@ -166,4 +166,4 @@ def test_publish_failure_restores_previous_tree(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         _compose_tmp(tmp_path, _request(mode="document"))
     assert (out / "internal/coverage.json").read_bytes() == old
-    assert (out / "source/document/main.typ").is_file()
+    assert (out / "source/main.typ").is_file()

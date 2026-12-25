@@ -1,10 +1,10 @@
-"""S107 主路径接入与联测：合成基线经正常入口双模式生成 + 六域反例留痕。
+"""S107 主路径接入与联测：合成基线经正常入口A4 文字版生成 + 六域反例留痕。
 
 流程（只走既有入口与公开 API，不新增子命令）：
 1. 物化守卫下 init 项目，写入合成种子登记（来源/要求/证据/评分/内容块/承诺）；
 2. 构建前矩阵 → 补遗 prepare（未 approve 下游不得用新值）→ approve → 重建矩阵；
-3. 按批准后承诺值生成 chapters/*.typ 与 pages/*.typ，经 build_document /
-   build_visual 生成 A4 与 16:9 同源草稿；
+3. 按批准后承诺值生成 chapters/*.typ，经 build_document /
+   生成 A4 草稿；
 4. 构建后走既有管线 analyze/score/review/export --draft（经 cli 入口），
    核页序、承诺值、材料、泄漏与检索；管线任一步失败显式留痕；
 5. 四支接口（S103/S104/S105/S106）若模块在场则调用其公开函数收编，
@@ -274,36 +274,6 @@ def _chapter_texts(baseline: dict, duration_text: str) -> dict[str, str]:
     return out
 
 
-def _page_texts(baseline: dict, duration_text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    labor_peak = baseline["commitments"]["labor_peak"]
-    for index, page in enumerate(baseline["pages"], 1):
-        lines = [
-            '#import "../base.typ": tb-kicker, tb-title',
-            f"#tb-kicker[{esc(f'{index:02d} / {page['title']}')}]",
-            f"#tb-title[{esc(page['title'])}]",
-            "",
-        ]
-        if index == 1:
-            lines.append(esc(f"合同工期{duration_text}；劳动力峰值 {labor_peak} 人；本页为合成草稿指标页，与文字型同源。"))
-        elif index == 5:
-            lines.append(esc(f"计划完成对象为合同工期{duration_text}，关键路径标识与文字型第5章同源。"))
-        elif index == 6:
-            lines.append(esc(f"劳动力峰值 {labor_peak} 人，逐日计划与文字型第6章同源。"))
-        elif index == 8:
-            rows = [[s["id"], s["name"], f"{s['weight']} 分"] for s in baseline["scoring_items"]]
-            lines.append("#set text(size: 8.5pt)")
-            lines.append("#table(columns: (1fr, 1fr, 1fr), table.header(repeat: true, [编号], [评分项], [分值]),")
-            for row in rows:
-                lines.append("  " + ", ".join(_cell(v) for v in row) + ",")
-            lines.append(")")
-            lines.append("")
-        else:
-            lines.append(esc(f"本页对应{page['title']}，数据与文字型同源（合成草稿）。"))
-        out[f"{index:02d}.typ"] = "\n".join(lines) + "\n"
-    return out
-
-
 def _write_configs(project: Path, baseline: dict) -> None:
     _write_json(project / "data" / "document_config.json", {
         "title": baseline["title"], "subtitle": baseline["subtitle"], "tenderer": "",
@@ -316,16 +286,6 @@ def _write_configs(project: Path, baseline: dict) -> None:
         "chapters": [
             {"id": c["id"], "title": c["title"], "path": f"chapters/{i:02d}.typ"}
             for i, c in enumerate(baseline["chapters"], 1)
-        ],
-    })
-    _write_json(project / "data" / "visual_config.json", {
-        "title": baseline["title"], "subtitle": baseline["subtitle"], "theme": "engineering",
-        "bid_mode": baseline["bid_mode"], "width_cm": 33.867, "height_cm": 19.05,
-        "margin_cm": 1.2, "font_family": "Source Han Sans", "font_size_pt": 10,
-        "page_numbering": True,
-        "pages": [
-            {"id": p["id"], "title": p["title"], "path": f"pages/{i:02d}.typ"}
-            for i, p in enumerate(baseline["pages"], 1)
         ],
     })
 
@@ -372,7 +332,7 @@ def _run_pipeline(project: Path) -> dict:
             with redirect_stdout(buf):
                 if step[0] == "export":
                     from tenderblueprint.quality.export import export_project
-                    export_project(project, include_visual=True, draft=True)
+                    export_project(project, draft=True)
                     code = 0
                 else:
                     code = cli_main(step)
@@ -407,7 +367,6 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
     )
     from tenderblueprint.requirements.matrix import build_response_matrix
     from tenderblueprint.typesetting.document import build_document
-    from tenderblueprint.typesetting.visual import build_visual
 
     baseline = _load(baseline_path)
     project = materialize(baseline, dest)
@@ -500,32 +459,26 @@ def run(dest: Path, *, build: bool = True, baseline_path: Path = BASELINE_PATH) 
 
     duration_text = NEW_DURATION
     chapters = _chapter_texts(baseline, duration_text)
-    pages = _page_texts(baseline, duration_text)
     (project / "chapters").mkdir(parents=True, exist_ok=True)
-    (project / "pages").mkdir(parents=True, exist_ok=True)
     for name, text in chapters.items():
         (project / "chapters" / name).write_text(text, encoding="utf-8", newline="\n")
-    for name, text in pages.items():
-        (project / "pages" / name).write_text(text, encoding="utf-8", newline="\n")
     _write_configs(project, baseline)
 
-    doc_report = vis_report = None
+    doc_report = None
     if build:
         doc_report = build_document(project)
-        vis_report = build_visual(project)
         # 章序核对须在构建后重跑矩阵：构建前矩阵的 pdf_pages 为空属预期
         # 失效（块页索引尚不存在），直接比对会误报；此处重建后逐行对齐。
         build_response_matrix(project)
         checks["build"] = {
-            "document_pages": doc_report["pages"], "visual_pages": vis_report["pages"],
-            "document_size": doc_report["page_size_pt"], "visual_size": vis_report["page_size_pt"],
-            "document_blockers": doc_report.get("blockers"), "visual_blockers": vis_report.get("blockers"),
+            "document_pages": doc_report["pages"],
+            "document_size": doc_report["page_size_pt"],
+            "document_blockers": doc_report.get("blockers"),
         }
         checks["chapter_order"] = _check_block_pages(project, baseline)
-        all_text = "\n".join(chapters.values()) + "\n" + "\n".join(pages.values())
+        all_text = "\n".join(chapters.values())
         checks["commitment_values"] = {
             "new_present_doc": NEW_DURATION in "\n".join(chapters.values()),
-            "new_present_vis": NEW_DURATION in "\n".join(pages.values()),
             "old_as_current_in_doc": any(
                 OLD_DURATION in line and "作废" not in line and "旧版" not in line
                 for line in "\n".join(chapters.values()).splitlines()
@@ -1026,11 +979,10 @@ def assert_baseline_summary(summary: dict) -> None:
     assert pipeline.get("draft_manifest_present") is True, ("草稿清单未生成", pipeline)
     build = checks.get("build") or {}
     assert isinstance(build.get("document_pages"), int) and build["document_pages"] >= 1, ("文字型未构建", build)
-    assert isinstance(build.get("visual_pages"), int) and build["visual_pages"] >= 1, ("图册未构建", build)
     order = checks.get("chapter_order") or {}
     assert order.get("ok") is True, ("章序或页码错位", order)
     commit = checks.get("commitment_values") or {}
-    assert commit.get("new_present_doc") and commit.get("new_present_vis"), ("承诺新值未双模式同源", commit)
+    assert commit.get("new_present_doc"), ("承诺新值未写入正文", commit)
     assert commit.get("old_as_current_in_doc") is False, ("正文残留旧工期为现行承诺", commit)
     alias = checks.get("alias_units") or {}
     assert alias.get("all_match") is True, ("别名/单位反例判定不符", alias)
@@ -1064,7 +1016,7 @@ def assert_baseline_summary(summary: dict) -> None:
 
 
 def main_entry(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="S107 融合联测合成基线（正常入口双模式 + 六域反例）")
+    parser = argparse.ArgumentParser(description="S107 融合联测合成基线（正常入口A4 文字版 + 六域反例）")
     parser.add_argument("--project-dir", default=None, help="物化项目目录（缺省临时目录）")
     parser.add_argument("--no-build", action="store_true", help="只物化与校验逻辑，不编译 PDF")
     args = parser.parse_args(argv)
@@ -1075,7 +1027,6 @@ def main_entry(argv: list[str] | None = None) -> int:
     print(json.dumps({
         "case": summary["case"], "project": summary["project"],
         "document_pages": build.get("document_pages") if isinstance(build, dict) else None,
-        "visual_pages": build.get("visual_pages") if isinstance(build, dict) else None,
         "addendum": checks.get("addendum_approved"),
         "summary": str(Path(summary["project"]) / "summary.json"),
     }, ensure_ascii=False))

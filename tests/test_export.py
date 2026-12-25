@@ -229,11 +229,6 @@ def test_bad_review_json_fails_closed(tmp_path) -> None:
     assert exc.value.code == "artifact_json_invalid"
 
 
-def test_missing_visual_pdf(tmp_path) -> None:
-    project = make_project(tmp_path)
-    with pytest.raises(ExportError) as exc:
-        export_project(project, include_visual=True)
-    assert exc.value.code == "visual_pdf_missing"
 
 
 def test_export_cli(tmp_path, capsys) -> None:
@@ -514,30 +509,19 @@ def test_mira_q3_outline_unknown_blocks_export(tmp_path, monkeypatch) -> None:
     assert exc.value.code == "anonymity_unknown"
 
 
-def add_visual(project: Path) -> None:
-    write_json(
-        project / "data" / "visual_config.json",
-        {"title": "图册", "bid_mode": "bright", "pages": [{"id": "1", "path": "pages/01.typ"}]},
-    )
-    make_pdf(project / "build" / "visual" / "main.pdf", content="图册测试")
-    write_json(
-        project / "build" / "visual" / "page-index.json",
-        [{"page_id": "1", "title": "图册测试", "pdf_page": 1}],
-    )
 
 
-def test_transaction_preserves_public_on_second_pdf_failure(tmp_path) -> None:
+def test_transaction_preserves_public_on_pdf_failure(tmp_path) -> None:
     project = make_project(tmp_path)
-    add_visual(project)
     refresh_review(project)
-    export_project(project, include_visual=True)
+    export_project(project)
     public = project / "deliverables" / "public"
     before = {
         path.name: path.read_bytes() for path in public.iterdir() if path.is_file()
     }
-    (project / "build" / "visual" / "main.pdf").write_bytes(b"broken-pdf")
+    (project / "build" / "document" / "main.pdf").write_bytes(b"broken-pdf")
     with pytest.raises(ExportError) as exc:
-        export_project(project, include_visual=True)
+        export_project(project)
     assert exc.value.code in ("pdf_invalid", "artifact_hash_mismatch")
     after = {
         path.name: path.read_bytes() for path in public.iterdir() if path.is_file()
@@ -621,9 +605,8 @@ def test_visual_page_bool_rejected(tmp_path) -> None:
 
 def test_publish_rollback_restores_previous_export(tmp_path, monkeypatch) -> None:
     project = make_project(tmp_path)
-    add_visual(project)
     refresh_review(project)
-    export_project(project, include_visual=True)
+    export_project(project)
     public = project / "deliverables" / "public"
     before = {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
@@ -636,13 +619,13 @@ def test_publish_rollback_restores_previous_export(tmp_path, monkeypatch) -> Non
     real_replace = export_module.os.replace
 
     def failing_replace(source, target):
-        if "visual" in str(target):
-            raise OSError("simulated visual publish failure")
+        if Path(target).suffix == ".pdf":
+            raise OSError("simulated PDF publish failure")
         return real_replace(source, target)
 
     monkeypatch.setattr(export_module.os, "replace", failing_replace)
     with pytest.raises(ExportError) as exc:
-        export_project(project, include_visual=True)
+        export_project(project)
     assert exc.value.code == "export_publish_failed"
     after = {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
@@ -819,18 +802,6 @@ def test_r303_task_tampering_blocks_formal_export(tmp_path) -> None:
     write_review_plan(project, original)
 
 
-def test_r303_visual_task_hash_tampering_blocks(tmp_path) -> None:
-    project = make_project(tmp_path)
-    add_visual(project)
-    refresh_review(project)
-    plan = load_review_plan(project)
-    plan["blockers"] = False
-    plan["tasks"][0]["visual_pdf_sha256"] = "0" * 64
-    write_review_plan(project, plan)
-    with pytest.raises(ExportError) as exc:
-        export_project(project, include_visual=True)
-    assert exc.value.code == "review_task_hash_mismatch"
-    assert exc.value.details["field"] == "visual_pdf_sha256"
 
 
 def test_r303_pending_signoff_via_api_blocks(tmp_path) -> None:

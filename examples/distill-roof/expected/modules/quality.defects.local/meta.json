@@ -53,13 +53,6 @@
       "reason": "局部修补复验与记录随本分支保存，与返工重做分支互斥"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

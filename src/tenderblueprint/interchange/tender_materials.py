@@ -18,7 +18,7 @@
   亮标降为 warning 仅报告。未知部件与二进制部件（图片/缩略图）不
   静默放行，记 ``unknowns`` 并置 ``complete=false``。索引标不可读或
   无哈希的材料不计命中。DOCX/PPTX 只作预检与参考，不进入 Typst
-  主链，文字型 A4 与图文 16:9 两条 Typst 原生输出保持不变。
+  主链，技术标采用 Typst A4 文字版。
 
 扫描口径声明（复核书面待核，已确认）：
 
@@ -39,7 +39,6 @@
 
 纯标准库实现（zipfile + xml.etree），不依赖 python-docx/python-pptx，
 不联网、不 OCR、不写原件。已有 ``interchange`` 导出面
-（``docx_native``/``pptx_native``/``visual_pptx``）不改动。
 """
 
 from __future__ import annotations

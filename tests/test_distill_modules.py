@@ -75,7 +75,6 @@ def _module(**overrides):
         excludes=["仅供货"],
         parameters=params,
         blocks=blocks,
-        visual={"layout": "continuous", "blocks": ["b01", "b02"]},
         review={"status": "draft_checked"},
     )
     module.update(overrides)
@@ -123,14 +122,11 @@ def test_schema_validation_and_default_forbidden():
     assert any("default" in e for e in validate_module(bad_param))
 
 
-def test_validate_rejects_duplicate_blocks_and_bad_visual_ref():
+def test_validate_rejects_duplicate_blocks():
     module = _module()
     module["blocks"].append(copy.deepcopy(module["blocks"][0]))
     assert any("重复" in e for e in validate_module(module))
 
-    module2 = _module()
-    module2["visual"]["blocks"] = ["b99"]
-    assert any("b99" in e for e in validate_module(module2))
 
 
 def test_status_flow_candidate_pending_reusable_retired():
@@ -335,7 +331,6 @@ def test_module_applies_and_select_detects_conflict():
         excludes=["材料体系为卷材"],
         parameters=[],
         blocks=[make_block_record("b01", "retained", [{"source_id": "dst-dddddddddddd", "locator": {"paragraph": 1}}], reason="涂料分支底稿")],
-        visual={"layout": "continuous", "blocks": ["b01"]},
         branch_of="roof.waterproof",
         mutually_exclusive_with=["roof.waterproof"],
     )
@@ -372,7 +367,6 @@ def test_write_module_workspace_contract_no_absolute_paths_or_old_values(tmp_pat
     root = tmp_path / "release"
     assert (root / "modules" / "roof.waterproof" / "meta.json").is_file()
     assert (root / "modules" / "roof.waterproof" / "body.md").is_file()
-    assert (root / "modules" / "roof.waterproof" / "visual.json").is_file()
     assert (root / "provenance.json").is_file()
     assert catalog["modules"][0]["module_id"] == "roof.waterproof"
     assert catalog["modules"][0]["status"] == "candidate"
@@ -405,14 +399,12 @@ def test_make_module_rejects_direct_reusable_and_core_override():
         make_module(
             "roof.waterproof", status="reusable", topics=["屋面"], requires=["涉及屋面防水"],
             blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
-            visual={"layout": "continuous", "blocks": ["b01"]},
         )
     assert excinfo.value.code == "module_create_status_invalid"
     with pytest.raises(ModuleDistillError) as excinfo:
         make_module(
             "roof.waterproof", topics=["屋面"], requires=["涉及屋面防水"],
             blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
-            visual={"layout": "continuous", "blocks": ["b01"]},
             status_history=[{"from": "candidate", "to": "pending", "reason": "伪造履历"}],
         )
     assert excinfo.value.code == "module_core_override"
@@ -420,7 +412,6 @@ def test_make_module_rejects_direct_reusable_and_core_override():
         make_module(
             "roof.waterproof", topics=["屋面"], requires=["涉及屋面防水"],
             blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
-            visual={"layout": "continuous", "blocks": ["b01"]},
             path="D:/private/source.docx",
         )
     assert excinfo.value.code == "module_extra_invalid"
@@ -428,7 +419,6 @@ def test_make_module_rejects_direct_reusable_and_core_override():
     pending = make_module(
         "roof.waterproof", status="pending", topics=["屋面"], requires=["涉及屋面防水"],
         blocks=[make_block_record("b01", "retained", ["dst-x"], reason="底稿")],
-        visual={"layout": "continuous", "blocks": ["b01"]},
     )
     assert pending["status"] == "pending"
 

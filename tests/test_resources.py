@@ -50,7 +50,7 @@ def _load_wrapper(path: Path):
 def test_source_layout_resource_roots_exist_with_markers() -> None:
     assert (resource_root("schemas") / "document-config.schema.json").is_file()
     assert (resource_root("templates") / "document" / "base.typ").is_file()
-    assert (resource_root("templates") / "visual" / "base.typ").is_file()
+    assert not (resource_root("templates") / "visual").exists()
     assert (resource_root("scripts") / "install.py").is_file()
     assert (resource_root("skills") / "tenderblueprint" / "SKILL.md").is_file()
 

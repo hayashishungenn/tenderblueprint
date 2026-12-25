@@ -255,7 +255,7 @@ def test_workspace_and_diff_table_sanitized(pilot):
 
     expected_dir: Path = pilot["expected_dir"]
     for module_id in ("roof.waterproof", "roof.waterproof.coating", "seasonal.rainy"):
-        for name in ("meta.json", "body.md", "visual.json"):
+        for name in ("meta.json", "body.md"):
             assert (expected_dir / "modules" / module_id / name).is_file()
     assert (expected_dir / "catalog.json").is_file()
     assert (expected_dir / "provenance.json").is_file()

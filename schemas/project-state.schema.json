@@ -88,7 +88,7 @@
       "required": ["build_id", "mode", "status"],
       "properties": {
         "build_id": { "type": "string", "minLength": 1 },
-        "mode": { "enum": ["document", "visual"] },
+        "mode": { "enum": ["document"] },
         "status": { "enum": ["ok", "failed"] },
         "command": { "type": "string" },
         "started_at": { "type": "string" },

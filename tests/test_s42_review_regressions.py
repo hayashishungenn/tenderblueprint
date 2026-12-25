@@ -16,7 +16,6 @@ def _module(mid: str, topics: list[str], text: str) -> tuple[dict, dict[str, str
         "excludes": [],
         "parameters": [],
         "blocks": [{"id": "b01"}],
-        "visual": {"blocks": ["b01"]},
         "status": "reusable",
     }
     return module, {"b01": text}
@@ -26,7 +25,7 @@ def _request(text: str, topics: list[str], conditions: list[str] | None = None) 
     return {
         "request_id": "s42-review",
         "synthetic": True,
-        "mode": "both",
+        "mode": "document",
         "tender": {"title": "审查反例", "bid_mode": "bright"},
         "conditions": conditions or [],
         "requirements": [
@@ -124,8 +123,8 @@ def test_project_ban_survives_general_requirement(tmp_path, reverse) -> None:
         assert row["adjudication"]["blocked_module_ids"] == ["roof"]
     dest = tmp_path / "preview"
     assert compose_modules(req, [module], {"roof": texts}, dest)["ok"]
-    for mode in ("document", "visual"):
-        files = list((dest / "source" / mode).rglob("*.typ"))
+    for mode in ("document",):
+        files = list((dest / "source").rglob("*.typ"))
         assert files
         assert all(sentence not in path.read_text(encoding="utf-8") for path in files)
 

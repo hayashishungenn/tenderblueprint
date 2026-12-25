@@ -146,17 +146,6 @@
       "reason": "G 雨季值守交接与按日记录要求随季节模块保存"
     }
   ],
-  "visual": {
-    "layout": "continuous",
-    "blocks": [
-      "b01",
-      "b02",
-      "b03",
-      "b04",
-      "b05",
-      "b06"
-    ]
-  },
   "review": {
     "status": "draft_checked",
     "checks": {},

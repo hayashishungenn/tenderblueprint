@@ -6,7 +6,7 @@
 
 真实资料边界：真实路径、页图、OCR 原文与人工对照稿只在私有区读取，
 报告只写计数、状态、错误码与脱敏样例；K02/K03/K05/K06 中需人工的环节
-如实记 pending_human。合成项（K04/K05 结构断言/K06 合成双模式/K07
+如实记 pending_human。合成项（K04/K05 结构断言/K06 合成A4 文字版/K07
 反例）全部使用本地合成夹具与注入式假传输，不联网、不调用真实模型。
 
 用法示例：
@@ -1125,7 +1125,7 @@ def evaluate_k05() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# K06 双模式与回退（合成卡→私有包→断源规划→仓外编译 4 份 PDF）
+# K06 A4 文字版与回退（合成卡→私有包→断源规划→仓外编译 4 份 PDF）
 # ---------------------------------------------------------------------------
 
 
@@ -1195,7 +1195,7 @@ def _k06_cards() -> list[dict]:
 def _k06_tender_a() -> dict:
     return {
         "tender": {"title": "合成招标（验收甲）", "bid_mode": "bright", "date": "2026年12月（合成）"},
-        "mode": "both", "synthetic": True,
+        "mode": "document", "synthetic": True,
         "requirements": [{
             "req_id": "REQ-A-001",
             "text": "说明屋面防水细部做法及质量控制。",
@@ -1212,7 +1212,7 @@ def _k06_tender_a() -> dict:
 def _k06_tender_b() -> dict:
     return {
         "tender": {"title": "合成招标（验收乙）", "bid_mode": "bright", "date": "2026年12月（合成）"},
-        "mode": "both", "synthetic": True,
+        "mode": "document", "synthetic": True,
         "requirements": [{
             "req_id": "REQ-B-001",
             "text": "说明成品保护要求与巡查记录。",
@@ -1275,7 +1275,7 @@ def _compile_typst_copy(source_dir: Path, dest_dir: Path) -> Path:
 
 
 def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
-    """K06：仓外断源双模式 4 份 PDF + 回退；人工视觉签认 pending（未签不判 passed）。"""
+    """K06：仓外断源A4 文字版 4 份 PDF + 回退；人工视觉签认 pending（未签不判 passed）。"""
     from tenderblueprint.distill.compose import index_pdf_text
 
     checks: list[dict] = []
@@ -1322,7 +1322,6 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
         text_ok_all = True
         pages_located_total = 0
         pages_located_den = 0
-        orphan_ok_all = True
         font_ok_all = True
         for label, request, needles in tenders:
             plan = plan_book_skill(request, loaded_cards, evidence_online=False)
@@ -1340,10 +1339,10 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
             project = work / f"project-{label}"
             report = write_book_skill_project(plan, project)
             snippets = {qid: text[:40] for qid, text in (plan.get("bound_blocks") or {}).items()}
-            for mode, exp_w, exp_h in (("document", 595.28, 841.89), ("visual", 960.0, 540.0)):
+            for mode, exp_w, exp_h in (("document", 595.28, 841.89),):
                 key = f"{label}-{mode}"
                 try:
-                    pdf = _compile_typst_copy(project / "source" / mode, work / f"compile-{key}")
+                    pdf = _compile_typst_copy(project / "source", work / f"compile-{key}")
                     info = _pdf_info(pdf)
                 except Exception as exc:  # noqa: BLE001
                     compile_ok_all = False
@@ -1358,32 +1357,29 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
                 located = index_pdf_text(pdf, snippets)
                 pages_located_total += len(located)
                 pages_located_den += len(snippets)
-                if mode == "visual":
-                    orphan_ok_all = orphan_ok_all and info["pages"] == len(report.get("visual_pages") or [])
                 pdf_details[key] = {
                     "pages": info["pages"], "width_pt": info["width_pt"], "height_pt": info["height_pt"],
                     "fonts_count": len(info["fonts"]), "key_text_present": needles_ok,
                     "blocks_located": len(located), "blocks_denominator": len(snippets),
                 }
-            # 图文引用：图册含节点示意说明且块引用可定位（以 compiled located 计）。
-        checks.append(_check("four_pdfs_compiled_outside_repo", compile_ok_all and len(pdf_details) == 4,
-                             sum(1 for v in pdf_details.values() if "pages" in v), 4,
-                             "" if compile_ok_all and len(pdf_details) == 4 else "compile_failed",
-                             "两份合成招标各 A4 与 16:9 共 4 份 PDF（仓外编译）"))
-        checks.append(_check("pdf_page_sizes_a4_and_16x9", size_ok_all,
-                             sum(1 for v in pdf_details.values() if "width_pt" in v), 4,
-                             "" if size_ok_all else "compile_failed", "A4 与 16:9 页面尺寸"))
+        checks.append(_check("two_pdfs_compiled_outside_repo", compile_ok_all and len(pdf_details) == 2,
+                             sum(1 for v in pdf_details.values() if "pages" in v), 2,
+                             "" if compile_ok_all and len(pdf_details) == 2 else "compile_failed",
+                             "两份合成招标各 A4 共 2 份 PDF（仓外编译）"))
+        checks.append(_check("pdf_page_sizes_a4", size_ok_all,
+                             sum(1 for v in pdf_details.values() if "width_pt" in v), 2,
+                             "" if size_ok_all else "compile_failed", "A4 页面尺寸"))
         checks.append(_check("pdf_key_text_and_parameters_bound", text_ok_all,
-                             sum(1 for v in pdf_details.values() if v.get("key_text_present")), 4,
+                             sum(1 for v in pdf_details.values() if v.get("key_text_present")), 2,
                              "" if text_ok_all else "compile_failed", "关键文本与参数绑定进入 PDF"))
         checks.append(_check("pdf_block_page_numbers_located", pages_located_den > 0 and pages_located_total == pages_located_den,
                              pages_located_total, pages_located_den,
                              "" if pages_located_total == pages_located_den else "compile_failed",
                              "按块片段在 PDF 中定位页码"))
-        checks.append(_check("no_orphan_visual_pages_and_fonts_embedded", orphan_ok_all and font_ok_all,
-                             1 if orphan_ok_all and font_ok_all else 0, 1,
-                             "" if orphan_ok_all and font_ok_all else "compile_failed",
-                             "图册页数与预期一致且页面字体可读"))
+        checks.append(_check("fonts_embedded", font_ok_all,
+                             1 if font_ok_all else 0, 1,
+                             "" if font_ok_all else "compile_failed",
+                             "页面字体可读"))
         differ = selected_sets.get("a") != selected_sets.get("b") and bool(selected_sets.get("b"))
         checks.append(_check("two_tenders_select_differently", differ, 1 if differ else 0, 1,
                              "" if differ else "package_version_invalid",
@@ -1409,7 +1405,7 @@ def evaluate_k06(work_dir: Path, *, human_visual_signed: bool = False) -> dict:
         code = getattr(exc, "code", "compile_failed")
         checks.append(_check("k06_execution_completed", False, 0, 1, str(code)[:60],
                              "K06 执行异常（详见结构化检查）"))
-    all_machine_ok = all(c["ok"] for c in checks) and len(pdf_details) == 4
+    all_machine_ok = all(c["ok"] for c in checks) and len(pdf_details) == 2
     if not all_machine_ok:
         status, codes = "failed", sorted({c["code"] for c in checks if c["code"]}) or ["compile_failed"]
     elif human_visual_signed:

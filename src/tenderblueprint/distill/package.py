@@ -7,7 +7,7 @@
   releases/<版本>/
     manifest.json     包版本、兼容范围、模块/资产哈希、父版本、package_kind
     catalog.json      专业/工序/条件/参数键/版本/状态与可用模块清单
-    modules/<模块ID>/{meta.json, body.md, visual.json}
+    modules/<模块ID>/{meta.json, body.md}
     assets/           随包发布的去标识化资产（private 包允许）
     provenance.json   匿名来源编号、哈希、页段范围、取舍记录
     revocations.json  本发布版已应用的撤销快照（不参与模块哈希）
@@ -20,7 +20,7 @@
 
 - ``build_release(workspace, out_dir, version, parent=None, package_kind)``
   的 ``out_dir`` 是私有库根目录；工作区只复制白名单内容
-  （``modules/<ID>/{meta,body,visual}``、``assets/``、``provenance.json``），
+  （``modules/<ID>/{meta,body}``、``assets/``、``provenance.json``），
   目录先在库内临时目录成套构建并自校验，通过后原子 rename 到
   ``releases/<版本>``，最后原子更新 ``current.json``；任一步失败都不触碰
   已发布版本与当前指针。
@@ -32,7 +32,7 @@
   与资产哈希不变；已撤销模块退出可用目录与检索索引。回退
   （``rollback_release``）只移动当前指针并把库级撤销清单应用到目标
   版本目录，撤销材料不会因回退重新启用。
-- ``rebuild_catalog`` 只读包内 ``meta/body/visual`` 重建目录与检索索引，
+- ``rebuild_catalog`` 只读包内 ``meta/body`` 重建目录与检索索引，
   不读原始资料根、不联网；原工作区隐藏/断开后仍可运行。
 - 找不到私有包时 ``package_gap_report`` 只报告缺口，绝不用公开样例
   填充真实项目（返回的可用模块列表为空）。
@@ -102,7 +102,7 @@ _ASSET_EXECUTABLE_SUFFIXES = {
     ".com", ".msi", ".jar", ".py", ".pyc",
 }
 _ASSET_TEXT_SUFFIXES = {".txt", ".md", ".svg", ".json", ".csv", ".html", ".xml"}
-_MODULE_FILES = ("meta.json", "body.md", "visual.json")
+_MODULE_FILES = ("meta.json", "body.md")
 # current.json 中由发布/回退流程管理的字段；其余键视为旧项目锁定信息，
 # 回退时原样保留（例如模板版本锁定、项目锁定列表）。
 _CURRENT_MANAGED_KEYS = {
@@ -604,10 +604,10 @@ def build_release(
     """从模块工作区构建一个自足发布版并原子发布到 ``<out_dir>/releases/<version>``。
 
     ``workspace`` 为 ``write_module_workspace`` 的写出目录（或同构目录，
-    含 ``modules/<ID>/{meta,body,visual}``，可带 ``catalog.json``、
+    含 ``modules/<ID>/{meta,body}``，可带 ``catalog.json``、
     ``provenance.json``、``assets/``）。只复制白名单字段；计算模块与资产
     SHA-256；自足校验（无绝对路径、无符号链接/junction、无外部图片依赖、
-    body/meta/visual 一致、资产存在）；公开合成包额外拒绝私有来源 ID、
+    body/meta 一致、资产存在）；公开合成包额外拒绝私有来源 ID、
     私有路径/批注与全部二进制资产。先在库内临时目录成套构建并校验，
     通过后原子 rename 发布并原子更新 ``current.json``，失败保留旧版本。
     """
@@ -704,7 +704,7 @@ def build_release(
                 module_bad = True
         for extra in sorted(set(present) - set(_MODULE_FILES)):
             errors.append(
-                _err("workspace_extra_file", f"modules/{mid}/{extra}", "模块目录只允许 meta/body/visual 白名单文件")
+                _err("workspace_extra_file", f"modules/{mid}/{extra}", "模块目录只允许 meta/body 白名单文件")
             )
             module_bad = True
         if module_bad:
@@ -756,38 +756,13 @@ def build_release(
                 module_errors.append(blocker)
         for detail in module_errors:
             errors.append(_err("module_invalid", f"modules/{mid}/meta.json", detail))
-        try:
-            visual = json.loads(texts["visual.json"])
-        except json.JSONDecodeError as exc:
-            errors.append(_err("json_invalid", f"modules/{mid}/visual.json", str(exc)))
-            continue
-        if not isinstance(visual, dict) or set(visual) - {"module_id", "layout", "blocks"}:
-            errors.append(
-                _err("visual_invalid", f"modules/{mid}/visual.json", "visual.json 只允许 module_id/layout/blocks")
-            )
-            continue
-        if visual.get("module_id") != mid:
-            errors.append(
-                _err("visual_invalid", f"modules/{mid}/visual.json", "visual.module_id 与目录/模块不一致")
-            )
-        meta_visual = meta.get("visual") or {}
-        if visual.get("layout") != meta_visual.get("layout") or list(visual.get("blocks") or []) != list(
-            meta_visual.get("blocks") or []
-        ):
-            errors.append(
-                _err("visual_mismatch", f"modules/{mid}/visual.json", "visual.json 与 meta.visual 不一致")
-            )
         serialized = _serialize_module(meta)
         contents[f"modules/{mid}/meta.json"] = _dumps(serialized)
         contents[f"modules/{mid}/body.md"] = files["body.md"]
-        contents[f"modules/{mid}/visual.json"] = _dumps(
-            {"module_id": mid, "layout": visual.get("layout"), "blocks": list(visual.get("blocks") or [])}
-        )
         metas[mid] = serialized
         # 自足扫描：绝对路径、外部引用、公开包私有内容
         for rel, text in ((f"modules/{mid}/body.md", texts["body.md"]),
-                          (f"modules/{mid}/meta.json", texts["meta.json"]),
-                          (f"modules/{mid}/visual.json", texts["visual.json"])):
+                          (f"modules/{mid}/meta.json", texts["meta.json"])):
             for hit in _abs_hits(text):
                 errors.append(_err("abs_path_forbidden", rel, f"含绝对路径形文本: {hit}"))
             for target_ref in _external_refs(text):
@@ -911,7 +886,6 @@ def build_release(
             "status": metas[mid].get("status"),
             "meta_sha256": _sha256_bytes(contents[f"modules/{mid}/meta.json"]),
             "body_sha256": _sha256_bytes(contents[f"modules/{mid}/body.md"]),
-            "visual_sha256": _sha256_bytes(contents[f"modules/{mid}/visual.json"]),
         }
     manifest_assets = {
         rel: {"sha256": _sha256_bytes(data), "size": len(data)}
@@ -951,7 +925,7 @@ def build_release(
             "self_contained_no_absolute_paths",
             "no_symlinks_or_junctions",
             "no_external_references",
-            "body_meta_visual_consistency",
+            "body_meta_consistency",
             "module_and_asset_sha256",
         ] + (["public_synthetic_private_scan"] if package_kind == "public_synthetic" else []),
     }
@@ -1169,7 +1143,7 @@ def _validate_release_dir(release_dir: Path, library: Path | None = None) -> dic
         module_dir = modules_root / mid
         parsed: dict[str, object] = {}
         texts_by_name: dict[str, str] = {}
-        for name, hash_field in (("meta.json", "meta_sha256"), ("body.md", "body_sha256"), ("visual.json", "visual_sha256")):
+        for name, hash_field in (("meta.json", "meta_sha256"), ("body.md", "body_sha256")):
             fpath = module_dir / name
             rel = f"modules/{mid}/{name}"
             if not fpath.is_file():
@@ -1193,7 +1167,6 @@ def _validate_release_dir(release_dir: Path, library: Path | None = None) -> dic
                 except json.JSONDecodeError as exc:
                     errors.append(_err("json_invalid", rel, str(exc)))
         meta = parsed.get("meta.json")
-        visual = parsed.get("visual.json")
         block_texts: dict[str, str] | None = None
         if "body.md" in texts_by_name:
             try:
@@ -1214,14 +1187,6 @@ def _validate_release_dir(release_dir: Path, library: Path | None = None) -> dic
                 for blocker in reusable_blockers(meta, block_texts):
                     if blocker not in recorded:
                         errors.append(_err("module_not_reusable", f"modules/{mid}/meta.json", blocker))
-            if isinstance(visual, dict):
-                meta_visual = meta.get("visual") or {}
-                if visual.get("module_id") != mid or visual.get("layout") != meta_visual.get("layout") or list(
-                    visual.get("blocks") or []
-                ) != list(meta_visual.get("blocks") or []):
-                    errors.append(
-                        _err("visual_mismatch", f"modules/{mid}/visual.json", "visual.json 与 meta.visual 不一致")
-                    )
             if package_kind == "public_synthetic":
                 for sid in sorted(set(_collect_source_ids(meta))):
                     if not _SYNTHETIC_SOURCE_RE.match(sid):
@@ -1341,7 +1306,7 @@ def validate_release(path: Path | str) -> dict:
     """校验一个发布目录（或库根经 ``current.json`` 指向的发布版）。
 
     逐项报告：manifest/catalog/provenance 与各模块、资产的哈希，模块结构
-    与 ``reusable`` 阻断，body/meta/visual 一致性，绝对路径、符号链接、
+    与 ``reusable`` 阻断，body/meta 一致性，绝对路径、符号链接、
     外部引用，公开合成包私有内容扫描，以及撤销隔离状态。损坏或缺失
     汇总在 ``errors`` 中，不静默通过。
     """
@@ -1995,7 +1960,7 @@ def rollback_release(
 
 
 def rebuild_catalog(release: Path | str, *, write: bool = False) -> dict:
-    """离线重建目录与检索索引：只读包内 meta/body/visual，不读原工作区、不联网。
+    """离线重建目录与检索索引：只读包内 meta/body，不读原工作区、不联网。
 
     返回 ``{catalog_version, package_version, package_kind, modules,
     available_module_ids, revoked_module_ids, search_index}``。
@@ -2024,7 +1989,6 @@ def rebuild_catalog(release: Path | str, *, write: bool = False) -> dict:
         mid = module_dir.name
         try:
             meta = json.loads((module_dir / "meta.json").read_text(encoding="utf-8"))
-            visual = json.loads((module_dir / "visual.json").read_text(encoding="utf-8"))
             body_text = (module_dir / "body.md").read_text(encoding="utf-8")
             block_texts = parse_body_markdown(body_text)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, ModuleDistillError) as exc:
@@ -2033,14 +1997,9 @@ def rebuild_catalog(release: Path | str, *, write: bool = False) -> dict:
         if not isinstance(meta, dict):
             problems.append(_err("module_unreadable", f"modules/{mid}/meta.json", "meta 顶层须为对象"))
             continue
-        meta_visual = meta.get("visual") or {}
-        if (
-            not isinstance(visual, dict)
-            or visual.get("module_id") != mid
-            or visual.get("layout") != meta_visual.get("layout")
-            or list(visual.get("blocks") or []) != list(meta_visual.get("blocks") or [])
-        ):
-            problems.append(_err("visual_mismatch", f"modules/{mid}/visual.json", "visual.json 与 meta.visual 不一致"))
+        errors = validate_module(meta, block_texts)
+        if errors:
+            problems.extend(_err("module_invalid", f"modules/{mid}", reason) for reason in errors)
             continue
         metas[mid] = meta
         texts_by_module[mid] = block_texts

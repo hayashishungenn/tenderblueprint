@@ -18,44 +18,10 @@ from tenderblueprint.workflow.state import init_project, load_state
 
 
 # ---------------------------------------------------------------------------
-# R2.1 纯图册签审 blockers
 # ---------------------------------------------------------------------------
 
-def _visual_only_project(tmp_path: Path) -> Path:
-    from tenderblueprint.workflow.state import atomic_write_json as _aw
-
-    _ = _aw
-    init_project(tmp_path, name="纯图册合成")
-    (tmp_path / "build" / "visual").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "build" / "visual" / "page-index.json").write_text(
-        json.dumps([]), encoding="utf-8"
-    )
-    (tmp_path / "build" / "visual" / "report.json").write_text(
-        json.dumps({"mode": "visual"}), encoding="utf-8"
-    )
-    (tmp_path / "review").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "review" / "scoring-report.json").write_text(
-        json.dumps({}), encoding="utf-8"
-    )
-    (tmp_path / "analysis").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "analysis" / "response-matrix.json").write_text(
-        json.dumps({}), encoding="utf-8"
-    )
-    (tmp_path / "data" / "issues.json").write_text(json.dumps([]), encoding="utf-8")
-    return tmp_path
 
 
-def test_required_present_visual_only() -> None:
-    from tenderblueprint.evaluation.review import _required_present
-
-    visual_only = {
-        "document_pdf": False, "visual_pdf": True,
-        "scoring_report": True, "response_matrix": True,
-        "page_index": False, "visual_page_index": True,
-    }
-    assert _required_present(visual_only) is True
-    doc_missing_scoring = {**visual_only, "scoring_report": False}
-    assert _required_present(doc_missing_scoring) is False
 
 
 def test_svg_escape_before_truncate_no_broken_entity() -> None:
@@ -159,21 +125,8 @@ def test_style_profile_traversal_rejected(tmp_path: Path) -> None:
     assert exc.value.code == "style_profile_invalid"
 
 
-def test_album_fname_traversal_rejected() -> None:
-    from tenderblueprint.typesetting.album import render_main_typ
-
-    with pytest.raises(ValueError, match="路径穿越"):
-        render_main_typ([{"page_id": "p1", "file": "../evil.typ"}])
 
 
-def test_album_asset_traversal_rejected() -> None:
-    from tenderblueprint.typesetting.album import _validate_asset_ref
-
-    with pytest.raises(ValueError):
-        _validate_asset_ref("../secret.png")
-    with pytest.raises(ValueError):
-        _validate_asset_ref("/abs/path.png")
-    assert _validate_asset_ref("assets/a.png") == "assets/a.png"
 
 
 def test_aoa_quoteattr_attribute_safe() -> None:
@@ -182,23 +135,6 @@ def test_aoa_quoteattr_attribute_safe() -> None:
     assert quoteattr('a"b') == "'a\"b'"
 
 
-def test_state_artifacts_incremental_document(tmp_path: Path) -> None:
-    # document/visual 先后构建 artifacts 按前缀增量保留（纯逻辑复核）。
-    init_project(tmp_path, name="状态增量合成")
-    state = load_state(tmp_path)
-    stage = state.setdefault("stages", {}).setdefault(
-        "typesetting", {"status": "not_started", "artifacts": []}
-    )
-    stage["artifacts"] = [
-        {"artifact_id": "visual-main", "path": "typesetting/visual/main.typ"},
-        {"artifact_id": "visual-report", "path": "build/visual/report.json"},
-    ]
-    kept = [
-        a for a in stage["artifacts"]
-        if not str(a.get("path", "")).startswith("build/document/")
-        and a.get("artifact_id") != "document-main"
-    ]
-    assert {a["artifact_id"] for a in kept} == {"visual-main", "visual-report"}
 
 
 def test_world_package_draw_predecessors_serialized() -> None:
@@ -272,32 +208,3 @@ def test_install_retained_key_fix() -> None:
         {"path": entry["path"], "sha256": entry["expected_sha256"]} for entry in keep
     ]
     assert retained[0]["sha256"] == "x" * 64
-
-
-def test_big_number_template_has_text_guard(tmp_path: Path) -> None:
-    templates = Path(__file__).resolve().parents[1] / "templates" / "visual"
-    layout = templates / "layouts.typ"
-    assert "type(value) != str" in layout.read_text(encoding="utf-8")
-    typst = shutil.which("typst")
-    if typst is None:
-        pytest.skip("需要 Typst 实编字符串和内容块")
-    for name in ("base.typ", "layouts.typ"):
-        shutil.copyfile(templates / name, tmp_path / name)
-    shutil.copyfile(templates / "themes" / "engineering.typ", tmp_path / "theme.typ")
-    for name, value in (("text", '"420"'), ("content", "[420]")):
-        source = tmp_path / f"{name}.typ"
-        source.write_text(
-            '#import "layouts.typ": tb-big-number\n'
-            f'#tb-big-number([数字], [工期], {value}, [日历天], [合成样例])',
-            encoding="utf-8",
-        )
-        proc = subprocess.run(
-            [typst, "compile", str(source)], capture_output=True, encoding="utf-8", timeout=60,
-        )
-        if name == "text":
-            assert proc.returncode == 0, proc.stderr
-            assert source.with_suffix(".pdf").read_bytes().startswith(b"%PDF-")
-        else:
-            assert proc.returncode != 0
-            assert "tb-big-number: value 必须是字符串" in proc.stderr
-            assert not source.with_suffix(".pdf").exists()

@@ -1,43 +1,4 @@
-"""按本次招标要求组稿（S26）：通用入口，文字型/图册型共用同一选材与绑定。
-
-输入是 composition request（dict 或 JSON 文件，见 ``docs/composition-entry.md``）：
-招标基本信息、技术卷范围/明暗标/版面/页限/指定章名与顺序、要求清单
-（``req_id``/原文/页码/强制/评分关联/所需图表/响应深度）、项目事实与参数、
-适用条件、模式（``document``/``visual``/``both``）与内容包或模块工作区路径。
-
-流程（与 S24 图册、S23 文字型同一口径，不依赖案例名、固定八章或章节序号）：
-
-1. ``select_modules`` 按适用条件选材（只用 ``reusable`` 且正文非空的模块；
-   互斥冲突 fail-closed）；内容包来源只取 ``available_module_ids``，
-   已撤销模块不进选材，期望包类型不符直接报错（公共样例不得填充真实项目，D10）。
-2. 按 ``req_id``/评分关联/主题把要求映射到模块 blocks（模块级去重：相同
-   绑定正文只完整呈现一次，归属规则与 ``distill.album`` 一致）。
-3. ``bind_parameters`` 用本次项目事实绑定参数，缺失按模块登记进 pending
-   （``missing=block`` 时阻断组稿），禁止沿用历史旧值。
-4. 从同一批 bound blocks 生成文字型章节或图册页型（图册不重写正文，
-   checklist 条目即绑定正文原文经 Typst 转义）。
-
-无匹配模块、只给标题深度、指定块不存在时只写 gap（要求 ID、主题、缺什么
-资料、建议下一步），不编造正文、不生成只有标题的空章节；缺指定图表时
-记部分响应。强制要求未响应（或只部分响应）时 ``complete=false``、
-``blocked=true``，内部报告显式标记，禁止标为完整响应。
-
-输出布局（``out_dir`` 下）：
-
-```text
-source/                  Typst 工程（单模式时工程文件直接位于 source/；
-                         both 时为 source/document/ 与 source/visual/）
-  document（模式时）: main.typ base.typ components.typ chapters/*.typ README.md
-  visual（模式时）:  main.typ base.typ layouts.typ theme.typ pages/*.typ README.md
-internal/coverage.json   要求 → 模块/块/页码（编译后经 metadata/文本回填实际页码）
-internal/pending.json    待核参数（受影响块与所需依据类型）
-internal/gaps.json       缺口清单（含强制未响应的 req_id）
-```
-
-纯 Python API，不注册 CLI（脚本入口见 ``examples/compose-sample/build_example.py``）。
-不改 ``modules.py``/``package.py``/``album.py`` 既有语义，只复用其函数；
-读取内容包走 ``package.validate_release`` 的可用清单。不读真实资料根、不联网。
-"""
+"""按招标要求绑定正文模块，生成 A4 连续文字版工程和覆盖报告。"""
 
 from __future__ import annotations
 
@@ -52,10 +13,10 @@ from pathlib import Path
 
 from ..contracts import FORMAT_VERSIONS, coverage_layers
 from ..resources import resource_root
-from ..typesetting.album import render_main_typ, render_page_typ, slugify
+from .workspace import slugify
 from ..typesetting.delivery import wrap_heading_first_paragraph
 from .adjudication import adjudicate_requirement
-from .album import AlbumError, load_module_workspace
+from .workspace import WorkspaceError, load_module_workspace
 from .modules import (
     ModuleDistillError,
     bind_parameters,
@@ -64,7 +25,7 @@ from .modules import (
 )
 from .package import PackageError, validate_release
 
-MODES = ("document", "visual", "both")
+MODES = ("document",)
 _BID_MODES = {
     "bright": "bright",
     "明标": "bright",
@@ -77,11 +38,6 @@ _BID_MODES = {
 _MODE_ALIASES = {
     "document": "document",
     "文字型": "document",
-    "visual": "visual",
-    "图册型": "visual",
-    "图片型": "visual",
-    "both": "both",
-    "双模式": "both",
 }
 _TITLE_ONLY_DEPTHS = {"title_only", "heading_only", "title", "仅标题", "只有标题"}
 _VISUAL_ITEMS_PER_PAGE = 3
@@ -307,7 +263,7 @@ def normalize_request(raw: dict | str | Path, *, base_dir: Path | str | None = N
     mode_raw = str(_first(data, "mode", "modes", "output_mode", "模式") or "document").strip()
     mode = _MODE_ALIASES.get(mode_raw) or _MODE_ALIASES.get(mode_raw.lower())
     if mode is None:
-        raise ComposeError("mode_invalid", f"未知模式 mode: {mode_raw!r}（支持 document/visual/both）", {"mode": mode_raw})
+        raise ComposeError("mode_invalid", f"未知模式 mode: {mode_raw!r}（支持 document）", {"mode": mode_raw})
 
     page_limit = tender_field("page_limit", "max_pages", "页限", default=None)
     if page_limit is not None:
@@ -431,7 +387,7 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
             loaded = load_module_workspace(release_dir)
             if validate_release(release_dir) != checked or manifest.read_bytes() != before:
                 raise ComposeError("package_changed", "读取期间内容包发生变化，请重新组稿", {})
-        except (AlbumError, PackageError) as exc:
+        except (WorkspaceError, PackageError) as exc:
             raise ComposeError(exc.code, str(exc), exc.details) from exc
         except OSError as exc:
             raise ComposeError("package_changed", "读取期间内容包文件不可用", {}) from exc
@@ -454,7 +410,7 @@ def load_source_modules(source: dict | str | Path, *, base_dir: Path | str | Non
 
     try:
         loaded = load_module_workspace(path)
-    except AlbumError as exc:
+    except WorkspaceError as exc:
         raise ComposeError(exc.code, str(exc), exc.details) from exc
     return {
         "modules": list(loaded["modules"]),
@@ -485,8 +441,8 @@ def _dedupe_owned(modules: list[dict], selected_ids: list[str], bound_all: dict)
 
 
 def _module_block_order(module: dict, texts: dict[str, str]) -> list[str]:
-    visual_blocks = [str(b) for b in (module.get("visual") or {}).get("blocks") or []]
-    ordered = [b for b in visual_blocks if b in texts]
+    block_ids = [str(b["id"]) for b in module.get("blocks", [])]
+    ordered = [b for b in block_ids if b in texts]
     ordered += [b for b in texts if b not in ordered]
     return ordered
 
@@ -563,7 +519,7 @@ def plan_composition(
 ) -> dict:
     """组稿规划（纯计算，不写文件）：选材→绑定→要求映射→章节组装→缺口。
 
-    ``modules/texts_by_module`` 可直接传入（与 ``distill.album`` 同口径的
+    ``modules/texts_by_module`` 可直接传入（与 ``distill.workspace`` 同口径的
     工作区加载结果）；缺省时按请求 ``source`` 加载工作区/内容包。规划中
     的章节按请求指定顺序或要求首次出现顺序组装，章节序号只是文件命名与
     显示序号，不作选材逻辑。
@@ -637,7 +593,7 @@ def plan_composition(
             f"互斥模块同时被选，fail-closed 拒绝组稿: {[list(u) for u in uniq]}",
             {"conflicts": [{"modules": list(u)} for u in uniq]},
         )
-    # 与 distill.album 同口径：互斥对的 requires 同时被项目条件满足（即使
+    # 与 distill.workspace 同口径：互斥对的 requires 同时被项目条件满足（即使
     # excludes 已把两者都排除）也属条件冲突，fail-closed，不静默选边。
     cond_set = {str(c) for c in conditions}
     mutex_pairs: set[tuple[str, str]] = set()
@@ -1439,126 +1395,11 @@ def _pending_label_text(label: str) -> str:
     return label
 
 
-def _visual_pages(plan: dict) -> list[dict]:
-    tender = _tender(plan)
-    title = tender["title"] or "技术标"
-    subtitle = tender["subtitle"] or tender["scope"] or ""
-    meta_parts = []
-    if plan["request"].get("synthetic"):
-        meta_parts.append("合成示例")
-    if tender["date"]:
-        meta_parts.append(tender["date"])
-    pages: list[dict] = [
-        {
-            "page_id": "cover",
-            "kind": "cover",
-            "component": "tb-cover",
-            "title": title,
-            "kicker": "技术标",
-            "subtitle": subtitle,
-            "meta": " · ".join(meta_parts),
-        },
-        {"page_id": "toc", "kind": "toc", "component": "tb-toc-page", "title": "内容目录", "kicker": "目录"},
-    ]
-    counter = 2
-    for chapter in plan["chapters"]:
-        if not chapter.get("render_blocks"):
-            continue
-        counter += 1
-        section_id = f"section-{counter:02d}"
-        pages.append(
-            {
-                "page_id": section_id,
-                "kind": "section",
-                "component": "tb-section-divider",
-                "title": chapter["title"],
-                "kicker": "章节",
-                "subtitle": f"对应要求：{'、'.join(chapter['req_ids']) or '—'}",
-                "chapter_id": chapter["chapter_id"],
-                "block_ids": [],
-            }
-        )
-        blocks = chapter["render_blocks"]
-        chunks = [blocks[i : i + _VISUAL_ITEMS_PER_PAGE] for i in range(0, len(blocks), _VISUAL_ITEMS_PER_PAGE)]
-        for chunk_index, chunk in enumerate(chunks):
-            counter += 1
-            page_title = chapter["title"] if chunk_index == 0 else f"{chapter['title']}（续）"
-            page_id = f"{slugify(chapter['chapter_id'])}-checklist-{chunk_index + 1:02d}" if chunk_index else f"{slugify(chapter['chapter_id'])}-checklist"
-            note = ""
-            cov_by_req = {c["req_id"]: c for c in plan["requirements"]}
-            missing_figs: list[str] = []
-            compliance_notes: list[str] = []
-            for block in chunk:
-                cov = cov_by_req.get(block["req_id"])
-                if cov:
-                    missing_figs.extend(cov.get("required_figures") or [])
-                    compliance_notes.extend(cov.get("_compliance_notes") or [])
-            if missing_figs:
-                note = f"缺指定图表：{'、'.join(dict.fromkeys(missing_figs))}，不得以示意冒充已核实工程图（见缺口清单）。"
-            if compliance_notes:
-                note = (
-                    (note + " " if note else "")
-                    + "禁令响应："
-                    + " ".join(dict.fromkeys(compliance_notes))
-                )
-            pages.append(
-                {
-                    "page_id": page_id,
-                    "kind": "checklist",
-                    "component": "tb-checklist",
-                    "title": page_title,
-                    "kicker": "检查清单",
-                    "items": [b["text"] for b in chunk],
-                    "block_ids": [b["qualified_id"] for b in chunk],
-                    "module_id": chunk[0]["module_id"] if chunk else "",
-                    "chapter_id": chapter["chapter_id"],
-                    "note": note,
-                }
-            )
-    for index, page in enumerate(pages, 1):
-        page["file"] = f"{index:02d}-{slugify(page['page_id'])}.typ"
-        page["expected_pdf_page"] = index
-    toc = next(p for p in pages if p["kind"] == "toc")
-    entries = [p for p in pages if p["kind"] != "toc"]
-    if plan.get("private_draft"):
-        entries = [p for p in entries if p["kind"] == "section"]
-    toc["toc_entries"] = [(str(p["title"]), str(p["page_id"])) for p in entries]
-    return pages
-
-
-def _render_visual_project(plan: dict) -> dict[str, str | bytes]:
-    pages = _visual_pages(plan)
-    plan["_visual_pages"] = pages
-    files: dict[str, str | bytes] = {
-        "main.typ": render_main_typ(pages),
-        "README.md": _project_readme(plan, "visual"),
-    }
-    for page in pages:
-        page_text = render_page_typ(page)
-        if page.get("block_ids"):
-            # 页首注释标注内容块 qualified_id（仅注释，不改版式渲染），供追溯与页码回填核对。
-            first_nl = page_text.find("\n")
-            marker = f"// 内容块：{'、'.join(page['block_ids'])}\n"
-            page_text = page_text[: first_nl + 1] + marker + page_text[first_nl + 1 :] if first_nl >= 0 else marker + page_text
-        files[f"pages/{page['file']}"] = page_text
-    templates_dir = resource_root("templates") / "visual"
-    template_files = {
-        "base.typ": templates_dir / "base.typ",
-        "layouts.typ": templates_dir / "layouts.typ",
-        "theme.typ": templates_dir / "themes" / "engineering.typ",
-    }
-    for name, path in template_files.items():
-        if not path.is_file():
-            raise ComposeError("template_missing", f"缺少图册模板文件: {name}", {"file": name})
-        files[name] = path.read_bytes()
-    return files
-
-
 def _project_readme(plan: dict, mode: str) -> str:
     tender = _tender(plan)
     summary = plan["summary"]
     lines = [
-        f"# {'文字型' if mode == 'document' else '图册型'}组稿工程（{tender['title'] or '技术标'}，S26 compose）",
+        f"# 文字型组稿工程（{tender['title'] or '技术标'}，S26 compose）",
         "",
         "由 `distill.compose` 按 composition request 与同一批绑定正文生成；"
         "把本目录整份复制到仓库外，只需 Typst 与系统字体编译：`typst compile main.typ`。",
@@ -1740,6 +1581,12 @@ def compile_project(project_dir: Path | str) -> Path:
             f"Typst 编译失败（{project.name}）: {(proc.stderr or proc.stdout or '')[:1000]}",
             {"project": str(project)},
         )
+    from pypdf import PdfReader
+    from ..typesetting.delivery import non_a4_pages
+
+    invalid = non_a4_pages(PdfReader(str(pdf_path)))
+    if invalid:
+        raise ComposeError("paper_invalid", "组稿含非 A4 页面", {"pages": invalid})
     return pdf_path
 
 
@@ -1747,8 +1594,7 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
     """编译已写出的组稿工程并把实际页码回填到 ``internal/coverage.json``。
 
     文字型优先 metadata 索引（与 ``typesetting.document`` 同一机制），
-    缺失块用 PDF 文本片段补齐；图册以文本片段定位块页（每页一个物理页，
-    metadata 页锚同时可查）。无 typst 时显式报错，不伪造页码。
+    缺失块用 PDF 文本片段补齐。
     """
     root = Path(out_dir).expanduser().resolve()
     coverage_path = root / "internal" / "coverage.json"
@@ -1760,7 +1606,7 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
     pages_by_mode: dict[str, dict[str, list[int]]] = {}
     page_counts: dict[str, int] = {}
     for mode in modes:
-        if mode not in ("document", "visual"):
+        if mode not in ("document",):
             raise ComposeError("mode_invalid", "覆盖报告中的编译模式无效", {})
         project_dir = root / "source" if len(modes) == 1 else root / "source" / mode
         pdf_path = compile_project(project_dir)
@@ -1805,21 +1651,12 @@ def compile_and_backfill(out_dir: Path | str) -> dict:
 def _public_coverage(plan: dict) -> dict:
     tender = _tender(plan)
     mode = plan["request"]["mode"]
-    modes = ["document", "visual"] if mode == "both" else [mode]
-    visual_pages_by_block: dict[str, list[int]] = {}
-    for page in plan.get("_visual_pages") or []:
-        for qualified in page.get("block_ids") or []:
-            visual_pages_by_block.setdefault(str(qualified), []).append(int(page["expected_pdf_page"]))
+    modes = [mode]
 
     requirements = []
     for cov in plan["requirements"]:
         entry = {k: copy.deepcopy(v) for k, v in cov.items() if not k.startswith("_")}
         pages: dict[str, list[int]] = {}
-        if "visual" in modes:
-            found: set[int] = set()
-            for block in entry.get("blocks") or []:
-                found.update(visual_pages_by_block.get(block.get("qualified_id") or "", []))
-            pages["visual"] = sorted(found)
         entry["pages"] = pages
         entry["status"] = cov["status"]
         entry["complete_response"] = cov["status"] == "responded"
@@ -1837,11 +1674,6 @@ def _public_coverage(plan: dict) -> dict:
             for b in (chapter.get("render_blocks") or [])
         ]
         pages = {}
-        if "visual" in modes:
-            found = set()
-            for b in blocks:
-                found.update(visual_pages_by_block.get(b["qualified_id"], []))
-            pages["visual"] = sorted(found)
         chapters.append(
             {
                 "chapter_id": chapter["chapter_id"],
@@ -1857,8 +1689,6 @@ def _public_coverage(plan: dict) -> dict:
     summary["page_counts"] = {}
     summary["page_limit_exceeded_modes"] = []
     expected = {}
-    if "visual" in modes and plan.get("_visual_pages"):
-        expected["visual"] = len(plan["_visual_pages"])
     return {
         "format": "tenderblueprint-composition-coverage",
         "format_version": FORMAT_VERSIONS["composition_coverage"],
@@ -1890,7 +1720,7 @@ def _public_coverage(plan: dict) -> dict:
         "adjudications": copy.deepcopy(plan.get("adjudications") or []),
         "conflicts": copy.deepcopy(plan.get("conflicts") or []),
         "project_blockers": copy.deepcopy(plan.get("project_blockers") or []),
-        "page_basis": "expected_visual_page_order_not_compiled" if "visual" in modes else "not_compiled",
+            "page_basis": "not_compiled",
         "page_limit": {
             "limit": tender.get("page_limit"),
             "pages_by_mode": {},
@@ -1976,7 +1806,7 @@ def compose(
     """按 composition request 组稿：加载来源→选材绑定→写 source/internal。
 
     ``compile_pdf=True`` 时写出后仓内编译并回填实际页码（无 typst 显式
-    报错）；缺省不编译，coverage 页码为图册预期页序/文字型未编译状态，
+    报错）；缺省不编译，coverage 页码为文字型未编译状态，
     编译后用 ``compile_and_backfill`` 或仓外编译 + ``index_pdf_text`` 回填。
     返回报告含 bound_blocks（仅内存，不落盘全文映射表以外的正文）。
     """
@@ -1984,7 +1814,6 @@ def compose(
     return _write_plan(plan, out_dir, compile_pdf=compile_pdf)
 
 
-# 别名：与 album 的 write_* 命名习惯对齐。
 write_composition = compose
 compose_from_workspace = compose
 
@@ -2026,17 +1855,13 @@ def _write_plan(plan: dict, out_dir: Path | str, *, compile_pdf: bool = False) -
 
 def _stage_plan(plan: dict, root: Path, *, compile_pdf: bool) -> dict:
     mode = plan["request"]["mode"]
-    modes = ["document", "visual"] if mode == "both" else [mode]
+    modes = [mode]
     source_root = root / "source"
 
     if "document" in modes:
         doc_files = _render_document_project(plan)
-        doc_root = source_root / "document" if mode == "both" else source_root
+        doc_root = source_root
         _write_files(doc_root, doc_files)
-    if "visual" in modes:
-        vis_files = _render_visual_project(plan)
-        vis_root = source_root / "visual" if mode == "both" else source_root
-        _write_files(vis_root, vis_files)
 
     coverage = _public_coverage(plan)
     internal = root / "internal"

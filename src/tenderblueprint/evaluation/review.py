@@ -47,7 +47,6 @@ SIGNOFF_FIELDS = (
     "reviewer",
     "reviewed_at",
     "document_pdf_sha256",
-    "visual_pdf_sha256",
     "synthetic",
 )
 
@@ -108,7 +107,6 @@ def _sha256_file(path: Path) -> str | None:
 def _pdf_hashes(root: Path) -> dict[str, str | None]:
     return {
         "document_pdf": _sha256_file(root / "build" / "document" / "main.pdf"),
-        "visual_pdf": _sha256_file(root / "build" / "visual" / "main.pdf"),
     }
 
 
@@ -124,7 +122,7 @@ def _tasks_blocking(tasks: object) -> bool:
 
 
 def _preserved_signoff(
-    old: object, document_pdf_sha256: str | None, visual_pdf_sha256: str | None
+    old: object, document_pdf_sha256: str | None
 ) -> dict | None:
     """仅当旧签审完整且哈希与当前 PDF 一致时保留；否则视为失效重新待审。"""
     if not isinstance(old, dict):
@@ -141,30 +139,19 @@ def _preserved_signoff(
         return None
     if old.get("document_pdf_sha256") != document_pdf_sha256:
         return None
-    if old.get("visual_pdf_sha256") != visual_pdf_sha256:
-        return None
     return {
         "status": old["status"],
         "reviewer": reviewer,
         "reviewed_at": reviewed_at,
         "document_pdf_sha256": document_pdf_sha256,
-        "visual_pdf_sha256": visual_pdf_sha256,
         "synthetic": old["synthetic"],
     }
 
 
 def _required_present(present: dict) -> bool:
     """必需产物齐备判定（build_review_plan 与 update_role_signoff 共用，R2.1.1）。
-
-    纯图册模式（visual 在、document 缺）只要求图册侧产物；旧
-    update_role_signoff 硬编码四件套（含 document_pdf）导致纯图册
-    签审后持久 ``blockers=True``。
     """
     required_keys = list(REQUIRED_ARTIFACT_KEYS)
-    if present.get("visual_pdf") and not present.get("document_pdf"):
-        required_keys = [
-            "visual_pdf", "visual_page_index", "scoring_report", "response_matrix"
-        ]
     return all(present.get(key, False) for key in required_keys)
 
 
@@ -206,9 +193,9 @@ def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     # 否则评分或展示配置改版后旧签认被误保留为 approved。预筛以
     # 内容哈希（去 generated_at）判定，避免时间戳刷新恒失效。
     _keys = (
-        "document_report", "visual_report", "composition_coverage", "draft_manifest",
-        "scoring_report", "response_matrix", "document_config", "visual_config",
-        "page_index", "visual_page_index",
+        "document_report", "composition_coverage", "draft_manifest",
+        "scoring_report", "response_matrix", "document_config",
+        "page_index",
     )
     _prescreen_now = _prescreen_content_hash(root)
     _prescreen_prev = previous.get("machine_prescreen_content") if isinstance(previous, dict) else None
@@ -409,15 +396,11 @@ def build_review_plan(project_dir: Path) -> dict:
 
         artifacts = {
             "document_pdf": root / "build" / "document" / "main.pdf",
-            "visual_pdf": root / "build" / "visual" / "main.pdf",
             "scoring_report": root / "review" / "scoring-report.json",
             "response_matrix": root / "analysis" / "response-matrix.json",
             "page_index": root / "build" / "document" / "page-index.json",
-            "visual_page_index": root / "build" / "visual" / "page-index.json",
             "document_config": root / "data" / "document_config.json",
-            "visual_config": root / "data" / "visual_config.json",
             "machine_prescreen": root / "review" / "machine-prescreen.json",
-            "visual_report": root / "build" / "visual" / "report.json",
             "composition_coverage": root / "internal" / "coverage.json",
             "draft_manifest": root / "internal" / "draft_manifest.json",
             "document_report": root / "build" / "document" / "report.json",
@@ -426,11 +409,7 @@ def build_review_plan(project_dir: Path) -> dict:
 
         # 机器预筛每次 review 对当前 PDF 重算并覆盖旧报告（ADR-0042）；
         # 预筛不写 visual-review、不把任何页面标为已审核。
-        prescreen_pdfs = {
-            mode: artifacts[key]
-            for mode, key in (("document", "document_pdf"), ("visual", "visual_pdf"))
-            if present[key]
-        }
+        prescreen_pdfs = {"document": artifacts["document_pdf"]} if present["document_pdf"] else {}
         prescreen_report = run_machine_prescreen(
             root, prescreen_pdfs, generated_at=utc_now()
         )
@@ -451,10 +430,7 @@ def build_review_plan(project_dir: Path) -> dict:
 
         rendered: dict[str, dict] = {}
         render_errors: dict[str, str] = {}
-        for mode, key in (("document", "document_pdf"), ("visual", "visual_pdf")):
-            if not present[key]:
-                continue
-            pdf = artifacts[key]
+        for mode, pdf in prescreen_pdfs.items():
             try:
                 pages = render_pdf_pages(
                     pdf, root / "review" / "rendered" / mode
@@ -464,7 +440,7 @@ def build_review_plan(project_dir: Path) -> dict:
                 continue
             rendered[mode] = {
                 "pdf": str(pdf.relative_to(root)).replace("\\", "/"),
-                "sha256": artifact_sha256[key],
+                "sha256": artifact_sha256["document_pdf"],
                 "pages": pages,
             }
         existing_visual = None
@@ -492,7 +468,6 @@ def build_review_plan(project_dir: Path) -> dict:
             signoff = _preserved_signoff(
                 existing_signoffs.get(item["role"]),
                 artifact_sha256.get("document_pdf"),
-                artifact_sha256.get("visual_pdf"),
             )
             if signoff is None:
                 signoff = {
@@ -500,7 +475,6 @@ def build_review_plan(project_dir: Path) -> dict:
                     "reviewer": None,
                     "reviewed_at": None,
                     "document_pdf_sha256": None,
-                    "visual_pdf_sha256": None,
                     "synthetic": False,
                 }
             tasks.append(
@@ -690,7 +664,6 @@ def update_role_signoff(
                 ("reviewer", None),
                 ("reviewed_at", None),
                 ("document_pdf_sha256", None),
-                ("visual_pdf_sha256", None),
                 ("synthetic", False),
             ):
                 task.setdefault(field, default)
@@ -708,7 +681,6 @@ def update_role_signoff(
                 reviewer=None,
                 reviewed_at=None,
                 document_pdf_sha256=None,
-                visual_pdf_sha256=None,
                 synthetic=bool(synthetic),
             )
         else:
@@ -717,17 +689,13 @@ def update_role_signoff(
                 reviewer=reviewer_text,
                 reviewed_at=utc_now(),
                 document_pdf_sha256=hashes["document_pdf"],
-                visual_pdf_sha256=hashes["visual_pdf"],
                 synthetic=bool(synthetic),
             )
-        # R2.1.1：与 build_review_plan 共用 _required_present（含纯图册口径）。
         present_now = {
             "document_pdf": (root / "build" / "document" / "main.pdf").is_file(),
-            "visual_pdf": (root / "build" / "visual" / "main.pdf").is_file(),
             "scoring_report": (root / "review" / "scoring-report.json").is_file(),
             "response_matrix": (root / "analysis" / "response-matrix.json").is_file(),
             "page_index": (root / "build" / "document" / "page-index.json").is_file(),
-            "visual_page_index": (root / "build" / "visual" / "page-index.json").is_file(),
         }
         required_present = _required_present(present_now)
         blocking_issues = plan.get("blocking_issues")

@@ -28,7 +28,7 @@ TENDER_PAGES = {
         "5.1 屋面防水不得采用防水卷材施工。"
         "7.1 现场安全文明施工应设置封闭围挡与扬尘控制措施。"
     ),
-    2: "6.1 图册型文件不得超过30页。8.1 人员资格证书应另册提交审查。",
+    2: "6.1 正文型文件不得超过30页。8.1 人员资格证书应另册提交审查。",
     3: "评分表（续下页）序号1 施工方案 10分 方案完整先进得满分。",
     4: "评分表续表 序号2 进度计划 20分 计划合理可执行。序号3 工程质量 10分 质量体系完整。",
     5: "附则 本合成夹具其余页面无评分条目。",
@@ -56,7 +56,7 @@ GOLD = [
      "excerpt": "屋面防水不得采用防水卷材施工",
      "class": "technical_mandatory", "req_id": "req-roof"},
     {"gold_id": "g-format", "source_id": TENDER_ID, "clause": "6.1", "page": 2,
-     "excerpt": "图册型文件不得超过30页",
+     "excerpt": "正文型文件不得超过30页",
      "class": "format", "req_id": "req-format"},
     {"gold_id": "g-safety", "source_id": TENDER_ID, "clause": "7.1", "page": 1,
      "excerpt": "现场安全文明施工应设置封闭围挡与扬尘控制措施",
@@ -80,7 +80,7 @@ def gold_candidates() -> list[dict]:
         "req-anon": ("disqualifying", "must_not", "暗标标识", "暗标技术标", []),
         "req-duration": ("technical_mandatory", "must", "施工总工期", "90日历天", []),
         "req-roof": ("technical_mandatory", "must_not", "屋面防水", "屋面工程", []),
-        "req-format": ("format", "must", "图册页限", "图册型文件", []),
+        "req-format": ("format", "must", "正文页限", "正文型文件", []),
         "req-safety": ("general", "must", "安全文明施工", "现场", []),
         "req-personnel": ("separate", "must", "人员资格", "另册", []),
         "req-scheme": ("scoring", "must", "施工方案", "评分表", ["crit-scheme"]),
@@ -310,7 +310,7 @@ def snapshot_facts() -> dict:
         "purpose": "住宅",
         "baseline_date": {"value": "2026-12-01", "source_id": TENDER_ID, "review_status": "verified"},
         "transition_clause": "适用过渡条款甲",
-        "mode": "both",
+        "mode": "document",
         "page_limit": {"value": 30, "source_id": TENDER_ID, "review_status": "verified"},
     }
 
