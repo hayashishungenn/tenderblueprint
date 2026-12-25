@@ -104,7 +104,31 @@ def write_review_plan(project: Path, plan: dict) -> None:
     write_json(project / "review" / "review-plan.json", plan)
 
 
+def synthetic_build_report(project: Path) -> dict:
+    from pypdf import PdfReader
+    from tenderblueprint.typesetting.build_inputs import authoring_inputs, source_inputs, project_hashes
+
+    config = json.loads((project / "data/document_config.json").read_bytes())
+    for rel in ["typesetting/document/main.typ", *(ch["path"] for ch in config["chapters"])]:
+        path = project / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_text("合成测试 PDF", encoding="utf-8")
+    pdf = project / "build/document/main.pdf"
+    return {
+        "fixture": True, "mode": "document", "pages": len(PdfReader(pdf).pages),
+        "pdf_sha256": file_sha256(pdf), "blockers": False,
+        "typography_checks": {"status": "skipped", "problems": []},
+        "build_inputs": {"version": 1, **source_inputs(project, config),
+                         "authoring": authoring_inputs(project),
+                         "compiler": project_hashes(project, ["typesetting/document/main.typ"])},
+    }
+
+
 def refresh_review(project: Path, reviewer: str = "测试审核人") -> None:
+    report = project / "build/document/report.json"
+    if report.is_file() and json.loads(report.read_bytes()).get("fixture"):
+        write_json(report, synthetic_build_report(project))
     build_review_plan(project)
     data = json.loads(
         (project / "review" / "visual-review.json").read_text(encoding="utf-8")
@@ -134,6 +158,7 @@ def make_project(tmp_path: Path, formal: bool = True) -> Path:
     )
     make_pdf(tmp_path / "build" / "document" / "main.pdf")
     if formal:
+        write_json(tmp_path / "build/document/report.json", synthetic_build_report(tmp_path))
         write_json(
             tmp_path / "review" / "scoring-report.json",
             {

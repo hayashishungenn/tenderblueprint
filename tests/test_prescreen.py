@@ -121,6 +121,8 @@ def make_formal_project(
         },
     )
     compile_pdf(tmp_path / "build" / "document" / "main.pdf", body, tmp_path, name="formal")
+    from test_export import synthetic_build_report
+    write_json(tmp_path / "build/document/report.json", synthetic_build_report(tmp_path))
     write_json(
         tmp_path / "review" / "scoring-report.json",
         {
@@ -505,6 +507,7 @@ def write_typography_report(project: Path, status: str, severity: str | None) ->
     write_json(
         project / "build" / "document" / "report.json",
         {
+            **load_json(project / "build/document/report.json"),
             "typography_checks": {
                 "status": status,
                 "problems": ["正文块样本不足，排版几何未验证"],
@@ -512,6 +515,8 @@ def write_typography_report(project: Path, status: str, severity: str | None) ->
             "issues": issues,
         },
     )
+    build_review_plan(project)
+    approve_all_roles(project)
 
 
 @needs_typst

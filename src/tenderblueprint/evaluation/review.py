@@ -193,7 +193,7 @@ def _existing_signoffs(root: Path, hashes: dict) -> dict[str, dict]:
     # 否则评分或展示配置改版后旧签认被误保留为 approved。预筛以
     # 内容哈希（去 generated_at）判定，避免时间戳刷新恒失效。
     _keys = (
-        "document_report", "composition_coverage", "draft_manifest",
+        "document_report", "composition_coverage", "draft_manifest", "authoring_progress",
         "scoring_report", "response_matrix", "document_config",
         "page_index",
     )
@@ -374,10 +374,41 @@ def _plan_prescreen_blocking(plan: object) -> bool:
     return section.get("status") in ("unavailable", "failed")
 
 
+def _review_authoring(root: Path, lock: ProjectLock) -> dict:
+    from ..requirements.authoring_progress import PROGRESS_REL, invalidate_in_project
+    from ..requirements.scoring_outline import load_scoring_outline, project_input_hashes
+    from .writing_audit import build_writing_audit_report
+
+    outline = load_scoring_outline(root)
+    stale = outline is not None and outline.get("input_hashes") != project_input_hashes(root)
+    if (root / PROGRESS_REL).is_file():
+        digest = outline.get("input_digest") if outline and not stale else ""
+        invalidate_in_project(root, current_digest=digest or "", reason="编制依据变化，请复核评分目录", _lock=lock)
+    if stale:
+        return {"status": "blocked", "reason": "评分目录输入变化，请更新目录并重新确认"}
+    if not ((root / "analysis/effective-requirements.json").is_file()
+            or any(_items(root, name) for name in ("engineering_facts.json", "content_blocks.json", "requirements.json"))):
+        return {"status": "not_applicable", "reason": "无登记要求、事实及响应块"}
+    audit = build_writing_audit_report(root, _lock=lock, verify_pdf=True)
+    if _items(root, "requirements.json") and not (root / "analysis/effective-requirements.json").is_file():
+        return {"status": "blocked", "reason": "缺少生效要求清单，请先核对招标要求及补遗"}
+    return {"status": "blocked" if audit["blocking"] else "checked", "summary": audit["summary"],
+            "sha256": _sha256_file(root / "analysis/writing-audit.json")}
+
+
 def build_review_plan(project_dir: Path) -> dict:
+    from ..requirements.authoring_progress import AuthoringProgressError
+    from ..requirements.effective import EffectiveError
+    from ..requirements.scoring_outline import ScoringOutlineError
+    from .writing_audit import WritingAuditError
+
     root = project_dir.expanduser().resolve()
-    with ProjectLock(root, purpose="review"):
+    with ProjectLock(root, purpose="review") as lock:
         state = load_state(root)
+        try:
+            writing = _review_authoring(root, lock)
+        except (AuthoringProgressError, EffectiveError, ScoringOutlineError, WritingAuditError) as exc:
+            raise ReviewError(exc.code, str(exc), exc.details) from exc
         issues = _items(root, "issues.json")
         for index, issue in enumerate(issues):
             messages = validate_document(issue, "issue")
@@ -427,6 +458,7 @@ def build_review_plan(project_dir: Path) -> dict:
         }
         # R2.1.4 配套：预筛内容哈希（去 generated_at）供签审失效判定。
         artifact_sha256["machine_prescreen_content"] = _prescreen_content_hash(root)
+        artifact_sha256["authoring_progress"] = _sha256_file(root / "analysis/authoring-progress.json")
 
         rendered: dict[str, dict] = {}
         render_errors: dict[str, str] = {}
@@ -462,7 +494,7 @@ def build_review_plan(project_dir: Path) -> dict:
         atomic_write_json(root / "review" / "visual-review.json", merged)
         visual_review = merged
 
-        existing_signoffs = _existing_signoffs(root, artifact_sha256)
+        existing_signoffs = {} if writing["status"] == "blocked" else _existing_signoffs(root, artifact_sha256)
         tasks = []
         for item in ROLE_TASKS:
             signoff = _preserved_signoff(
@@ -496,6 +528,7 @@ def build_review_plan(project_dir: Path) -> dict:
             or _tasks_blocking(tasks)
             or bool((prescreen_report.get("summary") or {}).get("blocking"))
             or typography["blocking"]
+            or writing["status"] == "blocked"
         )
         report = {
             "generated_at": utc_now(),
@@ -511,6 +544,7 @@ def build_review_plan(project_dir: Path) -> dict:
                 for i in blocking_issues
             ],
             "artifacts": present,
+            "writing_audit": writing,
             "artifact_sha256": artifact_sha256,
             "missing_artifacts": missing,
             "visual_review": {
@@ -708,6 +742,7 @@ def update_role_signoff(
             or _tasks_blocking(plan["tasks"])
             or _plan_prescreen_blocking(plan)
             or _plan_typography_blocking(plan)
+            or (plan.get("writing_audit") or {}).get("status") == "blocked"
         )
         atomic_write_json(plan_path, plan)
         return plan

@@ -516,6 +516,7 @@ def audit_writing(
     evidences: object = None,
     units: object = None,
     fact_commitments: dict[str, bool] | None = None,
+    rendered_blocks: dict[str, str] | None = None,
 ) -> dict:
     """写后校验（纯函数，不写文件）。
 
@@ -558,6 +559,14 @@ def audit_writing(
         bid = _block_id(block)
         text = _block_text(block)
         commits, refs = _block_anchor_ids(block)
+        if rendered_blocks is not None and commits:
+            excerpt = "".join(_norm_text(text).split())
+            rendered = "".join(_norm_text(rendered_blocks.get(bid, "")).split())
+            if not excerpt or excerpt not in rendered:
+                issues.append(_issue(
+                    "commitment_text_mismatch", "P1", f"{bid} 登记承诺未在对应成稿页找到",
+                    chapter_id=cid, block_id=bid, related=tuple(commits),
+                ))
         block_locations.append({
             "block": block, "chapter_id": cid, "block_id": bid,
             "text": text, "commits": commits, "refs": refs,
@@ -1012,7 +1021,8 @@ def audit_writing(
     }
 
 
-def build_writing_audit_report(project_dir: Path) -> dict:
+def build_writing_audit_report(project_dir: Path, *, _lock: ProjectLock | None = None,
+                               verify_pdf: bool = False) -> dict:
     """由项目登记构建写后校验报告并写入 ``analysis/writing-audit.json``。
 
     读取 ``data/engineering_facts.json``、``data/evidence.json``、
@@ -1024,7 +1034,8 @@ def build_writing_audit_report(project_dir: Path) -> dict:
     文件字节，输入变化后旧报告哈希失效。不修改任何来源文件。
     """
     root = Path(project_dir).expanduser().resolve()
-    with ProjectLock(root, purpose="writing-audit"):
+    from ..requirements.addendum import _replay_lock
+    with _replay_lock(root, "writing-audit", _lock):
         state = load_state(root)
         try:
             fact_items = load_registry_data(root / "data" / "engineering_facts.json", "engineering_fact")["items"]
@@ -1049,9 +1060,33 @@ def build_writing_audit_report(project_dir: Path) -> dict:
             except RegistryError as exc:
                 raise WritingAuditError(exc.code, str(exc), exc.details) from exc
         effective = load_effective_report(root)
+        if (root / EFFECTIVE_REL).is_file() and (
+            not isinstance(effective, dict) or not isinstance(effective.get("requirements"), list)
+            or any(not isinstance(r, dict) or not r.get("req_id") for r in effective["requirements"])
+        ):
+            raise WritingAuditError("effective_invalid", "生效要求缺少有效条款列表")
+        rendered = None
+        if verify_pdf and any(_block_anchor_ids(b)[0] for b in block_items):
+            from pypdf import PdfReader
+            from pypdf.errors import PyPdfError
+
+            rendered = {}
+            build = root / "build/document"
+            if (build / "main.pdf").is_file() and (build / "report.json").is_file():
+                try:
+                    binding = json.loads((build / "report.json").read_bytes())
+                    pdf = PdfReader(str(build / "main.pdf"))
+                    page_texts = [p.extract_text() or "" for p in pdf.pages]
+                    for entry in binding["block_page_index"]:
+                        rendered[entry["block_id"]] = "\n".join(
+                            page_texts[n - 1] for n in entry["pages"] if type(n) is int and 1 <= n <= len(page_texts)
+                        )
+                except (KeyError, TypeError, ValueError, OSError, PyPdfError) as exc:
+                    raise WritingAuditError("block_index_invalid", "请重新构建正文和块页码索引") from exc
         report = audit_writing(
             fact_items, block_items,
             effective=effective, evidences=ev_items, units=unit_items,
+            rendered_blocks=rendered,
         )
         report["project_id"] = str(state.get("project_id") or "")
         report["input_files"] = [

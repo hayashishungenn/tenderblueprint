@@ -164,12 +164,9 @@ def _validate_review_plan(
                 }
             )
     # 仅核对本次交付模式。签认后移走已绑定文件也须使签认失效。
-    optional = ["composition_coverage", "draft_manifest"]
+    optional = ["composition_coverage", "draft_manifest", "authoring_progress"]
     optional.extend(f"{mode}_report" for mode in ("document",) if f"{mode}_pdf" in current)
     for name in optional:
-        # 旧工程允许评审后补充排版诊断，仍须通过排版检查。组稿必须绑定构建报告。
-        if name.endswith("_report") and bound.get(name) is None and "composition_coverage" not in current:
-            continue
         if bound.get(name) != current.get(name):
             mismatches.append({
                 "artifact": name,
@@ -423,8 +420,7 @@ def _validate_typography_gate(root: Path) -> dict | None:
 
     failed → typography_failed；unverified 且 typography_unverified 为
     error 级（strict_format）→ typography_unverified；unverified warning
-    与 passed/skipped 放行。报告缺失（未走 build 的历史/合成项目）跳过，
-    但 review-plan 已绑定 document_report 哈希时由哈希核对兜底防删改。
+    与 passed/skipped 放行。正式导出另行核对报告及构建依赖。
     """
     path = root / "build" / "document" / "report.json"
     if not path.is_file():
@@ -486,7 +482,8 @@ def _validate_input_bindings(
         )
     mismatches = []
     for name in names:
-        actual = _sha256(root / "data" / name) if (root / "data" / name).is_file() else None
+        path = root / ("analysis" if name == "effective-requirements.json" else "data") / name
+        actual = _sha256(path) if path.is_file() else None
         if bound.get(name) != actual:
             mismatches.append(
                 {
@@ -705,6 +702,21 @@ def _validate_composition(path: Path, modes: dict, bid_modes: dict) -> None:
         raise ExportError("standards_invalid", "组稿缺少标准核查依据，请重新组稿")
 
 
+def _validate_build_sources(root: Path, config: dict, report: dict, pages: list) -> None:
+    from ..typesetting.build_inputs import changed_inputs
+
+    try:
+        changed = changed_inputs(root, config, report.get("build_inputs"))
+    except (OSError, ProjectError, KeyError, TypeError, ValueError) as exc:
+        filename = getattr(exc, "filename", None)
+        raise ExportError("build_inputs_changed", "构建依赖缺失或无效，请重建并评审",
+                          {"file": Path(filename).name if filename else None,
+                           "previous_pages": pages}) from exc
+    if changed:
+        raise ExportError("build_inputs_changed", "输入已变更或旧报告缺少依赖，请重建并评审",
+                          {"files": changed, "previous_pages": pages})
+
+
 def export_project(
     project_dir: Path,
     draft: bool = False,
@@ -807,10 +819,13 @@ def export_project(
             if coverage_path.exists():
                 _validate_composition(coverage_path, expected_modes, bid_modes)
                 current_hashes["composition_coverage"] = _sha256(coverage_path)
-            for mode in expected_modes:
-                report_path = root / "build" / mode / "report.json"
-                if report_path.is_file():
-                    current_hashes[f"{mode}_report"] = _sha256(report_path)
+            report_path = root / "build/document/report.json"
+            progress_path = root / "analysis/authoring-progress.json"
+            if progress_path.is_file():
+                current_hashes["authoring_progress"] = _sha256(progress_path)
+            if report_path.is_file():
+                current_hashes["document_report"] = _sha256(report_path)
+            typography_summary = _validate_typography_gate(root)
             _validate_review_plan(review_plan, current_hashes, required_artifacts)
             _validate_scoring(scoring_report)
             _validate_matrix(matrix_report)
@@ -818,7 +833,9 @@ def export_project(
             # （补遗生效集变更不得绕过导出哈希门禁）。
             _scoring_names = ["criteria.json", "scoring_rules.json", "evidence.json", "sources.json"]
             _bound = scoring_report.get("input_sha256")
-            if isinstance(_bound, dict) and "effective-requirements.json" in _bound:
+            if (root / "analysis/effective-requirements.json").is_file() or (
+                isinstance(_bound, dict) and "effective-requirements.json" in _bound
+            ):
                 _scoring_names.append("effective-requirements.json")
             _validate_input_bindings(
                 root,
@@ -861,36 +878,48 @@ def export_project(
                 prescreen_report, expected_modes, review_plan
             )
             current_hashes["machine_prescreen"] = _sha256(prescreen_path)
-            typography_summary = _validate_typography_gate(root)
-            # S47 compose→build 正式验证绑定：项目含组稿 coverage 时，
-            # 当前模式必须有 build 报告且页数与 PDF 一致，禁止复制文件冒充有效构建。
-            if "composition_coverage" in current_hashes:
-                from ..typesetting.delivery import check_build_binding
+            from ..typesetting.delivery import check_build_binding
 
-                for _mode in expected_modes:
-                    _report_path = root / "build" / _mode / "report.json"
-                    _report = None
-                    if _report_path.is_file():
-                        try:
-                            _report = json.loads(_report_path.read_text(encoding="utf-8"))
-                        except json.JSONDecodeError as _exc:
-                            raise ExportError(
-                                "build_report_invalid",
-                                f"build/{_mode}/report.json 解析失败: {_exc}",
-                            ) from _exc
-                    _check = check_build_binding(
-                        report=_report,
-                        mode=_mode,
-                        pdf_pages=expected_modes[_mode]["pages"],
-                        pdf_sha256=expected_modes[_mode]["sha256"],
-                    )
-                    if not _check["ok"]:
-                        _first = _check["errors"][0]
-                        raise ExportError(
-                            str(_first["code"]),
-                            str(_first["message"]),
-                            {"mode": _mode, "errors": _check["errors"]},
-                        )
+            if not report_path.is_file():
+                raise ExportError("build_report_missing", "缺少构建报告，请重新构建并评审")
+            report = _load_json_strict(report_path, "build_report", "构建报告")
+            limit = document_config.get("max_pages")
+            if type(limit) is int and document_info["pages"] > limit:
+                raise ExportError("page_limit_exceeded", "成稿超过配置页数上限，请调整正文并重新构建",
+                                  {"pages": document_info["pages"], "max_pages": limit,
+                                   "source": "data/document_config.json"})
+            check = check_build_binding(report=report, mode="document",
+                                        pdf_pages=document_info["pages"],
+                                        pdf_sha256=expected_modes["document"]["sha256"])
+            if not check["ok"]:
+                first = check["errors"][0]
+                raise ExportError(first["code"], first["message"], {"errors": check["errors"]})
+            _validate_build_sources(root, document_config, report, page_index)
+            if progress_path.is_file():
+                from ..requirements.authoring_progress import AuthoringProgressError, load_progress, progress_summary
+                try:
+                    progress = load_progress(root)
+                except AuthoringProgressError as exc:
+                    raise ExportError(exc.code, str(exc), exc.details) from exc
+                if not progress or not progress_summary(progress)["completed"]:
+                    raise ExportError("authoring_incomplete", "编制步骤仍需确认")
+            writing = review_plan.get("writing_audit") or {}
+            if not isinstance(writing, dict):
+                raise ExportError("writing_audit_invalid", "写后校验记录无效")
+            if writing.get("status") == "checked":
+                audit_path = root / "analysis/writing-audit.json"
+                if not audit_path.is_file() or writing.get("sha256") != _sha256(audit_path):
+                    raise ExportError("writing_audit_changed", "写后校验报告变化，请重新评审")
+                audit = _load_json_strict(audit_path, "writing_audit", "写后校验报告")
+                if not isinstance(audit, dict) or audit.get("blocking") is not False:
+                    raise ExportError("writing_audit_blocked", "写后校验未通过")
+                expected = report["build_inputs"]["authoring"]
+                names = ("data/engineering_facts.json", "data/evidence.json", "data/content_blocks.json",
+                         "analysis/effective-requirements.json", "data/units.json")
+                if audit.get("input_sha256") != {name: expected[name] for name in names}:
+                    raise ExportError("writing_audit_changed", "写后校验输入与成稿不符")
+            elif writing.get("status") != "not_applicable":
+                raise ExportError("writing_audit_blocked", "请处理写后校验问题并重新评审")
 
         anonymity_report = None
         anonymous = any(mode == "anonymous" for mode in bid_modes.values())
@@ -1201,6 +1230,17 @@ def export_project(
                 rel = path.relative_to(root).as_posix()
                 artifacts[rel] = {"artifact_id": artifact_id, "path": rel}
             stage["artifacts"] = list(artifacts.values())
+            if not draft:
+                _validate_build_sources(root, document_config, report, page_index)
+                release_files = {
+                    "document_report": report_path, "review_plan": review_path,
+                    "authoring_progress": progress_path, "composition_coverage": coverage_path,
+                    "machine_prescreen": prescreen_path, "response_matrix": matrix_path,
+                    "scoring_report": scoring_path, "page_index": page_index_path,
+                }
+                for key, path in release_files.items():
+                    if (_sha256(path) if path.is_file() else None) != current_hashes.get(key):
+                        raise ExportError("artifact_hash_mismatch", "发布期间审核资料变更", {"artifact": key})
             internal_manifest["publish_warnings"] = _publish_staged(
                 staging, output_root, public_manifest, record_path, state
             )

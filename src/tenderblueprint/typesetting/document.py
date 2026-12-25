@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
 from ..resources import resource_root
+from .build_inputs import authoring_inputs, compiler_paths, project_hashes, source_inputs
 from ..schema import validate_document
 from ..workflow.state import (
     ProjectError,
@@ -2052,11 +2053,19 @@ def build_document(
     with ProjectLock(root, purpose="build-document"):
         state = load_state(root)
         config, typography = _load_config(root, DEFAULTS)
+        inputs = None
         for chapter in config["chapters"]:
             if chapter.get("landscape") or any(
                 chapter.get(key, "a4") != "a4" for key in ("paper", "insert_paper")
             ):
                 raise DocumentBuildError("paper_invalid", "章节只支持 A4 纵向", {"chapter_id": chapter.get("id")})
+        if compile_pdf:
+            for chapter in config["chapters"]:
+                if not safe_project_path(root, chapter["path"]).is_file():
+                    raise DocumentBuildError("chapter_missing", f"章节文件不存在: {chapter['path']}")
+            inputs = {"version": 1, **source_inputs(root, config), "authoring": authoring_inputs(root)}
+            if _load_config(root, DEFAULTS)[0] != config:
+                raise DocumentBuildError("build_inputs_changed", "读取配置时输入发生变化")
         if not config.get("date"):
             config["date"] = str(state.get("created_at") or "")[:10]
         out_dir = root / "typesetting" / "document"
@@ -2143,27 +2152,37 @@ def build_document(
             if not typst:
                 raise DocumentBuildError("typst_missing", "未找到 typst")
             pdf_path.parent.mkdir(parents=True, exist_ok=True)
-            proc = subprocess.run(
-                [
-                    typst,
-                    "compile",
-                    "--root",
-                    str(root),
-                    str(out_dir / "main.typ"),
-                    str(pdf_path),
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=180,
-            )
-            if proc.returncode != 0:
-                raise DocumentBuildError(
-                    "pdf_build_failed",
-                    "Typst 编译失败",
-                    {"stderr": (proc.stderr or "")[:1000]},
+
+            def compile_once() -> set[str]:
+                proc = subprocess.run(
+                    [typst, "compile", "--deps", "-", "--root", str(root),
+                     str(out_dir / "main.typ"), str(pdf_path)],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
                 )
+                if proc.returncode:
+                    raise DocumentBuildError("pdf_build_failed", "Typst 编译失败",
+                                             {"stderr": (proc.stderr or "")[:1000]})
+                try:
+                    return compiler_paths(root, proc.stdout)
+                except (KeyError, TypeError, ValueError, OSError) as exc:
+                    raise DocumentBuildError("build_dependencies_invalid", "请检查 Typst 依赖及工程路径") from exc
+
+            generated = {"typesetting/document/" + name for name in (
+                "main.typ", "base.typ", "components.typ", "document.json"
+            )}
+            generated.update(p.relative_to(root).as_posix() for p in (out_dir / "chapters").glob("*.typ"))
+            before = project_hashes(root, generated)
+            used = compile_once()
+            if used - generated:
+                before.update(project_hashes(root, used - generated))
+                if compile_once() != used:
+                    raise DocumentBuildError("build_inputs_changed", "编译时依赖清单发生变化")
+            if (inputs is None or inputs != {"version": 1, **source_inputs(root, config),
+                                            "authoring": authoring_inputs(root)}
+                    or before != project_hashes(root, before)):
+                raise DocumentBuildError("build_inputs_changed", "编译时输入发生变化，请重新构建")
+            inputs["compiler"] = {name: before[name] for name in sorted(used)}
+            inputs["typst"] = subprocess.check_output([typst, "--version"], encoding="utf-8", timeout=10).strip()
             from pypdf import PdfReader
 
             reader = PdfReader(str(pdf_path))
@@ -2449,6 +2468,7 @@ def build_document(
         report = {
             "generated_at": utc_now(),
             "pdf_sha256": pdf_sha256,
+            "build_inputs": inputs,
             "mode": "document",
             "pdf": str(pdf_path.relative_to(root)).replace("\\", "/") if compile_pdf else None,
             "main_typ": "typesetting/document/main.typ",

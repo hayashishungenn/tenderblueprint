@@ -115,7 +115,10 @@ def publishable_coverage() -> dict:
 
 
 def build_report(project: Path, mode: str) -> dict:
+    from test_export import synthetic_build_report
+
     return {
+        **synthetic_build_report(project),
         "mode": mode, "pages": 1, "blockers": False,
         "pdf_sha256": hashlib.sha256((project / "build" / mode / "main.pdf").read_bytes()).hexdigest(),
         "typography_checks": {"status": "skipped", "problems": []},
