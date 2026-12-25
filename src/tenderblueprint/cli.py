@@ -1131,6 +1131,31 @@ def cmd_calc(args: argparse.Namespace) -> int:
                 except OSError:
                     pass
 
+    if getattr(args, "catalog_id", None) or getattr(args, "out_bundle", None):
+        from .engineering.calc.site_bundle import publish
+
+        if not (args.catalog_id and args.out_bundle and args.input):
+            raise CalcCliError("bundle_input_required", "整包需要 --catalog-id、--input、--out-bundle")
+        if any(getattr(args, k, None) for k in (
+            "calc_id", "batch", "list", "taxonomy", "standards", "out_json", "out_md", "out_typ",
+            "out_svg", "out_png", "out_spec", "drawing_type", "drawing_geometry", "drawing_no",
+            "standard_query", "standard_kind", "standard_code", "mandatory", "discipline", "hazardous",
+        )) or args.drawing_version != "A" or args.png_scale != 2.0:
+            raise CalcCliError("bundle_conflict", "整包与单项、查询或批处理选项互斥")
+        try:
+            source = Path(args.input).resolve()
+            if source.is_relative_to(Path(args.out_bundle).resolve()):
+                raise ValueError("输入须位于整包目录之外")
+            inputs = _strict_json(source.read_text(encoding="utf-8-sig"))
+            receipt = publish(args.catalog_id, inputs, args.out_bundle)
+        except Exception as exc:
+            raise CalcCliError(getattr(exc, "code", "bundle_failed"), str(exc)) from exc
+        if args.json:
+            _print_json(receipt)
+        else:
+            print(f"{receipt['directory']}  {receipt['warning']}，品茗待核，禁止用于施工")
+        return 0
+
     if getattr(args, "batch", None):
         try:
             items = _strict_json(Path(args.batch).read_text(encoding="utf-8-sig"))
@@ -1663,6 +1688,8 @@ def build_parser() -> argparse.ArgumentParser:
     calc.add_argument("--discipline", help="专业筛选（--list/--taxonomy/--standards 配合）")
     calc.add_argument("--hazardous", action="store_true", help="仅危大节点（与 --taxonomy 配合）")
     calc.add_argument("--id", dest="calc_id", help="计算器 ID（与 --input 配合运行单项计算）")
+    calc.add_argument("--catalog-id", help="工程试算目录号，如 PM01-004，须配合 --input 和 --out-bundle")
+    calc.add_argument("--out-bundle", help="专用书图目录，以 current.json 标识本次运行")
     calc.add_argument("--input", help="参数 JSON 文件路径（与 --id 配合）")
     calc.add_argument("--out-json", help="结果输出 JSON 路径")
     calc.add_argument("--out-md", help="计算书 Markdown 输出路径")

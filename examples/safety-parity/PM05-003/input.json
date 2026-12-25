@@ -1,0 +1,51 @@
+{
+  "layers": [
+    {
+      "thickness_m": 2,
+      "unit_weight_kN_m3": 18,
+      "saturated_unit_weight_kN_m3": 19,
+      "friction_deg": 25,
+      "cohesion_kPa": 2
+    },
+    {
+      "thickness_m": 10,
+      "unit_weight_kN_m3": 19,
+      "saturated_unit_weight_kN_m3": 20,
+      "friction_deg": 30,
+      "cohesion_kPa": 3
+    }
+  ],
+  "surcharge_kPa": 10,
+  "fixity_depth_m": 8,
+  "EI_kNm2": 120000,
+  "moment_limit_kNm": 280,
+  "displacement_limit_mm": 40,
+  "pit_length_m": 30,
+  "pit_width_m": 12,
+  "stages": [
+    {
+      "depth_m": 2,
+      "water_depth_m": 2
+    },
+    {
+      "depth_m": 2,
+      "water_depth_m": 2,
+      "install": {
+        "depth_m": 1,
+        "stiffness_kN_m": 8000,
+        "capacity_kN": 200
+      }
+    },
+    {
+      "depth_m": 5,
+      "water_depth_m": 2.5
+    }
+  ],
+  "boarding": {
+    "direction": "horizontal",
+    "bay_m": 1.5,
+    "board_width_m": 0.2,
+    "moment_limit_kNm": 2,
+    "end_limit_kN": 10
+  }
+}

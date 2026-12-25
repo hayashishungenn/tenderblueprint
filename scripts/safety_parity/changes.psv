@@ -1,0 +1,29 @@
+01|脚手架|爬架临撑平台|扣件、盘扣、型钢悬挑分开建模|pmsc|GroundScaffoldAttach BuckleScaffoldAttach RaiseScaffoldAttach|三套平台分别核对支承点、荷载输入方式和平台详图
+02|脚手架|变压器防护棚|从普通棚分出|pmsc|XfmrProtectShed|复核棚架尺寸、构造净距及各向节点
+03|脚手架|连墙件新工况|PM01-001|pmsc|WallLinkerCalculate|从独立连墙模块取证，分开连接形式、抗滑和锚固
+04|模板|主次梁相交|扣件、盘扣、型钢托梁|pmmb|GirderAndJoistSlot GirderAndJoistBuckle GirderAndJoistSteelBeam|次梁反力落点与主梁、托梁和支点编号对应
+05|模板|弧形墙|木面与钢面|pmmb|ArcShapedBoard WallArcSteel|分别校核半径、弦长、分片和背楞展开
+06|模板|横向水平对撑|独立分支|pmmb|WallHoriRod|对撑长度、端部约束与侧向反力
+07|模板|钢模三角桁架侧撑|独立分支|pmmb|SteelWallWithTruss|支撑三角形、锚点、抗滑及抗倾覆
+08|模板|楼梯支模|扣件与盘扣|pmmb|FastenerStair BuckleStair|梯段坡度、平台段、立柱高差及底模斜长
+09|模板|铝模盘扣架|板与梁|pmmb|AluminumMouldBoardBuckle AluminumMouldGirderBuckle|核对铝龙骨、托座和支撑连接
+10|模板|盘扣三角架|中梁或边梁 × 共柱或分柱|pmmb|BuckleGirderBeamTripodShare BuckleGirderBeamTripod BuckleRimGirderBeamTripodShare BuckleRimGirderBeamTripod|计算偏心、斜杆、连接盘与立杆反力，四组各出图
+11|降排水|管井任意布置|独立于等效大井|pmjps|TubeWellDewaterClass|坑界、逐边截水、井位、观测点、水位图独立校验
+12|混凝土|砂浆罐基础|新增|pmhnt|MortarFoundationClass|罐体作用、地基和底板分别核对
+13|吊装|机械运行路线|新增|pmjgdz|MachineGround|沿路线按支承形式校核地基
+14|吊装|楼板与设备|汽车吊、履带吊|pmjgdz|FETruckCrane FECrawlerCrane|核对重心及幅度
+15|吊装|梁柱类吊装|汽车吊、履带吊、双机|pmjgdz|BCTruckCrane BCCrawlerCrane LiftingCalcOfBCDual|吊点反力、双机分担与路径
+16|模板|盘扣集中力|PM02-025、026、039|pmmb|GirderBuckleShare GirderBuckle BuckleBoard|关闭、跨中、偏心、支点和多个点载分别对照
+17|模板|第二主梁|共用支架|pmmb|GirderBuckleShare|无附加主梁、2号主梁与托梁兼主梁分开检验
+18|模板|楼盖刚度分配|PM02-004至011、062至063|pmmb|FloorCheckCalcOne FloorCheckCalcTwo CraneTopPlateWorking CraneTopPlateTraveling|区分楼板龄期、各层刚度与回顶，检查反力守恒
+19|悬挑|间断纵梁|跨模块|pmsc|RaiseDuoPai ExternalAngle|同排分段、断点、联梁有无及受力切换，另查模板悬挑
+20|脚手架|脚手板方向|落地、型钢、花篮盘扣|pmsc|BuckleScaffold BuckleRaiseBuckle BuckleTurnBuckle|调换铺板方向后横纵杆的分带重算
+21|吊装|单独重量和高度|吊索、吊臂、吊物|pmjgdz|WorkingConditionYYQC WorkingConditionLD|分项作用叠加和净空组成
+22|材料|冷弯型钢数据|GB/T 6728-2025，版本说明所列|GlobalDBC||补截面版次、属性来源及历史工程锁定
+23|材料|钢丝绳数据与计算|GB 20118-2025，版本说明所列|GlobalDBC||分开绳类、直径、强度与连接效率，不沿用旧表
+24|地区|湖北侧埋悬挑|说明列5项|hbsc||按湖北模块菜单逐项点验，配置节数单列
+25|地区|广东拉杆与型钢悬挑|说明列11项|gdsc||区分拉杆、型钢和阳角
+26|地区|福建盘扣脚手架|说明列3项|fjsc||落地、型钢、花篮分别核对
+27|地区|福建盘扣模板|说明列8项|fjmb||逐个核对梁板、三角架及边梁
+28|地区|浙江插槽式支架|说明列4项|zjmb||区分插槽式与其他模板节
+29|共用|其他修正|无逐项变更明细|unknown||保留版本差分回归，不虚构修复项

@@ -52,7 +52,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
         # S2 标准口径可选参数（不改变 legacy 默认结果）
         "standard_mode", "tie_layout", "tie_horizontal_spacing_m", "wind_height_factor",
         "wind_shape_factor", "usage", "operate_layers", "base_area_m2", "steel_grade",
-        "tie_section_spec", "tie_length_m",
+        "tie_section_spec", "tie_length_m", "slab_reaction_limit_kN",
     })
     h = positive(params, "height_m"); step = positive(params, "step_m")
     la = positive(params, "longitudinal_spacing_m"); lb = positive(params, "transverse_spacing_m")
@@ -67,6 +67,10 @@ def scaffold_fastener(params: dict) -> CalcResult:
     tie_h = opt_finite(params, "tie_spacing_m", 2 * step)
     if tie_h <= 0:
         raise EngineeringCalcError("param_not_positive", "tie_spacing_m 必须为正")
+    slab_support = "slab_reaction_limit_kN" in params
+    if slab_support and ("foundation_capacity_kPa" in params or params.get("standard_mode") is not True):
+        raise EngineeringCalcError("invalid_param", "楼板支承仅用于标准模式，须移除地基承载参数")
+    slab_limit = positive(params, "slab_reaction_limit_kN") if slab_support else None
     fak = positive(params, "foundation_capacity_kPa") if "foundation_capacity_kPa" in params else 120.0
     standard_mode = params.get("standard_mode", False)
     if not isinstance(standard_mode, bool):
@@ -100,7 +104,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
         check_le("立杆长细比", lam, 210, "-"),
         check_le("立杆稳定承载力(N)", N, Ncap, "N"),
         check_le("连墙件轴力Nlw+3(kN)", Rw, 8.0, "kN"),
-        check_le("地基承载力(kPa)", pbase, fak, "kPa"),
+        check_le("楼板支点作用", N / 1000, slab_limit, "kN") if slab_support else check_le("地基承载力(kPa)", pbase, fak, "kPa"),
     ]
     results = {"M_small_Nm": M1, "sigma_small_MPa": sig1, "deflection_small_mm": defl1,
                "N_kN": N / 1000, "lambda": lam, "phi": phi, "Ncap_kN": Ncap / 1000,
@@ -186,7 +190,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
         # 连墙件 5.2.12–5.2.15
         tie_la = positive(params, "tie_horizontal_spacing_m") if "tie_horizontal_spacing_m" in params else la
         for field in ("tie_horizontal_spacing_m", "base_area_m2", "foundation_capacity_kPa", "tie_length_m", "tie_section_spec"):
-            if field not in params:
+            if field not in params and not (slab_support and field == "foundation_capacity_kPa"):
                 pending.append(f"{field}_default_pending")
         Aw = tie_h * tie_la
         Nlw_std = 1.4 * wk * Aw
@@ -216,6 +220,7 @@ def scaffold_fastener(params: dict) -> CalcResult:
             check_le("连墙件扣件抗滑(JGJ130 5.2.15)", Nl_std, 8.0, "kN"),
             check_le("连墙件竖向间距≤3步(GB55023 4.4.6)", tie_h, 3.0 * step, "m"),
             check_le("连墙件水平间距≤3跨(GB55023 4.4.6)", tie_la, 3.0 * la, "m"),
+            check_le("楼板支点标准反力", Nk_base, slab_limit, "kN") if slab_support else
             check_le("立杆地基承载力标准组合(JGJ130 5.5.1)", p_std, fak, "kPa"),
         ]
         results.update({
@@ -240,6 +245,9 @@ def scaffold_fastener(params: dict) -> CalcResult:
         record_check_groups(results, checks, assumptions, legacy_count, legacy_keys)
         results.setdefault("review_notes", []).append("legacy_checks_present_in_standard_mode_fail_closed_pending_review")
     results.update(review_fields(standard_mode, pending))
+    if slab_support:
+        results.update(support="slab", slab_reaction_kN=Nk_base)
+        assumptions.append("楼板支承仅比较输入的单点标准反力限值，垫板接触压强仅供参考。冲切、配筋及回顶待核。")
     return CalcResult("safety.scaffold_fastener", "safety", "扣件式落地脚手架验算",
         ["JGJ 130-2011", "GB 55023-2022", "GB 50017-2017"],
         assumptions,

@@ -12,6 +12,7 @@
 
 | Phase | 状态 | 说明 |
 |---|---|---|
+| V6.0 施工安全书图试算 | 本地试算 | [任务书](docs/requirements/2026-12-25-品茗云安全逐项对标开发任务书.md)与[验收记录](docs/audit/safety-v6-bundle.md)。脚手架、模板、基坑及降排水共 135 个合成入口。仅作分项试算，同版样本、整体安全和专业签认待核。 |
 | 0 上游调研与 PoC | 完成（受控范围） | 102 个 GitHub 仓库 + 6 个外部条目登记；25 个项目深度核查；221 个工具候选与 103 种格式能力矩阵；9 份 ADR；选型矩阵；许可证；典型 PoC |
 | 1 Skill、CLI、状态与 Schema | 完成核心 | 主 SKILL.md + 8 份 references；CLI 二十命令；33 个 Schema（含模型/协同/信息图资产）；核心测试 |
 | 2 资料解析与招标要求 | 进行中 | 输入索引、PDF 文本层、DOCX/PPTX/XLSX/DXF/TXT 基础读取；`req-import` 校验 Agent 产出的要求候选（来源/页码/摘录/分值/冲突）；页码索引、配置与响应矩阵严格解析及哈希绑定已实现（`bid_mode` 强制校验，`unknowns` 仅 `image_unscanned` 豁免）；响应矩阵/覆盖诊断已实现；补遗校验与追溯已实现（T09，`requirements/addendum.py`，`replace`/`add`/`delete`，报告 `analysis/addendum-report.json`）；T14 PDF 表格结构抽取已实现（`ingest --tables`，可选 pdfplumber 后端，跨页续表、合并单元格、评分结构候选，ADR-0028）；T15 BoQ 跨单位换算对账已实现（`engineering/boq_reconcile.py`，ADR-0029）；T16 DXF 图纸几何索引已实现（`ingest --drawings`，图层/单位/块/实体几何，不做标定与计量，ADR-0030）；T17 XLSX 工作表结构抽取已实现（`ingest/sheets.py`，公式/缓存值/合并区域/表头候选，ADR-0031）；T19 补遗来源候选识别已实现（`requirements/addendum_extract.py`，报告 `analysis/addendum-sources.json`，仅候选不抽取语义，ADR-0033）；T20 多行表头与评分表列角色映射已实现（`ingest --table-header-rows`、`requirements/scoring_table.py`，ADR-0034）；当前 500 passed, 3 skipped；可选 Tesseract OCR | PDF 自动补遗抽取的语义条目、OCR 补遗抽取、OCR 表格、图纸标定与精确计量未完成；评分语义抽取与评分表语义仍由 Agent 产出候选并经 `req-import` 校验；真实招标文件表格/图纸/清单样本未验证 |

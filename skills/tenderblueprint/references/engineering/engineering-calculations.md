@@ -2,6 +2,20 @@
 
 本册是 168 计算器、403 标准图集、94 节点国标分类与材料库的权威使用手册。参数细节以 `tenderblueprint calc --help` 与 `tenderblueprint calc --list --json` 为准；本册与运行时不一致时以运行时输出为准，并按维护流程修正本册。
 
+## 施工安全书图试算
+
+安装本项目的 `safety-bundle` 可选依赖并准备 Typst。仓库内运行示例：
+
+```powershell
+tenderblueprint calc --catalog-id PM01-004 --input examples/safety-parity/PM01-004/input.json --out-bundle out/parity/PM01-004 --json
+```
+
+每个目录号使用独立输出目录。只读取 current.json 中 state 为 ready 且输入摘要相符的 run_id，验证 manifest.json 后取 report.pdf、drawings.pdf 和各图 DXF。parameters.json 记录输入字段路径，audit.json 记录未舍入验算值。超限仍出带警示的书图。旧模型保留原有容差，新增分项按原值比较。135 项合成输入见 examples/safety-parity/synthetic.json，均限局部试算，品茗同版实测和工程签审待核。
+
+- PM01-001 输入连接和杆件承载限值。PM01-004 楼板支承用 slab_reaction_limit_kN 替换 foundation_capacity_kPa。
+- PM02-025、026、039 设置 continuous 为 true，提供 longitudinal_limit_kNm 和从左侧板柱起算的 extra_posts_m。连续模型仅支持均布作用，不接收 point_loads。分柱的梁底支点为居中一根或跨越中心的两根。
+- PM05-001 可另给 embedment_m 表示最终坑底以下桩长。PM05-003 的 boarding 含 direction（horizontal 或 vertical）、bay_m、board_width_m、moment_limit_kNm、end_limit_kN。PM06-003 的 well_points_m 是以基坑左下角为原点的坐标对数组，仅影响布置图。
+
 ## 1. 入口与输出
 
 ```bash

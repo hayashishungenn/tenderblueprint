@@ -1,5 +1,7 @@
 # 开发状态
 
+2026-12-25 · [施工安全 V6.0 书图试算](audit/safety-v6-bundle.md)已接入 `calc --catalog-id`。保留 135 项合成试算与 152 项未接入整包的区别。缺少同版工程实测，地区配置、完整传力、坑底稳定、井间干扰和工程签认仍待核。
+
 2026-12-16 · S107 四仓融合主路径接入与联测合成基线完成（s107-fusion-acceptance 支，待双审）。新增 `scripts/e2e/s107_fusion_acceptance.py`、`tests/test_s107_fusion_acceptance.py`（5 例）、`examples/s107-fusion-baseline/`：经正常入口生成 A4 与 16:9 同源草稿，补遗两阶段（prepare 冻结→approve 更新→矩阵哈希失效→块重链）、章序页码对齐、承诺新值（150 日历天）双模式同源且旧值不残留、材料过期/串企业/缺件判定、身份泄漏注入定位且原件不变、检索误召回显式计数逐项留痕。临时整合树合入 S103–S106 后四支真实调用通过（S105 目录 4 节点无悬空、S104 组装交叉判定、S103 写后校验拦截覆盖缺失、S106 扩展评测阈值显式失败）；本支基线环境四支未合入时显式跟踪不可用，不冒充通过。真实项目/专家签认/逐页视觉审核未做（见任务书 `docs/requirements/2026-12-16-s103-s107-tender-integration.md` S107 节）。
 
 2026-12-15 · [S86–S95 基坑专项任务书](requirements/2026-12-15-s86-s95-excavation-taskbook.md) 集成完成（s86-pit-integration 提交 4215294）。S86 契约、S87–S88 support 九项、S89–S90 ground 十二项、S91–S92 water 十一项、S93 筛选、S94 索引全部双复核合入并登记（168 计算器、safety 71、taxonomy 双向对称、危大 excavation 路由扩展至 pit 全项）；仓外 wheel 安装验证 168 注册通过。弹性地基梁内力求解、三维渗流与耦合沉降仍阻断，规范条文逐条核原文、浅弧专项与真实样本待核（见任务书第 9 节）。
