@@ -14,7 +14,7 @@ from .report import _esc, render_calc_markdown, render_calc_typst
 from .site_draw import draw
 from .site_components import NAMES, component
 from .site_models import SUPPORT, frame, require, shoring
-from .site_pit import staged_pit
+from .site_pit import dry_slip, staged_pit
 from .site_variants import VARIANTS, variant
 from .site_extension import TITLES, RECORDS, extend, record
 
@@ -24,6 +24,11 @@ ROUTES = set(NAMES) | set(VARIANTS) | {"PM05-001", "PM05-003"}
 
 def solve(cid, p):
     require(isinstance(p, dict), "输入须为对象")
+    if cid in ("PM05-001","PM05-006") and "dry_slip" in p:
+        study,history=solve(cid,{k:v for k,v in p.items() if k!="dry_slip"})
+        dry_slip(study,p["dry_slip"])
+        study.result.params=dict(p)
+        return study,history
     if cid in TITLES:
         require(cid not in RECORDS, "该目录仅登记资料，无计算模型")
         study, history = extend(cid, p, solve)
@@ -31,6 +36,7 @@ def solve(cid, p):
         return study, history
     require(cid in ROUTES, f"not_implemented: {cid} 尚未接入整包")
     if "support_floor" in p:
+        require("bearing_reference" not in p,"楼板支承不适用地基折减表")
         slab = p["support_floor"]
         require(isinstance(slab, dict) and "reaction_kN" not in slab, "楼板作用应由架体反力自动传入")
         main = {k:v for k,v in p.items() if k != "support_floor"}

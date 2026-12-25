@@ -2,7 +2,7 @@
 import math
 
 from . import pit_ground as ground
-from .base import CalcResult, non_negative, positive, reject_unknown
+from .base import CalcResult, non_negative, positive, ranged, reject_unknown, req_int, check_ge
 from .site_models import Sheet, Study, check_le, require, values
 
 
@@ -90,10 +90,52 @@ def trench(p, history, width, length, steps, sheets, checks):
     sheets.append(sheet)
 
 
+def dry_slip(study, data):
+    require(isinstance(data,dict),"滑面复核须为对象")
+    reject_unknown(data,{"slices","required_K","dry"})
+    require(data.get("dry") is True,"随包简式仅支持明确无孔压的工况")
+    limit=positive(data,"required_K")
+    rows=data.get("slices")
+    require(isinstance(rows,list) and 2<=len(rows)<=200,"须提供 2–200 条同一滑面的竖条")
+    sheet=Sheet("外部给定滑面 · 条底展开")
+    terms=[]
+    x=z=0.
+    study.steps.append("随包图 4.3.02，单位宽无孔压，G = qb + W，Ks = Σ(cℓ + G cosα tanφ) / Σ(G sinα)。")
+    for i,row in enumerate(rows,1):
+        require(isinstance(row,dict),"条分参数须为对象")
+        reject_unknown(row,{"width_m","weight_kN_m","surcharge_kPa","alpha_deg","friction_deg","cohesion_kPa"})
+        b,w=values(row,"width_m","weight_kN_m")
+        q=non_negative(row,"surcharge_kPa")
+        c=non_negative(row,"cohesion_kPa")
+        alpha=math.radians(ranged(row,"alpha_deg",-89.9,89.9))
+        phi=math.radians(ranged(row,"friction_deg",0,89.9))
+        length=b/math.cos(alpha)
+        g=q*b+w
+        resistance=c*length+g*math.cos(alpha)*math.tan(phi)
+        drive=g*math.sin(alpha)
+        require(math.isfinite(resistance) and math.isfinite(drive),"条分计算超出数值范围")
+        terms.append((resistance,drive))
+        end=z-b*math.tan(alpha)
+        sheet.line("CURVE",x,z,x+b,end,f"S{i}")
+        x,z=x+b,end
+        study.steps.append(f"条 {i}，ℓ={length:.6g} m，G={g:.6g}，抗力={resistance:.6g}，下滑力={drive:.6g} kN/m")
+    resisting=math.fsum(t[0] for t in terms)
+    driving=math.fsum(t[1] for t in terms)
+    require(driving>0,"总下滑力须为正")
+    ks=resisting/driving
+    require(math.isfinite(ks),"稳定系数超出数值范围")
+    study.result.results.update(dry_Ks=ks,dry_resisting_kN_m=resisting,dry_driving_kN_m=driving)
+    study.result.checks.append(check_ge("给定干态滑面稳定系数",ks,limit,"-"))
+    study.result.assumptions.append("外部独立条分复核。条重不含附加荷载，条底取直线。滑面与主体工况的一致性、控制面搜索和限值依据待核。")
+    study.steps.append(f"Ks = {resisting:.6g}/{driving:.6g} = {ks:.6g}，输入限值 {limit:g}")
+    sheet.notes=[f"干态给定滑面 {len(rows)} 条，Ks={ks:.6g}","按输入宽度与倾角展开，位置待核"]
+    study.sheets.append(sheet)
+
+
 def staged_pit(cid, p):
     reject_unknown(p, {"layers", "surcharge_kPa", "stages", "fixity_depth_m", "EI_kNm2",
                        "moment_limit_kNm", "displacement_limit_mm", "pit_width_m", "pit_length_m"}
-                   | ({"boarding"} if cid == "PM05-003" else {"embedment_m"}))
+                   | ({"boarding"} if cid == "PM05-003" else {"embedment_m","sidewall_grade"}))
     toe, ei, mlim, dlim, width, length = values(
         p, "fixity_depth_m", "EI_kNm2", "moment_limit_kNm", "displacement_limit_mm",
         "pit_width_m", "pit_length_m")
@@ -220,6 +262,16 @@ def staged_pit(cid, p):
                             "displacement_stage": drift["stage"], "pile_length_m": pile,
                             "boarding_status": ("strip_only" if "boarding" in p else "pending") if trench_case else "na",
                             "pending_items": ["固端、支撑刚度、坑底稳定和嵌固深度须专项核验"]}, checks)
+    if "sidewall_grade" in p:
+        grade=req_int(p,"sidewall_grade",1,3)
+        gamma={1:1.1,2:1.0,3:.9}[grade]
+        result.results.update(sidewall_grade=grade,sidewall_importance=gamma)
+        plan.notes.append(f"侧壁 {grade} 级，重要性系数 {gamma:g}")
+        steps.append(f"随包基坑侧壁表，{grade} 级 γ₀ = {gamma:g}。组合施加位置待核，未乘入内力。")
+    if not trench_case:
+        steps.append("Ka = tan²(45°−φ/2)，主动土压按有效竖向应力乘 Ka 减 2c√Ka，负值截零。水压另计。")
+        for layer in layers:
+            steps.append(f"第 {layer.idx+1} 层 φ={layer.friction_deg:g}°，Ka={ground._ka(layer.friction_deg):.6g}，Kp={ground._kp(layer.friction_deg):.6g}（被动仅列系数）。")
     if trench_case:
         result.assumptions.append("挡板按各阶段采样净压最大幅值满布简支单板，围檩及连接另核。" if "boarding" in p
                                   else "缺挡板参数，仅验支撑，挡板传力待核。")

@@ -306,12 +306,35 @@ def panel(cid, p, n):
                   "给定均布侧压包络。圆柱按薄环拉力 qDh/2，其余按每带总反力 qBh，面板取简支条带。")
 
 
+def vertical_load_limit(cid, data, span, line):
+    require(isinstance(data,dict),"竖向荷载表须为参数对象")
+    cantilever=cid=="PM02-002"
+    keys={"tube_mm","wall_mm","pitch_m","load_width_m","direct","includes_self_weight"}
+    reject_unknown(data,keys if cantilever else keys|{"truss_height_m"})
+    require(data.get("direct") is True and data.get("includes_self_weight") is True,
+            "限杆件直接传力，线荷载须含支架自重")
+    diameter,wall,pitch,width=values(data,"tube_mm","wall_mm","pitch_m","load_width_m")
+    require(diameter==48 and wall==3.5,"附录 C 限 Φ48×3.5 钢管")
+    if cantilever:
+        table={2.4:(40,22,14),4.8:(20,11,7)}.get(span)
+    else:
+        h=positive(data,"truss_height_m")
+        table={(4.8,1.2):(17,7),(4.8,2.4):(29,11,6),
+               (7.2,2.4):(20,7),(7.2,3.6):(30,12,5),(7.2,4.8):(42,16,7),
+               (9.6,3.6):(24,10),(9.6,4.8):(30,11,5),(9.6,6.):(38,14,7)}.get((span,h))
+    pitches=(.6,.9,1.2)
+    require(table and pitch in pitches[:len(table)],"随包表无此跨度、高度或等距网格，禁止插值")
+    return line/width,table[pitches.index(pitch)]
+
+
 def bridge(cid, p, n):
     prop = n in (16, 17, 18)
     overhang = n == 2
     keys = {"span_m", "line_kN_m", "post_limit_kN", "height_m", "moment_limit_kNm"}
     if n in (59, 60, 61):
         keys.add("clearance_m")
+    if cid in ("PM02-002","PM02-003"):
+        keys.add("vertical_load_table")
     if cid == "PM02-030":
         keys.update({"frame_width_m","frame_clear_m","frame_span_m"})
     if n == 33:
@@ -344,6 +367,13 @@ def bridge(cid, p, n):
                        check_le("梁挠度",delta,deflection,"mm")])
     s.notes = [f"净高 {h:g} m", f"控制弯矩 {moment:.5g} kN·m", f"单支点 {axial:.5g} kN",f"最大剪力 {shear:.5g} kN"]
     extra_steps,detail=[],{}
+    if "vertical_load_table" in p:
+        pressure,limit=vertical_load_limit(cid,p["vertical_load_table"],l,q)
+        table="C-1" if overhang else "C-2"
+        checks.append(check_le("随包表竖向荷载",pressure,limit,"kPa"))
+        detail.update(vertical_load_kPa=pressure,vertical_limit_kPa=limit)
+        extra_steps.append(f"随包 JGJ 300-2013 表 {table}，等距网格、直接传力，含自重线荷载除以分担宽度为 {pressure:.6g} kPa，限值 {limit:g} kPa。项目适用性待核。")
+        s.notes.append(f"表 {table}，竖向荷载 {pressure:.5g} kPa，限值 {limit:g} kPa")
     if cid == "PM02-030":
         from .site_models import frame_layout
         frame_layout(p,checks,extra_steps,detail,s)

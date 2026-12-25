@@ -123,8 +123,57 @@ def _evaluate(method, points, layers, water, q, position, height, run, count, un
                 slip_points=points, ground_points=[start,(0.,0.),(run,height)])
 
 
+def transfer(p):
+    reject_unknown(p,{"method","slip_polyline","transfer_terms","required_safety","slope_height_m","slope_ratio_hv"})
+    height=ground._get_pos(p,"slope_height_m")
+    run=height*ground._get_pos(p,"slope_ratio_hv")
+    pts=p.get("slip_polyline")
+    terms=p.get("transfer_terms")
+    ensure(isinstance(pts,list) and 3<=len(pts)<=80 and isinstance(terms,list) and len(terms)==len(pts)-1,
+           "折线每段须对应一组外部条块力，至少两段")
+    ensure(all(isinstance(v,list) and len(v)==2 for v in pts),"折点须为 [x,z]")
+    points=[tuple(ground._finite(v,"折点") for v in xy) for xy in pts]
+    ensure(points[0][0]<0 and points[0][1]==0 and math.isclose(points[-1][0],run)
+           and math.isclose(points[-1][1],height),"折线须从坡顶平台入土至坡脚")
+    ensure(all(u>x for (x,_),(u,_) in zip(points,points[1:])) and
+           all(z>max(0.,height*x/run) for x,z in points[1:-1]),"折点须按坡顶至坡脚顺序且在地表下")
+    weight=1.
+    rows=[]
+    for i in reversed(range(len(terms))):
+        term=terms[i]
+        ensure(isinstance(term,dict),"条块力须为参数对象")
+        keys={"resisting_kN_m","driving_kN_m"}
+        if i<len(terms)-1:
+            keys.add("psi")
+        ensure(set(term)==keys,"除末段外须逐段给出传递系数，末段不得给出")
+        if "psi" in term:
+            weight*=ground._get_pos(term,"psi")
+        resistance=ground._get_nonneg(term,"resisting_kN_m")*weight
+        drive=ground._finite(term["driving_kN_m"],"下滑力")*weight
+        ensure(weight>0 and all(math.isfinite(v) for v in (weight,resistance,drive)),"传递加权数值越界")
+        rows.append(dict(segment=i+1,weight=weight,resistance=resistance,drive=drive))
+    rows.reverse()
+    r=math.fsum(row["resistance"] for row in rows)
+    t=math.fsum(row["drive"] for row in rows)
+    ensure(t>0 and math.isfinite(r/t),"加权总下滑力须为正且比值有限")
+    required=ground._get_capped_req(p,"required_safety",1.25)
+    result=dict(method="transfer",Fs=r/t,Kreq=required,weighted_segments=rows,
+                resisting_kN_m=r,driving_kN_m=t,slip_points=points,ground_points=[points[0],(0.,0.),points[-1]],
+                pending_items=["条块力、传递系数来源、地下水与几何一致性待核"])
+    check=replace(check_ge("给定折线传递系数法",r/t,required,"-"),passed=r/t>=required)
+    return CalcResult("safety.pit_ground_slope_foldline","safety","折线传递系数汇总试算",
+                      ["随包计算书汇总表达式，适用条文待核"],
+                      ["外部条块力按坡顶到坡脚排列，末段权重 1，其余为本段至倒数第二段 ψ 连乘。未反推各段力与 ψ。"],
+                      dict(p),result,[check])
+
+
 def calculate(p, kind):
+    if kind=="foldline" and p.get("method")=="transfer":
+        return transfer(p)
     method = {"planar":"planar","foldline":"janbu","circular":"bishop"}[kind]
+    if kind=="planar" and p.get("method")=="planar_min":
+        ensure("surfaces" not in p and "slip_angle_deg" not in p,"解析最小值不接收指定角度")
+        method="planar_min"
     if kind == "circular" and p.get("method") == "swedish":
         method = "swedish"
     if kind != "circular" and "surfaces" in p:
@@ -165,14 +214,30 @@ def calculate(p, kind):
     required = ground._get_capped_req(p,"required_safety",floor)
 
     def solve(points):
-        return _evaluate(method,points,layers,water,q,position,height,run,count,uniform)
+        return _evaluate("planar" if method=="planar_min" else method,points,layers,water,q,position,height,run,count,uniform)
 
     if kind=="planar":
-        angle = ground._get_pos(p,"slip_angle_deg")
+        if method=="planar_min":
+            ensure(len(layers)==1 and water>=height and (not q or position=="crest"),
+                   "解析式限均质无孔压且仅坡顶均布超载")
+            lay=layers[0]
+            a=2*lay.cohesion_kPa/(lay.gamma_kN_m3*height+2*q)
+            ensure(a>0,"无黏聚力时最小值位于退化边界，须另核")
+            tangent=math.tan(math.radians(lay.friction_deg))
+            cot=run/height
+            csc=math.hypot(1,cot)
+            angle=math.degrees(math.atan2(1,cot+math.sqrt(a/(tangent+a))*csc))
+            minimum=(2*a+tangent)*cot+2*math.sqrt(a*(tangent+a))*csc
+        else:
+            angle = ground._get_pos(p,"slip_angle_deg")
         ensure(angle < math.degrees(math.atan2(height,run)), "滑面倾角须小于坡面倾角")
         result = solve([(run-height/math.tan(math.radians(angle)),0.),(run,height)])
         result["critical_angle_deg"] = angle
         formula = "指定平面，F = Σ[cL + (W cosα − uL)tanφ] / ΣW sinα。分层按条底取值。"
+        if method=="planar_min":
+            ensure(math.isclose(minimum,result["Fs"],rel_tol=1e-8),"解析值与楔体平衡复算不一致")
+            result.update(analytic_a=a,analytic_minimum=minimum)
+            formula="随包平面滑动简式。a=2c/(γH+2q)，cotω=cotα+√(a/(tanφ+a))cscα，Ks,min=(2a+tanφ)cotα+2√(a(tanφ+a))cscα。楔体平衡另算。"
     elif kind=="foldline":
         pts = p.get("slip_polyline")
         ensure(isinstance(pts,list) and 2<=len(pts)<=80, "须给出 2–80 个折点")

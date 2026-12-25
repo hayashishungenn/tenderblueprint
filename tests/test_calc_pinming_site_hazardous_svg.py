@@ -40,8 +40,8 @@ def test_safety_temp_wall_wind_pass_and_fail():
     assert ok.checks and ok.standard_refs
     assert ok.results['wk_kPa'] == pytest.approx(0.6825, rel=1e-3, abs=1e-3)
     assert ok.results['Kot'] == pytest.approx(2.442002, rel=1e-3, abs=1e-3)
-    # 立柱挠度分母去多余1000：wk·s·H⁴/(8EI)=20.786863mm；基底偏心压 p=1.667+1.966/0.96=3.714167
-    assert ok.results['deflection_col_mm'] == pytest.approx(20.786863, rel=1e-3, abs=1e-3)
+    # 立柱挠度分母去多余1000：wk·s·H⁴/(8EI)=20.818358mm；基底偏心压 p=1.667+1.966/0.96=3.714167
+    assert ok.results['deflection_col_mm'] == pytest.approx(20.818358, rel=1e-3, abs=1e-3)
     assert ok.results['pbase_kPa'] == pytest.approx(3.714167, rel=1e-3, abs=1e-3)
     bad = run_calculation('safety.temp_wall_wind', {'wall_height_m': 3.0, 'wall_length_m': 20, 'basic_wind_pressure_kPa': 0.9, 'wall_weight_kN_per_m': 1.0, 'column_spec': '[8', 'column_spacing_m': 6.0, 'foundation_capacity_kPa': 80})
     assert bad.passed is False

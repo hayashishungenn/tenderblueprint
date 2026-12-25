@@ -10,10 +10,10 @@ INVALID = [float("nan"), float("inf"), True]
 def test_steel_beam_pass():
     ok = run_calculation("structural.steel_beam_stability", {"section_spec": "HN400x200", "steel_grade": "Q355B", "moment_kNm": 80, "unsupported_length_m": 3, "span_m": 6})
     assert ok.passed is True
-    # 附录 C 双参数 φb（λy=100.86、βb=11.26），独立手算 φb=0.4006
-    assert ok.results["phi_b"] == pytest.approx(0.400603, rel=1e-3, abs=1e-3)
-    assert ok.results["beta_b"] == pytest.approx(11.260228, rel=1e-3, abs=1e-3)
-    assert ok.results["stress_MPa"] == pytest.approx(211.322, rel=1e-3, abs=1e-3)
+    # 附录 C 双参数 φb（λy=65.67、βb=4.83），独立手算 φb=0.6255
+    assert ok.results["phi_b"] == pytest.approx(0.625474, rel=1e-3, abs=1e-3)
+    assert ok.results["beta_b"] == pytest.approx(4.826179, rel=1e-3, abs=1e-3)
+    assert ok.results["stress_MPa"] == pytest.approx(109.319, rel=1e-3, abs=1e-3)
     assert ok.results["h0_tw"] == pytest.approx(46.75)
     assert ok.results["epsilon_k"] == pytest.approx(0.813617, rel=1e-3, abs=1e-3)
 
@@ -140,13 +140,13 @@ def test_space_truss_invalid():
 
 
 def test_portal_frame_pass():
-    # 弱轴摇摆柱 + 平面外稳定纳入校核后的通过工况（原 120kN·m 工况弱轴 λc=168 不通过，已改小工况）
+    # 弱轴摇摆柱 + 平面外稳定纳入校核后的通过工况，HN400×200 按弱轴 Iy=1740 cm⁴ 复算
     ok = run_calculation("structural.portal_frame_rafter", {"section_spec": "HN400x200", "steel_grade": "Q355B", "rafter_moment_kNm": 60, "rafter_shear_kN": 40, "out_of_plane_length_m": 2, "column_axial_kN": 300, "column_length_m": 4, "span_m": 12})
     assert ok.passed is True
-    assert ok.results["sigma_MPa"] == pytest.approx(60.469, rel=1e-3, abs=1e-3)
+    assert ok.results["sigma_MPa"] == pytest.approx(48.840, rel=1e-3, abs=1e-3)
     assert ok.results["tau_MPa"] == pytest.approx(20.053, rel=1e-3, abs=1e-3)
-    assert ok.results["sigma_out_MPa"] == pytest.approx(101.233, rel=1e-3, abs=1e-3)
-    assert ok.results["lambda_col"] == pytest.approx(134.476, rel=1e-3, abs=1e-3)
+    assert ok.results["sigma_out_MPa"] == pytest.approx(71.352, rel=1e-3, abs=1e-3)
+    assert ok.results["lambda_col"] == pytest.approx(87.557, rel=1e-3, abs=1e-3)
 
 
 def test_portal_frame_fail():

@@ -53,6 +53,48 @@ def grid(height, step):
     return [i * step for i in range(n)] + [height]
 
 
+def open_frame_wind(data,step,spacing):
+    require(isinstance(data,dict),"敞开架挡风表须为参数对象")
+    reject_unknown(data,{"type","diagonal_mm","fully_braced","w0_kPa","mu_z"})
+    kind=data.get("type")
+    require(kind in ("B","Z"),"敞开式支撑架仅列 B、Z 型")
+    columns,diameter,table={
+        "B":((.3,.6,.9,1.2,1.5),38.,(
+            (.2576,.1771,.1503,.1369,.1288),(.3423,.2004,.1559,.1352,.1235),
+            (.3245,.1805,.1340,.1117,.0989),(.1852,.1047,.1237,.1007,.0868))),
+        "Z":((.6,.9,1.2,1.5,1.8),48.3,(
+            (.1971,.1636,.1469,.1368,.1301),(.2365,.1817,.1563,.1421,.1331),
+            (.2164,.1589,.1313,.1154,.1053),(.1247,.1483,.1197,.1030,.0923))),
+    }[kind]
+    heights=(.5,1.,1.5,2.)
+    require(step in heights and spacing in columns,"迎风面纵距或步距超出表格节点，未做插值")
+    i,j=heights.index(step),columns.index(spacing)
+    bracket=i==0 or (i==3 and j<(2 if kind=="B" else 1))
+    require(data.get("fully_braced") is (not bracket),"括号项限无相应斜杆，其余项须迎风面满布竖向斜杆")
+    w0,mu_z=values(data,"w0_kPa","mu_z")
+    if bracket:
+        require("diagonal_mm" not in data,"无相应斜杆时不传斜杆直径")
+    else:
+        require(positive(data,"diagonal_mm")==diameter,"斜杆外径与表注不匹配")
+    phi=table[i][j]
+    return phi,1.2*phi,1.2*phi*w0*mu_z
+
+
+def bearing_reference(data, scaffold):
+    require(isinstance(data,dict),"地基取值须提供分类和未折减特征值")
+    reject_unknown(data,{"category","fak_kPa"})
+    factors=({"granular":.4,"clay":.5,"rock_concrete":1.} if scaffold else
+             {"natural_granular":.8,"fill_granular":.4,"natural_fine":.9,
+              "fill_fine":.5,"rock_concrete":1.})
+    category=data.get("category")
+    require(isinstance(category,str) and category in factors,"地基类别与所选表不匹配")
+    fak=positive(data,"fak_kPa")
+    k=factors[category]
+    source="脚手架地基承载力调整表" if scaffold else "模板随包表 5.2.6"
+    symbol="kc" if scaffold else "mf"
+    return k*fak,k,f"{source}，{category}，{symbol} × fak = {k:g} × {fak:g} = {k*fak:g} kPa。适用条件与现场处理待核。"
+
+
 def frame(cid, p):
     systems = {4: "fastener", 5: "portal", 7: "bowl", 9: "disklock"}
     kind = systems[int(cid[-3:])]
@@ -61,7 +103,13 @@ def frame(cid, p):
     y = positive(p, "width_m" if kind == "disklock" else "transverse_spacing_m")
     args = {k: v for k, v in p.items() if k != "bays"}
     require(args.get("standard_mode") is True, "整包须显式设置 standard_mode=true")
+    if kind=="fastener" and "bearing_reference" in args:
+        require("foundation_capacity_kPa" not in args and "slab_reaction_limit_kN" not in args,
+                "地基折减与直接给限值或楼板支承互斥")
+        capacity,kc,note=bearing_reference(args.pop("bearing_reference"),True)
+        args["foundation_capacity_kPa"]=capacity
     result = run_calculation("safety.scaffold_" + kind, args)
+    result.params=dict(p)
     r = result.results
     levels = grid(h, step)
     length = bays * x
@@ -94,7 +142,13 @@ def frame(cid, p):
         tie.notes = [f"连墙杆长 {arm:g} m", f"网格 {tx:g} × {tz:g} m", f"轴力 {r['Nl_std_kN']:.4f} kN"]
         side = math.sqrt(area)
         base.box("BASE", side, side)
+        if "bearing_reference" in p:
+            r.update(bearing_factor=kc,adjusted_capacity_kPa=capacity)
+            steps.append(note)
+            result.assumptions.append(note)
         base.notes = ["等面积方形示意，实际尺寸待核", f"承压面积 {area:g} m²", f"基底压力 {r['pbase_standard_kPa']:.4f} kPa"]
+        if "bearing_reference" in p:
+            base.notes.append(f"地基系数 {kc:g}，折减后 {capacity:g} kPa")
         if "slab_reaction_limit_kN" in p:
             base.title = "楼板支承与垫板"
             base.notes[-1] = f"单点反力 {r['slab_reaction_kN']:.4f} kN"
@@ -149,9 +203,16 @@ def shoring(cid, p):
         extra.add("post_grade")
     if number in (25, 26, 39):
         extra.update({"top_step_m", "jack_overhang_m"})
+        extra.add("open_frame_wind")
+    inputs=p
+    if "bearing_reference" in p:
+        require("soil_capacity_kPa" not in p,"折减表与直接给限值互斥")
+        extra.add("bearing_reference")
+        capacity,kc,note=bearing_reference(p["bearing_reference"],False)
+        inputs={**p,"soil_capacity_kPa":capacity}
     reject_unknown(p, set(keys) | extra | {"surface_kPa", "bays"} | ({"beam_width_m", "beam_height_m"} if beam else set()))
     (span, width, slab, density, h, step, cap, mcap, area, soil, pitch, thick, elastic,
-     strength, limit) = values(p, *keys)
+     strength, limit) = values(inputs, *keys)
     bays = req_int(p, "bays", 1, 60)
     q = non_negative(p, "surface_kPa") + slab*density
     b, d = values(p, "beam_width_m", "beam_height_m") if beam else (0, 0)
@@ -255,6 +316,16 @@ def shoring(cid, p):
     plan.notes = [f"{SUPPORT[number]} · {mode}", f"{bays} 跨 × {span:g} m，宽 {width:g} m", f"立杆 {len(loads)} 根，控制 {control}"]
     cut.notes = [f"板厚 {slab:g} m", f"梁宽 {b:g} m，高 {d:g} m" if beam else "板下双排", f"最大轴力 {n:.4f} kN"]
     elev.notes = [f"支撑高度 {h:g} m", f"标准步距 {step:g} m"]
+    if "bearing_reference" in p:
+        detail.update(bearing_factor=kc,adjusted_capacity_kPa=capacity)
+        plan.notes.append(f"地基系数 {kc:g}，折减后 {capacity:g} kPa")
+        steps.append(note)
+    if "open_frame_wind" in p:
+        wind=p["open_frame_wind"]
+        phi,mu,wk=open_frame_wind(wind,step,span)
+        detail.update(wind_shielding=phi,wind_shape=mu,wind_standard_kPa=wk)
+        steps.append(f"随包表 5.2.7，敞开 {wind['type']} 型，纵向迎风面步距 {step:g} m，纵距 {span:g} m，φ={phi:g}，μst=1.2φ={mu:g}，wk=w0 μz μst={wk:.6g} kPa。仅核单排架风压，未计入竖向反力。")
+        elev.notes.append(f"敞开架 φ={phi:g}，wk={wk:.6g} kPa，组合待核")
     hazard = run_calculation("safety.hazardous_classifier", {
         "category": "formwork", "formwork_height_m": h, "formwork_span_m": span*bays,
         "total_load_kN_per_m2": q, "concentrated_load_kN_per_m": line+q*b,

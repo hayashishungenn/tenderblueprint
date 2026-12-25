@@ -1,7 +1,7 @@
 import math
 
 from .registry import run_calculation
-from .site_models import Sheet, Study, grid, require, values
+from .site_models import Sheet, Study, check_le, grid, require, values
 
 
 VARIANTS = {
@@ -83,6 +83,10 @@ def variant(cid, p):
         require(p.get("aluminium_system", False) is (cid == "PM02-012"), "铝模选项与目录号冲突")
     wells = p.get("well_points_m") if cid == "PM06-003" else None
     args = p
+    if cid=="PM01-023" and "deflection_table" in p:
+        args=dict(p)
+        table=args.pop("deflection_table")
+        require(table in ("DB32/T5173-2025","DB42/T2133-2023"),"仅支持已核悬臂表")
     if cid == "PM06-003" and "well_points_m" in p:
         require(isinstance(wells, list), "well_points_m 须为坐标数组")
         args = {k: v for k, v in p.items() if k != "well_points_m"}
@@ -99,6 +103,12 @@ def variant(cid, p):
             for i, ((x,z),(u,v)) in enumerate(zip(pts,pts[1:])):
                 s.line(layer,x,-z,u,-v,f"{layer}{i+1}")
         start,end = r["slip_points"][0][0],r["slip_points"][-1][0]
+        if "weighted_segments" in r:
+            s.notes=[f"传递系数法，Ks={r['Fs']:.6g}","条块力由外部提供，待核"]
+            steps=[f"第 {v['segment']} 段，传递权重 {v['weight']:.6g}，加权抗力 {v['resistance']:.6g}，加权下滑力 {v['drive']:.6g} kN/m"
+                   for v in r["weighted_segments"]]
+            steps.append(f"Ks = Σ加权抗力 / Σ加权下滑力 = {r['resisting_kN_m']:.6g} / {r['driving_kN_m']:.6g} = {r['Fs']:.6g}")
+            return Study(result,[s],steps,{})
         water = p["water_depth_m"]
         s.line("WATER",start,-water,0.,-water)
         s.line("WATER",0.,-water,end,-max(water,p["slope_height_m"]))
@@ -108,6 +118,9 @@ def variant(cid, p):
         steps = [f"S{i} 层 {v['layer']+1}，b={v['b']:.5g} m，W={v['W']:.6g} kN/m，"
                  f"u={v['u']:.5g} kPa，抗力项 {v['resist']:.6g}，下滑项 {v['drive']:.6g}"
                  for i,v in enumerate(r["slices"],1)]
+        if "analytic_minimum" in r:
+            s.notes.append(f"控制角 {r['critical_angle_deg']:.5g}°")
+            steps.insert(0,f"解析最小值，a={r['analytic_a']:.6g}，ω={r['critical_angle_deg']:.6g}°，Ks,min={r['analytic_minimum']:.6g}。")
         if "surface_trials" in r:
             control = r["control_surface"]
             s.notes.append(f"控制滑面 {control}，另列其余候选")
@@ -143,6 +156,12 @@ def variant(cid, p):
         s.line("BEAM", -b, 0, a, 0)
         s.line("TIE", a, 0, 0, a*math.tan(angle))
         s.notes = [f"挑长 {a:g} m，锚长 {b:g} m", f"绳角 {p['rope_angle_deg']}°"]
+        if cid=="PM01-023" and "deflection_table" in p:
+            limit=2*a*1000/400
+            r["regional_limit_mm"]=limit
+            result.checks.append(check_le("地区悬臂梁挠度",r["deflection_mm"],limit,"mm"))
+            result.assumptions.append(f"{table} 随包图，悬臂计算跨度取挑长两倍，另核 2L/400，原筛查仍保留。")
+            s.notes.append(f"{table}，2L/400 = {limit:g} mm")
     elif kind == "protection_shed":
         span, h = values(p, "span_m", "column_height_m")
         s.box("FRAME", span, h)
