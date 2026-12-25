@@ -20,12 +20,29 @@ def write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def make_project(tmp_path: Path, expiry: str = "2028-01-01", evidence: str = "ev-1") -> Path:
+def make_project(
+    tmp_path: Path,
+    expiry: str | None = "2028-01-01",
+    evidence: str = "ev-1",
+    validity_basis: str | None = None,
+    certificates: list[dict] | None = None,
+) -> Path:
     init_project(tmp_path, name="简历测试")
     write_json(
         tmp_path / "data" / "evidence.json",
         [{"evidence_id": "ev-1", "source_id": "src-1", "locator": {"page": 1}}],
     )
+    if certificates is None:
+        certificate: dict = {
+            "name": "一级建造师",
+            "number": "12345678",
+            "evidence_id": evidence,
+        }
+        if expiry is not None:
+            certificate["expiry"] = expiry
+        if validity_basis is not None:
+            certificate["validity_basis"] = validity_basis
+        certificates = [certificate]
     write_json(
         tmp_path / "data" / "persons.json",
         [
@@ -39,14 +56,7 @@ def make_project(tmp_path: Path, expiry: str = "2028-01-01", evidence: str = "ev
                 "years_experience": 15,
                 "registration_category": "一级建造师（机电）",
                 "availability": "中标后 7 日内到岗",
-                "certificates": [
-                    {
-                        "name": "一级建造师",
-                        "number": "12345678",
-                        "expiry": expiry,
-                        "evidence_id": evidence,
-                    }
-                ],
+                "certificates": certificates,
                 "work_history": [
                     {
                         "project": "某医院机电安装工程",
@@ -63,6 +73,11 @@ def make_project(tmp_path: Path, expiry: str = "2028-01-01", evidence: str = "ev
         ],
     )
     return tmp_path
+
+
+def read_resume_person(project: Path) -> dict:
+    path = project / "plans" / "resumes" / "p-1" / "person.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @needs_typst
@@ -166,3 +181,160 @@ def test_public_pdf_has_no_private_identity(tmp_path) -> None:
     for forbidden in ("张三", "12345678", "某医院", "ev-1", "TenderBlueprint", "证据 ID"):
         assert forbidden not in text
     assert "项目经理" in text and "一级建造师" in text
+
+
+@pytest.mark.parametrize(
+    "expiry,validity_basis",
+    [
+        ("长期有效", "注册证书载明"),
+        ("长期", "发证规定长期有效"),
+        ("永久", "发证规定永久有效"),
+        (" 长期有效 ", "发证机关证明长期有效"),
+        ("长期有效", "  注册证书载明  "),
+        ("\t永久\n", "\t发证规定永久有效\n"),
+    ],
+)
+def test_long_term_validity_with_basis_displays_valid(
+    tmp_path, expiry: str, validity_basis: str
+) -> None:
+    project = make_project(tmp_path, expiry=expiry, validity_basis=validity_basis)
+    report = build_resumes(project, base_date="2026-12-31", compile_pdf=False)
+    assert report["blockers"] is False
+    cert = read_resume_person(project)["certificates"][0]
+    assert cert["expiry"] == expiry
+    assert cert["status"] == "有效"
+
+
+@pytest.mark.parametrize(
+    "expiry,validity_basis",
+    [
+        ("长期有效", None),
+        ("长期有效", ""),
+        ("长期有效", "   "),
+        ("长期", None),
+        ("永久", " \t\n "),
+        (" 长期有效 ", ""),
+    ],
+)
+def test_long_term_validity_without_basis_pending_review(
+    tmp_path, expiry: str, validity_basis: str | None
+) -> None:
+    project = make_project(tmp_path, expiry=expiry, validity_basis=validity_basis)
+    report = build_resumes(project, base_date="2026-12-31", compile_pdf=False)
+    assert report["blockers"] is False
+    assert not any(i["code"] == "certificate_expired" for i in report["issues"])
+    cert = read_resume_person(project)["certificates"][0]
+    assert cert["expiry"] == expiry
+    assert cert["status"] == "长期有效依据未提供"
+
+
+@pytest.mark.parametrize(
+    "expiry,validity_basis",
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        (None, "long_term"),
+        ("", "long_term"),
+        ("   ", "long_term"),
+        ("\t\n", "注册证书载明"),
+    ],
+)
+def test_missing_expiry_validity_displays_not_provided(
+    tmp_path, expiry: str | None, validity_basis: str | None
+) -> None:
+    project = make_project(tmp_path, expiry=expiry, validity_basis=validity_basis)
+    report = build_resumes(project, base_date="2026-12-31", compile_pdf=False)
+    assert report["blockers"] is False
+    assert report["issues"] == []
+    cert = read_resume_person(project)["certificates"][0]
+    assert cert["expiry"] == "未提供"
+    assert cert["status"] == "有效期未提供"
+
+
+@pytest.mark.parametrize(
+    "expiry,expected_status,expected_blocker,expect_expired_issue",
+    [
+        ("2026-12-31", "有效", False, False),
+        ("2026-12-30", "已过期", True, True),
+        ("not-a-date", "日期无法解析", False, False),
+    ],
+)
+def test_validity_boundary_and_invalid_date(
+    tmp_path,
+    expiry: str,
+    expected_status: str,
+    expected_blocker: bool,
+    expect_expired_issue: bool,
+) -> None:
+    project = make_project(tmp_path, expiry=expiry)
+    report = build_resumes(project, base_date="2026-12-31", compile_pdf=False)
+    assert report["blockers"] is expected_blocker
+    assert (
+        any(issue["code"] == "certificate_expired" for issue in report["issues"])
+        is expect_expired_issue
+    )
+    if expect_expired_issue:
+        expired = next(
+            issue for issue in report["issues"] if issue["code"] == "certificate_expired"
+        )
+        assert expired["severity"] == "error"
+        assert expired["person_id"] == "p-1"
+        assert expired["certificate"] == "一级建造师"
+    cert = read_resume_person(project)["certificates"][0]
+    assert cert["expiry"] == expiry
+    assert cert["status"] == expected_status
+
+
+def test_validity_regular_and_anonymous_long_term_projection(tmp_path) -> None:
+    basis = "注册证书载明长期有效（合成依据）"
+    number = "CERT-SECRET-20261216"
+    certificates = [
+        {
+            "name": "一级建造师",
+            "number": number,
+            "expiry": "长期有效",
+            "validity_basis": basis,
+            "evidence_id": "ev-1",
+        },
+        {
+            "name": "注册安全工程师",
+            "number": "CERT-SECRET-NOBASIS",
+            "expiry": "长期",
+            "evidence_id": "ev-1",
+        },
+    ]
+    project = make_project(tmp_path, certificates=certificates)
+
+    regular_report = build_resumes(project, base_date="2026-12-31", compile_pdf=False)
+    assert regular_report["blockers"] is False
+    regular_certs = read_resume_person(project)["certificates"]
+    assert [c["status"] for c in regular_certs] == ["有效", "长期有效依据未提供"]
+    assert [c["expiry"] for c in regular_certs] == ["长期有效", "长期"]
+    assert [c["number"] for c in regular_certs] == [number, "CERT-SECRET-NOBASIS"]
+
+    public_report = build_resumes(
+        project, base_date="2026-12-31", anonymize=True, compile_pdf=False
+    )
+    assert public_report["blockers"] is False
+    public_id = public_report["files"][0]["person_id"]
+    public_data = json.loads(
+        (
+            project
+            / "deliverables"
+            / "public"
+            / "personnel"
+            / public_id
+            / "person.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert public_data["name"] == "***"
+    public_certs = public_data["certificates"]
+    assert [c["number"] for c in public_certs] == ["***", "***"]
+    assert [c["status"] for c in public_certs] == ["有效", "长期有效依据未提供"]
+    assert [c["expiry"] for c in public_certs] == ["长期有效", "长期"]
+    assert all("validity_basis" not in c for c in public_certs)
+    serialized = json.dumps(public_data, ensure_ascii=False)
+    assert basis not in serialized
+    assert number not in serialized
+    assert "CERT-SECRET-NOBASIS" not in serialized

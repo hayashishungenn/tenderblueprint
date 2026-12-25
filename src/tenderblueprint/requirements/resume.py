@@ -24,6 +24,7 @@ from ..workflow.state import (
     save_state,
     utc_now,
 )
+from .personnel import LONG_TERM_EXPIRY_VALUES, _cert_status
 
 
 class ResumeError(RuntimeError):
@@ -40,6 +41,34 @@ def _parse_date(value: str | None) -> date | None:
         return date.fromisoformat(str(value).replace("/", "-"))
     except ValueError:
         return None
+
+
+_CERT_STATUS_LABELS = {
+    "valid": "有效",
+    "expired": "已过期",
+    "unknown": "有效期未提供",
+    "invalid_date": "日期无法解析",
+}
+_LONG_TERM_BASIS_MISSING_LABEL = "长期有效依据未提供"
+
+
+def _certificate_display(cert: dict, base: date) -> tuple[str, str, str]:
+    """返回 (状态码, 有效期展示, 状态中文)。
+
+    状态判定直接复用人员资格矩阵 ``personnel._cert_status``，保证简历与
+    矩阵口径一致；简历仅负责中文展示与原有过期阻断。
+    """
+    status = _cert_status(cert, base)
+    raw_expiry = cert.get("expiry")
+    if isinstance(raw_expiry, str) and raw_expiry.strip():
+        expiry_text = raw_expiry.strip()
+        expiry_display = raw_expiry
+    else:
+        expiry_text = ""
+        expiry_display = "未提供"
+    if status == "unknown" and expiry_text in LONG_TERM_EXPIRY_VALUES:
+        return status, expiry_display, _LONG_TERM_BASIS_MISSING_LABEL
+    return status, expiry_display, _CERT_STATUS_LABELS.get(status, status)
 
 
 def _items(root: Path, filename: str) -> list[dict]:
@@ -232,23 +261,9 @@ def build_resumes(
             _validate_person_id(pid)
             cert_rows = []
             for cert in person.get("certificates") or []:
-                # R2.3.15：长期有效证书逻辑与人员矩阵口径一致——
-                # validity_basis="long_term" 且无 expiry 时计 valid，
-                # 其余无日期计 unknown（缺失/非法日期不计合格）。
-                if cert.get("validity_basis") == "long_term" and not cert.get("expiry"):
-                    status = "valid"
-                    expiry_display = cert.get("expiry") or "长期有效"
-                else:
-                    expiry = _parse_date(cert.get("expiry"))
-                    if not cert.get("expiry"):
-                        status = "unknown"
-                    elif expiry is None:
-                        status = "invalid_date"
-                    elif expiry < base:
-                        status = "expired"
-                    else:
-                        status = "valid"
-                    expiry_display = cert.get("expiry") or "未提供"
+                # 与人员资格矩阵共用证书状态判定（含长期有效须有依据），
+                # 简历只做中文展示并保留原有过期阻断。
+                status, expiry_display, status_label = _certificate_display(cert, base)
                 if status == "expired":
                     issues.append(
                         {
@@ -276,12 +291,7 @@ def build_resumes(
                         "number": "***" if anonymize else (cert.get("number") or ""),
                         "issuer": "" if anonymize else (cert.get("issuer") or ""),
                         "expiry": expiry_display,
-                        "status": {
-                            "valid": "有效",
-                            "expired": "已过期",
-                            "unknown": "有效期未提供",
-                            "invalid_date": "日期无法解析",
-                        }.get(status, status),
+                        "status": status_label,
                     }
                 )
             missing_evidence = [
