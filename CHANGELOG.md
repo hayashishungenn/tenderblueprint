@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 0.3.0 开发版
+
+- Windows x64 可启用卖鱼佬 CAD 独立版本管理。每次 CLI 启动检查官方稳定版，校验程序和源码包后切换。离线时沿用本机版本。
+- 图纸导入使用 `inspect --full` 读取完整文字和尺寸，保留降级待核标记。
+
 ### 0.2.0 开发版 · S114–S119
 
 - `ingest --cad` 联动本机买鱼佬 CAD 读取 DWG/DXF。`build --prepare-only` 核对资料并组稿，`build --prepare --strict` 继续编译并检查阻塞项。

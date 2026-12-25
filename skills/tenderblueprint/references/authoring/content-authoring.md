@@ -2,7 +2,13 @@
 
 按章节生成 A4 连续文字稿。
 
-### 0.2.0 标准工程
+### 0.3.0 本机 CAD 更新
+
+Windows x64 在安装投标蓝图的 Python 环境中运行一次 `python -m tenderblueprint.ingest.cad_update --enable`，需有 GitHub CLI。启用后每次执行 tenderblueprint 都通过 gh 检查 daugf2527/maiyulao-cad 最新正式版。只下载官方 Windows x64 程序包和对应源码发布包，校验两份 SHA-256 及程序版本后切换。保留原独立安装和旧版目录。自动检查仅访问上游发布信息和下载文件，图纸留在本机。
+
+版本与检查记录分别在 `%LOCALAPPDATA%\TenderBlueprint\maiyulao\current.json` 和 `last-check.json`。离线时可设置 `TENDERBLUEPRINT_CAD_OFFLINE=1` 跳过检查。启用后优先使用受管程序，校验失败时回退到 PATH。读图使用 `inspect --full --json`，保留质量告警。
+
+### 标准工程
 
 有图纸时先运行 `tenderblueprint ingest --project ./bid --cad --json`。本机需有 maiyulao-cad。读取 input/ 下 DWG 和 DXF，在 analysis/cad-inspect.json 按 path、sha256 查找图纸，从 inspect.active_layout 和 inspect.texts 取布局、实体编号及原文。例如人工核对后可在条款中填 `"anchor":{"layout":"Model","handle":"30","excerpt":"给排水说明"}`。换图后重新索引并核对。截断、降级、实体不唯一或缺少图纸报告时保留待核。图框和表格供人工查看，工程量仍需单独标定和复核。
 

@@ -4,7 +4,7 @@ description: 用 Typst 编制和评审 A4 连续文字版技术标。处理招�
 compatibility: Requires Python >=3.11, tenderblueprint CLI, and Typst 0.15.1 (optional extras for BIM/CAD/solver/tables/MPP).
 license: MIT
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   typst_version: "0.15.1"
   updated: "2026-12-25"
 ---

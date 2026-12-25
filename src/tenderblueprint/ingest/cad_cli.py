@@ -14,6 +14,10 @@ REPORT = "analysis/cad-inspect.json"
 
 
 def _executable():
+    from .cad_update import managed_executable
+    managed = managed_executable()
+    if managed:
+        return managed
     name = "maiyulao-cad.exe" if os.name == "nt" else "maiyulao-cad"
     binary = shutil.which(name)
     if binary or os.name != "nt":
@@ -63,7 +67,7 @@ def inspect_drawings(project: Path):
                 if not path.is_relative_to(root / "input") or digest(path) != src["sha256"]:
                     row["error"] = "source_changed"
                     continue
-                data = json.loads(_run(binary, "inspect", str(path), "--json"))["inspect"]
+                data = json.loads(_run(binary, "inspect", str(path), "--full", "--json"))["inspect"]
                 if digest(path) != src["sha256"]:
                     row["error"] = "source_changed"
                 elif (not isinstance(data, dict) or data.get("ok") is not True

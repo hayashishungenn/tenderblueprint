@@ -1354,6 +1354,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.reconfigure(encoding="utf-8")
     except Exception:  # pragma: no cover - 特殊捕获环境
         pass
+    from .ingest.cad_update import check_on_start
+    check_on_start()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

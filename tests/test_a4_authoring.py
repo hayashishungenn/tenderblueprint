@@ -81,7 +81,7 @@ def test_cad_cli_anchor(tmp_path, monkeypatch, capsys, suffix):
     def run(binary, *args):
         if args == ("--version",):
             return "maiyulao-cad test"
-        assert args == ("inspect", str(path.resolve()), "--json")
+        assert args == ("inspect", str(path.resolve()), "--full", "--json")
         return json.dumps({"inspect": inspect})
 
     monkeypatch.setattr(cad_cli, "_run", run)
