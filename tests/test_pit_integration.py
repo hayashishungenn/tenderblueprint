@@ -15,7 +15,7 @@ def _valid_contract():
         "surcharge_source": "synthetic", "surcharge_verified": True,
         "adjacent_conditions": ["building"],
         "adjacent_source": "synthetic", "adjacent_verified": True,
-        "redline_clearance_m": 5, "redline_source": "synthetic",
+        "redline_clearance_m": 5, "redline_source": "synthetic", "redline_verified": True,
         "excavation_depth_m": 5,
         "construction_stages": [
             {"name": "s1", "excavation_depth_m": 2, "support_state": "none", "water_state": "dry"},
@@ -190,7 +190,8 @@ def test_sieving_fake_matrix_F1_F8_P1():
                            {'excavation_depth_m': 4, 'wall_width_m': 1.0, 'cement_soil_strength_MPa': 1.5,
                             'layers': [{'thickness_m': 5, 'unit_weight_kN_m3': 18, 'cohesion_kPa': 10, 'friction_deg': 20}],
                             'water_depth_m': 5}).to_dict()
-    assert wall["results"]["width_ratio_pending"] is True and wall["passed"] is True
+    assert wall["results"]["width_ratio_pending"] is True and wall["passed"] is False
+    assert "cement_soil_wall_full_stability_not_implemented" in (wall["results"].get("pending_items") or [])
     c8 = {"calc_id": wall["calc_id"], "params": wall["params"], "results": dict(wall["results"]),
           "checks": [dict(c) for c in wall["checks"]], "passed": True}
     assert feas(one(c8)) == []

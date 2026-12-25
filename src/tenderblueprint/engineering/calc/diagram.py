@@ -61,7 +61,7 @@ def _beam_svg(title, results, checks, w, h):
     y_beam = 120
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
-        f'<text x="10" y="44">受力简图（示意）：支座/拉绳与跨中弯矩/挠度关键值</text>',
+        f'<text x="10" y="44">受力简图（固定模板示意，不随构件类型/工况几何变化；非施工详图）</text>',
         f'<line x1="{x0}" y1="{y_beam}" x2="{x1}" y2="{y_beam}" class="beam"/>',
         f'<path d="M {x0} {y_beam} l -12 14 l 24 0 z" class="support"/>',
         f'<path d="M {x1} {y_beam} l -12 14 l 24 0 z" class="support"/>',
@@ -77,7 +77,7 @@ def _foundation_svg(title, results, checks, w, h):
     pmin = results.get("pmin_kPa") if results.get("pmin_kPa") is not None else results.get("Nmin_work_kN", 0)
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
-        f'<text x="10" y="44">平面承台/桩位与基底压力分布（示意）</text>',
+        f'<text x="10" y="44">平面承台/桩位与基底压力分布（固定四桩模板示意；非施工详图）</text>',
         f'<rect x="160" y="70" width="360" height="140" class="cap"/>',
         f'<circle cx="230" cy="105" r="10" class="pile"/><circle cx="450" cy="105" r="10" class="pile"/>',
         f'<circle cx="230" cy="175" r="10" class="pile"/><circle cx="450" cy="175" r="10" class="pile"/>',
@@ -91,7 +91,7 @@ def _excavation_svg(title, results, checks, w, h):
     Ks = results.get("Ks") if results.get("Ks") is not None else results.get("Kov", results.get("Kb", 0))
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
-        f'<text x="10" y="44">开挖剖面：水位线、土压力与滑动面示意</text>',
+        f'<text x="10" y="44">开挖剖面固定模板示意（不读取分层/水位/支撑；非施工详图）</text>',
         f'<polyline points="120,200 120,90 340,90 340,200" class="profile"/>',
         f'<line x1="120" y1="140" x2="340" y2="140" class="water"/>',
         f'<path d="M 120 200 Q 230 110 340 200" class="slip"/>',
@@ -114,7 +114,7 @@ def _clean_util(v) -> float:
 def _bars_svg(title, checks, w, h):
     lines = [
         f'<text x="10" y="24" class="title">{_text_node(title[:_MAX_TITLE])}</text>',
-        f'<text x="10" y="44">校核项利用率条形图（红=超限 &gt;1，绿=通过 ≤1）</text>',
+        f'<text x="10" y="44">校核项利用率图（未覆盖专用图的筛查图，非施工详图；红=超限 &gt;1，绿=通过 ≤1）</text>',
     ]
     y = 60
     utils = [_clean_util(c.get("utilization")) for c in (checks or [])]

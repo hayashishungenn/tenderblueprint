@@ -29,7 +29,7 @@ def test_safety_scaffold_portal_pass_and_fail():
 
 
 def test_safety_climbing_scaffold_pass_and_fail():
-    ok = run_calculation('safety.climbing_scaffold', {'section_spec': 'I20a', 'span_m': 1.5, 'chord_load_kN': 100, 'single_station_load_kN': 100, 'rated_capacity_kN': 300, 'through_bolt_spec': 'M20', 'wall_bolt_load_kN': 30, 'impact_load_kN': 60, 'fall_arrest_rated_kN': 100, 'concrete_grade': 'C30'})
+    ok = run_calculation('safety.climbing_scaffold', {'section_spec': 'I20a', 'span_m': 1.5, 'chord_load_kN': 100, 'single_station_load_kN': 100, 'rated_capacity_kN': 300, 'through_bolt_spec': 'M20', 'wall_bolt_load_kN': 30, 'impact_load_kN': 60, 'fall_arrest_rated_kN': 100, 'concrete_grade': 'C30', 'bolt_shear_load_kN': 30, 'manufacturer_data_verified': True, 'fall_arrest_type': '齿轮摆杆式'})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     assert ok.results['M_Nm'] == pytest.approx(37500.0, rel=1e-3, abs=1e-3)
@@ -142,7 +142,7 @@ def test_safety_scaffold_portal_invalid_inputs():
 
 
 def test_safety_climbing_scaffold_invalid_inputs():
-    base = {'section_spec': 'I20a', 'span_m': 1.5, 'chord_load_kN': 100, 'single_station_load_kN': 100, 'rated_capacity_kN': 300, 'through_bolt_spec': 'M20', 'wall_bolt_load_kN': 30, 'impact_load_kN': 60, 'fall_arrest_rated_kN': 100, 'concrete_grade': 'C30'}
+    base = {'section_spec': 'I20a', 'span_m': 1.5, 'chord_load_kN': 100, 'single_station_load_kN': 100, 'rated_capacity_kN': 300, 'through_bolt_spec': 'M20', 'wall_bolt_load_kN': 30, 'impact_load_kN': 60, 'fall_arrest_rated_kN': 100, 'concrete_grade': 'C30', 'bolt_shear_load_kN': 30, 'manufacturer_data_verified': True, 'fall_arrest_type': '齿轮摆杆式'}
     for bad_v in INVALID_VALUES + [-1.0]:
         p = dict(base)
         p['span_m'] = bad_v

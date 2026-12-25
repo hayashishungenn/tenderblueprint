@@ -117,9 +117,32 @@ def validate_document(document: object, name: str) -> list[str]:
     schema = load_schema(name)
     validator = jsonschema.Draft202012Validator(schema)
     errors = []
-    for error in sorted(validator.iter_errors(document), key=lambda e: list(e.path)):
+    for error in sorted(validator.iter_errors(document), key=lambda e: tuple(str(p) for p in e.path)):
         location = "/".join(str(p) for p in error.absolute_path) or "<root>"
         errors.append(f"{location}: {error.message}")
+    if name == "engineering_calc_result" and isinstance(document, dict):
+        from .engineering.calc.base import canonical_status, STATUS_INVALID
+        try:
+            st = canonical_status(document)
+        except Exception as exc:  # noqa: BLE001 - 语义校验本身失败必须 fail-closed
+            errors.append(f"semantic: canonical_status_failed:{type(exc).__name__}")
+        else:
+            reasons = st.get("invalid_reasons") if isinstance(st, dict) else None
+            if not isinstance(reasons, list):
+                errors.append("semantic: invalid_reasons_missing")
+            else:
+                reasons = [str(r) for r in reasons]
+                if reasons:
+                    errors.extend(f"semantic: {r}" for r in reasons)
+            if not isinstance(st, dict) or st.get("status") not in ("screening_pass", "fail", "blocked", "pending", "invalid"):
+                errors.append("semantic: unknown_status")
+            elif st.get("status") == STATUS_INVALID and not reasons:
+                errors.append("semantic: invalid_status_without_reason")
+            checks = document.get("checks")
+            if isinstance(checks, list):
+                names = [c.get("name") for c in checks if isinstance(c, dict) and isinstance(c.get("name"), str)]
+                if len(names) != len(set(names)):
+                    errors.append("semantic: duplicate_check_names")
     return errors
 
 
@@ -144,7 +167,13 @@ def load_registry_data(
             raise RegistryError("registry_missing", f"登记文件不存在: {path}")
         return {"status": "missing", "items": []}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        raw_text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise RegistryError("invalid_encoding", f"登记文件不是有效 UTF-8: {path}", {"error": str(exc)}) from exc
+    except OSError as exc:
+        raise RegistryError("registry_io", f"登记文件读取失败: {path}", {"error": str(exc)}) from exc
+    try:
+        data = json.loads(raw_text)
     except json.JSONDecodeError as exc:
         raise RegistryError(
             "invalid_json", f"登记文件 JSON 解析失败: {path}", {"error": str(exc)}
@@ -166,7 +195,7 @@ def load_registry_data(
             raise RegistryError(
                 "registry_schema",
                 f"登记文件未通过 schema 校验: {path}",
-                {"errors": errors[:20]},
+                {"errors": errors[:20], "total_errors": len(errors), "truncated": len(errors) > 20},
             )
     return {"status": "empty" if not items else "ok", "items": items}
 
@@ -174,7 +203,13 @@ def load_registry_data(
 def _load_registry(path: Path) -> tuple[list[dict], str | None]:
     """支持纯数组或 {"items": [...]} 两种形式。"""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        raw_text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        return [], f"UTF-8 解码失败: {exc}"
+    except OSError as exc:
+        return [], f"读取失败: {exc}"
+    try:
+        data = json.loads(raw_text)
     except json.JSONDecodeError as exc:
         return [], f"JSON 解析失败: {exc}"
     if isinstance(data, dict) and isinstance(data.get("items"), list):
@@ -210,7 +245,15 @@ def validate_project(project_dir: Path) -> dict:
         return {"valid": False, "errors": errors, "warnings": warnings}
 
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state_raw = state_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        err("state_invalid_encoding", "project-state.json", f"UTF-8 解码失败: {exc}")
+        return {"valid": False, "errors": errors, "warnings": warnings}
+    except OSError as exc:
+        err("state_io_error", "project-state.json", f"读取失败: {exc}")
+        return {"valid": False, "errors": errors, "warnings": warnings}
+    try:
+        state = json.loads(state_raw)
     except json.JSONDecodeError as exc:
         err("state_invalid_json", "project-state.json", f"JSON 解析失败: {exc}")
         return {"valid": False, "errors": errors, "warnings": warnings}
@@ -397,8 +440,15 @@ def validate_project(project_dir: Path) -> dict:
         "content_block": ("content_block", "block_id"),
     }
     for index, item in enumerate(registries.get("model_link", [])):
+        if not isinstance(item, dict):
+            err("invalid_record", f"data/model_links.json[{index}]", "model_link 记录必须为对象")
+            continue
         target_type = item.get("target_type")
         target_id = item.get("target_id")
+        if not isinstance(target_type, str) or not isinstance(target_id, str):
+            if target_type is not None or target_id is not None:
+                err("invalid_field", f"data/model_links.json[{index}]", "target_type/target_id 必须为字符串")
+            continue
         mapping = target_map.get(target_type)
         if not mapping or not target_id:
             continue

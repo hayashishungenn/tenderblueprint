@@ -1,19 +1,53 @@
-"""工程计算注册表（C4-1/C6–C20 + S86–S95 集成）：168 个计算器统一注册与分发（子领域模块缺失时动态跳过，不影响既有项）。"""
+"""工程计算注册表（C4-1/C6–C20 + S86–S95 集成）：168 个计算器统一注册与分发。
+
+所有子领域模块为硬依赖；导入错误显式抛出并记录不可用项，禁止宽泛 except 静默省略已声明功能。
+"""
 from __future__ import annotations
+
+import copy
+import importlib
 
 from . import automation, electrical, hvac, pit_integration, plumbing, power, rebar_takeoff, safety, safety_crane, safety_excavation, safety_formwork, safety_scaffold, safety_site, specialty_civil_ext, specialty_ext, structural, structural_composite_iso, structural_highrise, structural_rc, structural_steel_adv, structural_tssd, tangent_arch_hvac, tangent_plumb_elec
 from .base import EngineeringCalcError
 
 
+REGISTRY_UNAVAILABLE: dict[str, str] = {}
+
+
 def _entry(calc_id, discipline, gb_codes, refs, title, required, func):
-    return {"calc_id": calc_id, "discipline": discipline, "gb_codes": list(gb_codes),
-            "standard_refs": list(refs), "title": title, "required_params": list(required), "_func": func}
+    if not isinstance(calc_id, str) or not calc_id.strip():
+        raise EngineeringCalcError("invalid_registration", "calc_id 必须为非空字符串")
+    if not isinstance(discipline, str) or not discipline.strip():
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: discipline 必须为非空字符串")
+    if not isinstance(title, str) or not title.strip():
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: title 必须为非空字符串")
+    if not callable(func):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: func 必须可调用")
+    if isinstance(required, (str, bytes)) or not isinstance(required, (list, tuple)):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: required_params 必须为字符串数组")
+    req = list(required)
+    if any(not isinstance(x, str) or not x.strip() for x in req) or len(set(req)) != len(req):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: required_params 须为不重复非空字符串")
+    if isinstance(gb_codes, (str, bytes)) or isinstance(refs, (str, bytes)):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: gb_codes/standard_refs 必须为数组")
+    gb = list(gb_codes); rf = list(refs)
+    if not gb or any(not isinstance(x, str) or not x.strip() for x in gb):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: gb_codes 须为非空字符串数组")
+    if not rf or any(not isinstance(x, str) or not x.strip() for x in rf):
+        raise EngineeringCalcError("invalid_registration", f"{calc_id}: standard_refs 须为非空字符串数组")
+    return {"calc_id": calc_id.strip(), "discipline": discipline.strip(), "gb_codes": gb,
+            "standard_refs": rf, "title": title.strip(), "required_params": req,
+            "registry_status": "registered",
+            "formula_verification": "unverified_pending_professional_review",
+            "_func": func}
 
 
 _REGISTRY: dict[str, dict] = {}
 
 
 def _reg(calc_id, discipline, gb_codes, refs, title, required, func):
+    if calc_id in _REGISTRY:
+        raise EngineeringCalcError("duplicate_calc_id", f"重复注册 calc_id: {calc_id}")
     _REGISTRY[calc_id] = _entry(calc_id, discipline, gb_codes, refs, title, required, func)
 
 
@@ -156,22 +190,24 @@ _reg("municipal.road_subgrade", "municipal", ["GB50300-05"], ["CJJ 1"], "市政�
 _reg("energy.rooftop_pv_bracket", "energy", ["GB50300-04"], ["GB 50797", "GB 50009"], "屋面光伏支架荷载组合与风吸力抗拔", ["wind_pressure_kPa", "snow_load_kPa", "dead_load_kPa", "live_load_kPa", "roof_reserve_kPa", "panel_area_m2", "bracket_dead_load_kN"], specialty_civil_ext.rooftop_pv_bracket)
 _reg("energy.ev_charging_load", "energy", ["GB50300-06"], ["GB 50966", "GB 51348"], "电动汽车充电桩负荷与变压器扩容", ["installed_power_kW", "demand_factor", "power_factor", "transformer_capacity_kVA"], specialty_civil_ext.ev_charging_load)
 _reg("municipal.sponge_runoff", "municipal", ["GB50300-05"], ["GB 50400", "GB/T 51345"], "海绵城市年径流调蓄池容积校核", ["annual_runoff_control_ratio", "design_rainfall_mm_H", "catchment_area_ha", "runoff_coeff_psi", "provided_tank_volume_m3"], specialty_civil_ext.sponge_runoff)
-_reg("civil_defense.ventilation", "civil_defense", ["GB50300-01"], ["GB 50038"], "人防战时通风量与过滤吸收器校核", ["mode", "protected_area_m2", "occupant_count", "provided_airflow_m3_h"], specialty_civil_ext.civil_defense_ventilation)
+_reg("civil_defense.ventilation", "civil_defense", ["GB50300-01"], ["GB 50038"], "人防战时通风量与过滤吸收器校核", ["mode", "occupant_count", "provided_airflow_m3_h"], specialty_civil_ext.civil_defense_ventilation)
 _reg("industrial.machine_foundation", "industrial", ["IND-POWER"], ["GB 50040"], "动力机器基础质量比与避振频率比", ["machine_weight_kN", "foundation_weight_kN", "soil_capacity_kPa", "base_area_m2", "natural_frequency_Hz", "excitation_frequency_Hz", "allowable_vibration_velocity_mm_s", "estimated_velocity_mm_s"], specialty_civil_ext.machine_foundation)
 # ---- S86–S95 集成 3 项 + 子领域动态登记（模块缺失时跳过，不影响既有项）----
 for _pit in pit_integration.PIT_CALCS:
     _reg(*_pit)
 for _mod_name in ("pit_support", "pit_ground", "pit_water"):
+    _full = f"tenderblueprint.engineering.calc.{_mod_name}"
     try:
-        _pit_mod = __import__(f"tenderblueprint.engineering.calc.{_mod_name}", fromlist=["PIT_CALCS"])
-    except Exception:  # 子分支未合入时缺失模块跳过；已合入模块导入失败必须暴露
-        _pit_mod = None
-        import importlib.util as _ilu
-        if _ilu.find_spec(f"tenderblueprint.engineering.calc.{_mod_name}") is not None:
-            raise
-    if _pit_mod is not None:
-        for _pit in _pit_mod.PIT_CALCS:
-            _reg(*_pit)
+        _pit_mod = importlib.import_module(_full)
+    except ModuleNotFoundError as exc:
+        if exc.name == _full:
+            REGISTRY_UNAVAILABLE[_mod_name] = f"module_not_found:{exc}"
+            continue
+        raise
+    if not hasattr(_pit_mod, "PIT_CALCS"):
+        raise EngineeringCalcError("invalid_registration", f"{_mod_name} 缺少 PIT_CALCS 契约")
+    for _pit in _pit_mod.PIT_CALCS:
+        _reg(*_pit)
 
 
 def list_calculators(discipline: str | None = None, gb_code: str | None = None) -> list[dict]:
@@ -181,46 +217,65 @@ def list_calculators(discipline: str | None = None, gb_code: str | None = None) 
             continue
         if gb_code is not None and gb_code not in e["gb_codes"]:
             continue
-        out.append({k: v for k, v in e.items() if k != "_func"})
+        out.append(copy.deepcopy({k: v for k, v in e.items() if k != "_func"}))
     return sorted(out, key=lambda x: x["calc_id"])
 
 
-def get_calculator(calc_id: str) -> dict:
-    if calc_id not in _REGISTRY:
+def _require_calc_id(calc_id) -> str:
+    if not isinstance(calc_id, str) or not calc_id.strip():
+        raise EngineeringCalcError("invalid_calc_id", "calc_id 必须为非空字符串")
+    cid = calc_id.strip()
+    if cid not in _REGISTRY:
         raise EngineeringCalcError("unknown_calc", f"未知计算器: {calc_id}", {"calc_id": calc_id})
-    e = _REGISTRY[calc_id]
-    return {k: v for k, v in e.items() if k != "_func"}
+    return cid
+
+
+def get_calculator(calc_id: str) -> dict:
+    cid = _require_calc_id(calc_id)
+    return copy.deepcopy({k: v for k, v in _REGISTRY[cid].items() if k != "_func"})
 
 
 def run_calculation(calc_id: str, params: dict):
-    if calc_id not in _REGISTRY:
-        raise EngineeringCalcError("unknown_calc", f"未知计算器: {calc_id}", {"calc_id": calc_id})
+    cid = _require_calc_id(calc_id)
     if not isinstance(params, dict):
         raise EngineeringCalcError("invalid_params", "params 必须为对象")
+    p = copy.deepcopy(params)
     try:
-        return _REGISTRY[calc_id]["_func"](dict(params))
+        return _REGISTRY[cid]["_func"](p)
     except EngineeringCalcError:
         raise
-    except (KeyError, ValueError, ZeroDivisionError) as exc:
-        raise EngineeringCalcError("material_or_value_error", f"材料库/数值错误: {exc}") from exc
+    except OverflowError as exc:
+        raise EngineeringCalcError("numeric_overflow", f"数值溢出: {exc}", {"calc_id": cid}) from exc
+    except (KeyError, ValueError, ZeroDivisionError, TypeError) as exc:
+        raise EngineeringCalcError("material_or_value_error", f"材料库/数值错误: {exc}", {"calc_id": cid, "error_type": type(exc).__name__}) from exc
 
 
 def run_calculation_batch(items) -> list:
-    """批量计算：items=[{calc_id, params}]，单项失败以 error dict 回收行（不整体中断）。"""
+    """批量计算：items=[{calc_id, params}]；容器/行畸形显式拒绝，非列表不静默当空。"""
+    if not isinstance(items, list):
+        raise EngineeringCalcError("invalid_batch", "批量参数必须为数组")
     out = []
-    for it in items or []:
+    for i, it in enumerate(items):
         if not isinstance(it, dict):
-            out.append({"calc_id": None, "ok": False, "code": "invalid_item", "message": "批量项必须为对象"})
+            out.append({"calc_id": None, "ok": False, "code": "invalid_item", "message": f"批量项[{i}]必须为对象"})
             continue
         cid = it.get("calc_id")
+        raw_params = it.get("params", {})
+        if raw_params is None:
+            params = {}
+        elif not isinstance(raw_params, dict):
+            out.append({"calc_id": cid, "ok": False, "code": "invalid_params", "message": f"批量项[{i}].params 必须为对象"})
+            continue
+        else:
+            params = raw_params
         try:
-            r = run_calculation(cid, it.get("params") or {})
+            r = run_calculation(cid, params)
             out.append(r.to_dict() if hasattr(r, "to_dict") else r)
         except EngineeringCalcError as exc:
-            out.append({"calc_id": cid, "ok": False, "code": exc.code, "message": str(exc)})
+            out.append({"calc_id": cid, "ok": False, "code": exc.code, "message": str(exc), "details": exc.details})
         except Exception as exc:
             out.append({"calc_id": cid, "ok": False, "code": "calc_failed", "message": str(exc)})
     return out
 
 
-__all__ = ["list_calculators", "get_calculator", "run_calculation", "run_calculation_batch"]
+__all__ = ["list_calculators", "get_calculator", "run_calculation", "run_calculation_batch", "REGISTRY_UNAVAILABLE"]

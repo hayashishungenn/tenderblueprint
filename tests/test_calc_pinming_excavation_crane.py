@@ -18,7 +18,9 @@ def test_safety_slope_stability_pass_and_fail():
 
 def test_safety_cantilever_pile_pass_and_fail():
     ok = run_calculation('safety.cantilever_pile', {'excavation_depth_m': 5, 'embed_depth_m': 6, 'soil_unit_weight_kN_m3': 18, 'friction_deg': 22, 'cohesion_kPa': 10, 'pile_diameter_mm': 800, 'pile_spacing_m': 1.0, 'steel_area_mm2': 2000})
-    assert ok.passed is True
+    # 019 P1-7：嵌固段弯矩力臂待规范/专业复核，保留数值但 fail-closed 阻断通过
+    assert ok.passed is False
+    assert any('P1-7' in x for x in ok.blocked_reasons)
     assert ok.checks and ok.standard_refs
     assert ok.results['Ka'] == pytest.approx(0.454962, rel=1e-3, abs=1e-3)
     # 全桩长主动积分+梯形重心+Prandtl 抗隆起（手算 Nq=7.821120, Nc=16.882865, Kb=11.261218）
@@ -32,8 +34,11 @@ def test_safety_cantilever_pile_pass_and_fail():
 
 def test_safety_soil_nail_wall_pass_and_fail():
     ok = run_calculation('safety.soil_nail_wall', {'excavation_depth_m': 5, 'soil_unit_weight_kN_m3': 18, 'friction_deg': 25, 'cohesion_kPa': 18, 'nail_length_m': 7, 'nail_diameter_mm': 110, 'nail_spacing_h_m': 1.5, 'nail_spacing_v_m': 1.5, 'nail_bar_diameter_mm': 20, 'nail_tensile_design_kN': 80, 'nail_axial_force_kN': 15, 'shotcrete_thickness_mm': 100})
-    assert ok.passed is True
+    # P1 统一真值：待核/未验证项不得以 passed 推断通过；数值保留但状态待核
+    assert ok.passed is False
+    assert any("kt_full_length_R_nail_basis_unverified" in x for x in ok.results.get("pending_items", []))
     assert ok.checks and ok.standard_refs
+    assert all(c.passed for c in ok.checks)
     assert ok.results['R_pull_kN'] == pytest.approx(60.475659, rel=1e-3, abs=1e-3)
     # 仅滑面后有效段贡献：R_pull_eff 按 L_eff=7−span，整体 Ks 手算 1.603829
     assert ok.results['R_pull_eff_kN'] == pytest.approx(32.956199, rel=1e-3, abs=1e-3)
@@ -44,14 +49,18 @@ def test_safety_soil_nail_wall_pass_and_fail():
 
 def test_safety_gravity_retaining_pass_and_fail():
     ok = run_calculation('safety.gravity_retaining', {'wall_height_m': 4, 'wall_top_width_m': 1.2, 'wall_bottom_width_m': 3.2, 'soil_unit_weight_kN_m3': 18, 'friction_deg': 20, 'cohesion_kPa': 5, 'surcharge_kPa': 20, 'base_friction': 0.5, 'foundation_capacity_kPa': 300})
-    assert ok.passed is True
+    # 019 P0-1：e 实为距墙趾力臂而非形心偏心距；不凭模型补丁改公式，保留数值但 fail-closed 阻断通过
+    assert ok.passed is False
+    assert any('P0-1' in x for x in ok.blocked_reasons)
     assert ok.checks and ok.standard_refs
     assert ok.results['Ka'] == pytest.approx(0.490291, rel=1e-3, abs=1e-3)
     # 修正梯形重心与偏心定义后（手算脱开三角形分布 pmax=177.159053，Kov=2.415805）
     assert ok.results['Kov'] == pytest.approx(2.415805, rel=1e-3, abs=1e-3)
     assert ok.results['pmax_kPa'] == pytest.approx(177.159053, rel=1e-3, abs=1e-3)
-    bad = run_calculation('safety.gravity_retaining', {'wall_height_m': 6, 'wall_top_width_m': 0.5, 'wall_bottom_width_m': 1.0, 'soil_unit_weight_kN_m3': 20, 'friction_deg': 35, 'cohesion_kPa': 0, 'base_friction': 0.3, 'foundation_capacity_kPa': 100})
-    assert bad.passed is False
+    # 越出基底半宽时 fail-closed 抛统一 EngineeringCalcError，不再输出 999 假数
+    with pytest.raises(EngineeringCalcError) as ei:
+        run_calculation('safety.gravity_retaining', {'wall_height_m': 6, 'wall_top_width_m': 0.5, 'wall_bottom_width_m': 1.0, 'soil_unit_weight_kN_m3': 20, 'friction_deg': 35, 'cohesion_kPa': 0, 'base_friction': 0.3, 'foundation_capacity_kPa': 100})
+    assert ei.value.code == "unverified_model_boundary"
 
 
 def test_safety_confined_water_heave_pass_and_fail():
@@ -65,7 +74,7 @@ def test_safety_confined_water_heave_pass_and_fail():
 
 
 def test_safety_tower_crane_pile_pass_and_fail():
-    ok = run_calculation('safety.tower_crane_pile', {'pile_count': 4, 'pile_spacing_m': 3.0, 'cap_length_m': 6, 'cap_width_m': 6, 'cap_thickness_mm': 1200, 'vertical_load_kN': 3000, 'moment_kNm': 2000, 'single_pile_comp_kN': 2000, 'single_pile_uplift_kN': 500, 'shear_capacity_kN': 2500})
+    ok = run_calculation('safety.tower_crane_pile', {'pile_count': 4, 'pile_spacing_m': 3.0, 'cap_length_m': 6, 'cap_width_m': 6, 'cap_thickness_mm': 1200, 'h0_mm': 1150, 'concrete_grade': 'C30', 'pile_diameter_mm': 600, 'vertical_load_kN': 3000, 'moment_kNm': 2000, 'single_pile_comp_kN': 2000, 'single_pile_uplift_kN': 500, 'shear_capacity_kN': 2500})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     assert ok.results['Nmax_work_kN'] == pytest.approx(1083.333333, rel=1e-3, abs=1e-3)
@@ -92,7 +101,7 @@ def test_safety_tower_crane_crossbeam_pass_and_fail():
 
 def test_safety_tower_crane_attachment_pass_and_fail():
     # 未给单栓拉剪时由 Nmax 导出（拉=Nmax/n，剪=0.5·Nmax/n）：Nmax=133.333kN, n=6 → 22222.22N/11111.11N
-    ok = run_calculation('safety.tower_crane_attachment', {'section_spec': 'HW200x200', 'tower_height_m': 40, 'attachment_spacing_m': 6, 'max_unbalanced_moment_kNm': 800, 'bolt_diameter_mm': 20, 'embed_depth_mm': 350, 'edge_distance_mm': 300, 'bolt_count': 6})
+    ok = run_calculation('safety.tower_crane_attachment', {'section_spec': 'HW200x200', 'tower_height_m': 40, 'attachment_spacing_m': 6, 'max_unbalanced_moment_kNm': 800, 'bolt_diameter_mm': 20, 'embed_depth_mm': 350, 'edge_distance_mm': 300, 'bolt_count': 6, 'thickness_mm': 16, 'grade': 'Q235B', 'concrete_grade': 'C30'})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     assert ok.results['Nmax_kN'] == pytest.approx(133.333333, rel=1e-3, abs=1e-3)
@@ -104,7 +113,7 @@ def test_safety_tower_crane_attachment_pass_and_fail():
 
 
 def test_safety_hoist_foundation_pass_and_fail():
-    ok = run_calculation('safety.hoist_foundation', {'machine_weight_kN': 150, 'cage_weight_kN': 50, 'load_kN': 100, 'foundation_length_m': 3.5, 'foundation_width_m': 3.0, 'foundation_thickness_mm': 400, 'um_mm': 5200, 'soil_capacity_kPa': 150})
+    ok = run_calculation('safety.hoist_foundation', {'machine_weight_kN': 150, 'cage_weight_kN': 50, 'load_kN': 100, 'foundation_length_m': 3.5, 'foundation_width_m': 3.0, 'foundation_thickness_mm': 400, 'h0_mm': 350, 'concrete_grade': 'C30', 'um_mm': 5200, 'soil_capacity_kPa': 150})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     # 动载 600kN + 基础自重 3.5*3*0.4*25=105 → Ntot=705，pbase=705/10.5=67.142857
@@ -192,7 +201,7 @@ def test_safety_confined_water_heave_invalid_inputs():
 
 
 def test_safety_tower_crane_pile_invalid_inputs():
-    base = {'pile_count': 4, 'pile_spacing_m': 3.0, 'cap_length_m': 6, 'cap_width_m': 6, 'cap_thickness_mm': 1200, 'vertical_load_kN': 3000, 'moment_kNm': 2000, 'single_pile_comp_kN': 2000, 'single_pile_uplift_kN': 500, 'shear_capacity_kN': 2500}
+    base = {'pile_count': 4, 'pile_spacing_m': 3.0, 'cap_length_m': 6, 'cap_width_m': 6, 'cap_thickness_mm': 1200, 'h0_mm': 1150, 'concrete_grade': 'C30', 'pile_diameter_mm': 600, 'vertical_load_kN': 3000, 'moment_kNm': 2000, 'single_pile_comp_kN': 2000, 'single_pile_uplift_kN': 500, 'shear_capacity_kN': 2500}
     for bad_v in INVALID_VALUES + [-1.0]:
         p = dict(base)
         p['pile_spacing_m'] = bad_v
@@ -210,7 +219,7 @@ def test_safety_tower_crane_crossbeam_invalid_inputs():
 
 
 def test_safety_tower_crane_attachment_invalid_inputs():
-    base = {'section_spec': 'HW200x200', 'tower_height_m': 40, 'attachment_spacing_m': 6, 'max_unbalanced_moment_kNm': 800, 'bolt_diameter_mm': 20, 'embed_depth_mm': 350, 'edge_distance_mm': 300, 'bolt_count': 6}
+    base = {'section_spec': 'HW200x200', 'tower_height_m': 40, 'attachment_spacing_m': 6, 'max_unbalanced_moment_kNm': 800, 'bolt_diameter_mm': 20, 'embed_depth_mm': 350, 'edge_distance_mm': 300, 'bolt_count': 6, 'thickness_mm': 16, 'grade': 'Q235B', 'concrete_grade': 'C30'}
     for bad_v in INVALID_VALUES + [-1.0]:
         p = dict(base)
         p['attachment_spacing_m'] = bad_v
@@ -219,7 +228,7 @@ def test_safety_tower_crane_attachment_invalid_inputs():
 
 
 def test_safety_hoist_foundation_invalid_inputs():
-    base = {'machine_weight_kN': 150, 'cage_weight_kN': 50, 'load_kN': 100, 'foundation_length_m': 3.5, 'foundation_width_m': 3.0, 'foundation_thickness_mm': 400, 'um_mm': 5200, 'soil_capacity_kPa': 150}
+    base = {'machine_weight_kN': 150, 'cage_weight_kN': 50, 'load_kN': 100, 'foundation_length_m': 3.5, 'foundation_width_m': 3.0, 'foundation_thickness_mm': 400, 'h0_mm': 350, 'concrete_grade': 'C30', 'um_mm': 5200, 'soil_capacity_kPa': 150}
     for bad_v in INVALID_VALUES + [-1.0]:
         p = dict(base)
         p['machine_weight_kN'] = bad_v

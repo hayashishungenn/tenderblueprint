@@ -51,6 +51,12 @@ def _fy(grade_name: str) -> float:
     return 355.0 if grade_name.startswith("Q355") else 235.0
 
 
+def _ratio_or_fail(num: float, den: float, what: str) -> float:
+    if den <= 0:
+        raise EngineeringCalcError("non_positive_capacity", f"{what} 非正，无法计算（fail-closed，不用999占位）")
+    return num / den
+
+
 # ---------------------------------------------------------------- C10-22 临时用水
 def temp_water_supply(params: dict) -> CalcResult:
     reject_unknown(params, {
@@ -108,13 +114,12 @@ def temp_water_supply(params: dict) -> CalcResult:
     # 泵扬程：提升高 + 沿程（Hazen-Williams 近似 C=140，筛查单位管长损失）+ 局部
     # 沿程：hf = 10.67·L·Q^1.852/(C^1.852·D^4.87)（SI，D m，Q m3/s）
     C_hw = 140.0
-    hf = 10.67 * Lpipe * (Q_m3s ** 1.852) / ((C_hw ** 1.852) * (D_m ** 4.87)) if D_m > 0 else 999.0
+    hf = _ratio_or_fail(10.67 * Lpipe * (Q_m3s ** 1.852), (C_hw ** 1.852) * (D_m ** 4.87), "主供水管径 D_m")
     H_pump = lift + hf * 1.2 + 5.0
     # 蓄水池：按 2h 消防用水估算（筛查口径）
     V_tank = q5 * 2.0 * 3.6  # L/s×h -> m3 (×3600/1000)
     checks = [
         check_le("主供水管径(mm)", D_mm, 400.0, "mm"),
-        check_ge("蓄水池容积(m3)", V_tank, 18.0, "m3"),
         check_le("经济流速(m/s)", vel, 2.0, "m/s"),
     ]
     if D_actual > 0:
@@ -130,7 +135,8 @@ def temp_water_supply(params: dict) -> CalcResult:
          f"面积≥5万且生产生活≤消防时汇总 Q=q5+0.5*Q_prod（={Q_base:.3f}），其余取 max；Q 含 {kloss:g} 漏失；经济流速 {vel:g}m/s，扬程含 Hazen-Williams 沿程筛查（hf={hf:.3f}m）。正式设计须按水源与分区复核。"],
         dict(params),
         {"q1_L_s": q1, "q2_L_s": q2, "q3_L_s": q3, "q4_L_s": q4, "q5_L_s": q5,
-         "Q_L_s": Q, "D_mm": D_mm, "H_pump_m": H_pump, "V_tank_m3": V_tank, "hf_m": hf},
+         "Q_L_s": Q, "D_mm": D_mm, "H_pump_m": H_pump, "V_tank_m3": V_tank, "hf_m": hf,
+         "review_notes": ["V_tank 为2h消防水量派生值，非独立通过校核；实配容积另以 actual_tank_volume_m3 校核"]},
         checks,
     )
 
@@ -241,7 +247,7 @@ def temp_wall_wind(params: dict) -> CalcResult:
     # 每延米倾覆弯矩：风压×受风高×形心高
     M_ot_per_m = wk * H * (H / 2.0)  # kN·m/m
     M_res_per_m = Gw * arm  # 抗倾覆力臂：缺省 0.12m（240 砖墙半宽筛查），板房须给实际基础半宽
-    Kot = M_res_per_m / M_ot_per_m if M_ot_per_m > 0 else 999.0
+    Kot = _ratio_or_fail(M_res_per_m, M_ot_per_m, "倾覆弯矩 M_ot_per_m")
     # 立柱抗弯：柱距 s_col 的悬臂柱，弯矩 = wk·s_col·H²/2
     M_col = wk * s_col * H ** 2 / 2.0 * 1000.0  # N·m
     sig_col = M_col * 1000.0 / Wsec
@@ -251,7 +257,7 @@ def temp_wall_wind(params: dict) -> CalcResult:
     Bbase = 2.0 * arm
     p_mean = Gw / Bbase
     Wbase = Bbase ** 2 / 6.0
-    pbase = p_mean + M_ot_per_m / Wbase if Wbase > 0 else 999.0
+    pbase = p_mean + _ratio_or_fail(M_ot_per_m, Wbase, "基底抵抗矩 Wbase")
     checks = [
         check_le("风荷载标准值(kPa)", wk, 3.0, "kPa"),
         check_ge("抗倾覆安全系数", Kot, Kreq, "-"),
@@ -298,7 +304,7 @@ def concrete_pumping(params: dict) -> CalcResult:
 
     # 泵送流量参与沿程校核：流速 v=Q/A 与管径联动（给定流量不可绕过）
     A_m2 = math.pi * (dpipe / 1000.0) ** 2 / 4.0
-    v_pipe = (flow / 3600.0) / A_m2 if A_m2 > 0 else 999.0
+    v_pipe = _ratio_or_fail(flow / 3600.0, A_m2, "泵管截面积 A_m2")
     # 水平换算（JGJ/T 10-2011）：90°弯管取 9.0m/个（按角度比例折算至 90° 基准），水平直管、锥管、软管按实际长度
     elbow_eq = 9.0 * (elbow_deg / 90.0)
     L_eq = Lh + nb * elbow_eq + Ltaper + Lhose
@@ -406,6 +412,18 @@ _CATEGORY_CALCS = {
 }
 
 
+_HAZ_CAT_KEYS = {
+    "excavation": {"excavation_depth_m", "environment_complexity", "is_manual_digging_pile"},
+    "formwork": {"formwork_height_m", "formwork_span_m", "total_load_kN_per_m2", "concentrated_load_kN_per_m", "steel_formwork_point_load_kN"},
+    "scaffold": {"scaffold_height_m", "has_cantilever_scaffold", "cantilever_segment_height_m", "climbing_lift_height_m", "has_climbing_scaffold", "has_basket", "has_unloading_platform"},
+    "crane": {"single_piece_weight_kN", "crane_capacity_kN", "tower_height_m", "is_crane_install"},
+    "curtain_wall": {"curtain_wall_height_m", "is_curtain_wall_install"},
+    "steel_structure": {"steel_span_m", "space_frame_span_m", "is_steel_structure_install", "is_space_frame_install"},
+    "demolition": {"is_demolition", "excavation_depth_m"},
+    "tunnel": {"is_tunnel"},
+}
+
+
 def hazardous_classifier(params: dict) -> CalcResult:
     reject_unknown(params, {
         "category", "excavation_depth_m", "environment_complexity",
@@ -421,6 +439,10 @@ def hazardous_classifier(params: dict) -> CalcResult:
     cat = req_str(params, "category")
     if cat not in _CATEGORY_CALCS:
         raise EngineeringCalcError("param_out_of_range", f"category 须为 {sorted(_CATEGORY_CALCS)} 之一", {"param": "category"})
+    allowed_cat = _HAZ_CAT_KEYS[cat]
+    extra_cat = sorted(k for k in params if k != "category" and k not in allowed_cat)
+    if extra_cat:
+        raise EngineeringCalcError("param_conflict", f"category={cat} 不接受其他类别参数: {extra_cat}", {"param": "category", "extra": extra_cat})
 
     def _num(name):
         if name not in params or params[name] is None:
@@ -450,7 +472,10 @@ def hazardous_classifier(params: dict) -> CalcResult:
     env = params.get("environment_complexity", "")
     if env is not None and not isinstance(env, str):
         raise EngineeringCalcError("invalid_param", "environment_complexity 必须为字符串", {"param": "environment_complexity"})
-    env_complex = (env or "").strip() in ("complex", "complex_environment", "复杂", "复杂环境")
+    env_s = (env or "").strip()
+    if env_s and env_s not in ("complex", "complex_environment", "复杂", "复杂环境", "simple", "not_complex", "简单", "不复杂"):
+        raise EngineeringCalcError("param_out_of_range", f"environment_complexity 未识别: {env_s!r}", {"param": "environment_complexity"})
+    env_complex = env_s in ("complex", "complex_environment", "复杂", "复杂环境")
 
     depth = _num("excavation_depth_m")
     if cat == "excavation":
@@ -488,7 +513,7 @@ def hazardous_classifier(params: dict) -> CalcResult:
         hit(has_cant or cseg is not None, "悬挑式脚手架（危大，全部悬挑架）", 1)
         hit(cseg is not None and cseg >= 20.0, "悬挑式脚手架分段搭设高度≥20m（超危大）", 2)
         # 附着式升降（爬架）：任意爬架为危大（附件一四（二））；提升高度≥150m 超危大（附件二四（二））
-        hit(has_climb or (climb is not None and climb > 0), "附着式升降脚手架（危大）", 1)
+        hit(has_climb or climb is not None, "附着式升降脚手架（危大）", 1)
         hit(climb is not None and climb >= 150.0, "附着式升降脚手架提升高度≥150m（超危大）", 2)
         hit(basket, "高处作业吊篮（危大）", 1)
         hit(upl, "悬挑卸料平台（危大）", 1)
@@ -523,32 +548,35 @@ def hazardous_classifier(params: dict) -> CalcResult:
     tunn = _flag("is_tunnel")
     manual = _flag("is_manual_digging_pile")
     if cat == "demolition":
+        if "is_demolition" not in params or params.get("is_demolition") is None:
+            raise EngineeringCalcError("missing_param", "category=demolition 须明确 is_demolition（True/False）", {"param": "is_demolition"})
         hit(demol, "拆除工程（危大）", 1)
         hit(demol and depth is not None and depth >= 5.0, "拆除涉及深基坑≥5m（超危大）", 2)
     if cat == "tunnel":
-        # 附件二六：暗挖工程（含矿山法、盾构、顶管）全属超危大
-        hit(tunn, "暗挖工程（超危大，全部暗挖）", 2)
+        # 附件二六：暗挖工程（含矿山法、盾构、顶管）全属超危大，不因缺 flag 降为 non_hazardous
+        hit(cat == "tunnel", "暗挖工程（超危大，全部暗挖）", 2)
     if manual:
         # 附件一七：人工挖孔桩危大；开挖深度≥16m 超危大（附件二七（三））
         hit(True, "人工挖孔桩（危大）", 1)
         hit(depth is not None and depth >= 16.0, "人工挖孔桩开挖深度≥16m（超危大）", 2)
+    provided_any = any(k != "category" and params.get(k) is not None for k in allowed_cat)
+    if cat != "tunnel" and not provided_any:
+        raise EngineeringCalcError("missing_param", f"category={cat} 至少须提供一项类别相关输入，禁止空输入默认 non_hazardous", {"param": "category"})
 
     verdict = {0: "non_hazardous", 1: "hazardous", 2: "super_hazardous"}[level]
     expert = level >= 2
     # 交叉校核：命中数与判定等级一致性（0 命中必须 non_hazardous；命中数≥1 必须非 non_hazardous）
     # check_le 限值不得为 0，故等级 0 以“等级<1”的上界校核表达（limit=1，非恒真：level>0 必超）
-    if level == 0:
-        checks = [check_le("危大判定等级(应<1)", float(level), 1.0, "-")]
-    else:
-        checks = [check_ge("危大命中条款数", float(len(hits)), 1.0, "条")]
+    provided_count = 1 if cat == "tunnel" else sum(1 for k in allowed_cat if params.get(k) is not None)
+    checks = [check_ge("类别判定输入项数", float(provided_count), 1.0, "项")]
     return CalcResult(
         "safety.hazardous_classifier", "safety", "危大/超危大工程判定",
         ["建办质〔2018〕31号", "住建部令第37号", "GB 55023-2022"],
         [f"类别 {cat}，判定结果 {verdict}；命中 {len(hits)} 条：{'；'.join(hits) if hits else '无'}。"
          "阈值按建办质〔2018〕31 号附件一/二逐项核准（含界值计入上一等级）；悬挑架全部危大、暗挖全部超危大；专家论证仅超危大触发，正式判定须结合方案文本复核。"],
         dict(params),
-        {"verdict": verdict, "expert_review_required": expert, "hits": hits,
-         "related_calc_ids": _CATEGORY_CALCS.get(cat, [])},
+        {"verdict": verdict, "level": level, "expert_review_required": expert, "hits": hits,
+         "related_calc_ids": _CATEGORY_CALCS.get(cat, []), "category": cat},
         checks,
     )
 

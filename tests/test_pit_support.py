@@ -167,7 +167,9 @@ def test_section_rc_handcalc_anchor():
                           "design_moment_kNm": 100, "pile_spacing_m": 0.5})
     assert r.results["Mcap_kNm_per_pile"] == pytest.approx(179.295, rel=1e-3, abs=1e-3)
     assert r.results["h0_mm"] == pytest.approx(540.0, rel=1e-9)
-    assert r.passed is True
+    # 仅 legacy 筛查（GB55003 检查未启用）→ 待核，不再以 passed 推断通过
+    assert r.passed is False
+    assert "gb55003_concrete_grade_cover_checks_not_enabled" in (r.results.get("pending_items") or [])
     # x/ξb 超筋封顶：As 巨量 -> over_reinforced 且承载力不随 As 线性放大
     r2 = section_capacity({"support_type": "rc_pile", "width_mm": 300, "height_mm": 600,
                            "cover_mm": 60, "concrete_grade": "C30", "provided_As_mm2": 20000,
@@ -275,7 +277,9 @@ def test_anchor_handcalc_and_pass():
     r = anchor(_anchor_base())
     assert r.results["Nh_kN_per_anchor"] == pytest.approx(600.0, rel=1e-9)
     assert r.results["T_design_kN"] == pytest.approx(621.165708, rel=1e-3)
-    assert r.passed is True
+    # 待核项未闭合 → 状态待核（不得显示通过）
+    assert r.passed is False
+    assert r.results.get("pending_items")
     # 倾角扰动：角度增大轴力单调上升
     p = _anchor_base(); p["inclination_deg"] = 45
     assert anchor(p).results["T_design_kN"] > r.results["T_design_kN"]
@@ -297,7 +301,8 @@ def test_anchor_blocking_cases():
     assert any("抗拔承载力待核" in a for a in r.assumptions)
     assert all("抗拔" not in c.name for c in r.checks)
     assert r.results["pending_items"] == ["bonded_pullout_capacity", "lock_off_force"]
-    assert r.passed is True  # 仅指已给校核项（轴力/穿面），待核项以 pending_items 声明
+    assert r.passed is False  # P1：待核项存在不得显示通过；已给校核项为分项结果
+    assert all(c.passed for c in r.checks)
     # 给了抗拔且不满足 -> 失败
     p = _anchor_base(); p["bonded_pullout_capacity_kN"] = 500
     assert anchor(p).passed is False
@@ -352,7 +357,8 @@ def test_brace_rc_handcalc_and_missing_moment():
     r = brace_rc(_brace_base())
     assert r.results["Ncap_squash_kN"] == pytest.approx(12224.0, rel=1e-9)
     assert r.results["pending_items"] == ["pm_interaction_curve"]
-    assert r.passed is True  # 仅分项校核；压弯相关面待核（见 pending_items）
+    assert r.passed is False  # P1：压弯相关面待核，不得显示通过
+    assert all(c.passed for c in r.checks)
     # 缺偏心弯矩阻断（不得只按轴压假通过）
     p = _brace_base(); del p["design_moment_kNm"]
     _raises(brace_rc, p, "missing_param")
@@ -394,7 +400,9 @@ def test_column_lattice_handcalc():
     assert r.results["i_limb_mm"] == pytest.approx(27.292, rel=1e-3)
     assert r.results["lambda_overall"] == pytest.approx(24.770, rel=1e-3)
     assert r.results["lambda_limb"] == pytest.approx(21.984, rel=1e-3)
-    assert r.passed is True
+    assert r.passed is False  # P1：压弯/节点待核项存在，不得显示通过
+    assert r.results.get("pending_items")
+    assert all(c.passed for c in r.checks)
     assert any("禁用单分肢" in a for a in r.assumptions)
     # 分肢长细比超限失败（缀板间距放大）
     p = _lattice_base(); p["batten_spacing_mm"] = 2000
@@ -415,7 +423,8 @@ def test_column_lattice_handcalc():
     assert any("缀板/缀条抗剪待核" in a for a in r.assumptions)
     assert any("柱脚偏心待核" in a for a in r.assumptions)
     assert r.results["pending_items"] == ["batten_shear", "base_eccentricity"]
-    assert r.passed is True  # 仅指已给校核项，不得在端到端中读作缀板/柱脚已校核
+    assert r.passed is False  # P1：待核项存在不得显示通过
+    assert all(c.passed for c in r.checks)
 
 
 def test_column_rc_solid_and_bad_inputs():

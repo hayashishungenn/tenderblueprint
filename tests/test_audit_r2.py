@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -272,6 +274,30 @@ def test_install_retained_key_fix() -> None:
     assert retained[0]["sha256"] == "x" * 64
 
 
-def test_big_number_template_has_text_guard() -> None:
-    text = Path("templates/visual/layouts.typ").read_text(encoding="utf-8")
-    assert 'value.has("text")' in text
+def test_big_number_template_has_text_guard(tmp_path: Path) -> None:
+    templates = Path(__file__).resolve().parents[1] / "templates" / "visual"
+    layout = templates / "layouts.typ"
+    assert "type(value) != str" in layout.read_text(encoding="utf-8")
+    typst = shutil.which("typst")
+    if typst is None:
+        pytest.skip("需要 Typst 实编字符串和内容块")
+    for name in ("base.typ", "layouts.typ"):
+        shutil.copyfile(templates / name, tmp_path / name)
+    shutil.copyfile(templates / "themes" / "engineering.typ", tmp_path / "theme.typ")
+    for name, value in (("text", '"420"'), ("content", "[420]")):
+        source = tmp_path / f"{name}.typ"
+        source.write_text(
+            '#import "layouts.typ": tb-big-number\n'
+            f'#tb-big-number([数字], [工期], {value}, [日历天], [合成样例])',
+            encoding="utf-8",
+        )
+        proc = subprocess.run(
+            [typst, "compile", str(source)], capture_output=True, encoding="utf-8", timeout=60,
+        )
+        if name == "text":
+            assert proc.returncode == 0, proc.stderr
+            assert source.with_suffix(".pdf").read_bytes().startswith(b"%PDF-")
+        else:
+            assert proc.returncode != 0
+            assert "tb-big-number: value 必须是字符串" in proc.stderr
+            assert not source.with_suffix(".pdf").exists()

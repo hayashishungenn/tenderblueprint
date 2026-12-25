@@ -80,7 +80,7 @@ def test_safety_winter_concrete_thermal_pass_and_fail():
     assert bad.passed is False
 
 def test_safety_hoisting_rigging_pass_and_fail():
-    ok = run_calculation('safety.hoisting_rigging', {'lifted_weight_kN': 80, 'sling_legs': 4, 'sling_angle_deg': 60, 'rope_diameter_mm': 20})
+    ok = run_calculation('safety.hoisting_rigging', {'lifted_weight_kN': 80, 'sling_legs': 4, 'sling_angle_deg': 60, 'rope_diameter_mm': 20, 'crane_capacity_kN': 120, 'outrigger_area_m2': 1.0, 'ground_capacity_kPa': 150})
     assert ok.passed is True
     assert ok.checks and ok.standard_refs
     assert ok.results['Tleg_kN'] == pytest.approx(27.943753, rel=1e-3, abs=1e-3)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 
 import pytest
 
@@ -12,6 +14,7 @@ from tenderblueprint.workflow.state import (
     ProjectError,
     ProjectLock,
     atomic_write_json,
+    atomic_write_text,
     init_project,
     load_state,
     safe_project_path,
@@ -19,6 +22,74 @@ from tenderblueprint.workflow.state import (
     state_summary,
     update_stage,
 )
+
+
+@pytest.mark.parametrize("code", [5, 32, 33])
+@pytest.mark.parametrize("writer", [atomic_write_json, atomic_write_text])
+def test_transient_replace_reuses_staged_file(tmp_path, monkeypatch, writer, code):
+    path = tmp_path / "review-plan.json"
+    path.write_bytes(b"previous")
+    replace = os.replace
+    sources = []
+    delays = []
+
+    def busy(src, dst):
+        assert path.read_bytes() == b"previous"
+        sources.append(src)
+        if len(sources) <= 3:
+            error = PermissionError("temporarily locked")
+            error.winerror = code
+            raise error
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", busy)
+    monkeypatch.setattr(time, "sleep", delays.append)
+    writer(path, "new")
+    assert len(set(sources)) == 1 and len(sources) == 4
+    assert len(delays) == 3 and all(delay > 0 for delay in delays)
+    assert path.read_bytes() == (b'"new"\n' if writer is atomic_write_json else b"new\n")
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("code", [5, 87, None])
+def test_replace_failure_preserves_original(tmp_path, monkeypatch, code):
+    path = tmp_path / "review-plan.json"
+    path.write_bytes(b"previous")
+    delays = []
+    error = PermissionError("persistent")
+    if code is not None:
+        error.winerror = code
+
+    def denied(src, dst):
+        raise error
+
+    monkeypatch.setattr(os, "replace", denied)
+    monkeypatch.setattr(time, "sleep", delays.append)
+    with pytest.raises(PermissionError) as caught:
+        atomic_write_json(path, {"rev": 2})
+    assert caught.value is error
+    if code == 5:
+        assert 0 < sum(delays) < 1
+    else:
+        assert not delays
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows 共享删除语义")
+def test_windows_review_reader_releases_after_first_denial(tmp_path, monkeypatch):
+    path = tmp_path / "review-plan.json"
+    atomic_write_json(path, {"rev": 1})
+    with path.open("rb") as reader:
+        def release(delay):
+            if not reader.closed:
+                assert json.load(reader) == {"rev": 1}
+                reader.close()
+
+        monkeypatch.setattr(time, "sleep", release)
+        atomic_write_json(path, {"rev": 2})
+        assert reader.closed
+    assert json.loads(path.read_text(encoding="utf-8")) == {"rev": 2}
 
 
 def test_init_creates_structure_and_state(tmp_path) -> None:

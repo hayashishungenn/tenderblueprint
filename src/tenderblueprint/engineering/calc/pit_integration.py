@@ -22,10 +22,23 @@ from .base import (
     reject_unknown,
     req_finite,
     req_str,
+    ratio_or_fail,
 )
 
 REFS = ["JGJ 120-2012", "建办质〔2018〕31号"]
 _GAMMA_W = 9.81  # kN/m3，静水重度（与既有 pit 计算同口径）
+
+
+def _to_finite_float(v, label: str) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise EngineeringCalcError("invalid_param", f"{label} 必须为有限数值", {"param": "soil_layers"})
+    try:
+        fv = float(v)
+    except (OverflowError, ValueError) as exc:
+        raise EngineeringCalcError("invalid_param", f"{label} 超出可表示范围", {"param": "soil_layers"}) from exc
+    if not math.isfinite(fv):
+        raise EngineeringCalcError("invalid_param", f"{label} 必须为有限数值", {"param": "soil_layers"})
+    return fv
 
 
 def _num_list(params, name, *, allow_empty=False):
@@ -36,9 +49,7 @@ def _num_list(params, name, *, allow_empty=False):
         raise EngineeringCalcError("missing_param", f"参数 {name} 不得为空数组", {"param": name})
     out = []
     for i, x in enumerate(v):
-        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(float(x)):
-            raise EngineeringCalcError("invalid_param", f"{name}[{i}] 必须为有限数值", {"param": name})
-        out.append(float(x))
+        out.append(_to_finite_float(x, f"{name}[{i}]"))
     return out
 
 
@@ -55,12 +66,14 @@ def _str_list(params, name):
 
 
 def _source_status(params, field):
-    """读取 <field>_source 与 <field>_verified；缺失即未核实。返回 (source, verified)。"""
+    """读取 <field>_source 与 <field>_verified；缺失即未核实；类型错误显式拒绝。"""
     src = params.get(f"{field}_source")
     ver = params.get(f"{field}_verified")
+    if src is not None and not isinstance(src, str):
+        raise EngineeringCalcError("invalid_param", f"{field}_source 必须为字符串", {"param": f"{field}_source"})
     if ver is not None and not isinstance(ver, bool):
         raise EngineeringCalcError("invalid_param", f"{field}_verified 必须为 bool", {"param": f"{field}_verified"})
-    return (src.strip() if isinstance(src, str) and src.strip() else ""), bool(ver)
+    return (src.strip() if isinstance(src, str) and src.strip() else ""), (ver is True)
 
 
 def _layers(params):
@@ -71,15 +84,12 @@ def _layers(params):
     for i, lay in enumerate(layers):
         if not isinstance(lay, dict):
             raise EngineeringCalcError("invalid_param", f"soil_layers[{i}] 必须为对象", {"param": "soil_layers"})
-        t = lay.get("thickness_m")
-        g = lay.get("unit_weight_kN_m3")
-        for nm, vv in (("thickness_m", t), ("unit_weight_kN_m3", g)):
-            if isinstance(vv, bool) or not isinstance(vv, (int, float)) or not math.isfinite(float(vv)):
-                raise EngineeringCalcError("invalid_param", f"soil_layers[{i}].{nm} 必须为有限数值（深度向下正、单位 m 与 kN/m3）", {"param": "soil_layers"})
-            if float(vv) <= 0:
-                raise EngineeringCalcError("param_not_positive", f"soil_layers[{i}].{nm} 必须为正", {"param": "soil_layers"})
-        depths.append(float(t))
-        gammas.append(float(g))
+        t = _to_finite_float(lay.get("thickness_m"), f"soil_layers[{i}].thickness_m")
+        g = _to_finite_float(lay.get("unit_weight_kN_m3"), f"soil_layers[{i}].unit_weight_kN_m3")
+        if t <= 0 or g <= 0:
+            raise EngineeringCalcError("param_not_positive", f"soil_layers[{i}] thickness/unit_weight 必须为正", {"param": "soil_layers"})
+        depths.append(t)
+        gammas.append(g)
     return depths, gammas
 
 
@@ -97,14 +107,15 @@ def _stages(params):
         wat = st.get("water_state")
         if not isinstance(name, str) or not name.strip():
             raise EngineeringCalcError("missing_param", f"construction_stages[{i}].name 必填", {"param": "construction_stages"})
-        if isinstance(dep, bool) or not isinstance(dep, (int, float)) or not math.isfinite(float(dep)):
-            raise EngineeringCalcError("invalid_param", f"construction_stages[{i}].excavation_depth_m 必须为有限数值", {"param": "construction_stages"})
-        if float(dep) < 0:
+        dep_f = _to_finite_float(dep, f"construction_stages[{i}].excavation_depth_m")
+        if dep_f < 0:
             raise EngineeringCalcError("param_negative", f"construction_stages[{i}].excavation_depth_m 不得为负（深度向下正）", {"param": "construction_stages"})
         for nm, vv in (("support_state", sup), ("water_state", wat)):
             if not isinstance(vv, str) or not vv.strip():
                 raise EngineeringCalcError("missing_param", f"construction_stages[{i}].{nm} 必填", {"param": "construction_stages"})
-        out.append({"name": name.strip(), "excavation_depth_m": float(dep), "support_state": sup.strip(), "water_state": wat.strip()})
+        out.append({"name": name.strip(), "excavation_depth_m": dep_f, "support_state": sup.strip(), "water_state": wat.strip()})
+    if not any(s["excavation_depth_m"] > 0 for s in out):
+        raise EngineeringCalcError("param_not_positive", "construction_stages 最大开挖深度必须为正", {"param": "construction_stages"})
     return out
 
 
@@ -124,7 +135,7 @@ def pit_integration_contract(params: dict) -> CalcResult:
         "groundwater_depth_m", "groundwater_source", "groundwater_verified",
         "surcharge_kPa", "surcharge_source", "surcharge_verified",
         "adjacent_conditions", "adjacent_source", "adjacent_verified",
-        "redline_clearance_m", "redline_source",
+        "redline_clearance_m", "redline_source", "redline_verified",
         "excavation_depth_m", "construction_stages",
     })
     depths, gammas = _layers(params)
@@ -139,9 +150,15 @@ def pit_integration_contract(params: dict) -> CalcResult:
     gw_src, gw_ver = _source_status(params, "groundwater")
     q_src, q_ver = _source_status(params, "surcharge")
     adj_src, adj_ver = _source_status(params, "adjacent")
-    red_src, _ = _source_status(params, "redline")
+    red_src, red_ver = _source_status(params, "redline")
     adj = _str_list(params, "adjacent_conditions")
     clearance = positive(params, "redline_clearance_m")
+    if "excavation_depth_m" in params:
+        top_depth = req_finite(params, "excavation_depth_m")
+        if top_depth <= 0:
+            raise EngineeringCalcError("param_not_positive", "excavation_depth_m 必须为正数", {"param": "excavation_depth_m"})
+        if abs(top_depth - stages[-1]["excavation_depth_m"]) > 1e-9:
+            raise EngineeringCalcError("param_conflict", f"顶层 excavation_depth_m={top_depth} 与末工况 {stages[-1]['excavation_depth_m']} 不一致", {"param": "excavation_depth_m"})
 
     pending = []
     if not soil_ver or not soil_src:
@@ -154,6 +171,8 @@ def pit_integration_contract(params: dict) -> CalcResult:
         pending.append("周边建筑管线条件来源/核实状态缺失→待核，变形与邻近影响结论阻断")
     if not red_src:
         pending.append("场地红线净距来源缺失→待核，平面布置结论阻断")
+    elif not red_ver:
+        pending.append("场地红线净距来源未核实(redline_verified 非 True)→待核，平面布置结论阻断")
     # 红线净距 0.5 倍坑深为未核筛查线（非规范限值）：小于该线只标待核，不写成规范硬判。
     if clearance < 0.5 * stages[-1]["excavation_depth_m"]:
         pending.append("红线净距小于坑深一半筛查线（系数待核）→待核，平面布置与支护结构关系须专项复核")
@@ -172,13 +191,16 @@ def pit_integration_contract(params: dict) -> CalcResult:
     from .base import CheckItem as _CI2
     pending_check = _CI2(
         "待核项（来源/筛查线）", 0.0 if pending else 1.0, 1.0, "项",
-        999.0 if pending else 0.0, not pending,
+        0.0 if pending else 1.0, not pending,
+        ("待核项存在，fail-closed（禁止以999利用率表示）" if pending else ""),
     )
     checks = [
-        check_ge("分层覆盖深度比（总厚/最大开挖深度）", total_depth / stages[-1]["excavation_depth_m"] if stages[-1]["excavation_depth_m"] > 0 else 999.0, 1.0, "-"),
-        check_le("地下水深度与总厚比", gw / total_depth if total_depth > 0 else 999.0, 1.0, "-"),
-        check_ge("已核实来源项数", float(sum([soil_ver, gw_ver, q_ver, adj_ver])), 4.0, "项"),
-        check_le("红线来源项数", 1.0 if red_src else 0.0, 1.0, "项"),
+        check_ge("分层覆盖深度比（总厚/最大开挖深度）", ratio_or_fail(total_depth, stages[-1]["excavation_depth_m"], "最大开挖深度"), 1.0, "-"),
+        check_le("地下水深度与总厚比", ratio_or_fail(gw, total_depth, "土层总厚"), 1.0, "-"),
+        check_ge("已核实来源项数", float(sum(1 for ok in (
+            (soil_ver and soil_src), (gw_ver and gw_src), (q_ver and q_src), (adj_ver and adj_src), (red_ver and red_src)
+        ) if ok)), 5.0, "项"),
+        check_ge("红线来源项数", 1.0 if (red_src and red_ver) else 0.0, 1.0, "项"),
         pending_check,
     ]
     return CalcResult(
@@ -191,7 +213,7 @@ def pit_integration_contract(params: dict) -> CalcResult:
             "sigma_v_kPa": sigma,
             "water_pressure_at_base_kPa": water_press,
             "stage_count": len(stages),
-            "pending_items": pending,
+            "pending_items": list(pending),
             "contract_ready": not pending,
         },
         checks,
@@ -235,25 +257,47 @@ def _calc_family(cid: str) -> str:
 
 
 def _claim_pending(call: dict) -> list[str]:
-    """R2 待核核验：results 与顶层同名键机读标志全挂，空列表/False 不误杀。"""
+    """R2 待核/阻断核验：results 与顶层同名键机读标志全挂；畸形类型 fail-closed。"""
     flags: list[str] = []
+    if not isinstance(call, dict):
+        return ["call非法"]
+    if "results" in call and not isinstance(call.get("results"), dict):
+        flags.append("results非法")
     res = call.get("results") if isinstance(call.get("results"), dict) else {}
     for src, tag in ((res, "results"), (call, "顶层")):
-        pi = src.get("pending_items")
-        if isinstance(pi, list) and pi:
-            flags.append(f"{tag}.pending_items({len(pi)}项)")
-        if src.get("width_ratio_pending") is True:
-            flags.append(f"{tag}.width_ratio_pending")
-        if src.get("lock_pending") is True:
-            flags.append(f"{tag}.lock_pending")
-        if src.get("contract_ready") is False:
-            flags.append(f"{tag}.contract_ready=false")
+        if "pending_items" in src:
+            pi = src.get("pending_items")
+            if not isinstance(pi, list) or any(not isinstance(x, str) or not x.strip() for x in pi):
+                flags.append(f"{tag}.pending_items非法")
+            elif pi:
+                flags.append(f"{tag}.pending_items({len(pi)}项)")
+        for k in ("width_ratio_pending", "lock_pending"):
+            if k in src:
+                vv = src.get(k)
+                if type(vv) is not bool:
+                    flags.append(f"{tag}.{k}非法")
+                elif vv is True:
+                    flags.append(f"{tag}.{k}")
+        if "contract_ready" in src:
+            vv = src.get("contract_ready")
+            if type(vv) is not bool:
+                flags.append(f"{tag}.contract_ready非法")
+            elif vv is False:
+                flags.append(f"{tag}.contract_ready=false")
+        if "blocked_reasons" in src:
+            br = src.get("blocked_reasons")
+            if not isinstance(br, list) or not br or any(not isinstance(x, str) or not x.strip() for x in br):
+                flags.append(f"{tag}.blocked_reasons非法/空")
+            else:
+                flags.append(f"{tag}.blocked_reasons({len(br)}项)")
     return sorted(set(flags))
 
 
 def _claim_structure_errors(call: dict) -> list[str]:
     """R1 结构：results 非空 dict + checks 非空 list（每项 dict 含 bool passed）。"""
     errs: list[str] = []
+    if not isinstance(call, dict):
+        return ["call非对象"]
     res = call.get("results")
     if not isinstance(res, dict) or not res:
         errs.append("results缺失或为空")
@@ -273,19 +317,61 @@ def _claim_structure_errors(call: dict) -> list[str]:
 
 def _pending_flags(res: dict) -> list[str]:
     flags: list[str] = []
-    for k in _PENDING_KEYS:
+    if not isinstance(res, dict):
+        return ["results非法"]
+    for k in tuple(_PENDING_KEYS) + ("blocked_reasons",):
+        if k not in res:
+            continue
         v = res.get(k)
-        if k == "pending_items" and isinstance(v, list) and v:
-            flags.append(f"pending_items({len(v)}项)")
-        elif k == "contract_ready" and v is False:
-            flags.append("contract_ready=false")
-        elif k in ("width_ratio_pending", "lock_pending") and v is True:
-            flags.append(k)
+        if k == "pending_items":
+            if not isinstance(v, list) or any(not isinstance(x, str) or not x.strip() for x in v):
+                flags.append("pending_items非法")
+            elif v:
+                flags.append(f"pending_items({len(v)}项)")
+        elif k == "contract_ready":
+            if type(v) is not bool:
+                flags.append("contract_ready非法")
+            elif v is False:
+                flags.append("contract_ready=false")
+        elif k in ("width_ratio_pending", "lock_pending"):
+            if type(v) is not bool:
+                flags.append(f"{k}非法")
+            elif v is True:
+                flags.append(k)
+        elif k == "blocked_reasons":
+            if not isinstance(v, list) or not v or any(not isinstance(x, str) or not x.strip() for x in v):
+                flags.append("blocked_reasons非法/空")
+            else:
+                flags.append(f"blocked_reasons({len(v)}项)")
     return flags
 
 
 def _is_finite_number(x) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x))
+    if not isinstance(x, (int, float)) or isinstance(x, bool):
+        return False
+    try:
+        return math.isfinite(float(x))
+    except (OverflowError, ValueError):
+        return False
+
+
+def _nested_equal(v, av) -> bool:
+    if isinstance(v, bool) or isinstance(av, bool):
+        return type(v) is type(av) and v == av
+    if _is_finite_number(v) and _is_finite_number(av):
+        fv, fav = float(v), float(av)
+        return abs(fv - fav) <= max(1e-9, 1e-6 * max(abs(fv), abs(fav)))
+    if isinstance(v, float) or isinstance(av, float):
+        return False
+    if isinstance(v, dict) and isinstance(av, dict):
+        if set(v) != set(av):
+            return False
+        return all(_nested_equal(v[k], av[k]) for k in v)
+    if isinstance(v, (list, tuple)) and isinstance(av, (list, tuple)):
+        return len(v) == len(av) and all(_nested_equal(x, y) for x, y in zip(v, av))
+    if type(v) is not type(av):
+        return False
+    return v == av
 
 
 def _result_signature_matches(claimed: dict, actual: dict) -> bool:
@@ -308,17 +394,10 @@ def _result_signature_matches(claimed: dict, actual: dict) -> bool:
         return False
     for k, v in cres.items():
         av = ares[k]
-        if _is_finite_number(v) and _is_finite_number(av):
-            if abs(float(v) - float(av)) > 1e-6 * max(1.0, abs(float(av))):
-                return False
-        elif isinstance(v, float) or isinstance(av, float):
-            # 任一侧为非有限浮点（NaN/Inf）或数值/非数值混型一律不一致
+        if not _nested_equal(v, av):
             return False
-        elif type(v) is not type(av):
-            # bool 与 int、str 与数值等类型混淆不得通过（True==1 仅类型同才算等值）
-            return False
-        elif v != av:
-            return False
+    if "params" not in claimed or not _nested_equal(claimed.get("params"), actual.get("params")):
+        return False
     # checks 名单与 passed 同步核对，防止只改 results 不改 checks 的选择性伪造
     cchecks = claimed.get("checks")
     achecks = actual.get("checks")
@@ -333,7 +412,7 @@ def _result_signature_matches(claimed: dict, actual: dict) -> bool:
             cv, av = c.get(kk), a.get(kk)
             if not _is_finite_number(cv) or not _is_finite_number(av):
                 return False
-            if abs(float(cv) - float(av)) > 1e-6 * max(1.0, abs(float(av))):
+            if not _nested_equal(cv, av):
                 return False
     return True
 
@@ -364,9 +443,13 @@ def _validate_one_call(call, st, tag, sid, seen_call_keys, registry, wd_ids,
     if cid not in wd_ids:
         reject_reasons.append(f"{tag}计算器{cid}不在WD-01基坑适用域（错专业）→淘汰")
         return
+    if "results" not in call and "checks" not in call and "params" not in call:
+        unverified_records.append(f"{tag}旧格式自报（calc_id={cid}, passed字段={call.get('passed')!r}）未经实调→未验证记录")
+        pending_reasons.append(f"{tag}旧格式自报未验证→待核淘汰")
+        return
     # 工况绑定：契约工况集须含本工况，stage 字段（若给）须一致
-    if contract_stages and st not in contract_stages:
-        reject_reasons.append(f"{tag}不在S86契约工况集（错工况）→淘汰")
+    if not contract_stages or st not in contract_stages:
+        reject_reasons.append(f"{tag}不在S86契约工况集（错工况/空契约集）→淘汰")
         return
     cstage = call.get("stage")
     if cstage is not None and (not isinstance(cstage, str) or cstage.strip() != st):
@@ -374,10 +457,16 @@ def _validate_one_call(call, st, tag, sid, seen_call_keys, registry, wd_ids,
         return
     # A 判据深度绑定：params 中可识别深度字段须与契约工况深度一致（容差 1e-6）；
     # 无深度字段的计算器在此声明不可绑定，按工况支撑/水位状态做覆盖门（下文），不能据此放行冒充。
+    if "params" in call and call.get("params") is not None and not isinstance(call.get("params"), dict):
+        reject_reasons.append(f"{tag}params须为对象→淘汰")
+        return
     _cp_d = call.get("params") if isinstance(call.get("params"), dict) else {}
     _cst = contract_by_name.get(st) or {}
     _cdepth = _cst.get("excavation_depth_m")
-    if _cp_d and isinstance(_cdepth, (int, float)) and not isinstance(_cdepth, bool):
+    if _cp_d and not _is_finite_number(_cdepth):
+        reject_reasons.append(f"{tag}契约工况深度缺失/非有限，无法绑定→淘汰")
+        return
+    if _cp_d and _is_finite_number(_cdepth):
         _bad_depth = False
         for _df in _DEPTH_FIELDS:
             if _df in _cp_d:
@@ -429,8 +518,8 @@ def _validate_one_call(call, st, tag, sid, seen_call_keys, registry, wd_ids,
         if has_claim and not _result_signature_matches(call, adict):
             reject_reasons.append(f"{tag}声称结果与实调不一致（伪造/篡改）→淘汰")
             return
-        # 实调通过项登记
-        return
+        # 实调通过项登记：仅实际复算成功且过门禁的调用可作为族覆盖来源
+        return cid
     if has_claim:
         # B 路：仅给结果信封时独立复算签名——无参数不可复算，记未验证不授予可行
         unverified_records.append(f"{tag}仅给结果未给params不可复现→未验证记录")
@@ -471,7 +560,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
                 contract_pending.append("contract_result与实调契约结果不一致→待核")
                 contract_verified = False
         # 契约工况须覆盖全部 required_stages（错工况绑定阻断）
-        cstages = {s.get("name") for s in (contract_params.get("construction_stages") or []) if isinstance(s, dict)}
+        cstages = {s.get("name").strip() for s in (contract_params.get("construction_stages") or []) if isinstance(s, dict) and isinstance(s.get("name"), str)}
         missing_stages = [st for st in required if st not in cstages]
         if missing_stages:
             contract_pending.append(f"契约工况未覆盖控制工况{ missing_stages }→待核")
@@ -508,8 +597,10 @@ def pit_integration_sieving(params: dict) -> CalcResult:
             raise EngineeringCalcError("param_out_of_range", f"schemes scheme_id 重复：{sid}", {"param": "schemes"})
         seen_scheme_ids.add(sid)
         for nm, vv in (("quantity_m3", eng), ("duration_d", dur)):
-            if vv is not None and (isinstance(vv, bool) or not isinstance(vv, (int, float)) or not math.isfinite(float(vv)) or float(vv) < 0):
-                raise EngineeringCalcError("invalid_param", f"schemes[{i}].{nm} 须为非负有限数值或缺省", {"param": "schemes"})
+            if vv is not None:
+                fv = _to_finite_float(vv, f"schemes[{i}].{nm}")
+                if fv < 0:
+                    raise EngineeringCalcError("invalid_param", f"schemes[{i}].{nm} 须为非负有限数值或缺省", {"param": "schemes"})
         if cond is not None and (not isinstance(cond, str)):
             raise EngineeringCalcError("invalid_param", f"schemes[{i}].construction_condition 须为字符串", {"param": "schemes"})
         calls = s.get("stage_calls")
@@ -523,20 +614,39 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         reject_reasons: list[str] = []
         pending_reasons: list[str] = []
         unverified_records: list[str] = []
+        validated_families: dict[str, set[str]] = {}
         if contract_pending:
             pending_reasons.extend(contract_pending)
         # 契约工况索引：名称→深度/支撑/水位状态（逐工况绑定依据，缺契约时为空）
         contract_by_name: dict[str, dict] = {}
+        _dup_stage_names: list[str] = []
         if isinstance(contract_params, dict):
             for _x in (contract_params.get("construction_stages") or []):
                 if isinstance(_x, dict) and isinstance(_x.get("name"), str):
-                    contract_by_name[_x["name"].strip()] = _x
+                    _nm = _x["name"].strip()
+                    if _nm in contract_by_name and _nm not in _dup_stage_names:
+                        _dup_stage_names.append(_nm)
+                    contract_by_name[_nm] = _x
+        if _dup_stage_names:
+            pending_reasons.append(f"契约工况名去空白后重复{_dup_stage_names}→待核")
+            contract_verified = False
         contract_stages = set(contract_by_name)
         for est in extra_stages:
             unverified_records.append(f"额外工况{est}不在required_stages→未验证记录")
+            pending_reasons.append(f"额外未验证工况{est}不在required_stages→待核（不得视为已验证）")
         # B 判据：同方案内 (calc_id, params签名) 跨工况逐字重复标记（duplicate_call_groups 机读）
         import hashlib as _hl, json as _json
         sig_groups: dict[str, list[str]] = {}
+        def _norm_sig(v):
+            if isinstance(v, bool) or v is None or isinstance(v, str):
+                return v
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, dict):
+                return {str(k): _norm_sig(x) for k, x in v.items()}
+            if isinstance(v, (list, tuple)):
+                return [_norm_sig(x) for x in v]
+            return str(v)
         for _st, _cl in (calls or {}).items():
             _lst = _cl if isinstance(_cl, list) else ([_cl] if isinstance(_cl, dict) else [])
             for _one in _lst:
@@ -544,14 +654,21 @@ def pit_integration_sieving(params: dict) -> CalcResult:
                     _cp = _one.get("params")
                     _cid = _one.get("calc_id")
                     if isinstance(_cp, dict) and isinstance(_cid, str):
-                        _sig = _hl.sha256(_json.dumps([_cid.strip(), _cp], sort_keys=True, default=str).encode()).hexdigest()[:12]
+                        try:
+                            _sig = _hl.sha256(_json.dumps(["sig", _cid.strip(), _norm_sig(_cp)], sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()[:12]
+                        except (ValueError, TypeError):
+                            pending_reasons.append(f"工况{_st}调用参数含非有限/非法签名值→待核")
+                            continue
                         sig_groups.setdefault(_sig, []).append(str(_st))
-        duplicate_call_groups = [
-            {"signature": _sig, "stages": sorted(_sts)}
-            for _sig, _sts in sorted(sig_groups.items()) if len(_sts) > 1
-        ]
-        if duplicate_call_groups:
-            pending_reasons.append(f"同方案跨工况重复签名{duplicate_call_groups}（同结果冒充多工况）→待核淘汰")
+        duplicate_call_groups = []
+        for _sig, _sts in sorted(sig_groups.items()):
+            _uniq = sorted(set(_sts))
+            if len(_uniq) > 1:
+                duplicate_call_groups.append({"signature": _sig, "stages": _uniq, "kind": "cross_stage"})
+                pending_reasons.append(f"同方案跨工况重复签名{duplicate_call_groups[-1]}（同结果冒充多工况）→待核淘汰")
+            elif len(_sts) > 1:
+                duplicate_call_groups.append({"signature": _sig, "stages": _uniq, "kind": "same_stage_repeat"})
+                pending_reasons.append(f"同工况重复调用签名{duplicate_call_groups[-1]}（同工况语义重复）→待核淘汰")
 
         for st in required:
             tag = f"工况{st}"
@@ -564,9 +681,11 @@ def pit_integration_sieving(params: dict) -> CalcResult:
                 reject_reasons.append(f"{tag}实调记录为空→淘汰")
                 continue
             for _ci, call in enumerate(_call_list):
-                _validate_one_call(call, st, tag, sid, seen_call_keys, registry, wd_ids,
-                                   contract_stages, contract_by_name, reject_reasons, pending_reasons,
-                                   unverified_records, _get_calc, _list_calcs, _run_calc)
+                _valid_cid = _validate_one_call(call, st, tag, sid, seen_call_keys, registry, wd_ids,
+                                                contract_stages, contract_by_name, reject_reasons, pending_reasons,
+                                                unverified_records, _get_calc, _list_calcs, _run_calc)
+                if isinstance(_valid_cid, str) and _valid_cid in wd_ids:
+                    validated_families.setdefault(st, set()).add(_calc_family(_valid_cid))
             continue
         # 覆盖门（逐工况）：每工况按其支撑/水位状态单独要求对应族校核；
         # 单一调用无法同时满足同工况支撑+水时显式待核（或在该工况下追加多项调用，见 calls 列表支持）。
@@ -574,10 +693,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         families_present: set[str] = set()
         per_stage_families: dict[str, set[str]] = {}
         for _st in required:
-            _raw = (calls or {}).get(_st)
-            _lst = _raw if isinstance(_raw, list) else ([_raw] if isinstance(_raw, dict) else [])
-            _fams = {_calc_family(c["calc_id"].strip()) for c in _lst
-                     if isinstance(c, dict) and isinstance(c.get("calc_id"), str)}
+            _fams = set(validated_families.get(_st, set()))
             per_stage_families[_st] = _fams
             families_present |= _fams
         # 状态字典（逐工况受力匹配，禁止以并集或单项冒充）：
@@ -589,7 +705,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
         #   dewatered/降水/疏干/减压 一律须 water 族。未知状态（拼错/未声明）一律待核，禁止拼错放行。
         _SUP_NEED = {"strut", "strutted", "支撑", "已装撑", "installed", "braced"}
         _CAST_NEED = {"cast", "cast_removed", "permanent", "回筑", "拆撑后", "removed"}
-        _SUP_NONE = {"none", "无", "no_support", ""}
+        _SUP_NONE = {"none", "无", "no_support"}
         _WET_NEED = {"dewatered", "降水", "疏干", "减压", "wet", "dewatering"}
         _WET_DRY = {"dry", "无水"}
         for _st in required:
@@ -597,7 +713,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
             _sup = str(_cst.get("support_state") or "").strip().lower()
             _wat = str(_cst.get("water_state") or "").strip().lower()
             _depth_st = _cst.get("excavation_depth_m")
-            _shallow = (isinstance(contract_gw, (int, float)) and isinstance(_depth_st, (int, float))
+            _shallow = (_is_finite_number(contract_gw) and _is_finite_number(_depth_st)
                         and float(contract_gw) < float(_depth_st))
             _unknown_sup = _sup not in _SUP_NEED and _sup not in _CAST_NEED and _sup not in _SUP_NONE
             _unknown_wat = _wat not in _WET_NEED and _wat not in _WET_DRY and _wat != ""
@@ -624,18 +740,18 @@ def pit_integration_sieving(params: dict) -> CalcResult:
                 _missing.append("dry自报与浅水位矛盾（gw<坑深时dry不豁免，须water族或待核）")
             if _missing:
                 pending_reasons.append(f"工况{_st}（支撑={_sup or '未声明'},水位={_wat or '未声明'}）缺{_missing}→待核（逐工况受力不匹配，禁止并集凑数）")
-        # scope：仅一种族不得标 multi_family；须存在跨族多工况真实校核才标多族
-        _real_families = {f for f in families_present if f != "other"}
-        scope = "multi_family" if len(_real_families) >= 2 else "single_item_only"
-
         missing_dims = []
         if eng is None:
             missing_dims.append("工程量")
         if dur is None:
             missing_dims.append("工期")
-        if not (isinstance(cond, str) and cond.strip()):
+        cond_clean = cond.strip() if isinstance(cond, str) else ""
+        if not cond_clean:
             missing_dims.append("施工条件")
         feasible = not reject_reasons and not pending_reasons and contract_verified
+        # scope：仅实际成功验证的族计入；非可行方案不得标 multi_family
+        _real_families = {f for f in families_present if f != "other"}
+        scope = "multi_family" if feasible and len(_real_families) >= 2 else "single_item_only"
         if feasible:
             feasible_ids.append(sid)
         row_reasons = reject_reasons + pending_reasons
@@ -651,7 +767,7 @@ def pit_integration_sieving(params: dict) -> CalcResult:
             "missing_dimensions": missing_dims,
             "quantity_m3": float(eng) if eng is not None else None,
             "duration_d": float(dur) if dur is not None else None,
-            "construction_condition": cond.strip() if isinstance(cond, str) else None,
+            "construction_condition": cond_clean or None,
         })
 
     ranked = sorted(
@@ -734,8 +850,9 @@ def pit_integration_index(params: dict) -> CalcResult:
     from .base import CheckItem as _CI
     construction_check = _CI(
         "正式施工图输出（示意边界）",
-        0.0 if is_construction else 1.0, 1.0, "-", 999.0 if is_construction else 0.0,
+        0.0 if is_construction else 1.0, 1.0, "-", 0.0 if is_construction else 1.0,
         not is_construction,
+        ("is_construction_drawing=True 固定 fail-closed（禁止以999利用率表示）" if is_construction else ""),
     )
     checks = [
         construction_check,

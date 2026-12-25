@@ -27,8 +27,11 @@ from .base import (
     ranged,
     reject_unknown,
     req_finite,
+    req_int,
+    ratio_or_fail,
     req_str,
 )
+from .safety_standard import review_fields
 
 _E_MPa = 206000.0
 _ES_MPa = 200000.0
@@ -82,7 +85,9 @@ def _steel(sec_t_mm: float, params: dict, grade_name: str = "steel_grade", defau
     if not isinstance(grade, str) or grade.strip() not in _FY_YIELD:
         raise _err("param_out_of_range", f"{grade_name} 须为 {sorted(_FY_YIELD)} 之一", grade_name)
     grade = grade.strip()
-    t = sec_t_mm if sec_t_mm and math.isfinite(sec_t_mm) and sec_t_mm > 0 else 16.0
+    if isinstance(sec_t_mm, bool) or not isinstance(sec_t_mm, (int, float)) or not math.isfinite(float(sec_t_mm)) or float(sec_t_mm) <= 0:
+        raise _err("section_not_found", f"截面板厚 tw_mm 缺失/非正/非有限，禁止默认按 16mm 分组: {sec_t_mm!r}", grade_name)
+    t = float(sec_t_mm)
     try:
         info = get_steel_grade(grade, t)
     except (KeyError, ValueError) as exc:
@@ -90,14 +95,30 @@ def _steel(sec_t_mm: float, params: dict, grade_name: str = "steel_grade", defau
     return grade, float(info["f_MPa"]), _FY_YIELD[grade]
 
 
+def _sec_num(sec: dict, key: str, spec: str) -> float:
+    v = sec.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or float(v) <= 0:
+        raise _err("section_not_found", f"截面 {spec} 属性 {key} 缺失/非正/非有限: {v!r}", "section_spec")
+    return float(v)
+
+
+def _sec_tw(sec: dict, spec: str) -> float:
+    return _sec_num(sec, "tw_mm", spec)
+
+
 def _concrete(params: dict, default: str = "C30") -> dict:
     name = params.get("concrete_grade", default)
     if not isinstance(name, str) or not name.strip():
         raise _err("missing_param", "concrete_grade 必须为非空字符串", "concrete_grade")
     try:
-        return get_concrete_grade(name.strip())
+        rec = get_concrete_grade(name.strip())
     except (KeyError, ValueError) as exc:
         raise _err("concrete_grade_not_found", f"混凝土等级查无此项: {name}", "concrete_grade") from exc
+    for key in ("fc_MPa", "ft_MPa"):
+        v = rec.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or float(v) <= 0:
+            raise _err("concrete_grade_not_found", f"混凝土等级 {name} 的 {key} 缺失/非正/非有限", "concrete_grade")
+    return rec
 
 
 def _rebar_fy(params: dict, name: str = "rebar_grade", default: str = "HRB400") -> float:
@@ -121,12 +142,14 @@ def _rc_capacity(b_mm: float, h_mm: float, cover_mm: float, fc: float, ft: float
     Mcap 按实际配筋力平衡：x=fy*As/(α1*fc*b)，M=fy*As*(h0-x/2)；
     超筋（x>ξb*h0）时承载力按 ξb 封顶并置 over_reinforced=True。
     """
+    if b_mm <= 0 or h_mm <= 0 or fc <= 0 or ft < 0 or fy <= 0 or As_mm2 <= 0:
+        raise _err("param_out_of_range", "截面/材料参数必须为正有限数（b/h/fc/fy/As>0, ft>=0）", "provided_As_mm2")
     alpha1, beta1 = _alpha_beta1(fc)
     h0 = h_mm - cover_mm
     if h0 <= 0:
         raise _err("param_out_of_range", "cover_mm 须小于截面高度 height_mm", "cover_mm")
     xi_b = beta1 / (1.0 + fy / (_ES_MPa * 0.0033))
-    x = fy * As_mm2 / (alpha1 * fc * b_mm) if fc > 0 and b_mm > 0 else 0.0
+    x = fy * As_mm2 / (alpha1 * fc * b_mm)
     over = x > xi_b * h0
     if over:
         mcap = alpha1 * fc * b_mm * h0 * h0 * xi_b * (1.0 - 0.5 * xi_b) / 1e6
@@ -134,9 +157,9 @@ def _rc_capacity(b_mm: float, h_mm: float, cover_mm: float, fc: float, ft: float
     else:
         mcap = fy * As_mm2 * (h0 - x / 2.0) / 1e6
         lever = h0 - x / 2.0
-    # 力平衡自检：平衡弯矩 fy*As*lever 与承载力互校（防公式笔误）
-    if not over and abs(mcap - fy * As_mm2 * lever / 1e6) > 1e-6 * max(1.0, abs(mcap)):
-        raise _err("non_finite_result", "受弯承载力力平衡自检失败", "provided_As_mm2")
+    for nm, vv in (("x", x), ("xi_b", xi_b), ("lever", lever), ("Mcap", mcap)):
+        if not math.isfinite(float(vv)) or float(vv) <= 0:
+            raise _err("non_finite_result", f"受弯承载力中间量 {nm}={vv!r} 非正/非有限（fail-closed）", "provided_As_mm2")
     rho_min = max(0.002, 0.45 * ft / fy)
     return {
         "h0_mm": h0, "x_mm": x, "xi_b": xi_b, "over_reinforced": over,
@@ -214,8 +237,11 @@ def section_capacity(params: dict) -> CalcResult:
         "support_type", "steel_grade", "plate_thickness_mm", "section_modulus_cm3_per_m",
         "allowable_stress_MPa", "section_spec", "design_moment_kNm_m", "design_moment_kNm",
         "pile_spacing_m", "width_mm", "height_mm", "cover_mm", "concrete_grade",
-        "provided_As_mm2", "rebar_grade",
+        "provided_As_mm2", "rebar_grade", "standard_mode",
     })
+    standard_mode = params.get("standard_mode", False)
+    if not isinstance(standard_mode, bool):
+        raise _err("invalid_param", "standard_mode 必须为 bool", "standard_mode")
     stype = _enum(params, "support_type",
                   {"sheet_pile_per_m", "steel_section", "rc_pile", "smw_wall", "diaphragm_wall"})
     checks: list = []
@@ -247,8 +273,8 @@ def section_capacity(params: dict) -> CalcResult:
     elif stype == "steel_section":
         spec = req_str(params, "section_spec")
         sec = _section(spec)
-        grade, f, fy = _steel(float(sec.get("tw_mm") or 16.0), params)
-        W = float(sec["Wx_cm3"])
+        grade, f, fy = _steel(_sec_tw(sec, spec), params)
+        W = _sec_num(sec, "Wx_cm3", spec)
         M = positive(params, "design_moment_kNm")
         Mcap = W * f / 1000.0
         sigma = M * 1000.0 / W
@@ -263,9 +289,9 @@ def section_capacity(params: dict) -> CalcResult:
     elif stype == "smw_wall":
         spec = req_str(params, "section_spec")
         sec = _section(spec)
-        grade, f, fy = _steel(float(sec.get("tw_mm") or 16.0), params)
+        grade, f, fy = _steel(_sec_tw(sec, spec), params)
         s = _ranged(params, "pile_spacing_m", 0.05, 5.0)
-        W = float(sec["Wx_cm3"])
+        W = _sec_num(sec, "Wx_cm3", spec)
         Wpm = W / s
         M = positive(params, "design_moment_kNm_m")
         Mcap = Wpm * f / 1000.0
@@ -293,7 +319,7 @@ def section_capacity(params: dict) -> CalcResult:
         if stype == "rc_pile":
             M = positive(params, "design_moment_kNm")
             s = _ranged(params, "pile_spacing_m", 0.05, 5.0) if "pile_spacing_m" in params else None
-            util = M / cap["Mcap_kNm"] if cap["Mcap_kNm"] > 0 else 999.0
+            util = ratio_or_fail(M, cap["Mcap_kNm"], "桩截面受弯承载力 Mcap")
             results = {"b_mm": b, "h_mm": h, "h0_mm": cap["h0_mm"], "fc_MPa": fc, "fy_MPa": fy,
                        "As_provided_mm2": As, "As_min_mm2": cap["As_min_mm2"],
                        "x_mm": cap["x_mm"], "xi_b": cap["xi_b"],
@@ -308,17 +334,20 @@ def section_capacity(params: dict) -> CalcResult:
                 check_le("相对受压区高度比 xi/xi_b", cap["x_mm"] / (cap["xi_b"] * cap["h0_mm"]), 1.0, "-"),
             ]
             assumptions = [
-                f"灌注排桩（单桩口径）：b={b:g}mm h={h:g}mm h0={cap['h0_mm']:g}mm，{conc.get('grade')} fc={fc:g}MPa，fy={fy:g}MPa，As={As:g}mm2；"
-                f"Mcap=fy*As*(h0-x/2)={cap['Mcap_kNm']:.3f} kN·m/桩（α1={cap['alpha1']:g}，ξb={cap['xi_b']:.4f}）。",
+                f"灌注排桩（单桩口径）：b={b:g}mm h={h:g}mm h0={cap['h0_mm']:g}mm，{conc.get('grade')} fc={fc:g}MPa，fy={fy:g}MPa，As={As:g}mm2；" +
+                (f"超筋：Mcap 按 ξb 封顶={cap['Mcap_kNm']:.3f} kN·m/桩（α1={cap['alpha1']:g}，ξb={cap['xi_b']:.4f}，x={cap['x_mm']:.2f}mm>ξb·h0）。"
+                 if cap["over_reinforced"] else
+                 f"Mcap=fy*As*(h0-x/2)={cap['Mcap_kNm']:.3f} kN·m/桩（α1={cap['alpha1']:g}，ξb={cap['xi_b']:.4f}）。"),
                 "桩距折算仅在给出 pile_spacing_m 时列示（每延米承载力=单桩/桩距），不得反向混乘；桩身抗剪、裂缝与接头（桩顶冠梁）须另行复核。",
             ]
         else:
             Mpm = positive(params, "design_moment_kNm_m")
             seg_m = b / 1000.0
             Mseg = Mpm * seg_m
-            util = Mseg / cap["Mcap_kNm"] if cap["Mcap_kNm"] > 0 else 999.0
+            util = ratio_or_fail(Mseg, cap["Mcap_kNm"], "地连墙槽段受弯承载力 Mcap")
             results = {"b_mm": b, "h_mm": h, "h0_mm": cap["h0_mm"], "fc_MPa": fc, "fy_MPa": fy,
                        "As_provided_mm2": As, "As_min_mm2": cap["As_min_mm2"],
+                       "x_mm": cap["x_mm"], "xi_b": cap["xi_b"],
                        "Mcap_kNm_per_segment": cap["Mcap_kNm"],
                        "design_moment_kNm_per_m": Mpm, "design_moment_kNm_per_segment": Mseg,
                        "over_reinforced": bool(cap["over_reinforced"])}
@@ -341,8 +370,39 @@ def section_capacity(params: dict) -> CalcResult:
         "rc_pile": "灌注排桩截面受弯校核", "smw_wall": "SMW 型钢水泥土墙截面校核",
         "diaphragm_wall": "地下连续墙槽段截面校核",
     }
+    pending_sc: list[str] = []
+    if stype in ("rc_pile", "diaphragm_wall"):
+        if standard_mode:
+            # GB 55003-2021 7.2.4/7.2.5 强制构造要求：不得用缺省 C30/50mm 静默通过
+            if "concrete_grade" not in params or not isinstance(params.get("concrete_grade"), str) or not params["concrete_grade"].strip():
+                raise _err("missing_param", "standard_mode=True 时 concrete_grade 必须显式给出", "concrete_grade")
+            if "cover_mm" not in params or params.get("cover_mm") is None:
+                raise _err("missing_param", "standard_mode=True 时 cover_mm 必须显式给出", "cover_mm")
+            grade_name = params.get("concrete_grade").strip().upper()
+            rank = {"C15": 15, "C20": 20, "C25": 25, "C30": 30, "C35": 35, "C40": 40,
+                    "C45": 45, "C50": 50, "C55": 55, "C60": 60}.get(grade_name, 0)
+            if rank == 0:
+                raise _err("concrete_grade_not_found", f"concrete_grade 无法识别强度等级: {grade_name!r}", "concrete_grade")
+            if stype == "rc_pile":
+                min_rank, min_cover = 25, 35.0
+            else:
+                min_rank, min_cover = 30, 70.0
+            cover_val = float(params["cover_mm"])
+            checks += [
+                check_ge("混凝土强度等级(GB55003 7.2.4/7.2.5)", float(rank), float(min_rank), "C"),
+                check_ge("纵向受力钢筋保护层(GB55003 7.2.4/7.2.5)", cover_val, min_cover, "mm"),
+            ]
+            results["gb55003_min_grade_rank"] = min_rank
+            results["gb55003_min_cover_mm"] = min_cover
+        else:
+            pending_sc.append("gb55003_concrete_grade_cover_checks_not_enabled")
+    else:
+        if standard_mode:
+            pending_sc.append("steel_section_stability_not_checked")
+    results.update(review_fields(standard_mode, pending_sc + ["professional_review_required"]))
     return CalcResult(f"safety.pit_support_section_capacity", "safety", titles[stype], refs,
-                      assumptions, dict(params), results, checks)
+                      assumptions + (["standard_mode=True：附加 GB 55003-2021 7.2.4/7.2.5 混凝土强度等级与保护层强制检查。"] if standard_mode and stype in ("rc_pile", "diaphragm_wall") else []),
+                      dict(params), results, checks)
 
 
 # ------------------------------------------------------------------ 2 嵌固
@@ -350,7 +410,7 @@ def embedment(params: dict) -> CalcResult:
     reject_unknown(params, {
         "excavation_depth_m", "embed_depth_m", "soil_layers", "water_mode",
         "groundwater_depth_m", "pit_water_mode", "surcharge_kPa", "system_type",
-        "required_overturn",
+        "required_overturn", "safety_level",
     })
     H = positive(params, "excavation_depth_m")
     D = positive(params, "embed_depth_m")
@@ -373,9 +433,11 @@ def embedment(params: dict) -> CalcResult:
     system_type = params.get("system_type", "cantilever")
     if not isinstance(system_type, str) or system_type not in ("cantilever", "anchored", "strutted"):
         raise _err("param_out_of_range", "system_type 须为 cantilever/anchored/strutted", "system_type")
-    Kreq_input = _opt_positive(params, "required_overturn", 1.20)
-    # 防放水封底：有效限值取 max(输入, 筛查下限 1.20)，输入更小值不得降低下限（条文待核，见手册）
-    Kreq = max(Kreq_input, 1.20)
+    safety_level = req_int(params, "safety_level", 1, 3) if ("safety_level" in params and params["safety_level"] is not None) else 2
+    Kreq_level = {1: 1.25, 2: 1.20, 3: 1.15}[safety_level]
+    Kreq_input = _opt_positive(params, "required_overturn", Kreq_level)
+    # JGJ 120-2012 4.2.1/4.2.2：安全等级 1/2/3 的 Ke 下限 1.25/1.20/1.15；输入只能上调
+    Kreq = max(Kreq_input, Kreq_level)
 
     need = {"thickness_m", "unit_weight_kN_m3"}
     if water_mode == "undrained_total":
@@ -448,7 +510,7 @@ def embedment(params: dict) -> CalcResult:
         phi = lay["friction_deg"]
         c = lay["cohesion_kPa"]
         Ka = math.tan(math.radians(45.0 - phi / 2.0)) ** 2
-        Kp = 1.0 / Ka if Ka > 0 else 999.0
+        Kp = ratio_or_fail(1.0, Ka, "被动土压系数 Kp（Ka）")
         eff = Kp * sig_front + 2.0 * c * math.sqrt(Kp)
         return eff, eff
 
@@ -488,7 +550,7 @@ def embedment(params: dict) -> CalcResult:
                 zbarp = (z1 + z2) / 2.0
             Ep += seg_ep
             Mp += seg_ep * ((H + D) - zbarp)
-    Kov = Mp / Mov if Mov > 0 else 999.0
+    Kov = ratio_or_fail(Mp, Mov, "悬臂嵌固倾覆力矩 Mov")
 
     checks = [check_ge("抗倾覆安全系数(绕桩底支点)", Kov, Kreq, "-")]
     if system_type == "cantilever":
@@ -496,8 +558,12 @@ def embedment(params: dict) -> CalcResult:
     results = {
         "Ea_kN_m": Ea, "Ep_kN_m": Ep, "Mov_kNm_m": Mov, "Mp_kNm_m": Mp, "Kov": Kov,
         "pa_at_pit_bottom_kPa": pa_pit, "embed_ratio_D_over_H": D / H,
-        "total_layer_thickness_m": total,
+        "total_layer_thickness_m": total, "safety_level": safety_level,
+        "Kreq_by_level": Kreq_level,
     }
+    pending_emb = ["elastic_foundation_beam_not_modeled", "professional_review_required"]
+    if system_type != "cantilever":
+        pending_emb.append(f"{system_type}_system_uses_single_stage_4_2_2_equivalent_pending")
     if water_mode != "undrained_total":
         results["pa_eff_at_pit_bottom_kPa"] = pa_eff_pit
         results["u_at_pit_bottom_kPa"] = u_pit
@@ -517,6 +583,8 @@ def embedment(params: dict) -> CalcResult:
         + ("cantilever 体系另设 D/H≥0.8 构造筛查。" if system_type == "cantilever" else f"{system_type} 体系不设 D/H≥0.8（锚固/支撑另行校核）。"),
         "主动土压沿全桩长积分、被动土压仅计坑底以下嵌固段；弹性地基梁内力与桩身变形须专项分析，本项不求解。",
     ]
+    results.update(review_fields(False, []))
+    results["review_notes"] = pending_emb
     return CalcResult("safety.pit_support_embedment", "safety", "围护结构嵌固深度与抗倾覆校核",
                       ["JGJ 120-2012"], assumptions, dict(params), results, checks)
 
@@ -545,10 +613,12 @@ def anchor(params: dict) -> CalcResult:
     cap_t = positive(params, "anchor_tensile_capacity_kN")
     Nh = e * sh * sv
     theta = math.radians(inc)
-    T = Nh / math.cos(theta) if math.cos(theta) > 0 else 999.0
+    T = ratio_or_fail(Nh, math.cos(theta), "锚索水平分力 Nh/cosθ")
     checks = [
         check_le("锚索轴力(kN)", T, cap_t, "kN"),
         check_le("自由段/滑裂面位置比 slip/Lfree", slip / Lfree, 1.0, "-"),
+        check_ge("锚杆自由段长度(GB55003 7.2.8 ≥5.0m)", Lfree, 5.0, "m"),
+        check_ge("锚固段穿滑面进入稳定土层(GB55003 7.2.8 ≥1.5m)", Lfree + Lbond - slip, 1.5, "m"),
     ]
     results = {"Nh_kN_per_anchor": Nh, "T_design_kN": T,
                "bonded_length_beyond_slip_m": Lfree + Lbond - slip,
@@ -574,8 +644,10 @@ def anchor(params: dict) -> CalcResult:
     else:
         notes.append("未给 lock_off_force_kN：锁定力/预应力损失待核，不得以本项轴力冒充锁定力设计。")
         results.setdefault("pending_items", []).append("lock_off_force")
+    results.update(review_fields(False, []))
+    results["review_notes"] = ["professional_review_required", "gb55003_free_length_bond_checked"]
     return CalcResult("safety.pit_support_anchor", "safety", "桩锚体系锚索轴力与自由段校核",
-                      _REFS_STEEL, notes, dict(params), results, checks)
+                      _REFS_STEEL + ["GB 55003-2021"], notes, dict(params), results, checks)
 
 
 # ------------------------------------------------------------------ 4 钢支撑
@@ -590,7 +662,7 @@ def steel_strut(params: dict) -> CalcResult:
     sv = _ranged(params, "vertical_spacing_m", 0.05, 20.0)
     spec = req_str(params, "section_spec")
     sec = _section(spec)
-    grade, f, fy = _steel(float(sec.get("tw_mm") or 16.0), params)
+    grade, f, fy = _steel(_sec_tw(sec, spec), params)
     L = positive(params, "strut_length_m")
     L0 = positive(params, "lateral_support_spacing_m")
     A_mm2 = float(sec["A_cm2"]) * 100.0
@@ -679,8 +751,8 @@ def brace_rc(params: dict) -> CalcResult:
     lam = s_sup * 1000.0 / i_mm
     results = {"A_mm2": A_mm2, "fc_MPa": fc, "Ncap_squash_kN": Ncap_squash,
                "Mcap_flex_kNm": Mcap_flex, "lambda": lam, "i_mm": i_mm,
-               "util_axial": N / Ncap_squash if Ncap_squash > 0 else 999.0,
-               "util_flexure": M / Mcap_flex if Mcap_flex > 0 else 999.0,
+               "util_axial": ratio_or_fail(N, Ncap_squash, "混凝土支撑轴压上限"),
+               "util_flexure": ratio_or_fail(M, Mcap_flex, "混凝土支撑纯弯上限"),
                "pending_items": ["pm_interaction_curve"]}
     checks = [
         check_le("轴压上限(A*fc,kN)", N, Ncap_squash, "kN"),
@@ -710,7 +782,7 @@ def corner_brace(params: dict) -> CalcResult:
         vert = _ranged(params, "vertical_inclination_deg", 0.0, 60.0)
     spec = req_str(params, "section_spec")
     sec = _section(spec)
-    grade, f, fy = _steel(float(sec.get("tw_mm") or 16.0), params)
+    grade, f, fy = _steel(_sec_tw(sec, spec), params)
     Lin = positive(params, "in_plane_length_m")
     Lout = positive(params, "out_of_plane_length_m")
     A_mm2 = float(sec["A_cm2"]) * 100.0
@@ -718,7 +790,7 @@ def corner_brace(params: dict) -> CalcResult:
     iy_mm = float(sec["iy_cm"]) * 10.0
     cos_p = math.cos(math.radians(plan))
     cos_v = math.cos(math.radians(vert))
-    N = Fcomp / (cos_p * cos_v) if cos_p > 0 and cos_v > 0 else 999.0
+    N = ratio_or_fail(Fcomp, cos_p * cos_v, "斜撑轴力 N（cos水平·cos竖向）")
     lam_in = Lin * 1000.0 / ix_mm
     lam_out = Lout * 1000.0 / iy_mm
     phi_in = phi_stability(lam_in, fy)
@@ -947,8 +1019,8 @@ def strut_assembly(params: dict) -> CalcResult:
     if stype == "steel_waler":
         spec = req_str(params, "section_spec")
         sec = _section(spec)
-        grade, f, fy = _steel(float(sec.get("tw_mm") or 16.0), params)
-        W = float(sec["Wx_cm3"])
+        grade, f, fy = _steel(_sec_tw(sec, spec), params)
+        W = _sec_num(sec, "Wx_cm3", spec)
         Mcap = W * f / 1000.0
         Aw = float(sec["h_mm"]) * float(sec["tw_mm"])
         fv = f * 0.577

@@ -96,9 +96,15 @@ def test_typst_numeric_cell_injection_and_multiline_title():
     assert title_line.count("==") == 1
 
 
-def test_fmt_nonfinite_raises():
+def test_fmt_nonfinite_renders_explicit_failure_not_crash():
     r = run_calculation("structural.steel_member", PARAMS)
     d = r.to_dict()
     d["checks"][0]["actual"] = float("inf")
-    with pytest.raises(ValueError):
-        render_calc_typst(d)
+    typ = render_calc_typst(d)
+    md = render_calc_markdown(d)
+    assert "∞（非有限/失效，待核）" in typ
+    assert "∞（非有限/失效，待核）" in md
+    r2 = run_calculation("structural.steel_member", PARAMS)
+    d2 = r2.to_dict()
+    d2["checks"][0]["actual"] = float("nan")
+    assert "NaN（非有限/失效，待核）" in render_calc_markdown(d2)

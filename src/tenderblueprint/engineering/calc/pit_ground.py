@@ -23,8 +23,11 @@ from .base import (
     ranged,
     reject_unknown,
     req_finite,
+    req_int,
     req_str,
+    ratio_or_fail,
 )
+from .safety_standard import review_fields
 
 GAMMA_W = 9.81
 
@@ -90,7 +93,7 @@ def _ka(phi_deg):
 
 def _kp(phi_deg):
     ka = _ka(phi_deg)
-    return 1.0 / ka if ka > 0 else 999.0
+    return ratio_or_fail(1.0, ka, "被动土压系数 Kp（Ka）")
 
 
 @dataclass
@@ -729,6 +732,7 @@ def slope_planar(params: dict) -> CalcResult:
          "W_kN_m": Wb, "U_kN_m": Ub, "slip_len_m": Lb,
          "search_domain": ("given" if given is not None else "25-80deg")},
         checks,
+        ["P1-005-S02：平面滑面工况与地下水折减门控未经专业复核（gwf 干坡静默忽略/全水下反转），保留原公式并未验证阻断。"],
     )
 
 
@@ -779,6 +783,7 @@ def slope_foldline(params: dict) -> CalcResult:
         {"Fs": Fs, "slice_count": float(len(slices)), "Kreq": kreq,
          "resisting_kN_m": num, "driving_kN_m": den},
         checks,
+        ["P1-005-S02：折线条分 abs(sin_beta) 将抗滑段计入下滑、c/phi 取半深且坡面/超载离散未按规范复核，保留原公式并未验证阻断。"],
     )
 
 
@@ -903,6 +908,7 @@ def slope_circular(params: dict) -> CalcResult:
         {"Fs": best, "critical_cx_m": cx, "critical_cy_m": cy, "critical_R_m": R,
          "slice_count": float(ns), "arcs_tried_valid": float(found), "Kreq": kreq},
         checks,
+        ["P1-005-S02：圆弧条分 abs(sin_beta)/半深取 c/phi/固定顶高与固定 b 宽未经专业复核，保留原公式并未验证阻断。"],
     )
 
 
@@ -912,6 +918,7 @@ def pit_heave(params: dict) -> CalcResult:
         "excavation_depth_m", "embed_depth_m", "gamma_bearing_kN_m3",
         "cohesion_bearing_kPa", "friction_bearing_deg", "surcharge_kPa",
         "required_safety", "layers", "water_depth_m", "water_soil_mode",
+        "safety_level",
     })
     H = _get_pos(params, "excavation_depth_m")
     D = _get_pos(params, "embed_depth_m")
@@ -942,17 +949,25 @@ def pit_heave(params: dict) -> CalcResult:
     # 分母：坑底处总应力（坑外超载+覆土）——以 γ 均值口径由上部覆土近似：此处须上部参数，
     # 缺省以持力层 γ 估覆土并在假设声明（正式设计须分层 σv 计算）
     denominator = q + gamma_b * H
-    Kb = numerator / denominator if denominator > 0 else float("inf")
-    checks = [check_ge("坑底抗隆起安全系数", Kb, kreq, "-"),
+    Kb = ratio_or_fail(numerator, denominator, "坑底隆起分母(q+γH)")
+    safety_level = req_int(params, "safety_level", 1, 3) if ("safety_level" in params and params["safety_level"] is not None) else 2
+    Kreq_jgj = {1: 1.8, 2: 1.6, 3: 1.4}[safety_level]
+    denominator_jgj = q + gamma_b * (H + D)
+    Kb_jgj = ratio_or_fail(numerator, denominator_jgj, "坑底抗隆起分母(q+γ(H+D))")
+    checks = [check_ge("坑底抗隆起安全系数(legacy)", Kb, kreq, "-"),
+              check_ge("坑底抗隆起(JGJ120 4.2.4 含嵌固段D)", Kb_jgj, Kreq_jgj, "-"),
               check_ge("嵌固深度比 D/H", D / H, 0.30, "-")]
+    results_h = {"Kb": Kb, "Kb_jgj120": Kb_jgj, "Kreq": kreq, "Kreq_jgj120": Kreq_jgj,
+                 "safety_level": safety_level, "Nq": Nq, "Nc": Nc, "Kp": Kp}
+    results_h.update(review_fields(False, ["upper_layer_weighted_gamma_pending", "layered_sigma_v_pending"]))
     return CalcResult(
         "safety.pit_ground_pit_heave", "safety", "坑底隆起（极限承载）验算",
         ["JGJ 120-2012"],
-        [f"Prandtl 坑底极限承载筛查：Nq={Nq:.4f}、Nc={Nc:.4f}（φ={phi_b:g}°，Kp={Kp:.4f}）；"
-         "分母覆土应力以持力层重度估算上部 σv（缺分层 σv 入参时的口径，须在正式设计以分层 σv 复核）；"
-         "嵌固比 D/H≥0.30 为构造筛查下限非规范条文值，条文号待核。"],
+        [f"Prandtl 坑底极限承载：Nq={Nq:.4f}、Nc={Nc:.4f}（φ={phi_b:g}°，Kp={Kp:.4f}）；"
+         f"legacy Kb 分母 q+γH={denominator:.3f}kPa；JGJ 120-2012 4.2.4 Kb={Kb_jgj:.4f}（分母含嵌固段 D：q+γ(H+D)={denominator_jgj:.3f}kPa），"
+         f"安全等级 {safety_level} 限值 {Kreq_jgj:g}；上下层重度未分层，正式设计须分层 σv 复核；D/H≥0.30 为构造筛查，非规范条文。"],
         dict(params),
-        {"Kb": Kb, "Nq": Nq, "Nc": Nc, "Kp": Kp, "Kreq": kreq},
+        results_h,
         checks,
     )
 
@@ -972,7 +987,7 @@ def gravity_stability(params: dict) -> CalcResult:
     gamma_w_wall = _get_opt_pos(params, "wall_unit_weight_kN_m3", 20.0)
     mu = _get_opt_pos(params, "base_friction", 0.5)
     c_base = _get_opt_nonneg(params, "base_cohesion_kPa", 0.0)
-    fak = _get_pos(params, "foundation_capacity_kPa") if "foundation_capacity_kPa" in params else None
+    fak = _get_pos(params, "foundation_capacity_kPa") if params.get("foundation_capacity_kPa") is not None else None
     toe = _get_opt_nonneg(params, "toe_embed_depth_m", 0.0)
     krev = _get_capped_req(params, "required_overturn", 1.30)
     kslide = _get_capped_req(params, "required_sliding", 1.20)
@@ -1009,29 +1024,35 @@ def gravity_stability(params: dict) -> CalcResult:
     tri_cx = (0.0 + (b_bot - b_top) + (b_bot - b_top)) / 3.0
     x_centroid = (area_rect * (b_bot - b_top / 2.0) + area_tri * tri_cx) / (area_rect + area_tri)
     M_res = W * x_centroid + (Ep * toe / 3.0 if toe > 0 else 0.0)
-    Kov = M_res / M_over if M_over > 0 else float("inf")
+    Kov = ratio_or_fail(M_res, M_over, "重力墙倾覆力矩 M_over")
     Eh = Ea
     # 基底黏聚计入开关：基底黏聚是否计入按条文入参 include_base_cohesion（缺省 False 保守）；c·B 贡献单列
     include_c = params.get("include_base_cohesion")
     if include_c is not None and not isinstance(include_c, bool):
         raise EngineeringCalcError("invalid_param", "include_base_cohesion 须为布尔值", {"param": "include_base_cohesion"})
     c_term = c_base * b_bot if include_c is True else 0.0
-    Ks_slide = (W * mu + c_term + Ep) / Eh if Eh > 0 else float("inf")
+    Ks_slide = ratio_or_fail(W * mu + c_term + Ep, Eh, "重力墙主动土压力 Eh")
     # 合力偏心与基底压应力（统一约定，见假设）：
     # x_R = 合力距墙趾距离 = (M_res−M_over)/W（顺时针正，M_res 为抗倾覆力矩）；
     # e_signed = x_R − B/2（正值朝墙背、负值朝墙趾，与旧模块 +e 朝趾符号体系相反，
     # 故结果输出 e_m=|e_signed| 为偏距幅值，另以 to_toe_m 输出距趾距与 pmax_side 标识，
     # 避免符号体系冲突；pmax 为距趾最近侧（趾侧）基底最大压应力）。
-    x_R = (M_res - M_over) / W if W > 0 else b_bot / 2.0
+    if W <= 0 or not math.isfinite(W):
+        raise EngineeringCalcError("non_positive_denominator", "墙身自重 W 非正/非有限（fail-closed）", {"param": "wall_top_width_m"})
+    x_R = (M_res - M_over) / W
     e_signed = x_R - b_bot / 2.0
     e = abs(e_signed)
+    if e >= b_bot / 2.0 - 1e-15:
+        raise EngineeringCalcError("eccentricity_out_of_contact", f"合力偏心 {e:g}m ≥ B/2={b_bot/2:g}m，基底全脱开/倾覆，模型失效（禁止返回负 pmax 假通过）", {"param": "wall_bottom_width_m"})
     p_mean = W / b_bot
     if e <= b_bot / 6.0:
         pmax = p_mean * (1.0 + 6.0 * e / b_bot)
         pmin = p_mean * (1.0 - 6.0 * e / b_bot)
     else:
         denom = (b_bot / 2.0 - e)
-        pmax = 2.0 * p_mean * b_bot / (3.0 * denom) if denom > 1e-9 else float("inf")
+        if denom <= 0:
+            raise EngineeringCalcError("eccentricity_out_of_contact", "基底受压区宽度非正（fail-closed）", {"param": "wall_bottom_width_m"})
+        pmax = ratio_or_fail(2.0 * p_mean * b_bot, 3.0 * denom, "基底受压区宽度 denom")
         pmin = 0.0
     if not math.isfinite(pmax):
         raise EngineeringCalcError("non_finite_result", "基底压应力非有限（合力偏心超出基底半宽）")
@@ -1045,7 +1066,7 @@ def gravity_stability(params: dict) -> CalcResult:
         "safety.pit_ground_gravity_stability", "safety", "重力式挡墙抗倾覆抗滑移验算",
         ["JGJ 120-2012", "GB 50330-2013"],
         [f"墙后分层{mode}土压积分（墙高 {H:g}m，超载 q={q:g}kPa），墙身梯形自重（形心 centroid_from_toe_m={x_centroid:g}m 自墙趾计），抗滑含基底摩擦 μ={mu:g}，基底黏聚 include_base_cohesion={include_c}（缺省不计，c_term={c_term:g}kN/m）；"
-         f"偏心口径：e_m 为合力偏距幅值（自基底形心 B/2={b_bot/2.0:g}m），e_signed_m={e_signed:g}（正朝墙背、负朝墙趾），距趾距 to_toe_m={x_R:g}m；pmax 为趾侧最大基底压应力，脱开时 pmin=0；"
+         f"偏心口径：e_m 为合力偏距幅值（自基底形心 B/2={b_bot/2.0:g}m），e_signed_m={e_signed:g}（正朝墙背、负朝墙趾），距趾距 to_toe_m={x_R:g}m；pmax 为{'趾侧' if e_signed <= 0 else '跟侧(墙背侧)'}最大基底压应力，脱开时 pmin=0；"
          "趾部被动抗力仅 toe_embed_depth_m>0 时计入（缺省 0）；条文号待核，正式设计须分层复核。"],
         dict(params),
         {"Ea_kN_m": Ea, "Ea_earth_kN_m": Ea_e, "Ea_water_kN_m": Ea_w,
@@ -1108,13 +1129,18 @@ def cement_soil_wall(params: dict) -> CalcResult:
         "未给 required_width_ratio/min_width_ratio 宽度比判据时仅输出宽高比数值、宽度比校核标待核，不以经验宽深比冒充通过；"
         "墙身强度以入参水泥土强度比值筛查；条文号待核。重力式挡土墙与既有 safety.gravity_retaining 分工：本项为水泥土搅拌墙宽度/强度筛查，后者为砌体/混凝土重力墙一般校核。",
     ]
+    results_cw = {"B_over_H": b_ratio, "sigma_wall_MPa": sigma_wall_MPa, "fcs_MPa": fcs,
+                  "width_ratio_pending": ratio_pending, "Ea_kN_m": Ea,
+                  "unimplemented_stability_checks": ["sliding_6_1_1", "overturning_6_1_2",
+                                                      "overall_circular_6_1_3", "pit_heave_6_1_4",
+                                                      "section_stress_6_1_5"]}
+    results_cw.update(review_fields(False, ["cement_soil_wall_full_stability_not_implemented"]))
     return CalcResult(
         "safety.pit_ground_cement_soil_wall", "safety", "水泥土墙宽度与强度筛查",
         ["JGJ 120-2012"],
-        assumptions,
+        assumptions + ["本项仅做宽高比与墙身压应力筛查；JGJ 120-2012 6.1.1–6.1.5 抗滑、抗倾覆、圆弧稳定、坑底隆起与正截面应力尚未实现，不得据 passed 判定水泥土墙整体合格。"],
         dict(params),
-        {"B_over_H": b_ratio, "sigma_wall_MPa": sigma_wall_MPa, "fcs_MPa": fcs,
-         "width_ratio_pending": ratio_pending, "Ea_kN_m": Ea},
+        results_cw,
         checks,
     )
 
@@ -1175,8 +1201,8 @@ def soil_nail_composite(params: dict) -> CalcResult:
     T_bar = A_bar * fbar / 1000.0
     R_nail = min(Tu_used, T_bar)
     checks = [
-        check_le("单根土钉轴力与承载比", T_design / R_nail if R_nail > 0 else 999.0, 1.0, "-"),
-        check_ge("抗拔安全系数", Tu_used / T_design if T_design > 0 else 999.0, kreq, "-"),
+        check_le("单根土钉轴力与承载比", ratio_or_fail(T_design, R_nail, "土钉承载力 R_nail"), 1.0, "-"),
+        check_ge("抗拔安全系数", ratio_or_fail(Tu_used, T_design, "土钉轴力设计值 T_design"), kreq, "-"),
     ]
     extra = {}
     if system == "composite_nail":
@@ -1225,9 +1251,9 @@ def rock_anchor_shotcrete(params: dict) -> CalcResult:
     Tu = math.pi * (d / 1000.0) * Lb * tau_r * km
     # 喷面承压筛查：锚头承压面积近似 π(d+100mm)²/4，σ = T/A 与 shotcrete 强度比对
     A_plate_m2 = math.pi * ((d + 100.0) / 1000.0) ** 2 / 4.0
-    sigma_plate_kPa = T / A_plate_m2 if A_plate_m2 > 0 else float("inf")
+    sigma_plate_kPa = ratio_or_fail(T, A_plate_m2, "锚头承压面积 A_plate")
     checks = [
-        check_ge("岩石锚固抗拔安全系数", Tu / T if T > 0 else 999.0, kreq, "-"),
+        check_ge("岩石锚固抗拔安全系数", ratio_or_fail(Tu, T, "锚杆轴力 T"), kreq, "-"),
         check_le("喷面锚头承压应力与强度比", sigma_plate_kPa / (f_shot * 1000.0), 1.0, "-"),
         check_ge("喷射混凝土厚度(mm)", t_shot, 50.0, "mm"),
     ]
@@ -1245,7 +1271,7 @@ def rock_anchor_shotcrete(params: dict) -> CalcResult:
         ["JGJ 120-2012", "GB 50330-2013"],
         assumptions,
         dict(params),
-        {"Tu_kN": Tu, "sigma_plate_kPa": sigma_plate_kPa, "K_bond": Tu / T if T > 0 else 999.0},
+        {"Tu_kN": Tu, "sigma_plate_kPa": sigma_plate_kPa, "K_bond": ratio_or_fail(Tu, T, "锚杆轴力 T")},
         checks,
     )
 
@@ -1284,8 +1310,8 @@ def prestressed_anchor(params: dict) -> CalcResult:
         "自由段+锚固段须与总长一致（滑面须在自由段内，位置校核待专项）。",
     ]
     checks = [
-        check_ge("锚固抗拔安全系数", Tu / Tdesign if Tdesign > 0 else 999.0, kreq, "-"),
-        check_le("设计拉力与承载力比", Tdesign / R_anchor if R_anchor > 0 else 999.0, 1.0, "-"),
+        check_ge("锚固抗拔安全系数", ratio_or_fail(Tu, Tdesign, "锚杆设计拉力 Tdesign"), kreq, "-"),
+        check_le("设计拉力与承载力比", ratio_or_fail(Tdesign, R_anchor, "锚杆承载力 R_anchor"), 1.0, "-"),
     ]
     lock_pending = lock is None
     lock_ratio = None
@@ -1293,18 +1319,21 @@ def prestressed_anchor(params: dict) -> CalcResult:
         lv = _finite(lock, "locking_load_kN")
         if lv <= 0:
             raise EngineeringCalcError("param_not_positive", "locking_load_kN 必须为正", {"param": "locking_load_kN"})
-        lock_ratio = lv / Tdesign if Tdesign > 0 else 999.0
+        lock_ratio = ratio_or_fail(lv, Tdesign, "锚杆设计拉力 Tdesign")
         checks.append(check_le("锁定力与设计拉力比", lock_ratio, 1.0, "-"))
     else:
         # 关键工况待核闭锁：锁定力缺失抛错（与变形接口 unverified 口径统一），不恒假冒充；须补入参重算
         raise EngineeringCalcError("missing_param", "锁定力为预应力体系关键工况，未给 locking_load_kN 标待核阻断，须补入参重算", {"param": "locking_load_kN"})
+    results_pa = {"Tu_kN": Tu, "Nu_kN": Nu, "R_anchor_kN": R_anchor,
+                  "lock_pending": lock_pending, "lock_ratio": lock_ratio,
+                  "Kreq": kreq}
+    results_pa.update(review_fields(False, ["tau_bond_table_or_test_pending", "jgjt_gt_safety_factor_1_6_1_4_vs_legacy_1_5_pending"]))
     return CalcResult(
         "safety.pit_ground_prestressed_anchor", "safety", "预应力锚杆锚索抗拔与锁定校核",
-        ["JGJ 120-2012", "GB 50340-2016"],
-        assumptions,
+        ["JGJ 120-2012", "GB 50330-2013"],
+        assumptions + [f"legacy 安全系数 {kreq:g}；JGJ 120 5.2.1 土钉/锚杆抗拔安全系数二级 1.6、三级 1.4，锚杆具体取值须按 4.7 节与抗拔试验复核（待核）。"],
         dict(params),
-        {"Tu_kN": Tu, "Nu_kN": Nu, "R_anchor_kN": R_anchor,
-         "lock_pending": lock_pending, "lock_ratio": lock_ratio},
+        results_pa,
         checks,
     )
 
@@ -1331,7 +1360,7 @@ def manual_dug_pile(params: dict) -> CalcResult:
     if gw is not None and not isinstance(gw, bool):
         raise EngineeringCalcError("invalid_param", "groundwater_present 须为布尔值", {"param": "groundwater_present"})
     A = math.pi * (d / 1000.0) ** 2 / 4.0
-    sigma = N / A / 1000.0 if A > 0 else float("inf")  # MPa（纯混凝土近似，未折减配筋）
+    sigma = ratio_or_fail(N, A * 1000.0, "桩截面积 A")  # MPa（纯混凝土近似，未折减配筋）
     checks = [check_le("截面压应力与混凝土强度比", sigma / fc, 1.0, "-")]
     Q = None
     Q_side = None
@@ -1370,7 +1399,7 @@ def manual_dug_pile(params: dict) -> CalcResult:
         A_base = math.pi * (d_base / 1000.0) ** 2 / 4.0
         Q_base = A_base * qp
         Q = Q_side + Q_base
-        checks.append(check_ge("分层侧摩端承载力安全系数", Q / N if N > 0 else 999.0, kreq, "-"))
+        checks.append(check_ge("分层侧摩端承载力安全系数", ratio_or_fail(Q, N, "桩顶轴力 N"), kreq, "-"))
     elif params.get("existing_capacity_kN") is not None:
         Nc = _finite(params["existing_capacity_kN"], "existing_capacity_kN")
         if Nc <= 0:
@@ -1381,7 +1410,7 @@ def manual_dug_pile(params: dict) -> CalcResult:
         if verified_p is not True:
             raise EngineeringCalcError("unverified_result", "existing_capacity_kN 未核实（verified≠True）不得计覆盖，标待核阻断", {"param": "verified"})
         Q = Nc
-        checks.append(check_ge("轴压承载安全系数", Nc / N if N > 0 else 999.0, kreq, "-"))
+        checks.append(check_ge("轴压承载安全系数", ratio_or_fail(Nc, N, "桩顶轴力 N"), kreq, "-"))
     else:
         capacity_pending = True
     depth_pending = thr is None
@@ -1477,7 +1506,7 @@ def deformation_interface(params: dict) -> CalcResult:
         assumptions,
         dict(params),
         {"item": item, "measured_mm": meas, "limit_mm_val": limit,
-         "ratio": meas / limit if limit > 0 else float("inf")},
+         "ratio": ratio_or_fail(meas, limit, "变形限值 limit")},
         checks,
     )
 
@@ -1493,7 +1522,7 @@ PIT_CALCS = [
     ("safety.pit_ground_cement_soil_wall", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "水泥土墙筛选验算", ["excavation_depth_m", "wall_width_m", "cement_soil_strength_MPa", "layers"], cement_soil_wall),
     ("safety.pit_ground_soil_nail_composite", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012"], "土钉与复合土钉校核", ["excavation_depth_m", "nail_length_m", "grout_diameter_mm", "bar_diameter_mm", "bar_strength_MPa", "bond_strength_kPa", "nail_axial_design_kN"], soil_nail_composite),
     ("safety.pit_ground_rock_anchor_shotcrete", "safety", ["WD-01", "GB50300-01-06"], ["JGJ 120-2012", "GB 50330-2013"], "岩石锚喷校核", ["rock_bond_strength_kPa", "anchor_diameter_mm", "bond_length_m", "anchor_axial_design_kN", "shotcrete_thickness_mm"], rock_anchor_shotcrete),
-    ("safety.pit_ground_prestressed_anchor", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50340-2016"], "预应力锚杆锚索校核", ["anchor_length_m", "bond_length_m", "grout_diameter_mm", "bond_strength_kPa", "design_tensile_kN", "strand_area_mm2", "strand_strength_MPa"], prestressed_anchor),
+    ("safety.pit_ground_prestressed_anchor", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50330-2013"], "预应力锚杆锚索校核", ["anchor_length_m", "bond_length_m", "grout_diameter_mm", "bond_strength_kPa", "design_tensile_kN", "strand_area_mm2", "strand_strength_MPa"], prestressed_anchor),
     ("safety.pit_ground_manual_dug_pile", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 94-2008", "JGJ 296-2013"], "人工挖孔桩校核", ["pile_length_m", "pile_diameter_mm", "concrete_strength_MPa", "axial_load_kN", "existing_capacity_kN"], manual_dug_pile),
     ("safety.pit_ground_deformation_interface", "safety", ["WD-01", "GB50300-01-03"], ["JGJ 120-2012", "GB 50497-2019"], "变形与邻近影响限值校核接口", ["item", "measured_value_mm", "limit_mm", "source"], deformation_interface),
 ]

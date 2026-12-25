@@ -2,35 +2,199 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tenderblueprint.local/schemas/engineering-calc-result.schema.json",
   "title": "Engineering Calc Result",
-  "description": "工程计算结果（C3/C4）。含 calc_id/discipline/standard_refs/assumptions/params/checks/passed。checks 逐项 actual/limit/unit/utilization/passed。",
+  "description": "工程计算结果（C3/C4）。含 calc_id/discipline/title/standard_refs/assumptions/params/results/checks/passed；checks 逐项 actual/limit/unit/utilization/passed/可选 note。顶层 passed 与子检查/阻断/待核/非有限/非法结构/受控状态的一致性由应用校验器（base.canonical_status）强制；Schema 同时以条件约束拒绝 passed=true 与失败/note 检查并存。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["calc_id", "discipline", "title", "standard_refs", "assumptions", "params", "results", "checks", "passed"],
+  "required": [
+    "calc_id",
+    "discipline",
+    "title",
+    "standard_refs",
+    "assumptions",
+    "params",
+    "results",
+    "checks",
+    "passed"
+  ],
   "properties": {
-    "calc_id": { "type": "string", "minLength": 1 },
-    "discipline": { "type": "string", "minLength": 1 },
-    "title": { "type": "string" },
-    "standard_refs": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-    "assumptions": { "type": "array", "items": { "type": "string" } },
-    "params": { "type": "object" },
-    "results": { "type": "object" },
+    "calc_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "discipline": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "standard_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "minItems": 1
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "params": {
+      "type": "object"
+    },
+    "results": {
+      "type": "object",
+      "properties": {
+        "professional_review_required": {"const": true},
+        "construction_use_allowed": {"const": false},
+        "final_conclusion_allowed": {"const": false},
+        "output_status": {"enum": ["screening_pass", "fail", "blocked", "pending", "invalid"]},
+        "blocked_reasons": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\S"}}
+      }
+    },
     "checks": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "actual", "limit", "unit", "utilization", "passed"],
+        "required": [
+          "name",
+          "actual",
+          "limit",
+          "unit",
+          "utilization",
+          "passed"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "actual": { "type": "number" },
-          "limit": { "type": "number" },
-          "unit": { "type": "string" },
-          "utilization": { "type": "number" },
-          "passed": { "type": "boolean" }
-        }
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "actual": {
+            "type": "number",
+            "description": "有限数值（JSON 禁止 NaN/Inf；由 canonical_status 严格校验）"
+          },
+          "limit": {
+            "type": "number",
+            "description": "有限数值（JSON 禁止 NaN/Inf；由 canonical_status 严格校验）"
+          },
+          "unit": {
+            "type": "string",
+            "description": "单位符号；无量纲可显式使用 \"-\" 或空串（项目约定，需消费者确认）"
+          },
+          "utilization": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "有限数值；无法计算时仅允许 null 且必须带非空 note 且 passed=false"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "description": "非空时说明该 check 不可计算/失效原因；此时 passed 必须为 false（JSON Schema 条件约束 + 语义校验双重门禁）",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "note"
+              ],
+              "properties": {
+                "note": {
+                  "minLength": 1
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "passed": {
+                  "const": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "utilization"
+              ],
+              "properties": {
+                "utilization": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "note",
+                "passed"
+              ],
+              "properties": {
+                "note": {
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "passed": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
       }
     },
-    "passed": { "type": "boolean" }
-  }
+    "passed": {
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "passed"
+        ],
+        "properties": {
+          "passed": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "checks": {
+            "minItems": 1,
+            "not": {
+              "contains": {
+                "required": [
+                  "passed"
+                ],
+                "properties": {
+                  "passed": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
