@@ -54,6 +54,10 @@ def authoring_inputs(root: Path) -> dict:
         "data/requirements.json", "data/evidence.json", "data/sources.json",
         "data/criteria.json", "data/scoring_rules.json",
     )
+    files += ("data/authoring.json", "analysis/authoring-result.json", "analysis/authoring-base.json")
+    plan = safe_project_path(root, "analysis/authoring-result.json")
+    if plan.is_file():
+        files += tuple(json.loads(plan.read_bytes())["register"]["inputs"])
     return {name: digest(safe_project_path(root, name)) if (root / name).is_file() else None
             for name in files}
 

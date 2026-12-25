@@ -12,6 +12,7 @@ from pathlib import Path
 from ..quality.defects import run_machine_prescreen
 from ..quality.render import RenderError, render_pdf_pages
 from ..quality.visual_review import (
+    attach_findings,
     VisualReviewError,
     build_visual_review,
     load_visual_review,
@@ -491,6 +492,7 @@ def build_review_plan(project_dir: Path) -> dict:
             merged["error"] = render_errors or "缺少可渲染的 PDF"
         if render_errors:
             merged["render_errors"] = render_errors
+        page_checks = attach_findings(root, merged, existing_visual, prescreen_report)
         atomic_write_json(root / "review" / "visual-review.json", merged)
         visual_review = merged
 
@@ -545,6 +547,7 @@ def build_review_plan(project_dir: Path) -> dict:
             ],
             "artifacts": present,
             "writing_audit": writing,
+            "page_checks": page_checks,
             "artifact_sha256": artifact_sha256,
             "missing_artifacts": missing,
             "visual_review": {

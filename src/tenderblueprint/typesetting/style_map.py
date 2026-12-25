@@ -37,6 +37,16 @@ def map_docx_style(style: dict, name: str = "imported") -> dict:
         "font_size_pt": normal.get("size_pt") or 10.5,
     }
 
+    for side in ("left", "right", "top", "bottom"):
+        key = f"margin_{side}_cm"
+        if section.get(key):
+            profile[key] = section[key]
+    if section.get("gutter_cm") is not None:
+        profile["gutter_cm"] = section["gutter_cm"]
+    if len(sections) > 1:
+        notes.append(f"共 {len(sections)} 节，仅导入首节，请复核后续节的页边距、页码和纸型")
+    if width > height or profile["paper"] != "a4":
+        notes.append("源纸型或方向与 A4 纵向不符，须核对招标要求")
     rule = str(normal.get("line_spacing_rule") or "").upper()
     multiple = normal.get("line_spacing_multiple")
     exact_pt = normal.get("line_spacing_exact_pt")

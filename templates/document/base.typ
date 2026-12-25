@@ -31,6 +31,10 @@
   first-indent: 2,
   margin-x: 2.5,
   margin-y: 2.5,
+  margins: none,
+  restart-body: false,
+  front-numbering: none,
+  hide-cover-number: false,
   show-cover: true,
   show-toc: true,
   // S47：自动图表目录（图/表 outline）；缺省关闭，build 按配置显式开启。
@@ -43,8 +47,8 @@
   set page(
     paper: paper,
     flipped: landscape,
-    margin: (x: margin-x * 1cm, y: margin-y * 1cm),
-    numbering: page-numbering,
+    margin: if margins == none { (x: margin-x * 1cm, y: margin-y * 1cm) } else { margins },
+    numbering: if front-numbering == none { page-numbering } else { front-numbering },
     header: if anonymous or header-text == "" {
       none
     } else {
@@ -99,7 +103,7 @@
   set list(indent: 1.2em)
 
   if show-cover {
-    page(margin: (x: margin-x * 1cm, y: margin-y * 1cm))[
+    page(numbering: if hide-cover-number { none } else { page-numbering })[
       #v(3.2cm)
       #align(center)[
         #text(font: font-heading, size: 24pt, weight: if heading-bold { "bold" } else { "regular" }, fill: black)[#title]
@@ -126,5 +130,7 @@
     }
     pagebreak()
   }
+  set page(numbering: page-numbering) if front-numbering != none
+  if restart-body { counter(page).update(1) }
   body
 }

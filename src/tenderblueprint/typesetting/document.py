@@ -1575,6 +1575,8 @@ def _measure_typography(
     font_body: str | None = None,
     font_heading: str | None = None,
     margin_y_cm: float | None = None,
+    margin_right_cm: float | None = None,
+    margin_bottom_cm: float | None = None,
 ) -> dict:
     """逐语义块测量最终 PDF 排版（R3-04）：pypdf 文字对象字号/基线 + pdftotext 词框行尾。
 
@@ -1627,6 +1629,8 @@ def _measure_typography(
     fs = float(font_size_pt)
     expected_indent_pt = round(float(indent_em) * fs, 2)
     margin_pt = float(margin_x_cm) * 72.0 / 2.54
+    right_pt = (margin_right_cm or margin_x_cm) * 72 / 2.54
+    bottom_pt = (margin_bottom_cm or margin_y_cm or margin_x_cm) * 72 / 2.54
     margin_y_pt = (
         float(margin_y_cm) * 72.0 / 2.54
         if margin_y_cm is not None
@@ -1652,13 +1656,13 @@ def _measure_typography(
             baseline_top = float(seg["baseline_top"])
             # 页眉/页脚/页码位于上下页边距区，不进语义块（避免截断跨页正文块）。
             if baseline_top < margin_y_pt - 2.0 or (
-                page_height and baseline_top > page_height - margin_y_pt + 2.0
+                page_height and baseline_top > page_height - bottom_pt + 2.0
             ):
                 continue
             seg = dict(seg)
             seg["page"] = page_number
             seg["page_width"] = float(page_width)
-            seg["right_edge"] = float(page_width) - margin_pt
+            seg["right_edge"] = float(page_width) - right_pt
             segments.append(seg)
     if not segments:
         return {
@@ -2093,6 +2097,13 @@ def build_document(
             shutil.copyfile(components, out_dir / "components.typ")
         atomic_write_json(out_dir / "document.json", config)
         anonymous = config.get("bid_mode") == "anonymous"
+        left = config.get("margin_left_cm", config["margin_x_cm"]) + config.get("gutter_cm", 0)
+        right = config.get("margin_right_cm", config["margin_x_cm"])
+        top = config.get("margin_top_cm", config["margin_y_cm"])
+        bottom = config.get("margin_bottom_cm", config["margin_y_cm"])
+        if left + right >= 21 or top + bottom >= 29.7:
+            raise DocumentBuildError("margin_invalid", "页边距及装订线已超出 A4 可用范围")
+        scope = config.get("page_count_scope", "all")
         main = [
             "#let config = json(\"document.json\")",
             "#import \"base.typ\": tb-document",
@@ -2114,6 +2125,10 @@ def build_document(
             "  first-indent: config.first_line_indent_em,",
             "  margin-x: config.margin_x_cm,",
             "  margin-y: config.margin_y_cm,",
+            f"  margins: (left: {left}cm, right: {right}cm, top: {top}cm, bottom: {bottom}cm),",
+            f"  hide-cover-number: {str(scope != 'all').lower()},",
+            f"  restart-body: {str(config.get('restart_body', False)).lower()},",
+            '  front-numbering: config.at("front_numbering", default: none),',
             "  show-cover: config.allow_cover,",
             "  show-toc: config.allow_toc,",
             f"  show-figure-index: {str(bool(config.get('show_figure_index', True))).lower()},",
@@ -2308,11 +2323,13 @@ def build_document(
                 font_size_pt=float(config.get("font_size_pt") or 10.5),
                 indent_em=float(config.get("first_line_indent_em") or 0),
                 body_start_page=body_start_page,
-                margin_x_cm=float(config.get("margin_x_cm") or 2.5),
+                margin_x_cm=left,
+                margin_right_cm=right,
+                margin_bottom_cm=bottom,
                 target_pitch_pt=typography.get("target_pitch_pt"),
                 font_body=str(config.get("font_body") or "SimSun"),
                 font_heading=str(config.get("font_heading") or ""),
-                margin_y_cm=float(config.get("margin_y_cm") or 2.5),
+                margin_y_cm=top,
             )
             measured_block.pop("_indent_em", None)
             if measured_block.get("status") == "measured":
@@ -2429,14 +2446,22 @@ def build_document(
                 }
             )
         max_pages = config.get("max_pages")
-        if pages is not None and max_pages and pages > int(max_pages):
+        counted = pages
+        if pages is not None:
+            excluded = int(scope == "exclude_cover" and config["allow_cover"])
+            if scope == "body":
+                if not chapter_pages:
+                    raise DocumentBuildError("body_start_missing", "未定位首章，无法核算正文页数")
+                excluded = min(chapter_pages.values()) - 1
+            counted = pages - excluded
+        if max_pages and counted is not None and counted > int(max_pages):
             issues.append(
                 {
                     "code": "page_limit_exceeded",
                     "severity": "error",
                     "pages": pages,
                     "max_pages": int(max_pages),
-                    "message": f"页数 {pages} 超过配置上限 {max_pages}",
+                    "message": f"计入 {counted} 页，超过配置上限 {max_pages}",
                 }
             )
         if pages is not None and text_chars == 0:
@@ -2447,6 +2472,30 @@ def build_document(
                     "message": "PDF 无可检索文本，可能字体或内容异常",
                 }
             )
+        response = None
+        if compile_pdf and (config.get("response_plan") or (root / "data/authoring.json").exists()):
+            from ..requirements.response_plan import response_index
+
+            try:
+                plan = json.loads((root / "analysis/authoring-result.json").read_bytes())
+                hashes = inputs["authoring"]
+                if (plan["request_sha256"] != hashes["data/authoring.json"] or plan["conflicts"]
+                        or plan["register"]["pending"] or not config.get("response_plan")
+                        or any(hashes.get(k) != v for k, v in plan["register"]["inputs"].items())):
+                    raise ValueError("组稿依据已变化或存在待核项")
+                response = response_index(root, plan, block_pages, page_texts)
+                if response["blockers"]:
+                    issues.append({"code": "response_incomplete", "severity": "error",
+                                   "message": "必答条款缺少正文、有效证据或负责人及页数预算"})
+                baseline = json.loads((root / "analysis/authoring-base.json").read_bytes())
+                if not baseline or not baseline.keys() <= {ch["path"] for ch in config["chapters"]}:
+                    raise ValueError("组稿章节缺失")
+                for rel, expected in baseline.items():
+                    if safe_project_path(root, rel).read_text(encoding="utf-8") != expected:
+                        issues.append({"code": "manual_revision", "severity": "error", "path": rel,
+                                       "message": "人工改稿须重新核对承诺及响应依据"})
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise DocumentBuildError("response_plan_invalid", "请复核编制资料并重新组稿") from exc
         blockers = any(i["severity"] == "error" for i in issues)
 
         # pages/pdf_pages 为同一升序去重列表（全部出现页）；page 为最小页，
@@ -2469,6 +2518,9 @@ def build_document(
             "generated_at": utc_now(),
             "pdf_sha256": pdf_sha256,
             "build_inputs": inputs,
+            "response_index": response,
+            "page_count_scope": scope,
+            "counted_pages": counted if compile_pdf else None,
             "mode": "document",
             "pdf": str(pdf_path.relative_to(root)).replace("\\", "/") if compile_pdf else None,
             "main_typ": "typesetting/document/main.typ",

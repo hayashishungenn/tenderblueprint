@@ -51,7 +51,8 @@
 // 续页题行文字与首页相同（无「续」字，Typst 无首/续页分支题注），
 // 「续表」识别靠同一题行重现；number 供手工编号（如 [3-1]），编号一致性须全文检索。
 // columns 不传时保持旧行为（header 列数个 auto 列）；caption 旧调用只传题注文本亦可。
-#let tb-long-table(header, rows, caption: none, number: none, columns: none, row-numbers: false) = {
+#let tb-long-table(header, rows, caption: none, number: none, columns: none, row-numbers: false) = context {
+  let first-page = here().page()
   let display-header = if row-numbers { ([序号], ..header) } else { header }
   let display-rows = if row-numbers {
     rows.enumerate().map(((i, row)) => ([#(i + 1)], ..row))
@@ -73,7 +74,7 @@
       columns: cols,
       table.header(
         repeat: true,
-        table.cell(colspan: display-header.len(), align(center)[#text(weight: "bold")[#title-text]]),
+        table.cell(colspan: display-header.len(), align(center)[#text(weight: "bold")[#context if here().page() > first-page [续表　]#title-text]]),
         ..display-header,
       ),
       ..display-rows.flatten(),
@@ -127,6 +128,11 @@
 )
 
 #let tb-landscape-page(body) = page(flipped: true, margin: 2cm)[#body]
+
+#let tb-numbered(body, caption, key, kind: image) = [
+  #figure(body, caption: caption, kind: kind, supplement: if kind == table [表] else [图])#label(key)
+]
+#let tb-reference(key) = ref(label(key))
 
 // 单图与题注同处一个 figure 并以不可断块包裹：图放不下当页剩余高度时整组
 // 移至次页，题注不留在前页（图题分离修复）；source 为数据来源/状态小字行，

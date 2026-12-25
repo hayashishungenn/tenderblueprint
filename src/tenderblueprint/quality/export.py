@@ -863,6 +863,16 @@ def export_project(
             issues = validate_visual_review(
                 root, visual_review, expected_modes
             )
+            if not issues:
+                for page in visual_review["documents"]["document"]["pages"]:
+                    required = review_plan.get("page_checks", {}).get(str(page["page"]))
+                    history = page.get("history")
+                    if (not required or page.get("checks") != required or not isinstance(page.get("note"), str)
+                            or not page["note"].strip()
+                            or not isinstance(history, list) or not history or not isinstance(history[-1], dict)
+                            or any(history[-1].get(k) != page.get(k) for k in
+                                   ("status", "reviewer", "note", "pdf_sha256", "sha256", "checks", "synthetic"))):
+                        issues.append({"code": "page_checks_pending", "page": page["page"]})
             if issues:
                 raise ExportError(
                     "visual_review_incomplete",
@@ -884,9 +894,15 @@ def export_project(
                 raise ExportError("build_report_missing", "缺少构建报告，请重新构建并评审")
             report = _load_json_strict(report_path, "build_report", "构建报告")
             limit = document_config.get("max_pages")
-            if type(limit) is int and document_info["pages"] > limit:
+            scope = document_config.get("page_count_scope", report.get("page_count_scope", "all"))
+            counted = document_info["pages"] if scope == "all" else report.get("counted_pages")
+            if scope != report.get("page_count_scope", "all"):
+                raise ExportError("page_count_invalid", "构建计页规则与配置不符")
+            if type(counted) is not int or not 1 <= counted <= document_info["pages"]:
+                raise ExportError("page_count_invalid", "缺少有效计页范围")
+            if type(limit) is int and counted > limit:
                 raise ExportError("page_limit_exceeded", "成稿超过配置页数上限，请调整正文并重新构建",
-                                  {"pages": document_info["pages"], "max_pages": limit,
+                                  {"pages": document_info["pages"], "counted_pages": counted, "max_pages": limit,
                                    "source": "data/document_config.json"})
             check = check_build_binding(report=report, mode="document",
                                         pdf_pages=document_info["pages"],

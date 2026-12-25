@@ -529,6 +529,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         )
         drawings_summary = drawings_report["summary"]
         summary["drawings"] = drawings_summary
+    if getattr(args, "cad", False):
+        from .ingest.cad_cli import inspect_drawings
+        cad = summary["cad"] = inspect_drawings(Path(args.project))
+        if not args.json:
+            print(f"CAD 图纸 {cad['sources']} 份，文字 {cad['texts']} 条，待核 {cad['needs_review']} 份。详见 {cad['report']}")
     if args.json:
         _print_json(summary)
     else:
@@ -1028,6 +1033,31 @@ def cmd_score(args: argparse.Namespace) -> int:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
+    if args.prepare or args.prepare_only:
+        from .distill.standard_project import prepare_document
+
+        if args.prepare_only and args.no_pdf:
+            raise DocumentBuildError("invalid_options", "--prepare-only 与 --no-pdf 请选用一项")
+        try:
+            result = prepare_document(Path(args.project))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
+            raise DocumentBuildError(
+                "authoring_input_invalid", "请检查组稿文件、字段和路径",
+                {"error": type(exc).__name__, "field": str(exc) if isinstance(exc, KeyError) else None},
+            ) from exc
+        pending = result["register"]["pending"]
+        conflicts = result["conflicts"]
+        if pending or conflicts:
+            raise DocumentBuildError(
+                "authoring_blocked", "组稿暂停，请核对 analysis/authoring-result.json",
+                {"pending": pending, "conflict_paths": [item["path"] for item in conflicts]},
+            )
+        if args.prepare_only:
+            if args.json:
+                _print_json({"ok": True, "report": "analysis/authoring-result.json", **result})
+            else:
+                print(f"组稿完成，共 {len(result['blocks'])} 个正文块。详见 analysis/authoring-result.json")
+            return 0
     report = build_document(Path(args.project), compile_pdf=not args.no_pdf)
     if args.json:
         _print_json(report)
@@ -1170,6 +1200,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     build = sub.add_parser("build", help="编译 Typst A4 连续文字版技术标 PDF")
     build.add_argument("--project", required=True, help="项目目录")
+    prepare = build.add_mutually_exclusive_group()
+    prepare.add_argument("--prepare", action="store_true", help="先按 data/authoring.json 核对条款并组稿，再构建")
+    prepare.add_argument("--prepare-only", action="store_true", help="只核对条款并组稿，输出分析报告，跳过编译")
     build.add_argument("--mode", choices=["document"], default="document")
     build.add_argument("--no-pdf", action="store_true", help="只生成 Typst 源码")
     build.add_argument("--json", action="store_true", help="输出 JSON")
@@ -1253,6 +1286,7 @@ def build_parser() -> argparse.ArgumentParser:
     procedures.set_defaults(func=cmd_procedures)
 
     ingest = sub.add_parser("ingest", help="索引 input/ 资料并提取文本层")
+    ingest.add_argument("--cad", action="store_true", help="调用本机 maiyulao-cad inspect 读取 DWG/DXF 图框、文字和表格")
     ingest.add_argument("--project", required=True, help="项目目录")
     ingest.add_argument("--json", action="store_true", help="输出 JSON")
     ingest.add_argument("--ocr", action="store_true", help="对扫描页/图片启用 OCR（配合 --ocr-backend）")

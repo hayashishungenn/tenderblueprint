@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 0.2.0 开发版 · S114–S119
+
+- `ingest --cad` 联动本机买鱼佬 CAD 读取 DWG/DXF。`build --prepare-only` 核对资料并组稿，`build --prepare --strict` 继续编译并检查阻塞项。
+
+从 0.1.0 顺延。增加可追溯的 A4 组稿入口、实页响应索引、日历与人员资料复核、分节计页、续表和逐页退回记录。旧工程继续按全册计页。使用新版重新构建并审核后再正式导出。操作及样例见技能手册 content-authoring.md。
+
 - S22a 保护与基线：`workflow/state.py` 支持显式缓存根位于禁止根内并迁移旧缓存（`project-state.json` 证明），禁止根/输入根/主目录/链接逃逸仍拒绝；`requirements/matrix.py` 在证据来源删除或不可用时判 `evidence_complete=false`、强制覆盖 0 并新增 `evidence_source_missing`；两个 E2E 脚本改为暂存构建成功后发布，失败保留上一成功版本；默认缓存可生成且幂等，输入目录树哈希不变。
 - S22b 历史资料结构提取：新增 `src/tenderblueprint/distill/`（Python API，无新增 CLI，ADR-0044）与 `schemas/distilled-source.schema.json`；来源表按 SHA-256 稳定 ID 登记并把旧格式/压缩包/图片缺口单列；DOCX 标题树/目录分离/表格跨度/图题/图片关系、PDF 页与文本块/无文本页/图表候选/多栏存疑、PPTX 形状坐标/图注/整页位图待核、XLSX 复用 T17 公式与缓存值；只做结构不做语义蒸馏，20 例合成夹具。
 - S22c 最小可复制 Typst 工程：新增 `examples/template-document-min/` 与 `examples/template-visual-min/`，复制到仓库外仅执行 `typst compile main.typ` 即出 PDF（本机文字型 6 页、图册型 7 页）；新增 `docs/templates/minimal-examples.md` 接口与缺口清单及 `tests/test_min_templates.py` 5 例；修复 `tb-cover` 竖条遮挡标题；合并后全量 812 passed, 8 skipped。

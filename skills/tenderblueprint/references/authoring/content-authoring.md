@@ -2,6 +2,23 @@
 
 按章节生成 A4 连续文字稿。
 
+### 0.2.0 标准工程
+
+有图纸时先运行 `tenderblueprint ingest --project ./bid --cad --json`。本机需有 maiyulao-cad。读取 input/ 下 DWG 和 DXF，在 analysis/cad-inspect.json 按 path、sha256 查找图纸，从 inspect.active_layout 和 inspect.texts 取布局、实体编号及原文。例如人工核对后可在条款中填 `"anchor":{"layout":"Model","handle":"30","excerpt":"给排水说明"}`。换图后重新索引并核对。截断、降级、实体不唯一或缺少图纸报告时保留待核。图框和表格供人工查看，工程量仍需单独标定和复核。
+
+已初始化工程在 data/document_config.json 保留原有章节，新工程可从空章节数组开始。完整合成输入见仓库 tests/test_a4_authoring.py 的 fixture。
+
+```sh
+tenderblueprint build --project ./bid --prepare --strict --json
+```
+
+仅核对条款和生成章节时改用 `--prepare-only --json`。待核或冲突返回 1，查看 details.pending、details.conflict_paths 和 analysis/authoring-result.json。输入损坏或缺失返回 authoring_input_invalid。成功后继续使用 review、export。Python 接口为 `tenderblueprint.distill.standard_project.prepare_document(project_path)`。
+
+- data/authoring.json 的 documents 依次登记本地文件相对路径、SHA-256、版本、类型及人工核过的 entries。每条带 event_id、req_id、category、owner、budget、verified 和 anchor。摘录用 excerpt 配 page/end_page 或 sheet/cell。replace 和 delete 的 previous 指向当前事件。扫描页保留待核，合并格取左上角。XLSX 需要 openpyxl。
+- package 指向已审批的 JSON，明确 authorized_by、path、sha256。包内填 status=approved、discipline 和组稿计划的 chapters，每个 render_blocks 条目保留 qualified_id、req_id 或 req_ids、text 和 evidence_ids。数字需 numbers_verified。用 {{start}}、{{finish}}、{{duration}}、{{manager}}、{{peak}} 引用 plan 内核准的开工日、工作日历、逐日人数及人员。依据在 data/evidence.json 登记。
+- analysis/authoring-result.json 保存来源、历史、待核项和冲突。人工改动保留在原文件。冲突须将双方确认的文字纳入新审批包，核对本地与 incoming 一致再重跑。报告内 response_index 按正文块关联实页，分数为规则上限。复核每页检查项时填写审核人和意见。退回、复审均写入 history。
+- margin_left_cm、margin_right_cm、margin_top_cm、margin_bottom_cm 和 gutter_cm 按厘米填写，装订线加在左侧。page_count_scope 取 all、exclude_cover 或 body。restart_body 开启正文从 1 起编，front_numbering 可用 i 或 I。
+
 ## 1. 定位
 
 本册描述「内容 brief / composition request → 计算四件套 → A4 文字型 → 页码与评分映射」的可复验链路，是合成草稿实现，不替代人工专业审核与正式交付门禁。本册自足：按标组稿的请求/输出契约见第 6 节（内化自仓内 `docs/composition-entry.md`，仓外不再硬依赖该文件），书籍卡片调用边界见同目录 `book-cards.md`（内化自 `docs/book-skill.md`）。
@@ -81,8 +98,7 @@
 - **页码回填**：`compose(..., compile_pdf=True)` 或
   `compile_and_backfill(out_dir)` 编译后以 Typst metadata/`#tb-block`
   机制回填实际页码（无 typst 时显式报错，不伪造页码）。
-- **未注册 CLI**：主命令 `tenderblueprint` 无组稿子命令，勿虚构；
-  以 Python API 为准（示例仅源码仓提供）。组稿产物是草稿素材，正式交付仍走 `build`/`analyze`/
+- **原始选材**：从素材库执行 compose 仍使用 Python API，已审批内容包可用 `build --prepare` 组稿。正式交付仍走 `build`/`analyze`/
   `review`/`export` 闸门。
 - **42 类覆盖**：`distill.catalog_coverage` 以任务书 42 单元为固定
   清单分单元/类别两口径报可用率；无样本标 `no_sample`，不以空模块

@@ -134,6 +134,33 @@ def merge_visual_review(existing: dict | None, rendered: dict[str, dict]) -> dic
     return data
 
 
+def attach_findings(root, review, previous, prescreen):
+    from .anonymity import inspect_pdf_anonymity, load_terms
+
+    pages = review.get("pages", [])
+    if not pages:
+        return {}
+    findings = {p["page"]: ["正文及图表：缺字、遮挡、裁切、二维码与身份标识"] for p in pages}
+    for issue in prescreen.get("documents", {}).get("document", {}).get("issues", []):
+        if issue.get("page") in findings:
+            findings[issue["page"]].append(f"页面预筛：{issue['code']}")
+    scan = inspect_pdf_anonymity(root / "build/document/main.pdf", load_terms(root, None))
+    for n in scan["image_pages"]:
+        findings[n].append("图像：标识、水印、照片、二维码")
+    for hit in scan["hits"]:
+        findings[hit.get("page") or 1].append("身份疑点：" + hit["location"])
+    old = {p["page"]: p for p in (previous or {}).get("pages", []) if isinstance(p, dict) and "page" in p}
+    for page in pages:
+        n = page["page"]
+        prior = old.get(n, {})
+        page["checks"] = sorted(set(findings[n]))
+        page["history"] = prior.get("history", []) if isinstance(prior.get("history"), list) else []
+        if prior.get("checks") != page["checks"]:
+            page.update(status="pending", reviewer=None, reviewed_at=None, note="")
+    _sync_legacy_alias(review)
+    return {str(p["page"]): p["checks"] for p in pages}
+
+
 def _sync_legacy_alias(data: dict) -> None:
     documents = data.get("documents")
     if isinstance(documents, dict) and isinstance(documents.get("document"), dict):
@@ -181,6 +208,11 @@ def update_page_status(
     target["reviewer"] = reviewer
     target["reviewed_at"] = utc_now()
     target["synthetic"] = bool(synthetic)
+    if target.get("checks"):
+        target.setdefault("history", []).append({
+            key: target.get(key) for key in ("status", "reviewer", "note", "reviewed_at", "synthetic",
+                                            "pdf_sha256", "sha256", "checks")
+        })
     _sync_legacy_alias(data)
     atomic_write_json(review_path(project_dir), data)
     return data
