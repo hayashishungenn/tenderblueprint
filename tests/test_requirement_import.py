@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from tenderblueprint.cli import main
+from tenderblueprint.ingest.indexer import index_inputs
 from tenderblueprint.requirements.candidates import (
     RequirementImportError,
     import_requirements,
@@ -332,3 +334,193 @@ def test_req_import_cli_dry_run(tmp_path, capsys) -> None:
     assert code == 0
     data = json.loads(capsys.readouterr().out)
     assert data["counts"]["verified"] == 2
+
+
+Q1_MARKER = "合成标记-MIRA-Q1-7F3A9C"
+Q1_PAGE2 = f"第二页施工组织设计专项响应要求：{Q1_MARKER}。"
+
+
+def _make_q1_two_page_pdf(project: Path) -> Path:
+    typ = project / "build" / "mira_q1_pdf.typ"
+    typ.parent.mkdir(parents=True, exist_ok=True)
+    typ.write_text(
+        '#set page(paper: "a4")\n'
+        '#set text(font: ("SimSun", "Source Han Sans"), size: 12pt, lang: "zh")\n'
+        "第一页通用说明，不包含后页标记。\n#pagebreak()\n"
+        f"{Q1_PAGE2}\n",
+        encoding="utf-8",
+    )
+    out = project / "input" / "tender.pdf"
+    subprocess.run(
+        ["typst", "compile", str(typ), str(out)],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+    return out
+
+
+def _make_q1_blank_pdf(project: Path) -> Path:
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    out = project / "input" / "blank.pdf"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("wb") as fh:
+        writer.write(fh)
+    return out
+
+
+def _q1_candidate(source_id: str, **overrides) -> dict:
+    candidate = {
+        "category": "REQ",
+        "text": "施工组织设计专项响应要求",
+        "mandatory": True,
+        "applicability": "applicable",
+        "locator": {"page": 2, "clause": "3.2.1"},
+        "excerpt": f"第二页施工组织设计专项响应要求：{Q1_MARKER}",
+        "target_section": "施工部署",
+    }
+    candidate.update(overrides)
+    return candidate
+
+
+def _q1_preview(project: Path, source_id: str, raw: dict, name: str, capsys):
+    batch = project / "build" / f"mira_q1_{name}.json"
+    write_json(batch, {"source_id": source_id, "candidates": [raw]})
+    code = main(
+        ["req-import", "--project", str(project), "--file", str(batch), "--json"]
+    )
+    captured = capsys.readouterr()
+    return code, json.loads(captured.out)
+
+
+def test_mira_q1_native_pdf_index_relative_and_preview_candidates(tmp_path, capsys) -> None:
+    project = tmp_path / "project"
+    init_project(project, name="Q1原生PDF索引")
+    _make_q1_two_page_pdf(project)
+    _make_q1_blank_pdf(project)
+    index_inputs(project)
+
+    sources = json.loads((project / "data" / "sources.json").read_text(encoding="utf-8"))
+    by_path = {item["path"]: item for item in sources}
+    source_id = by_path["input/tender.pdf"]["source_id"]
+    blank_id = by_path["input/blank.pdf"]["source_id"]
+    index = json.loads((project / "analysis" / "index.json").read_text(encoding="utf-8"))
+    pdf_index = next(item for item in index["sources"] if item["source_id"] == source_id)
+    assert [p["page"] for p in pdf_index["pages"]] == [1, 2]
+    page_one, page_two = pdf_index["pages"]
+    assert page_one["text_path"] == f"analysis/text/{source_id}/p0001.txt"
+    assert page_two["text_path"] == f"analysis/text/{source_id}/p0002.txt"
+    for entry in (page_one, page_two):
+        rel = entry["text_path"]
+        assert not Path(rel).is_absolute()
+        assert ":" not in rel and "\\" not in rel
+        assert ".." not in rel.split("/")
+        resolved = (project / rel).resolve()
+        resolved.relative_to(project.resolve())
+    first_text = (project / page_one["text_path"]).read_text(encoding="utf-8")
+    second_text = (project / page_two["text_path"]).read_text(encoding="utf-8")
+    assert Q1_MARKER not in first_text
+    assert Q1_MARKER in second_text
+
+    code, report = _q1_preview(project, source_id, _q1_candidate(source_id), "correct", capsys)
+    assert code == 0
+    assert report["counts"] == {"total": 1, "verified": 1, "needs_check": 0, "rejected": 0}
+    assert report["candidates"][0]["status"] == "verified"
+    assert not report["issues"]
+
+    code, report = _q1_preview(
+        project,
+        source_id,
+        _q1_candidate(source_id, locator={"clause": "3.2.1"}),
+        "clause_only",
+        capsys,
+    )
+    assert code == 0
+    assert report["counts"]["verified"] == 1
+
+    code, report = _q1_preview(
+        project,
+        source_id,
+        _q1_candidate(source_id, locator={"page": 1, "clause": "3.2.1"}),
+        "wrong_page",
+        capsys,
+    )
+    assert code == 1
+    assert report["counts"]["rejected"] == 1
+    assert report["candidates"][0]["status"] == "rejected"
+    assert any(issue["code"] == "excerpt_not_found" for issue in report["issues"])
+
+    code, report = _q1_preview(
+        project,
+        source_id,
+        _q1_candidate(
+            source_id,
+            excerpt="第二页施工组织设计专项响应要求：合成标记-MIRA-Q1-7F3A9D",
+        ),
+        "wrong_text",
+        capsys,
+    )
+    assert code == 1
+    assert report["counts"]["rejected"] == 1
+    assert any(issue["code"] == "excerpt_not_found" for issue in report["issues"])
+
+    code, report = _q1_preview(
+        project,
+        blank_id,
+        _q1_candidate(
+            blank_id,
+            locator={"page": 1, "clause": "空白页"},
+            excerpt="空白页没有可验证的原文摘录",
+        ),
+        "blank",
+        capsys,
+    )
+    assert code == 0
+    assert report["counts"] == {"total": 1, "verified": 0, "needs_check": 1, "rejected": 0}
+    candidate = report["candidates"][0]
+    assert candidate["status"] == "needs_check"
+    assert any(
+        warning["code"] == "excerpt_unverifiable"
+        for warning in candidate["warnings"]
+    )
+
+
+def test_mira_q1_native_pdf_rejects_absolute_and_traversal_paths(tmp_path, capsys) -> None:
+    project = tmp_path / "project"
+    init_project(project, name="Q1路径守卫")
+    _make_q1_two_page_pdf(project)
+    index_inputs(project)
+    sources = json.loads((project / "data" / "sources.json").read_text(encoding="utf-8"))
+    source_id = next(item["source_id"] for item in sources if item["path"] == "input/tender.pdf")
+    index_path = project / "analysis" / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    source_entry = next(item for item in index["sources"] if item["source_id"] == source_id)
+    relative_page_file = project / source_entry["pages"][1]["text_path"]
+    outside = tmp_path / "outside-q1.txt"
+    outside.write_text(Q1_PAGE2, encoding="utf-8")
+
+    for bad_path in (str(relative_page_file.resolve()), "../outside-q1.txt"):
+        source_entry["pages"][1]["text_path"] = bad_path
+        write_json(index_path, index)
+        code, report = _q1_preview(
+            project, source_id, _q1_candidate(source_id), "bad_path", capsys
+        )
+        assert code == 0
+        assert report["counts"]["verified"] == 0
+        candidate = report["candidates"][0]
+        assert candidate["status"] == "needs_check"
+        assert any(
+            warning["code"] == "excerpt_unverifiable"
+            for warning in candidate["warnings"]
+        )
+
+    index_inputs(project)
+    restored = json.loads(index_path.read_text(encoding="utf-8"))
+    restored_entry = next(item for item in restored["sources"] if item["source_id"] == source_id)
+    assert restored_entry["pages"][1]["text_path"] == f"analysis/text/{source_id}/p0002.txt"
+    code, report = _q1_preview(project, source_id, _q1_candidate(source_id), "restored", capsys)
+    assert code == 0
+    assert report["counts"]["verified"] == 1

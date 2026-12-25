@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tenderblueprint.cli import main
-from tenderblueprint.ingest.indexer import index_inputs
+from tenderblueprint.ingest.indexer import index_inputs, source_id_for
 from tenderblueprint.requirements.matrix import MatrixError, build_response_matrix
 from tenderblueprint.workflow.state import init_project, load_state
 
@@ -458,3 +458,588 @@ def test_block_index_removed_pages_unavailable_no_chapter_fallback(tmp_path) -> 
         assert row["pdf_pages"] == []
         assert row["page_source"] == "unavailable"
         assert row["page_mapping"] == "unavailable"
+
+
+def _init_q2_project(
+    root: Path,
+    *,
+    sources: list[dict],
+    evidence: list[dict],
+    requirements: list[dict],
+    criteria: list[dict],
+    blocks: list[dict],
+    block_pages: dict[str, list[int]] | None = None,
+) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    init_project(root, name="Q2哈希绑定测试")
+    write_json(root / "data" / "sources.json", sources)
+    write_json(root / "data" / "evidence.json", evidence)
+    write_json(root / "data" / "requirements.json", requirements)
+    write_json(root / "data" / "criteria.json", criteria)
+    write_json(root / "data" / "content_blocks.json", blocks)
+    write_json(root / "data" / "conflicts.json", [])
+    write_json(root / "data" / "open_questions.json", [])
+    write_json(root / "data" / "missing_data.json", [])
+    if block_pages:
+        write_json(
+            root / "build" / "document" / "block-page-index.json",
+            [{"block_id": bid, "pages": pages} for bid, pages in block_pages.items()],
+        )
+
+
+def _read_matrix(root: Path) -> dict:
+    return json.loads(
+        (root / "analysis" / "response-matrix.json").read_text(encoding="utf-8")
+    )
+
+
+def _run_analyze(project: Path, capsys, strict: bool = True) -> int:
+    argv = ["analyze", "--project", str(project), "--json"]
+    if strict:
+        argv.insert(-1, "--strict")
+    code = main(argv)
+    capsys.readouterr()
+    return code
+
+
+def test_mira_q2_confirmed_hash_mismatch_blocks_coverage_and_recovers(tmp_path, capsys) -> None:
+    project = tmp_path / "project"
+    input_path = project / "input" / "tender.txt"
+    original = b"q2 baseline native input\n"
+    project.mkdir(parents=True, exist_ok=True)
+    input_path.parent.mkdir(parents=True, exist_ok=True)
+    input_path.write_bytes(original)
+    digest = hashlib.sha256(original).hexdigest()
+    source_id = source_id_for("input/tender.txt")
+    _init_q2_project(
+        project,
+        sources=[
+            {
+                "source_id": source_id,
+                "path": "input/tender.txt",
+                "type": "txt",
+                "sha256": digest,
+                "status": "registered",
+            }
+        ],
+        evidence=[
+            {
+                "evidence_id": "ev-1",
+                "source_id": source_id,
+                "source_sha256": digest,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            }
+        ],
+        requirements=[
+            {
+                "req_id": "req-1",
+                "text": "提供施工组织设计",
+                "category": "MAND",
+                "mandatory": True,
+                "applicability": "applicable",
+                "status": "verified",
+                "evidence_ids": ["ev-1"],
+                "target_section": "第1章",
+            }
+        ],
+        criteria=[
+            {
+                "criterion_id": "crit-1",
+                "rule_text": "施工组织设计完整性",
+                "max_score": 10,
+                "kind": "subjective",
+                "status": "scored",
+                "evidence_ids": ["ev-1"],
+            }
+        ],
+        blocks=[
+            {
+                "block_id": "block-1",
+                "chapter": "第1章",
+                "requirement_ids": ["req-1"],
+                "criterion_ids": ["crit-1"],
+                "status": "reviewed",
+            }
+        ],
+        block_pages={"block-1": [2, 5]},
+    )
+
+    assert _run_analyze(project, capsys) == 0
+    baseline = _read_matrix(project)
+    assert baseline["summary"]["blockers"] is False
+    assert baseline["summary"]["mandatory_covered"] == 1
+    assert baseline["summary"]["mandatory_total"] == 1
+    assert baseline["summary"]["criteria_covered"] == 1
+    req_row = next(r for r in baseline["rows"] if r["id"] == "req-1")
+    crit_row = next(r for r in baseline["rows"] if r["id"] == "crit-1")
+    assert req_row["evidence_complete"] is True and req_row["covered"] is True
+    assert req_row["pdf_pages"] == [2, 5] and req_row["page_source"] == "blocks"
+    assert crit_row["scoreable"] is True and crit_row["pdf_pages"] == [2, 5]
+    # 记录基线 ingest 状态，使后续重索引能够识别输入文件已变化。
+    index_inputs(project)
+    assert _run_analyze(project, capsys) == 0
+
+    tampered = b"q2 changed input without reindex\n"
+    input_path.write_bytes(tampered)
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    summary = report["summary"]
+    assert summary["blockers"] is True
+    assert summary["source_file_hash_mismatch"] == 1
+    assert summary["mandatory_total"] == 1
+    assert summary["mandatory_covered"] == 0
+    assert summary["criteria_covered"] == 0
+    assert report["evidence_source_missing"] == []
+    assert report["evidence_source_hash_mismatch"] == ["ev-1"]
+    assert report["evidence_needs_check"] == []
+    assert summary["evidence_verified"] == 1
+    mismatch_issue = next(
+        item for item in report["issues"] if item["code"] == "source_file_hash_mismatch"
+    )
+    assert mismatch_issue["severity"] == "error"
+    assert mismatch_issue["source_id"] == source_id
+    detail = report["source_file_hash_mismatch"][0]
+    assert detail["expected_sha256"] == digest
+    assert detail["actual_sha256"] == hashlib.sha256(tampered).hexdigest()
+    req_row = next(r for r in report["rows"] if r["id"] == "req-1")
+    crit_row = next(r for r in report["rows"] if r["id"] == "crit-1")
+    assert req_row["response_location"] is True
+    assert req_row["evidence_complete"] is False
+    assert req_row["covered"] is False
+    assert req_row["status"] == "verified"
+    assert req_row["substantive_verified"] is True
+    assert req_row["evidence_ids"] == ["ev-1"]
+    assert req_row["pdf_pages"] == [2, 5] and req_row["page_source"] == "blocks"
+    assert crit_row["response_location"] is True
+    assert crit_row["evidence_complete"] is False
+    assert crit_row["scoreable"] is False
+    assert crit_row["covered"] is False
+    assert crit_row["pdf_pages"] == [2, 5] and crit_row["page_source"] == "blocks"
+
+    # 普通 analyze 保留原退出约定，报告仍显示阻塞。
+    assert _run_analyze(project, capsys, strict=False) == 0
+    assert _read_matrix(project)["summary"]["blockers"] is True
+
+    # 重索引后旧证据不得自动恢复；重新建立匹配且已核的新证据后才可恢复。
+    index_inputs(project)
+    evidence_before = json.loads((project / "data" / "evidence.json").read_text(encoding="utf-8"))
+    assert evidence_before[0]["review_status"] == "needs_check"
+    assert _run_analyze(project, capsys) == 1
+    stale = _read_matrix(project)
+    assert stale["summary"]["mandatory_covered"] == 0
+    assert stale["evidence_needs_check"] == ["ev-1"]
+    assert stale["evidence_source_hash_mismatch"] == []
+
+    new_digest = hashlib.sha256(tampered).hexdigest()
+    write_json(
+        project / "data" / "evidence.json",
+        [
+            {
+                "evidence_id": "ev-2",
+                "source_id": source_id,
+                "source_sha256": new_digest,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            }
+        ],
+    )
+    req_data = json.loads((project / "data" / "requirements.json").read_text(encoding="utf-8"))
+    req_data[0]["evidence_ids"] = ["ev-2"]
+    write_json(project / "data" / "requirements.json", req_data)
+    crit_data = json.loads((project / "data" / "criteria.json").read_text(encoding="utf-8"))
+    crit_data[0]["evidence_ids"] = ["ev-2"]
+    write_json(project / "data" / "criteria.json", crit_data)
+    assert _run_analyze(project, capsys) == 0
+    recovered = _read_matrix(project)
+    assert recovered["summary"]["blockers"] is False
+    assert recovered["summary"]["mandatory_covered"] == 1
+    assert recovered["summary"]["criteria_covered"] == 1
+    rec_req = next(r for r in recovered["rows"] if r["id"] == "req-1")
+    assert rec_req["covered"] is True and rec_req["substantive_verified"] is True
+
+    # addressed 仍可覆盖，但与 substantive_verified（仅 verified）分列。
+    req_data[0]["status"] = "addressed"
+    write_json(project / "data" / "requirements.json", req_data)
+    assert _run_analyze(project, capsys) == 0
+    addressed = _read_matrix(project)
+    addressed_req = next(r for r in addressed["rows"] if r["id"] == "req-1")
+    assert addressed_req["covered"] is True
+    assert addressed_req["substantive_verified"] is False
+
+
+def test_mira_q2_hash_mismatch_isolation_multi_evidence_and_unreferenced_block(
+    tmp_path, capsys
+) -> None:
+    project = tmp_path / "project"
+    (project / "input").mkdir(parents=True, exist_ok=True)
+    good = b"q2 good native input\n"
+    bad = b"q2 bad native input\n"
+    unused = b"q2 unused native input\n"
+    (project / "input" / "good.txt").write_bytes(good)
+    (project / "input" / "bad.txt").write_bytes(bad)
+    (project / "input" / "unused.txt").write_bytes(unused)
+    good_sha = hashlib.sha256(good).hexdigest()
+    bad_sha = hashlib.sha256(bad).hexdigest()
+    unused_sha = hashlib.sha256(unused).hexdigest()
+    _init_q2_project(
+        project,
+        sources=[
+            {"source_id": "src-good", "path": "input/good.txt", "type": "txt", "sha256": good_sha, "status": "registered"},
+            {"source_id": "src-bad", "path": "input/bad.txt", "type": "txt", "sha256": bad_sha, "status": "registered"},
+            {"source_id": "src-unused", "path": "input/unused.txt", "type": "txt", "sha256": unused_sha, "status": "registered"},
+        ],
+        evidence=[
+            {"evidence_id": "ev-good", "source_id": "src-good", "source_sha256": good_sha, "locator": {"page": 1}, "review_status": "verified"},
+            {"evidence_id": "ev-bad", "source_id": "src-bad", "source_sha256": bad_sha, "locator": {"page": 1}, "review_status": "verified"},
+            {"evidence_id": "ev-unused", "source_id": "src-unused", "source_sha256": unused_sha, "locator": {"page": 1}, "review_status": "verified"},
+        ],
+        requirements=[
+            {"req_id": "req-good", "text": "正常来源要求", "category": "MAND", "mandatory": True, "applicability": "applicable", "status": "verified", "evidence_ids": ["ev-good"], "target_section": "第1章"},
+            {"req_id": "req-bad", "text": "失效来源要求", "category": "MAND", "mandatory": True, "applicability": "applicable", "status": "verified", "evidence_ids": ["ev-bad"], "target_section": "第2章"},
+            {"req_id": "req-multi", "text": "多证据要求", "category": "MAND", "mandatory": True, "applicability": "applicable", "status": "verified", "evidence_ids": ["ev-good", "ev-bad"], "target_section": "第3章"},
+        ],
+        criteria=[
+            {"criterion_id": "crit-good", "rule_text": "正常评分项", "max_score": 10, "kind": "subjective", "status": "scored", "evidence_ids": ["ev-good"]},
+            {"criterion_id": "crit-bad", "rule_text": "失效评分项", "max_score": 10, "kind": "subjective", "status": "scored", "evidence_ids": ["ev-bad"]},
+            {"criterion_id": "crit-multi", "rule_text": "多证据评分项", "max_score": 10, "kind": "subjective", "status": "scored", "evidence_ids": ["ev-good", "ev-bad"]},
+        ],
+        blocks=[
+            {"block_id": "block-good", "chapter": "第1章", "requirement_ids": ["req-good"], "criterion_ids": ["crit-good"], "status": "reviewed"},
+            {"block_id": "block-bad", "chapter": "第2章", "requirement_ids": ["req-bad"], "criterion_ids": ["crit-bad"], "status": "reviewed"},
+            {"block_id": "block-multi", "chapter": "第3章", "requirement_ids": ["req-multi"], "criterion_ids": ["crit-multi"], "status": "reviewed"},
+        ],
+    )
+    assert _run_analyze(project, capsys) == 0
+    assert _read_matrix(project)["summary"]["blockers"] is False
+    (project / "input" / "bad.txt").write_bytes(b"q2 bad input changed\n")
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    summary = report["summary"]
+    assert summary["blockers"] is True
+    assert summary["source_file_hash_mismatch"] == 1
+    assert summary["mandatory_covered"] == 1
+    assert summary["criteria_covered"] == 1
+    assert report["evidence_source_hash_mismatch"] == ["ev-bad"]
+    rows = {r["id"]: r for r in report["rows"]}
+    assert rows["req-good"]["evidence_complete"] is True and rows["req-good"]["covered"] is True
+    assert rows["req-bad"]["evidence_complete"] is False and rows["req-bad"]["covered"] is False
+    assert rows["req-multi"]["evidence_complete"] is False and rows["req-multi"]["covered"] is False
+    assert rows["crit-good"]["scoreable"] is True
+    assert rows["crit-bad"]["scoreable"] is False
+    assert rows["crit-multi"]["scoreable"] is False
+
+    # 未关联证据/要求的已确认哈希差异仍有全局阻断；正常来源不受污染。
+    (project / "input" / "unused.txt").write_bytes(b"q2 unused input changed\n")
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    assert report["summary"]["blockers"] is True
+    assert report["summary"]["source_file_hash_mismatch"] == 2
+    assert report["evidence_source_hash_mismatch"] == ["ev-bad", "ev-unused"]
+    rows = {r["id"]: r for r in report["rows"]}
+    assert rows["req-good"]["covered"] is True
+    assert rows["crit-good"]["scoreable"] is True
+
+
+def test_mira_q2_missing_file_warning_and_original_unreviewed_rules(tmp_path, capsys) -> None:
+    project = tmp_path / "project"
+    digest = hashlib.sha256(b"declared but missing content").hexdigest()
+    _init_q2_project(
+        project,
+        sources=[
+            {
+                "source_id": "src-1",
+                "path": "input/tender.txt",
+                "type": "txt",
+                "sha256": digest,
+                "status": "registered",
+            }
+        ],
+        evidence=[
+            {
+                "evidence_id": "ev-1",
+                "source_id": "src-1",
+                "source_sha256": digest,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            }
+        ],
+        requirements=[
+            {
+                "req_id": "req-1",
+                "text": "提供施工组织设计",
+                "category": "MAND",
+                "mandatory": True,
+                "applicability": "applicable",
+                "status": "verified",
+                "evidence_ids": ["ev-1"],
+                "target_section": "第1章",
+            }
+        ],
+        criteria=[
+            {
+                "criterion_id": "crit-1",
+                "rule_text": "施工组织设计完整性",
+                "max_score": 10,
+                "kind": "subjective",
+                "status": "scored",
+                "evidence_ids": ["ev-1"],
+            }
+        ],
+        blocks=[
+            {
+                "block_id": "block-1",
+                "chapter": "第1章",
+                "requirement_ids": ["req-1"],
+                "criterion_ids": ["crit-1"],
+                "status": "reviewed",
+            }
+        ],
+    )
+    # 仅文件缺失：保留原 warning 契约，不升级为哈希不符阻断。
+    assert _run_analyze(project, capsys) == 0
+    report = _read_matrix(project)
+    assert report["summary"]["blockers"] is False
+    assert report["summary"]["source_file_missing"] == 1
+    assert report["summary"]["source_file_hash_mismatch"] == 0
+    assert report["summary"]["mandatory_covered"] == 1
+    missing_issue = next(i for i in report["issues"] if i["code"] == "source_file_missing")
+    assert missing_issue["severity"] == "warning"
+
+    # 文件存在且哈希匹配时，证据未审仍按原规则失效。
+    input_path = project / "input" / "tender.txt"
+    input_path.parent.mkdir(parents=True, exist_ok=True)
+    input_path.write_bytes(b"declared but missing content")
+    evidence = json.loads((project / "data" / "evidence.json").read_text(encoding="utf-8"))
+    evidence[0]["review_status"] = "needs_check"
+    write_json(project / "data" / "evidence.json", evidence)
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    assert report["summary"]["mandatory_covered"] == 0
+    assert report["summary"]["blockers"] is True
+    assert report["summary"]["evidence_needs_check"] == 1
+    assert report["summary"]["source_file_hash_mismatch"] == 0
+
+    # 来源登记明确 missing 仍按 evidence_source_missing 失效，不混作哈希不符。
+    evidence[0]["review_status"] = "verified"
+    write_json(project / "data" / "evidence.json", evidence)
+    sources = json.loads((project / "data" / "sources.json").read_text(encoding="utf-8"))
+    sources[0]["status"] = "missing"
+    write_json(project / "data" / "sources.json", sources)
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    assert report["summary"]["mandatory_covered"] == 0
+    assert report["summary"]["blockers"] is True
+    assert report["evidence_source_missing"] == ["ev-1"]
+    assert report["summary"]["source_file_hash_mismatch"] == 0
+    assert report["evidence_source_hash_mismatch"] == []
+
+
+def test_mira_q2_duplicate_source_id_hash_mismatch_order_invariant(
+    tmp_path, capsys
+) -> None:
+    project = tmp_path / "project"
+    (project / "input").mkdir(parents=True, exist_ok=True)
+    shared = b"q2 shared duplicate source content\n"
+    (project / "input" / "a.txt").write_bytes(shared)
+    (project / "input" / "b.txt").write_bytes(shared)
+    digest = hashlib.sha256(shared).hexdigest()
+
+    def source_entry(path: str) -> dict:
+        return {
+            "source_id": "src-dup",
+            "path": path,
+            "type": "txt",
+            "sha256": digest,
+            "status": "registered",
+        }
+
+    _init_q2_project(
+        project,
+        sources=[source_entry("input/a.txt"), source_entry("input/b.txt")],
+        evidence=[
+            {
+                "evidence_id": "ev-1",
+                "source_id": "src-dup",
+                "source_sha256": digest,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            }
+        ],
+        requirements=[
+            {
+                "req_id": "req-1",
+                "text": "重复来源ID要求",
+                "category": "MAND",
+                "mandatory": True,
+                "applicability": "applicable",
+                "status": "verified",
+                "evidence_ids": ["ev-1"],
+                "target_section": "第1章",
+            }
+        ],
+        criteria=[
+            {
+                "criterion_id": "crit-1",
+                "rule_text": "重复来源ID评分项",
+                "max_score": 10,
+                "kind": "subjective",
+                "status": "scored",
+                "evidence_ids": ["ev-1"],
+            }
+        ],
+        blocks=[
+            {
+                "block_id": "block-1",
+                "chapter": "第1章",
+                "requirement_ids": ["req-1"],
+                "criterion_ids": ["crit-1"],
+                "status": "reviewed",
+            }
+        ],
+    )
+    assert _run_analyze(project, capsys) == 0
+    baseline = _read_matrix(project)
+    assert baseline["summary"]["blockers"] is False
+    assert baseline["summary"]["mandatory_covered"] == 1
+    assert baseline["summary"]["criteria_covered"] == 1
+
+    changed = b"q2 changed duplicate source file b\n"
+    (project / "input" / "b.txt").write_bytes(changed)
+    outcomes = []
+    for paths in (
+        ("input/a.txt", "input/b.txt"),
+        ("input/b.txt", "input/a.txt"),
+    ):
+        write_json(
+            project / "data" / "sources.json",
+            [source_entry(path) for path in paths],
+        )
+        code = _run_analyze(project, capsys)
+        report = _read_matrix(project)
+        summary = report["summary"]
+        assert code == 1
+        assert summary["blockers"] is True
+        assert summary["source_file_hash_mismatch"] == 1
+        assert summary["mandatory_total"] == 1
+        assert summary["mandatory_covered"] == 0
+        assert summary["criteria_covered"] == 0
+        assert report["evidence_source_hash_mismatch"] == ["ev-1"]
+        assert [item["path"] for item in report["source_file_hash_mismatch"]] == [
+            "input/b.txt"
+        ]
+        rows = {row["id"]: row for row in report["rows"]}
+        assert rows["req-1"]["evidence_complete"] is False
+        assert rows["req-1"]["covered"] is False
+        assert rows["crit-1"]["evidence_complete"] is False
+        assert rows["crit-1"]["scoreable"] is False
+        outcomes.append(
+            (
+                code,
+                summary["blockers"],
+                summary["mandatory_covered"],
+                summary["criteria_covered"],
+                rows["crit-1"]["scoreable"],
+                [item["path"] for item in report["source_file_hash_mismatch"]],
+            )
+        )
+    assert outcomes[0] == outcomes[1]
+
+
+def test_mira_q2_unreferenced_source_only_hash_mismatch_blocks(tmp_path, capsys) -> None:
+    project = tmp_path / "project"
+    (project / "input").mkdir(parents=True, exist_ok=True)
+    good = b"q2 good referenced source\n"
+    unused = b"q2 unused source before change\n"
+    (project / "input" / "good.txt").write_bytes(good)
+    (project / "input" / "unused.txt").write_bytes(unused)
+    good_sha = hashlib.sha256(good).hexdigest()
+    unused_sha = hashlib.sha256(unused).hexdigest()
+    _init_q2_project(
+        project,
+        sources=[
+            {
+                "source_id": "src-good",
+                "path": "input/good.txt",
+                "type": "txt",
+                "sha256": good_sha,
+                "status": "registered",
+            },
+            {
+                "source_id": "src-unused",
+                "path": "input/unused.txt",
+                "type": "txt",
+                "sha256": unused_sha,
+                "status": "registered",
+            },
+        ],
+        evidence=[
+            {
+                "evidence_id": "ev-good",
+                "source_id": "src-good",
+                "source_sha256": good_sha,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            },
+            {
+                "evidence_id": "ev-unused",
+                "source_id": "src-unused",
+                "source_sha256": unused_sha,
+                "locator": {"page": 1},
+                "review_status": "verified",
+            },
+        ],
+        requirements=[
+            {
+                "req_id": "req-good",
+                "text": "正常强制要求",
+                "category": "MAND",
+                "mandatory": True,
+                "applicability": "applicable",
+                "status": "verified",
+                "evidence_ids": ["ev-good"],
+                "target_section": "第1章",
+            }
+        ],
+        criteria=[
+            {
+                "criterion_id": "crit-good",
+                "rule_text": "正常评分项",
+                "max_score": 10,
+                "kind": "subjective",
+                "status": "scored",
+                "evidence_ids": ["ev-good"],
+            }
+        ],
+        blocks=[
+            {
+                "block_id": "block-good",
+                "chapter": "第1章",
+                "requirement_ids": ["req-good"],
+                "criterion_ids": ["crit-good"],
+                "status": "reviewed",
+            }
+        ],
+    )
+    assert _run_analyze(project, capsys) == 0
+    baseline = _read_matrix(project)
+    assert baseline["summary"]["blockers"] is False
+    assert baseline["summary"]["mandatory_covered"] == 1
+    assert baseline["summary"]["criteria_covered"] == 1
+
+    # 仅未关联任何要求/评分项的来源文件发生变化，也必须独立触发全局阻断。
+    (project / "input" / "unused.txt").write_bytes(b"q2 unused source after change\n")
+    assert _run_analyze(project, capsys) == 1
+    report = _read_matrix(project)
+    summary = report["summary"]
+    assert summary["blockers"] is True
+    assert summary["source_file_hash_mismatch"] == 1
+    assert report["evidence_source_hash_mismatch"] == ["ev-unused"]
+    assert summary["mandatory_total"] == 1
+    assert summary["mandatory_covered"] == 1
+    assert summary["criteria_covered"] == 1
+    rows = {row["id"]: row for row in report["rows"]}
+    assert rows["req-good"]["evidence_complete"] is True
+    assert rows["req-good"]["covered"] is True
+    assert rows["crit-good"]["scoreable"] is True
+    assert report["source_file_hash_mismatch"][0]["path"] == "input/unused.txt"

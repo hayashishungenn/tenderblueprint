@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from tenderblueprint.ingest.indexer import index_inputs
 from tenderblueprint.requirements.addendum import (
     AddendumError,
     apply_addendums,
@@ -394,3 +396,131 @@ def test_corrupted_json_raises(tmp_path) -> None:
     with pytest.raises(AddendumError) as exc:
         apply_addendums(project, bad)
     assert exc.value.code == "addendum_unreadable"
+
+
+Q1_ADDENDUM_MARKER = "合成标记-Q1-7F3A9C"
+Q1_ADDENDUM_TEXT = f"第二页补遗原文：施工总平面动态管理由补遗确认-{Q1_ADDENDUM_MARKER}。"
+
+
+def _make_q1_addendum_pdf(project: Path) -> None:
+    typ = project / "build" / "mira_q1_addendum.typ"
+    typ.parent.mkdir(parents=True, exist_ok=True)
+    typ.write_text(
+        '#set page(paper: "a4")\n'
+        '#set text(font: ("SimSun", "Source Han Sans"), size: 12pt, lang: "zh")\n'
+        "第一页通用说明，不包含补遗标记。\n#pagebreak()\n"
+        f"{Q1_ADDENDUM_TEXT}\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [
+            "typst",
+            "compile",
+            str(typ),
+            str(project / "input" / "tender.pdf"),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    with (project / "input" / "blank.pdf").open("wb") as fh:
+        writer.write(fh)
+
+
+def test_mira_q1_addendum_native_pdf_index_verification(tmp_path) -> None:
+    project = tmp_path / "project"
+    init_project(project, name="Q1原生PDF补遗")
+    _make_q1_addendum_pdf(project)
+    index_inputs(project)
+    sources = read_json(project / "data" / "sources.json")
+    by_path = {item["path"]: item for item in sources}
+    source_id = by_path["input/tender.pdf"]["source_id"]
+    blank_id = by_path["input/blank.pdf"]["source_id"]
+
+    write_json(
+        project / "data" / "requirements.json",
+        [
+            {
+                "req_id": "req-mira-q1-base",
+                "text": "第一页通用说明要求，原文不包含补遗标记。",
+                "category": "REQ",
+                "mandatory": True,
+                "applicability": "applicable",
+                "status": "open",
+                "source_id": source_id,
+                "locator": {"page": 1, "clause": "1.1"},
+                "version": "1",
+                "evidence_ids": [],
+            }
+        ],
+    )
+
+    def addendum_entry(**overrides) -> dict:
+        entry = {
+            "source_id": source_id,
+            "base_requirement_id": "req-mira-q1-base",
+            "locator": {"page": 2, "clause": "补遗1"},
+            "excerpt": Q1_ADDENDUM_TEXT,
+            "action": "replace",
+            "new_text": "补遗后要求：施工总平面实行动态管理并留存变更记录。",
+        }
+        entry.update(overrides)
+        return entry
+
+    correct_batch = write_addendums(project, [addendum_entry()], "mira_q1_correct.json")
+    correct = apply_addendums(project, correct_batch)
+    assert correct["counts"]["rejected"] == 0
+    assert correct["counts"]["needs_check"] == 0
+    assert correct["counts"]["verified"] == 1
+    correct_entry = correct["entries"][0]
+    assert correct_entry["status"] == "verified"
+    assert correct_entry["excerpt_verified"] is True
+    assert correct_entry["evidence_id"]
+
+    wrong_batch = write_addendums(
+        project,
+        [addendum_entry(locator={"page": 1, "clause": "补遗错页"})],
+        "mira_q1_wrong_page.json",
+    )
+    wrong = apply_addendums(project, wrong_batch)
+    wrong_entry = wrong["entries"][0]
+    assert wrong_entry["status"] == "rejected"
+    assert wrong_entry["excerpt_verified"] is False
+    assert any(issue["code"] == "excerpt_not_found" for issue in wrong["issues"])
+
+    blank_batch = write_addendums(
+        project,
+        [
+            {
+                "source_id": blank_id,
+                "action": "add",
+                "locator": {"page": 1, "clause": "答疑空白"},
+                "excerpt": "空白页补遗摘录无法验证原文",
+                "new_text": "空白页补遗新增要求文本。",
+            }
+        ],
+        "mira_q1_blank.json",
+    )
+    blank = apply_addendums(project, blank_batch)
+    blank_entry = blank["entries"][0]
+    assert blank_entry["status"] == "needs_check"
+    assert blank_entry["excerpt_verified"] is False
+    assert any(
+        warning["code"] == "excerpt_unverifiable"
+        for warning in blank_entry["warnings"]
+    )
+
+    committed = apply_addendums(project, correct_batch, commit=True)
+    assert committed["imported"] == 1
+    reqs = requirements_by_id(project)
+    assert reqs["req-mira-q1-base"]["superseded_by"] == committed["entries"][0]["new_req_id"]
+    evidence = read_json(project / "data" / "evidence.json")
+    assert any(
+        item["evidence_id"] == committed["entries"][0]["evidence_id"]
+        and item["review_status"] == "verified"
+        for item in evidence
+    )

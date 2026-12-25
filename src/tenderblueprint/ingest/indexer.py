@@ -126,6 +126,17 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def _index_text_path(path: Path, project_root: Path | None) -> str:
+    """将页文本写盘路径转换为项目内规范相对路径（正斜杠）。"""
+    if project_root is None:
+        return str(path).replace("\\", "/")
+    root = project_root.expanduser().resolve()
+    try:
+        return path.resolve().relative_to(root).as_posix()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise IngestError("unsafe_output_path", "文本索引路径越出项目目录") from exc
+
+
 def _extract_pdf(
     path: Path,
     out_dir: Path,
@@ -137,6 +148,7 @@ def _extract_pdf(
     ocr_model: str | None = None,
     ocr_base_url: str | None = None,
     ocr_transport: object | None = None,
+    project_root: Path | None = None,
 ) -> dict:
     result: dict = {
         "parser": "pypdf",
@@ -177,7 +189,7 @@ def _extract_pdf(
         if chars:
             rel = out_dir / f"p{index:04d}.txt"
             _write_text(rel, text)
-            entry["text_path"] = str(rel).replace("\\", "/")
+            entry["text_path"] = _index_text_path(rel, project_root)
         result["pages"].append(entry)
     ocr_pages: list[int] = []
     if ocr and page_count:
@@ -695,6 +707,7 @@ def index_inputs(
                         ocr_model=ocr_model,
                         ocr_base_url=ocr_base_url,
                         ocr_transport=ocr_transport,
+                        project_root=root,
                     )
                 elif file_type == "docx":
                     extracted = _extract_docx(path, out_dir)
@@ -908,6 +921,7 @@ def index_inputs(
                                     ocr=do_ocr, ocr_lang=ocr_lang,
                                     ocr_backend=ocr_backend, ocr_model=ocr_model,
                                     ocr_base_url=ocr_base_url, ocr_transport=ocr_transport,
+                                    project_root=root,
                                 )
                             elif mtype == "docx":
                                 mextracted = _extract_docx(member_path, mout_dir)

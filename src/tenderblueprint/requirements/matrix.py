@@ -197,17 +197,16 @@ def build_response_matrix(project_dir: Path) -> dict:
             if any(not _source_usable(sid) for sid in evidence_source_by_id[eid])
         ]
         evidence_source_broken = set(evidence_source_missing_ids)
-        # S22e P2-4（可选核对）：登记文件存在/哈希核对只作报告字段与 warning，
-        # 不改变上方“登记状态”覆盖语义，避免破坏既有夹具（文件缺失但登记可用
-        # 时仅提示，不把证据判为来源失效）。
+        # 登记文件缺失/不可读/越界仅提示（warning，不改变既有的登记状态覆盖
+        # 语义）；逐条核对所有来源登记路径，同一 source_id 的重复登记不得提前
+        # 跳过。已确认的实际文件哈希与登记哈希不一致为 error，再按 source_id
+        # 汇总到该来源关联的全部证据并阻断覆盖与评分。
         source_file_missing: list[dict] = []
         source_file_hash_mismatch: list[dict] = []
-        _seen_source_file: set[str] = set()
         for entry in sources:
             sid = entry.get("source_id")
-            if not sid or str(sid) in _seen_source_file:
+            if not sid:
                 continue
-            _seen_source_file.add(str(sid))
             stored_path = str(entry.get("path") or "")
             candidate = Path(stored_path).expanduser() if stored_path else None
             if candidate is None:
@@ -240,7 +239,17 @@ def build_response_matrix(project_dir: Path) -> dict:
                 continue
             expected_sha = entry.get("sha256")
             if isinstance(expected_sha, str) and expected_sha:
-                actual_sha = _file_sha256(resolved)
+                try:
+                    actual_sha = _file_sha256(resolved)
+                except OSError:
+                    source_file_missing.append(
+                        {
+                            "source_id": str(sid),
+                            "path": stored_path,
+                            "reason": "登记文件不可读，无法核对哈希",
+                        }
+                    )
+                    continue
                 if actual_sha is not None and actual_sha.lower() != expected_sha.lower():
                     source_file_hash_mismatch.append(
                         {
@@ -251,6 +260,17 @@ def build_response_matrix(project_dir: Path) -> dict:
                             "actual_sha256": actual_sha,
                         }
                     )
+        mismatch_source_ids = {
+            str(item.get("source_id"))
+            for item in source_file_hash_mismatch
+            if item.get("source_id") is not None
+        }
+        evidence_source_hash_mismatch_ids = sorted(
+            eid
+            for eid, sids in evidence_source_by_id.items()
+            if sids & mismatch_source_ids
+        )
+        evidence_source_hash_mismatch = set(evidence_source_hash_mismatch_ids)
         page_sources: list[str] = []
         # 块 -> 全部页码：兼容 pages/pdf_pages 列表、page 单值/列表及同一
         # block_id 多条记录；章节 page-index 不再作为响应页来源（R06）。
@@ -317,7 +337,8 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "error",
                 "证据登记缺失或为空，无法确认证据完整性",
             )
-        # 来源文件存在/哈希核对为 warning 级报告提示，不改变既有覆盖语义。
+        # 来源文件缺失/不可核对为 warning 级报告提示；已确认的登记哈希与实际
+        # 文件哈希不一致为 error，并按 source_id 使关联证据失效并纳入阻断。
         for item in source_file_missing:
             add_issue(
                 "source_file_missing",
@@ -328,7 +349,7 @@ def build_response_matrix(project_dir: Path) -> dict:
         for item in source_file_hash_mismatch:
             add_issue(
                 "source_file_hash_mismatch",
-                "warning",
+                "error",
                 f"来源 {item['source_id']} 的登记 sha256 与实际文件不一致",
                 source_id=item["source_id"],
             )
@@ -358,17 +379,18 @@ def build_response_matrix(project_dir: Path) -> dict:
 
         def evidence_check(
             ids: list[str],
-        ) -> tuple[bool, list[str], list[str], list[str]]:
-            """Return (合格与否, 未登记 ID, 已登记但未 verified 的 ID, 来源缺失/不可用 ID)。
+        ) -> tuple[bool, list[str], list[str], list[str], list[str]]:
+            """Return (合格与否, 未登记 ID, 已登记但未 verified 的 ID, 来源缺失/不可用 ID, 来源文件哈希不符 ID)。
 
-            只有全部引用证据均已登记、review_status == "verified" 且其 source_id
-            仍登记为可用来源才合格；rejected / unreviewed / needs_check / 缺状态
-            与来源删除/不可用均不合格（后者与 review_status 分列语义相互独立）。
+            只有全部引用证据均已登记、review_status == "verified"、其 source_id
+            仍登记为可用来源且登记来源文件哈希未被确认不符才合格；rejected /
+            unreviewed / needs_check / 缺状态、来源删除/不可用与来源文件哈希不符
+            均不合格（三者分列语义相互独立）。
             """
             if not ids:
-                return False, [], [], []
+                return False, [], [], [], []
             if evidence_reg["status"] != "ok":
-                return False, list(ids), [], []
+                return False, list(ids), [], [], []
             missing_ids = [eid for eid in ids if str(eid) not in evidence_status_by_id]
             unverified_ids = [
                 eid
@@ -381,8 +403,25 @@ def build_response_matrix(project_dir: Path) -> dict:
                 if str(eid) in evidence_source_by_id
                 and str(eid) in evidence_source_broken
             ]
-            ok = not missing_ids and not unverified_ids and not source_broken_ids
-            return ok, missing_ids, unverified_ids, source_broken_ids
+            source_hash_mismatch_ids = [
+                eid
+                for eid in ids
+                if str(eid) in evidence_source_by_id
+                and str(eid) in evidence_source_hash_mismatch
+            ]
+            ok = (
+                not missing_ids
+                and not unverified_ids
+                and not source_broken_ids
+                and not source_hash_mismatch_ids
+            )
+            return (
+                ok,
+                missing_ids,
+                unverified_ids,
+                source_broken_ids,
+                source_hash_mismatch_ids,
+            )
 
         rows: list[dict] = []
         unaddressed: list[dict] = []
@@ -412,6 +451,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 evidence_missing,
                 evidence_unverified,
                 evidence_source_broken_ids,
+                evidence_hash_mismatch_ids,
             ) = evidence_check(evidence_ids_req)
             if evidence_missing:
                 add_issue(
@@ -437,6 +477,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     f"{', '.join(evidence_source_broken_ids)}",
                     req_id=rid,
                     evidence_ids=evidence_source_broken_ids,
+                )
+            if evidence_hash_mismatch_ids:
+                add_issue(
+                    "evidence_source_hash_mismatch",
+                    "error" if bool(req.get("mandatory")) else "warning",
+                    f"要求 {rid} 的证据来源文件哈希与登记不一致（data/sources.json）: "
+                    f"{', '.join(evidence_hash_mismatch_ids)}",
+                    req_id=rid,
+                    evidence_ids=evidence_hash_mismatch_ids,
                 )
             response = bool(req_blocks.get(rid))
             substantive = status == "verified"
@@ -519,6 +568,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 evidence_missing,
                 evidence_unverified,
                 evidence_source_broken_ids,
+                evidence_hash_mismatch_ids,
             ) = evidence_check(evidence_ids_crit)
             if evidence_missing:
                 add_issue(
@@ -546,6 +596,15 @@ def build_response_matrix(project_dir: Path) -> dict:
                     f"{', '.join(evidence_source_broken_ids)}",
                     criterion_id=cid,
                     evidence_ids=evidence_source_broken_ids,
+                )
+            if evidence_hash_mismatch_ids:
+                add_issue(
+                    "criterion_evidence_source_hash_mismatch",
+                    "error",
+                    f"评分项 {cid} 的证据来源文件哈希与登记不一致（data/sources.json）: "
+                    f"{', '.join(evidence_hash_mismatch_ids)}",
+                    criterion_id=cid,
+                    evidence_ids=evidence_hash_mismatch_ids,
                 )
             response = bool(crit_blocks.get(cid))
             scoreable = response and evidence_ok and status in SCOREABLE_STATUS
@@ -655,6 +714,9 @@ def build_response_matrix(project_dir: Path) -> dict:
             "evidence_not_verified",
             "evidence_source_missing",
             "criterion_evidence_source_missing",
+            "source_file_hash_mismatch",
+            "evidence_source_hash_mismatch",
+            "criterion_evidence_source_hash_mismatch",
         }
         blockers = bool(
             unaddressed
@@ -716,6 +778,7 @@ def build_response_matrix(project_dir: Path) -> dict:
                 "evidence_missing_status": len(evidence_missing_status),
                 "evidence_rejected": len(evidence_rejected),
                 "evidence_source_missing": len(evidence_source_missing_ids),
+                "evidence_source_hash_mismatch": len(evidence_source_hash_mismatch_ids),
                 "source_file_missing": len(source_file_missing),
                 "source_file_hash_mismatch": len(source_file_hash_mismatch),
                 "unknown_applicability": len(unknown_applicability),
@@ -741,6 +804,7 @@ def build_response_matrix(project_dir: Path) -> dict:
             "evidence_missing_status": evidence_missing_status,
             "evidence_rejected": evidence_rejected,
             "evidence_source_missing": evidence_source_missing_ids,
+            "evidence_source_hash_mismatch": evidence_source_hash_mismatch_ids,
             "source_file_missing": source_file_missing,
             "source_file_hash_mismatch": source_file_hash_mismatch,
             "unknown_applicability": unknown_applicability,

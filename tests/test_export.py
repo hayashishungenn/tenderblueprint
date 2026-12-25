@@ -356,6 +356,164 @@ def test_anonymity_cli_strict(tmp_path, capsys) -> None:
     assert main(["anonymity", "--project", str(project), "--pdf", pdf, "--strict", "--json"]) == 1
 
 
+Q3_TERM = "合成禁用词-Q3-7A9F"
+
+
+def _q3_project(tmp_path: Path) -> tuple[Path, Path]:
+    project = tmp_path / "project"
+    project.mkdir()
+    init_project(project, name="Q3暗标书签测试")
+    terms = tmp_path / "mira_q3_terms.json"
+    write_json(terms, {"terms": [{"term": Q3_TERM, "severity": "P0"}]})
+    return project, terms
+
+
+def _q3_pdf(path: Path, outlines: list[tuple[str, int, object | None]] | None = None) -> Path:
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    writer.add_blank_page(width=595, height=842)
+    writer.add_metadata({"/Title": "合成无敏感词文档", "/Author": "合成测试"})
+    for title, page_number, parent in outlines or []:
+        writer.add_outline_item(
+            title=title,
+            page_number=page_number,
+            parent=parent,
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as fh:
+        writer.write(fh)
+    return path
+
+
+def _q3_run(project: Path, pdf: Path, terms: Path, capsys) -> tuple[int, dict]:
+    code = main(
+        [
+            "anonymity",
+            "--project",
+            str(project),
+            "--pdf",
+            str(pdf),
+            "--terms",
+            str(terms),
+            "--strict",
+            "--json",
+        ]
+    )
+    capsys.readouterr()
+    report = json.loads(
+        (project / "review" / "anonymity-report.json").read_text(encoding="utf-8")
+    )
+    return code, report
+
+
+def test_mira_q3_anonymity_outline_clean_and_deep_term(tmp_path, capsys) -> None:
+    project, terms = _q3_project(tmp_path)
+    pdf_dir = tmp_path / "q3_pdfs"
+
+    no_bookmark = _q3_pdf(pdf_dir / "mira_q3_none.pdf")
+    one_level = _q3_pdf(
+        pdf_dir / "mira_q3_one.pdf",
+        [("一级书签", 0, None)],
+    )
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    writer.add_blank_page(width=595, height=842)
+    writer.add_metadata({"/Title": "合成中文多级文档", "/Author": "合成测试"})
+    parent = writer.add_outline_item(title="第一章", page_number=0)
+    child = writer.add_outline_item(title="第一章第一节", page_number=1, parent=parent)
+    writer.add_outline_item(title="第一章第一节第一目", page_number=0, parent=child)
+    nested_cn = pdf_dir / "mira_q3_nested_cn.pdf"
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    with nested_cn.open("wb") as fh:
+        writer.write(fh)
+
+    deep_writer = PdfWriter()
+    deep_writer.add_blank_page(width=595, height=842)
+    deep_writer.add_blank_page(width=595, height=842)
+    deep_writer.add_metadata({"/Title": "合成深层书签文档", "/Author": "合成测试"})
+    deep_parent = deep_writer.add_outline_item(title="普通一级书签", page_number=0)
+    deep_child = deep_writer.add_outline_item(
+        title="普通二级书签", page_number=1, parent=deep_parent
+    )
+    deep_writer.add_outline_item(
+        title=Q3_TERM, page_number=0, parent=deep_child
+    )
+    deep_term = pdf_dir / "mira_q3_deep_term.pdf"
+    with deep_term.open("wb") as fh:
+        deep_writer.write(fh)
+
+    for pdf in (no_bookmark, one_level, nested_cn):
+        code, report = _q3_run(project, pdf, terms, capsys)
+        assert code == 0
+        summary = report["summary"]
+        assert summary["unknowns"] == 0
+        assert summary["complete"] is True
+        assert summary["hits"] == 0
+        assert not any(
+            unknown.get("kind") == "outline_scan_failed"
+            for item in report["files"]
+            for unknown in item.get("unknowns") or []
+        )
+
+    code, report = _q3_run(project, deep_term, terms, capsys)
+    assert code == 1
+    summary = report["summary"]
+    assert summary["unknowns"] == 0
+    assert summary["complete"] is True
+    assert summary["P0"] >= 1
+    bookmark_hits = [
+        hit
+        for item in report["files"]
+        for hit in item["hits"]
+        if hit["location"] == "书签" and hit["term"] == Q3_TERM and hit["severity"] == "P0"
+    ]
+    assert bookmark_hits
+    assert not any(
+        unknown.get("kind") == "outline_scan_failed"
+        for item in report["files"]
+        for unknown in item.get("unknowns") or []
+    )
+
+
+def test_mira_q3_anonymity_outline_read_failure_blocks(tmp_path, capsys, monkeypatch) -> None:
+    project, terms = _q3_project(tmp_path)
+    pdf = _q3_pdf(tmp_path / "q3_failure.pdf", [("一级书签", 0, None)])
+
+    def fail_outline(_items):
+        raise RuntimeError("合成书签读取失败")
+
+    monkeypatch.setattr("tenderblueprint.quality.anonymity._outline_titles", fail_outline)
+    code, report = _q3_run(project, pdf, terms, capsys)
+    assert code == 1
+    summary = report["summary"]
+    assert summary["unknowns"] >= 1
+    assert summary["complete"] is False
+    unknowns = [
+        unknown
+        for item in report["files"]
+        for unknown in item.get("unknowns") or []
+    ]
+    assert any(unknown.get("kind") == "outline_scan_failed" for unknown in unknowns)
+
+
+def test_mira_q3_outline_unknown_blocks_export(tmp_path, monkeypatch) -> None:
+    project = make_project(tmp_path)
+    report = _fake_anonymity_report("outline_scan_failed")
+
+    def fake_scan(root, pdf_paths=None, terms_path=None):
+        return report
+
+    monkeypatch.setattr("tenderblueprint.quality.export.scan_anonymity", fake_scan)
+    with pytest.raises(ExportError) as exc:
+        export_project(project, require_anonymity=True)
+    assert exc.value.code == "anonymity_unknown"
+
+
 def add_visual(project: Path) -> None:
     write_json(
         project / "data" / "visual_config.json",

@@ -190,17 +190,38 @@ def _annotation_text(annotation) -> str:
 
 def _outline_titles(items) -> list[str]:
     titles: list[str] = []
-    stack = list(items) if isinstance(items, list) else []
-    while stack:
-        item = stack.pop(0)
-        if isinstance(item, list):
-            stack = item + stack
-            continue
-        title = getattr(item, "title", None)
-        if title:
-            titles.append(str(title))
-        if hasattr(item, "children") and item.children:
-            stack = list(item.children) + stack
+    if not isinstance(items, (list, tuple)):
+        return titles
+
+    def walk(entries) -> None:
+        entries = list(entries)
+        for position, item in enumerate(entries):
+            if isinstance(item, (list, tuple)):
+                walk(item)
+                continue
+            title = getattr(item, "title", None)
+            if title:
+                titles.append(str(title))
+            # pypdf 7.x 的 reader.outline 已把子书签作为紧随父项的嵌套列表
+            # 返回；此时以嵌套列表为准，不再同时展开 .children()，避免重复
+            # 同一子树。仅当没有相邻嵌套列表时，才兼容可调用或可迭代的
+            # children；真实读取异常继续向上抛出，由外层记 unknown 并阻断。
+            if position + 1 < len(entries) and isinstance(
+                entries[position + 1], (list, tuple)
+            ):
+                continue
+            children = getattr(item, "children", None)
+            if children is None:
+                continue
+            if callable(children):
+                children = children()
+            if children is None:
+                continue
+            if isinstance(children, (str, bytes)):
+                raise TypeError("outline children 必须是书签项的可迭代集合")
+            walk(list(children))
+
+    walk(items)
     return titles
 
 
