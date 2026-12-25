@@ -148,7 +148,9 @@ def floor(cid, p, n):
     back = n in {5, 7, 9, 11, 64}
     moving = n in {6, 7, 8, 9}
     stack = n in {10, 11}
-    keys = {"length_m", "width_m", "slab_mm", "slab_limit_kPa", "punch_limit_kN"}
+    keys = {"length_m", "width_m", "slab_mm", "slab_limit_kPa", "punch_limit_kN", "slab_strip"}
+    if back:
+        keys.add("lower_floors")
     keys |= {"stack_kPa"} if stack else {"reaction_kN"}
     if back:
         keys |= {"post_count", "post_limit_kN", "post_share", "slab_stiffness_kN_m", "post_stiffness_kN_m"}
@@ -187,7 +189,64 @@ def floor(cid, p, n):
             section.line("POST", x, 0, x, -t/1000, f"P{i+1}")
         steps.append(f"回顶单杆 = {total:.5g} × {share:g} / {count} = {load:.5g} kN")
     section.notes = [f"板厚 {t:g} mm", "杆端只示意支点，非杆长"]
-    return _study(cid, p, [plan, section], checks, steps, {"slab_kN": residual, "post_total_kN": total*share},
+    results = {"slab_kN": residual, "post_total_kN": total*share}
+    sheets = [plan, section]
+    if "slab_strip" in p:
+        strip = p["slab_strip"]
+        fields = ("span_m", "moment_limit_kNm", "shear_limit_kN", "EI_kNm2", "deflection_limit_mm")
+        reject_unknown(strip, set(fields))
+        length, mcap, vcap, ei, dcap = values(strip, *fields)
+        require(length >= a, "居中作用带长度超过板跨")
+        moment = residual*(2*length-a)/8
+        shear = residual/2
+        delta = residual*(8*length**3-4*length*a*a+a**3)/(384*ei)*1000
+        results["strip"] = dict(moment_kNm=moment, shear_kN=shear, deflection_mm=delta)
+        checks.extend([check_le("板带弯矩", moment, mcap, "kN·m"),
+                       check_le("板带剪力", shear, vcap, "kN"),
+                       check_le("板带挠度", delta, dcap, "mm")])
+        steps.extend([f"宽 {b:g} m 单向简支板带，跨中对称分布，带长 a={a:g} m，跨长 L={length:g} m。",
+                      f"M=P(2L−a)/8={moment:.6g} kN·m，V=P/2={shear:.6g} kN",
+                      f"δ=P(8L³−4La²+a³)/(384EI)={delta:.6g} mm"])
+        diagram = Sheet("简支板带作用范围")
+        diagram.box("SLAB", length, t/1000)
+        diagram.box("LOAD", a, t/1000, (length-a)/2, t/1000)
+        diagram.notes = [f"居中荷载 {residual:.5g} kN", f"两端各 {shear:.5g} kN"]
+        sheets.append(diagram)
+    if "lower_floors" in p:
+        levels = p["lower_floors"]
+        require(isinstance(levels, list) and 1 <= len(levels) <= 20, "下层楼板应为 1–20 层")
+        stack_view = Sheet("逐层回顶分担")
+        z, incoming = 0., total*share
+        floors = []
+        for i, level in enumerate(levels, 1):
+            terminal = i == len(levels)
+            fields = {"storey_m", "slab_capacity_kN"}
+            if not terminal:
+                fields.update({"post_count", "post_share", "post_limit_kN"})
+            reject_unknown(level, fields)
+            height, capacity = values(level, "storey_m", "slab_capacity_kN")
+            stack_view.line("SLAB", 0, z, a, z, f"L{i-1}")
+            for j in range(count):
+                x = a*(j+.5)/count
+                stack_view.line("POST", x, z, x, z-height, f"L{i}P{j+1}")
+            z -= height
+            transfer = 0.
+            if not terminal:
+                count = req_int(level, "post_count", 1, 100)
+                fraction = ranged(level, "post_share", 0, 1)
+                require(0 < fraction < 1, "中间层分担率须介于 0 与 1 之间")
+                transfer = incoming*fraction
+                checks.append(check_le(f"下层 {i} 回顶杆", transfer/count, positive(level, "post_limit_kN"), "kN"))
+            carried = incoming-transfer
+            checks.append(check_le(f"下层 {i} 板增量", carried, capacity, "kN"))
+            floors.append(dict(incoming_kN=incoming, slab_kN=carried, transfer_kN=transfer))
+            steps.append(f"下层 {i} 传入 {incoming:.6g} kN，板承担 {carried:.6g} kN，向下传 {transfer:.6g} kN")
+            incoming = transfer
+        stack_view.line("SLAB", 0, z, a, z, f"L{len(levels)}")
+        stack_view.notes = ["仅附加作用，分担比由输入给定", f"末层承担 {carried:.5g} kN"]
+        sheets.append(stack_view)
+        results["lower_floors"] = floors
+    return _study(cid, p, sheets, checks, steps, results,
                   "局部扩散面法。分担率由输入指定或按并联同位移 nK杆/(K板+nK杆) 计算。冲切周长及整车轮组另核。",
                   {"post_count": count})
 
@@ -218,6 +277,7 @@ def panel(cid, p, n):
         plan.notes = [f"直径 {w:g} m"]
         sheets.append(plan)
     loads, checks, steps = [], [], []
+    supports = [0.]*(len(intervals)+1)
     z = 0.
     for i, gap in enumerate(intervals, 1):
         m = q*gap**2/8
@@ -225,16 +285,24 @@ def panel(cid, p, n):
         elev.line("TIE", 0, z, w, z, f"R{i}")
         force = q*gap*w/(2 if circular else 1)
         loads.append(force)
+        supports[i-1] += force/2
+        supports[i] += force/2
         checks += [check_le(f"R{i} 面板弯矩", m, cap, "kN·m/m"),
                    check_le(f"R{i} "+("环箍拉力" if circular else "分带反力"), force, conn, "kN")]
         steps.append(f"R{i} 高 {gap:g} m，M = qh²/8 = {m:.5g} kN·m/m，分带作用 {force:.5g} kN")
+    if not circular:
+        require(math.isclose(sum(supports),q*w*h), "支点与侧压合力失衡")
+        elev.line("TIE",0,0,w,0,"R0")
+        for i, reaction in enumerate(supports):
+            checks.append(check_le(f"R{i} 相邻分带合成反力", reaction, conn, "kN"))
+            steps.append(f"R{i} 左右相邻分带各传一半，支点反力 {reaction:.6g} kN")
     if one_side:
         arm = positive(p, "anchor_arm_m")
         elev.line("STRUT", w, h, w+arm, 0)
         checks.append(check_le("底部锚固拉力", q*w*h*h/(2*arm), conn, "kN"))
         steps.append(f"底部抗倾覆拉力 = qBH²/(2a) = {q*w*h*h/(2*arm):.5g} kN")
     elev.notes = [f"侧压力包络 {q:g} kPa", f"分段 {len(intervals)}，最大间距 {max(intervals):g} m"]
-    return _study(cid, p, sheets, checks, steps, {"strip_force_kN": loads},
+    return _study(cid, p, sheets, checks, steps, {"strip_force_kN": loads, "support_kN": [] if circular else supports},
                   "给定均布侧压包络。圆柱按薄环拉力 qDh/2，其余按每带总反力 qBh，面板取简支条带。")
 
 
@@ -248,6 +316,8 @@ def bridge(cid, p, n):
         keys.add("secondary_reaction_kN")
     if n == 22:
         keys.add("inclination_deg")
+    if "section_modulus_cm3" in p:
+        keys.update({"section_modulus_cm3","inertia_cm4","elastic_MPa","strength_MPa","deflection_limit_mm"})
     reject_unknown(p, keys)
     l, q, cap, h, mlim = values(p, "span_m", "line_kN_m", "post_limit_kN", "height_m", "moment_limit_kNm")
     point = positive(p, "secondary_reaction_kN") if n == 33 else 0
@@ -262,11 +332,19 @@ def bridge(cid, p, n):
     checks = [check_le("支点轴力", axial, cap, "kN"), check_le("梁弯矩幅值", moment, mlim, "kN·m")]
     if "clearance_m" in keys:
         checks.append(check_le("通行净空要求", positive(p, "clearance_m"), h, "m"))
-    s.notes = [f"净高 {h:g} m", f"控制弯矩 {moment:.5g} kN·m", f"单支点 {axial:.5g} kN"]
+    shear = (q*l+point)/(1 if overhang else 2)
+    if "section_modulus_cm3" in p:
+        section, inertia, elastic, strength, deflection = values(p, "section_modulus_cm3","inertia_cm4",
+                                                               "elastic_MPa","strength_MPa","deflection_limit_mm")
+        span = l*1000/(2 if prop else 1)
+        delta = (q*span**4/(8 if overhang or prop else 384/5)+point*1000*span**3/48)/(elastic*inertia*1e4)
+        checks.extend([check_le("梁截面正应力",moment*1000/section,strength,"MPa"),
+                       check_le("梁挠度",delta,deflection,"mm")])
+    s.notes = [f"净高 {h:g} m", f"控制弯矩 {moment:.5g} kN·m", f"单支点 {axial:.5g} kN",f"最大剪力 {shear:.5g} kN"]
     return _study(cid, p, [s], checks, [f"支承合力 = {q:g} × {l:g} + {point:g} = {q*l+point:g} kN",
                   f"轴力 = ΣF / ({len(positions)} cos θ) = {axial:.6g} kN",
                   f"M = qL²/{2 if overhang else 8} + PL/4 = {moment:.6g} kN·m"],
-                  {"axial_kN": axial, "moment_kNm": moment},
+                  {"axial_kN": axial, "moment_kNm": moment, "shear_kN": shear},
                   "居中单柱双侧等悬臂" if prop else ("单侧悬臂" if overhang else "两端简支，集中力位于跨中"))
 
 
@@ -301,16 +379,30 @@ def rack(cid, p, n):
             plan.line("MARK", x, y, x, y+span*.03, key)
             loads[key] = total/bays/(rows-1) * (.5 if i in (0, bays) else 1) * (.5 if j in (0, rows-1) else 1)
     elev.line("BEAM", 0, 0 if ramp else h, l, h)
+    require(math.isclose(sum(loads.values()),total), "平台竖向反力失衡")
     maximum = max(loads.values())
+    # 各排等刚度，沿纵向按端跨、内跨的分担长度分配横向倾覆矩。
+    inertia = sum((b*j/(rows-1)-b/2)**2 for j in range(rows))
+    combined = {}
+    for i in range(bays+1):
+        factor = (.5 if i in (0,bays) else 1)/bays
+        for j in range(rows):
+            key = f"P{i+1}-{j+1}"
+            combined[key] = loads[key] + factor*lateral*h*(b*j/(rows-1)-b/2)/inertia
+    require(math.isclose(sum(combined.values()),total), "组合反力失衡")
     checks = [check_le("竖向分担轴力", maximum, cap, "kN"),
               check_le("横向倾覆力矩", lateral*h, dead*b/2, "kN·m")]
     if mobile:
-        checks.append(check_le("轮下静反力", maximum, positive(p, "wheel_limit_kN"), "kN"))
-    plan.notes = [f"{rows} 排 × {bays} 跨", f"平均跨长 {span:g} m"]
-    elev.notes = [f"高度 {h:g} m", f"分担最大值 {maximum:.5g} kN"]
+        checks.append(check_le("轮下组合反力", max(combined.values()), positive(p, "wheel_limit_kN"), "kN"))
+    checks.append(check_le("水平作用组合轴力", max(combined.values()), cap, "kN"))
+    plan.notes.append(f"组合最大 {max(combined.values()):.4g} kN")
+    elev.notes.append(f"水平作用 {lateral:.5g} kN，组合最小 {min(combined.values()):.5g} kN")
+    plan.notes.extend([f"{rows} 排 × {bays} 跨", f"平均跨长 {span:g} m"])
+    elev.notes.extend([f"高度 {h:g} m", f"分担最大值 {maximum:.5g} kN"])
     return _study(cid, p, [plan, elev], checks, [f"ΣN = G + qLB = {total:.6g} kN",
                   f"倾覆矩 = {lateral:g} × {h:g}，自重恢复矩 = {dead:g} × {b:g} / 2"],
-                  {"post_kN": loads, "vertical_kN": total}, "按水平投影分配竖向作用，抗倾覆仅计自重。未计偏载、动力或节点变形。",
+                  {"post_kN": loads, "combined_post_kN": combined, "vertical_kN": total},
+                  "按水平投影分配竖向作用。组合反力按等刚度排架 ΔN = M y / Σy² 分配，抗倾覆仅计自重。负反力表示脱空，须另验锚固。",
                   {"supports": len(loads)})
 
 
@@ -319,9 +411,11 @@ def bracket(cid, p, n):
     tie = 28 <= n <= 35 or n in (18, 19, 38, 52)
     linking = n in (22, 34)
     keys = {"projection_m", "support_arm_m", "moment_limit_kNm", "connection_limit_kN",
-            "loads", "self_kN_m"}
+            "loads", "self_kN_m", "support_limit_kN"}
     if tie:
         keys.add("tie_rise_m")
+        if n != 31:
+            keys.add("elastic_tie")
     if linking:
         keys.add("linked_reaction_kN")
     if n in (20, 31):
@@ -365,19 +459,55 @@ def bracket(cid, p, n):
         steps.append(f"对称两臂合成力矩 = 2M cos(θ/2)，夹角 {p['corner_angle_deg']}°")
         moment *= 2*math.cos(angle/2)
         force *= 2
+    elastic = {}
     if tie:
         rise = positive(p, "tie_rise_m")
         s.line("TIE", length, 0, 0, rise)
-        connection = moment/length*math.hypot(length, rise)/rise
-        steps.append(f"按端部拉结平衡全倾覆矩，T = M/(L sin θ) = {connection:.6g} kN")
+        diagonal = math.hypot(length, rise)
+        if "elastic_tie" in p:
+            fields = ("EI_kNm2", "EA_kN", "deflection_limit_mm", "anchor_limit_kN")
+            reject_unknown(p["elastic_tie"], set(fields))
+            ei, ea, limit, anchor = values(p["elastic_tie"], *fields)
+            tip = q*length**4/(8*ei)
+            for item in loads:
+                a = item["x_m"]
+                tip += factor*item["force_kN"]*a*a*(3*length-a)/(6*ei)
+            if linking:
+                tip += linked*length**3/(3*ei)
+            stiffness = ea/diagonal*(rise/diagonal)**2
+            movement = tip/(1+stiffness*length**3/(3*ei))
+            vertical = stiffness*movement
+            connection = vertical*diagonal/rise
+            root = moment-vertical*length
+            elastic.update(tip_mm=movement*1000, root_kNm=root, anchor_kN=root/arm,
+                           tie_vertical_kN=vertical)
+            checks.extend([check_le("挑端位移", movement*1000, limit, "mm"),
+                           check_le("固端力偶需求", abs(root/arm), anchor, "kN")])
+            steps.extend(["固端梁端竖向弹簧，拉杆无预紧与间隙，忽略梁轴向变形。"
+                          "δ₀=qL⁴/(8EI)+ΣPa²(3L−a)/(6EI)，K=EA sin²θ/斜长。",
+                          f"δ₀={tip*1000:.6g} mm，K={stiffness:.6g} kN/m，δ=δ₀/(1+KL³/(3EI))={movement*1000:.6g} mm",
+                          f"V=Kδ={vertical:.6g} kN，固端剩余矩 M−VL={root:.6g} kN·m，按力臂折算力偶 {root/arm:.6g} kN"])
+        else:
+            connection = moment/length*diagonal/rise
+            steps.append(f"按端部拉结平衡全倾覆矩，T = M/(L sin θ) = {connection:.6g} kN")
     else:
         connection = moment/arm
         steps.append(f"抗倾覆支点反力 = M/a = {connection:.6g} kN")
     checks.extend([check_le("未卸载弯矩包络", moment, cap, "kN·m"),
                    check_le("连接作用", connection, anch, "kN")])
-    s.notes = [f"外伸 {length:g} m", f"作用合力 {force:.5g} kN", f"节点需求 {connection:.5g} kN"]
+    vertical = elastic.get("tie_vertical_kN", moment/length if tie else -connection)
+    horizontal = vertical*length/rise if tie else 0.
+    support = force-vertical
+    steps.append(f"竖向平衡，支承竖向力 {support:.6g} kN，拉结或锚点竖向力 {vertical:.6g} kN")
+    if tie:
+        steps.append(f"水平分力 V拉结 L/h = {horizontal:.6g} kN")
+    if "support_limit_kN" in p:
+        checks.append(check_le("支承合反力", math.hypot(support,horizontal),positive(p,"support_limit_kN"),"kN"))
+    s.notes = [f"外伸 {length:g} m", f"作用合力 {force:.5g} kN", f"节点需求 {connection:.5g} kN",
+               f"支承竖向 {support:.5g} kN，水平 {horizontal:.5g} kN"]
     return _study(cid, p, [s], checks, steps, {"force_kN": force, "moment_kNm": moment,
-                  "connection_kN": connection}, "仅复核给定作用下的静力需求。连接形式承载值由外部提供，未验算主体、局部构造或动力过程。")
+                  "connection_kN": connection, "support_vertical_kN": support, "support_horizontal_kN": horizontal, **elastic},
+                  "按合成倾覆矩求支点平衡，转角按合力作用平面。连接承载由外部提供，主体与动力另核。")
 
 
 def wall_tie(cid, p):

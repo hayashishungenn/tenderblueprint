@@ -46,6 +46,14 @@ def inspect(root, cid, inputs):
     expect(set(files) == {p.name for p in out.iterdir()} - {"manifest.json"}, "missing/extra files")
     for name, expected in files.items():
         expect(sha(out/name) == expected, name)
+    if manifest.get("scope") == "local_record":
+        expect(set(files) == {"input.json", "record.json"} and manifest["sheets"] == 0, "record files")
+        record = read(out/"record.json")
+        expect(record["remote_action"] is False and record["construction_use_allowed"] is False
+               and record["reference_status"] == "pending", "record flags")
+        index = {r["id"]: next(v for k,v in r.items() if k != "id") for r in inputs["items"]}
+        expect(record["selected"] == {i:index[i] for i in inputs["selected"]}, "record selection")
+        return {"input": inputs, "record": record}
     model, results, trace, links = (read(out/(nm+".json")) for nm in ("model", "results", "trace", "links"))
     audit, parameters = (read(out/(nm+".json")) for nm in ("audit", "parameters"))
     expect(audit["identity"] == parameters["identity"] == model["identity"], "表格版本")
@@ -139,6 +147,10 @@ def main():
     examples = read(BASE/"examples/safety-parity/synthetic.json")
     mapping = {cid: group["input"] for group in examples for cid in group["ids"]}
     expect(set(mapping) == CORE and sum(len(g["ids"]) for g in examples) == len(CORE), "fixture coverage")
+    if args.scope == "all":
+        examples += read(BASE/"examples/safety-parity/extended.json")
+        mapping = {cid: group["input"] for group in examples for cid in group["ids"]}
+        expect(set(mapping) == ids and sum(len(g["ids"]) for g in examples) == len(ids), "all fixtures")
     rows = []
     for cid in sorted(ids):
         state, reason = "pending", "missing_reference"
@@ -156,7 +168,8 @@ def main():
                         publish(cid, inputs, root)
                     actual = inspect(root, cid, inputs)
                     if args.synthetic:
-                        state, reason = "synthetic_ok", "pending_reference"
+                        state = "record_ok" if "record" in actual else "synthetic_ok"
+                        reason = "pending_reference"
                     else:
                         expect(all(ref[k] for k in ("version", "region", "evidence", "case_id")), "provenance")
                         expect(ref["version"] == "6.0.0.31773.5", "V6.0 build mismatch")
@@ -175,7 +188,7 @@ def main():
         writer.writerows(rows)
     (args.out/"cases.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     print({key: sum(row[1] == key for row in rows) for key in sorted({row[1] for row in rows})})
-    return int(any(row[1] != "synthetic_ok" for row in rows))
+    return int(any(row[1] not in {"synthetic_ok", "record_ok"} for row in rows))
 
 
 if __name__ == "__main__":

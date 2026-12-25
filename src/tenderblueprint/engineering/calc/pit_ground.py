@@ -618,6 +618,9 @@ def _fs_from_slices(slices, layers, with_inclination=True):
 
 # ------------------------------------------------------------------ 2 平面楔体
 def slope_planar(params: dict) -> CalcResult:
+    if "method" in params:
+        from .slope_profile import calculate
+        return calculate(params, "planar")
     reject_unknown(params, {
         "layers", "water_depth_m", "surcharge_kPa", "water_soil_mode",
         "slope_height_m", "slope_ratio_hv", "slip_angle_deg", "required_safety",
@@ -742,6 +745,9 @@ def slope_planar(params: dict) -> CalcResult:
 
 # ------------------------------------------------------------------ 3 折线条分
 def slope_foldline(params: dict) -> CalcResult:
+    if "method" in params:
+        from .slope_profile import calculate
+        return calculate(params, "foldline")
     reject_unknown(params, {
         "layers", "water_depth_m", "surcharge_kPa", "water_soil_mode",
         "slip_polyline", "required_safety", "surcharge_position",
@@ -844,6 +850,9 @@ def _arc_slices(cx, cy, R, layers, water_depth, surcharge, grid_n=12):
 
 
 def slope_circular(params: dict) -> CalcResult:
+    if "method" in params:
+        from .slope_profile import calculate
+        return calculate(params, "circular")
     reject_unknown(params, {
         "layers", "water_depth_m", "surcharge_kPa", "water_soil_mode",
         "slope_height_m", "required_safety", "search_step_deg", "groundwater_factor",

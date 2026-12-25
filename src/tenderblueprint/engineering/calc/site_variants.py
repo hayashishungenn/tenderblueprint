@@ -21,6 +21,62 @@ VARIANTS = {
 }
 
 
+def nail_stages(p):
+    from dataclasses import replace
+    from .base import CalcResult, positive, ranged, reject_unknown
+
+    reject_unknown(p, {"excavation_depth_m", "slip_angle_deg", "rows", "stage_depths_m"})
+    height = positive(p, "excavation_depth_m")
+    angle = math.radians(ranged(p, "slip_angle_deg", 1, 89))
+    rows, depths = p["rows"], p["stage_depths_m"]
+    require(isinstance(rows, list) and 1 <= len(rows) <= 30, "须给出 1–30 排土钉")
+    require(isinstance(depths, list) and 1 <= len(depths) <= 20, "须给出 1–20 个开挖深度")
+    depths = [positive({"depth":d}, "depth") for d in depths]
+    require(all(a < b for a,b in zip(depths, depths[1:])) and depths[-1] == height,
+            "工步须逐步加深并到达最终坑底")
+    positions = [positive(row, "depth_m") for row in rows]
+    require(all(a < b for a,b in zip(positions, positions[1:])) and positions[-1] < height,
+            "土钉须从上到下排列且位于最终坑底以上")
+    checks, steps, sheets, history = [], [], [], []
+    fields = {"nail_length_m", "grout_diameter_mm", "bar_diameter_mm", "bar_strength_MPa",
+              "bond_strength_kPa", "nail_axial_design_kN", "direction_factor", "required_safety"}
+    for i, depth in enumerate(depths, 1):
+        section = Sheet(f"S{i} 土钉锚固剖面")
+        section.line("WALL", 0, 0, 0, -depth)
+        section.line("CURVE", -depth/math.tan(angle), 0, 0, -depth)
+        active = []
+        for j, (row, z) in enumerate(zip(rows, positions), 1):
+            if z >= depth:
+                break
+            reject_unknown(row, fields | {"depth_m", "inclination_deg"})
+            beta = math.radians(ranged(row, "inclination_deg", 0, 89))
+            length = positive(row, "nail_length_m")
+            require(positive(row, "bar_diameter_mm") < positive(row, "grout_diameter_mm"), "钢筋直径须小于注浆直径")
+            cosine, sine = math.cos(beta), math.sin(beta)
+            distance = (depth-z)/(sine+cosine*math.tan(angle))
+            bond = length-distance
+            require(bond > 1e-8, f"S{i} 第 {j} 排未穿过滑面")
+            args = {k:v for k,v in row.items() if k in fields}
+            args.update(excavation_depth_m=depth, bond_length_m=bond)
+            trial = run_calculation("safety.pit_ground_soil_nail_composite", args)
+            key = f"S{i}N{j}"
+            checks.extend(replace(c, name=key+" "+c.name) for c in trial.checks)
+            active.append(dict(row=j, bond_m=bond, **trial.results))
+            x, y = -distance*cosine, -z-distance*sine
+            section.line("TIE", 0, -z, x, y, key)
+            section.line("BOND", x, y, -length*cosine, -z-length*sine, key+"B")
+            steps.append(f"{key} 滑面前 {distance:.6g} m，锚固段 {bond:.6g} m，抗拔 {trial.results['Tu_used_kN']:.6g} kN，钢筋抗拉 {trial.results['T_bar_kN']:.6g} kN")
+        history.append(dict(depth_m=depth, nails=active))
+        section.notes = [f"开挖 {depth:g} m，已设 {len(active)} 排", "滑面后段按 BOND 层表示"]
+        sheets.append(section)
+    assumptions = ["直立开挖，滑面自各步坑底向坑外上倾 α，土钉向下倾 β。按各步开挖后已设钉状态计算，钉头低于或齐平坑底时未激活。",
+                   "滑面前轴长 (H−z)/(sinβ+cosβ tanα)。抗拔按 πdL有效τ 乘输入方向折减，抗拉按钢筋截面乘强度。各排设计轴力由输入提供，工步间保持不变。"]
+    result = CalcResult("safety.pit_ground_soil_nail_composite", "safety", "分步开挖土钉抗拔",
+                        ["按几何截取及单钉抗拔模型，条款待核"], assumptions, p,
+                        {"stage_count":len(depths), "pending_items":["整体稳定、施工暴露段、面层与钉头、轴力重分配待核"]}, checks)
+    return Study(result, sheets, steps, {"rows":len(rows)}), history
+
+
 def variant(cid, p):
     kind = VARIANTS[cid]
     if kind == "formwork_wall":
@@ -30,10 +86,30 @@ def variant(cid, p):
     if cid == "PM06-003" and "well_points_m" in p:
         require(isinstance(wells, list), "well_points_m 须为坐标数组")
         args = {k: v for k, v in p.items() if k != "well_points_m"}
+    if cid == "PM06-003" and "observation" in p:
+        require(wells is not None and p.get("aquifer_type")=="confined","监测点叠加须给出承压井实际坐标")
+        args = {k:v for k,v in args.items() if k!="observation"}
     result = run_calculation(kind if "." in kind else "safety."+kind, args)
     result.params = dict(p)
     r = result.results
     s = Sheet(result.title+" · 参数图")
+    if "slip_points" in r:
+        for layer,key in [("GROUND","ground_points"), ("CURVE","slip_points")]:
+            pts = r[key]
+            for i, ((x,z),(u,v)) in enumerate(zip(pts,pts[1:])):
+                s.line(layer,x,-z,u,-v,f"{layer}{i+1}")
+        start,end = r["slip_points"][0][0],r["slip_points"][-1][0]
+        water = p["water_depth_m"]
+        s.line("WATER",start,-water,0.,-water)
+        s.line("WATER",0.,-water,end,-max(water,p["slope_height_m"]))
+        for j,row in enumerate(r["slices"],1):
+            s.line("SOIL", row["x"], -max(0.,row["x"]/p["slope_ratio_hv"]),row["x"],-row["z0"],f"S{j}")
+        s.notes = [f"{r['method']} · {r['slice_count']} 条",f"F = {r['Fs']:.6g}",f"水位埋深 {water:g} m"]
+        steps = [f"S{i} 层 {v['layer']+1}，b={v['b']:.5g} m，W={v['W']:.6g} kN/m，"
+                 f"u={v['u']:.5g} kPa，抗力项 {v['resist']:.6g}，下滑项 {v['drive']:.6g}"
+                 for i,v in enumerate(r["slices"],1)]
+        steps.append(f"F = {r['resisting_kN_m']:.6g} / {r['driving_kN_m']:.6g} = {r['Fs']:.6g}")
+        return Study(result,[s],steps,{"slices":r["slice_count"]})
     if kind == "hazardous_classifier":
         require(p["category"] == "formwork", "须为模板支撑类别")
         span, h = values(p, "formwork_span_m", "formwork_height_m")
@@ -139,6 +215,26 @@ def variant(cid, p):
         s.notes = [f"等距井位 {count} 口", f"沿周长间距 {2*(w+h)/count:.4g} m", "井位偏距须另核"]
         if wells is not None:
             s.notes = [f"自定义井位 {count} 口", "基坑左下角为原点，降深分布待核"]
-            result.assumptions.append("坐标仅用于布井图，井数沿用大井法，未模拟干扰和降深等值线。")
+            if "observation" in p:
+                from .base import check_ge, reject_unknown, req_finite
+                obs = p["observation"]
+                reject_unknown(obs,{"x_m","y_m","elapsed_time_d","storage_coeff"})
+                ox,oy = req_finite(obs,"x_m"),req_finite(obs,"y_m")
+                rate = r["Qd_m3_d"]/count
+                parts = []
+                for wx,wy in wells:
+                    one = run_calculation("safety.pit_water_theis_drawdown",dict(
+                        distance_m=math.hypot(wx-ox,wy-oy),transmissivity_m2_d=r["T_eq_m2_d"],
+                        pumping_rate_m3_d=rate,storage_coeff=obs["storage_coeff"],
+                        elapsed_time_d=obs["elapsed_time_d"],target_drawdown_m=p["drawdown_m"]))
+                    parts.append(one.results["s_m"])
+                total = math.fsum(parts)
+                r.update(drawdown_contributions_m=parts,observation_drawdown_m=total)
+                result.checks.append(check_ge("观测点叠加降深",total,p["drawdown_m"],"m"))
+                result.assumptions.append(f"均质无限承压层完整井同时等流量抽水，每井 {rate:.5g} m³/d，叠加 Theis 解。边界效应待核。")
+                s.line("OBS",ox-size,oy+size,ox+size,oy-size,"OBS1")
+                s.notes.append(f"观测点 O1 降深 {total:.5g} m")
+            else:
+                result.assumptions.append("坐标仅用于布井图，井数沿用大井法，未模拟干扰和降深等值线。")
     return Study(result, [s], [f"{c.name}：{c.actual:.6g} {c.unit}，限值 {c.limit:.6g} {c.unit}"
                               for c in result.checks], {})

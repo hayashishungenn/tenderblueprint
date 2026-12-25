@@ -14,7 +14,12 @@ tenderblueprint calc --catalog-id PM01-004 --input examples/safety-parity/PM01-0
 
 - PM01-001 输入连接和杆件承载限值。PM01-004 楼板支承用 slab_reaction_limit_kN 替换 foundation_capacity_kPa。
 - PM02-025、026、039 设置 continuous 为 true，提供 longitudinal_limit_kNm 和从左侧板柱起算的 extra_posts_m。连续模型仅支持均布作用，不接收 point_loads。分柱的梁底支点为居中一根或跨越中心的两根。
-- PM05-001 可另给 embedment_m 表示最终坑底以下桩长。PM05-003 的 boarding 含 direction（horizontal 或 vertical）、bay_m、board_width_m、moment_limit_kNm、end_limit_kN。PM06-003 的 well_points_m 是以基坑左下角为原点的坐标对数组，仅影响布置图。
+- PM01-004 楼板工况和 PM02 支撑分带可给 support_floor，字段同 PM02-005，去掉 reaction_kN。程序传入控制立杆反力。slab_strip 指定简支板带，lower_floors 从上到下列出下层层高及承载限值，中间层另给分担率与杆数、限值，末层承担剩余增量。邻杆叠加另核。
+- PM05-001 可另给 embedment_m 表示最终坑底以下桩长并逐步试算抗隆起。PM05-003 的 boarding 含 direction（horizontal 或 vertical）、bay_m、board_width_m、moment_limit_kNm、end_limit_kN。PM06-003 的 well_points_m 是以基坑左下角为原点的坐标对数组，承压井可加 observation（x_m、y_m、elapsed_time_d、storage_coeff）叠加观测点降深。
+- PM05-004、007、008 按 synthetic.json 分别指定 method 为 bishop、planar、janbu。圆弧只搜索输入组合，折线返回未修正值。旧输入保留阻断提示。
+- extended.json 列出新增 152 项输入。PM11-001 至 005、PM14 全部、PM15-001 和 020 仅本地登记，读取 record.json，无计算书或图纸。其余按模型范围出试算书图。PM15 平面刚架节点约束依次为 x、y、转角，节点力用 kN，力矩用 kN·m，均布作用沿局部 y 轴，section_ratio 从杆件起点量起。各专用工况、材料设计与实际对照仍待核。
+
+- PM01 拉结挑梁可选 elastic_tie（转角合成除外），输入梁 EI_kNm2、拉杆 EA_kN、挑端 deflection_limit_mm 和后锚 anchor_limit_kN。PM05-005 分步路径在各 stage_depths_m 按滑面角 slip_angle_deg 截取 rows 的有效锚固段。PM16-002 至 011 可用 zones 数组指定各区 name、x_m、y_m 和条带 input，分区边界共杆另核。仓外变参示例见 scripts/safety_parity/accept_expansion.py。
 
 ## 1. 入口与输出
 

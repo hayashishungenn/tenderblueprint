@@ -180,6 +180,16 @@ def staged_pit(cid, p):
             face.line("BASE", -width*.03, -toe, width*.03, -toe, "FIXITY")
             face.notes.append(f"实际桩长 {pile:g} m，当前入土 {pile-depth:g} m")
             history[-1]["embedded_m"] = pile-depth
+            bearing = ground._layer_at(layers,pile)
+            heave = ground.pit_heave(dict(excavation_depth_m=depth,embed_depth_m=pile-depth,
+                                          gamma_bearing_kN_m3=bearing.gamma_kN_m3,
+                                          cohesion_bearing_kPa=bearing.cohesion_kPa,
+                                          friction_bearing_deg=bearing.friction_deg,surcharge_kPa=q))
+            from dataclasses import replace
+            checks.extend(replace(c,name=f"S{i} "+c.name) for c in heave.checks)
+            history[-1]["heave"] = heave.results
+            steps.extend(f"S{i} "+a for a in heave.assumptions)
+            face.notes.append(f"抗隆起试算 {heave.results['Kb_jgj120']:.5g}，覆土分层待核")
         chart = Sheet(f"S{i} 侧压、剪力、弯矩与位移")
         for j, unit in enumerate(("kPa", "kN", "kN·m", "mm"), 1):
             top = max(abs(r[j]) for r in rows)

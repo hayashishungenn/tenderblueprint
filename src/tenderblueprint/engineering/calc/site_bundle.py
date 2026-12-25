@@ -16,14 +16,46 @@ from .site_components import NAMES, component
 from .site_models import SUPPORT, frame, require, shoring
 from .site_pit import staged_pit
 from .site_variants import VARIANTS, variant
+from .site_extension import TITLES, RECORDS, extend, record
 
 
 ROUTES = set(NAMES) | set(VARIANTS) | {"PM05-001", "PM05-003"}
 
 
 def solve(cid, p):
-    require(cid in ROUTES, f"not_implemented: {cid} 尚未接入整包")
     require(isinstance(p, dict), "输入须为对象")
+    if cid in TITLES:
+        require(cid not in RECORDS, "该目录仅登记资料，无计算模型")
+        study, history = extend(cid, p, solve)
+        study.result.results.setdefault("pending_items", ["品茗同版对照、专用工况与节点构造待核"])
+        return study, history
+    require(cid in ROUTES, f"not_implemented: {cid} 尚未接入整包")
+    if "support_floor" in p:
+        slab = p["support_floor"]
+        require(isinstance(slab, dict) and "reaction_kN" not in slab, "楼板作用应由架体反力自动传入")
+        main = {k:v for k,v in p.items() if k != "support_floor"}
+        if cid == "PM01-004":
+            require("slab_reaction_limit_kN" in main, "须明确选择楼板支承")
+            study = frame(cid, main)
+            force = study.result.results["slab_reaction_kN"]
+            key = "单立杆标准反力"
+        else:
+            require(cid.startswith("PM02-") and int(cid[-3:]) in SUPPORT, "该工况未定义楼板传力")
+            study = shoring(cid, main)
+            key = study.result.results["control"]
+            force = study.result.results["post_kN"][key]
+        receiver = component("PM02-005", dict(slab, reaction_kN=force))
+        study.result.params = dict(p)
+        study.result.results["support_floor"] = receiver.result.results
+        study.result.checks.extend(receiver.result.checks)
+        study.result.assumptions.extend(receiver.result.assumptions)
+        study.steps.append(f"{key} 传至下部楼板 {force:.6g} kN，仅计控制点附加作用，同一组合下另核邻杆叠加。")
+        study.steps.extend(receiver.steps)
+        study.sheets.extend(receiver.sheets)
+        return study, []
+    if cid == "PM05-005" and "rows" in p:
+        from .site_variants import nail_stages
+        return nail_stages(p)
     if cid in VARIANTS:
         return variant(cid, p), []
     if cid.startswith("PM05"):
@@ -66,6 +98,17 @@ def _parameters(value, path=""):
 
 
 def _write(root, cid, inputs, run):
+    if cid in RECORDS:
+        data = record(cid, inputs)
+        for name, obj in (("input", inputs), ("record", data)):
+            (root/f"{name}.json").write_bytes(dump(obj).encode())
+        manifest = {"catalog_id":cid, "run_id":run, "status":"pending", "scope":"local_record",
+                    "reference_status":"pending", "construction_use_allowed":False, "sheets":0,
+                    "warning":"仅本地登记，未执行远程操作或工程计算",
+                    "input_sha256":digest(dump(inputs).encode()),
+                    "files":{file.name:digest(file.read_bytes()) for file in root.iterdir()}}
+        (root/"manifest.json").write_bytes(dump(manifest).encode())
+        return manifest
     import pypdfium2 as pdfium
 
     study, history = solve(cid, inputs)
@@ -115,7 +158,18 @@ def _write(root, cid, inputs, run):
     notice = f"{cid} / {run} / 品茗实测待核 / {warning} / 禁止用于施工"
     listing = ["计算过程", *study.steps, "工程量与模型统计",
                *(f"{k} = {v:.6g}" for k, v in study.quantities.items()), "图纸目录", *index]
-    (root/"report.md").write_text(notice+"\n\n"+render_calc_markdown(result)+"\n\n"+"\n\n".join(listing),
+    from dataclasses import replace
+
+    details = {"slip_points","slices","ground_points"} if "slip_points" in result.results else set()
+    if "zones" in result.results:
+        details.add("zones")
+    if "support_floor" in result.results:
+        details.add("support_floor")
+    if "member_forces" in result.results:
+        details.update({"member_forces","node_displacements","reactions"})
+    printable = replace(result, results={k:v for k,v in result.results.items() if k not in details},
+                        params={k:v for k,v in inputs.items() if k!="dxf_text"})
+    (root/"report.md").write_text(notice+"\n\n"+render_calc_markdown(printable)+"\n\n"+"\n\n".join(listing),
                                   encoding="utf-8")
     typ = ['#set text(font: ("Microsoft YaHei", "SimSun"), size: 10pt, lang: "zh")',
            '#set page(paper: "a4", margin: 20mm, numbering: "1", header: [施工安全试算  /  '+cid+'  /  品茗待核，禁止施工])',
@@ -123,7 +177,7 @@ def _write(root, cid, inputs, run):
            _esc(f"目标 V6.0 / 地区待核 / 验算 {len(result.checks)} 项 / 超限 {len(identity['failed_checks'])} 项 / 图纸 {len(codes)} 张"),
            *["- "+_esc(name) for name in identity["failed_checks"]],
            '#outline(depth: 2)', '#pagebreak()',
-           render_calc_typst(result), '== 过程与图纸索引']
+           render_calc_typst(printable), '== 过程与图纸索引']
     typ += [_esc(line)+"\n" for line in listing]
     typ += [f'#image("{codes[0]}.svg", width: 95%)']
     (root/"report.typ").write_text("\n".join(typ), encoding="utf-8")
