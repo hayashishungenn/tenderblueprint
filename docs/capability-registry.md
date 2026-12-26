@@ -6,9 +6,9 @@
 
 当前结论：0.1.0 Alpha，核心链路可用（合成案例贯通），未做真实工程项目验证，不宣称生产可用。未经真实工程签认前，不得宣称可无人复核地正式投标。当前全量测试 1194 passed, 13 skipped（S27 合并后实测，336.07s；13 项为 Windows 符号链接权限与真实 OCR 标记；历史快照 1181/13、957/9、939/9、909/8、891/8、812/8、778/8、500/3 等为旧基线，不再作为当前数字）。
 
-## CLI 命令（共 19 个）
+## CLI 命令（共 20 个）
 
-`doctor`、`init`、`ingest`、`req-import`、`style-import`、`analyze`、`plan`、`draw`、`personnel`、`resume`、`procedures`、`build`、`score`、`review`、`anonymity`、`export`、`status`、`validate`、`derive`。
+`doctor`、`init`、`ingest`、`books`、`req-import`、`style-import`、`analyze`、`plan`、`draw`、`personnel`、`resume`、`procedures`、`build`、`score`、`review`、`anonymity`、`export`、`status`、`validate`、`derive`。
 
 数量与清单由 `scripts/docs/check_capabilities.py` 校验（parser 对照 README、AGENTS、主 SKILL）。完整用法以 `uv run tenderblueprint --help` 为准。
 

@@ -1,5 +1,9 @@
 # 变更记录
 
+## 0.4.0
+
+新增 `books index/list/search/show`。本地 Markdown 参考书可按专业和书号检索，按行号回读并核验来源哈希。
+
 本文件记录 TenderBlueprint 的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/)，版本号遵循 [语义化版本](https://semver.org/)。
 
 发布日期、签名与校验和须由维护者在正式发布时填入；本文件不预填未发布的日期、签名或哈希。

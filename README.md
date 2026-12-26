@@ -57,7 +57,20 @@ uv run tenderblueprint status --project ./my-project
 uv run tenderblueprint validate --project ./my-project
 ```
 
-当前已实现 19 个命令；以上为常用流程，完整列表见 `uv run tenderblueprint --help`。
+当前已实现 20 个命令。完整列表见 `uv run tenderblueprint --help`。
+
+### 本地参考书
+
+```bash
+tenderblueprint books index --source ./Markdown --manifest ./books.json --json
+tenderblueprint books list --discipline HVAC --json
+tenderblueprint books search "风管安装" --discipline HVAC --limit 5 --json
+tenderblueprint books show 001 120 --context 3 --json
+```
+
+先建库，再用查询返回的书号和行号替换示例中的 001 和 120。可选书目为 JSON 数组，每项含 `book_id`、`source_pdf_rel`、`pdf_sha256`、`total_pages`，PDF 相对路径换成 .md 后须与书稿逐一对应。省略书目时用相对路径哈希生成书号。索引需要 SQLite FTS5 trigram，默认保存在用户数据目录 TenderBlueprint/books，可用 `TENDERBLUEPRINT_BOOK_HOME` 指定独立目录。索引含原文，请留在本机。
+
+专业按书名、目录和章节标题匹配，可多选归类。list 展示书级标签，search 还匹配片段附近的章节。按连续原文区分大小写检索，每段返回首处命中。页段来自 Markdown 的 PDF 标记，PDF 哈希来自书目。回读会核对 Markdown 哈希，新增或修改书稿后请重新建库。检索仅供参考，条文效力另核。
 
 ## 技能安装/卸载
 
@@ -164,7 +177,7 @@ PyMuPDF 未列入默认依赖（AGPL/PolyForm 许可限制）；`examples/poc/ve
 
 An engineering tender authoring and review toolkit. It covers tender-document parsing, project planning, drawing generation, continuous A4 Typst layout, simulated scoring and page-by-page PDF review for construction, MEP, HVAC, plumbing, electrical, fire protection, fit-out, municipal, industrial and EPC projects.
 
-- CLI: `doctor`, `init`, `ingest`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export`, `derive` and more (19 commands).
+- CLI: `doctor`, `init`, `ingest`, `books`, `status`, `validate`, `req-import`, `analyze`, `plan`, `draw`, `personnel`, `resume`, `procedures`, `build`, `score`, `review`, `export`, `derive` and more (20 commands).
 - Environment: Python 3.11+, Typst 0.15.1, uv; `uv sync --extra dev` then `uv run pytest`. Wheel builds force-include schemas/templates/skills. T04 is complete: the `traditional` profile defaults to A4 portrait, SimSun 10.5pt (五号), Word-equivalent 1.25× line spacing and 2-character first-line indent; Typst `leading` 0.9383em corresponds to a measured 17.03pt baseline pitch and 21.0pt indent (tolerance ±0.5pt, font size ±0.1pt), with PDF geometry checks written to the build report `typography_checks`; uncalibrated fonts used with `word_multiple` fail explicitly. T07 adds structural rendering regression for all 20 document components, 30 visual layouts and 5 themes (long-token overflow fixed; no manual visual sign-off). T08 adds a synthetic MEP/HVAC benchmark (A4 14 pages; synthetic data, no real-project authorisation). T09 adds addendum validation/traceability (`replace`/`add`/`delete`); PDF auto-extraction and OCR addendum remain `not_implemented`. T10 adds a three-platform CI workflow with pip-audit/license/gitleaks gates (GitHub Actions not yet run). T13 adds a minimal MSPDI XML slice (FS/SS/FF/SF, integer workdays; MPP/XER/calendars/actual dates not implemented). T14 adds `ingest --tables` with an optional pdfplumber backend (MIT) for cross-page/merged-cell table structure and scoring-table structure candidates; OCR tables and semantic scoring extraction remain out of scope. T15 adds BoQ cross-unit reconciliation (`engineering/boq_reconcile.py`; Decimal arithmetic, dimension/base-unit conflicts block totals, duplicate vs multi-zone split semantics). T16 adds a DXF geometry index (`ingest --drawings`: layers, header units, blocks/xrefs, 15 entity types with stable IDs; calibration and measurement remain disallowed, DWG not supported). T17 adds XLSX worksheet structure extraction (`ingest/sheets.py`: formulas separated from cached values, merged-range anchors/covered cells, header candidates; no semantic column mapping or BoQ ingestion). T18 makes `init` write schema-valid synthetic registry samples to `data/samples/` (sources/evidence/requirements/criteria/BoQ/activities/calendars) that are excluded from real registries. T19 adds addendum-source candidate detection (`requirements/addendum_extract.py`; filename/first-page keywords, semantic entries still require the Agent and T09 validation). T20 adds multi-row table headers (`ingest --table-header-rows`) and deterministic scoring-column mapping (`requirements/scoring_table.py`; structure only, no criteria creation). T21 adds activity-level multi-calendar scheduling (per-activity calendars, FS/SS/FF/SF with lag, backward pass and float). T22 adds an optional OR-Tools CP-SAT RCPSP solver (`solver` extra; OPTIMAL/FEASIBLE/INFEASIBLE/UNKNOWN, time limit and seed). T23 adds a greedy duration-crashing analysis (explicitly non-optimal). T24 adds a minimal XER export/import round-trip (not verified with Primavera P6; MPP not supported). T25 adds AOA support for positive FS lag via wait dummies (negative lag and SS/FF/SF remain rejected). T26 adds machine PDF visual-defect prescreening (blank pages, edge ink, text outside page, tiny text, duplicate pages; prescreen only, no overlap/overprint/font-substitution/PDF-A). Automatic overlap/overprint detection, image-text/logo checks, PDF/A and real-project expert sign-off are not implemented.
 - Install as a harness skill: `python scripts/install.py install --target <skills-dir>`.
 

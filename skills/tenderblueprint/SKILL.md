@@ -4,9 +4,9 @@ description: 用 Typst 编制和评审 A4 连续文字版技术标。处理招�
 compatibility: Requires Python >=3.11, tenderblueprint CLI, and Typst 0.15.1 (optional extras for BIM/CAD/solver/tables/MPP).
 license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
   typst_version: "0.15.1"
-  updated: "2026-12-25"
+  updated: "2026-12-26"
 ---
 
 # TenderBlueprint（标书蓝图）
@@ -27,6 +27,7 @@ metadata:
 
 | 任务 | 先读 | 工具入口 | 主要产物 |
 |---|---|---|---|
+| 本机参考书查证 | `references/core/tool-usage.md` | books list、search、show | 书号、章节、行列、页段和哈希。先查原文，条文效力单独核实。 |
 | 完整技术标（Typst A4 文字版） | `references/core/workflow.md`、`references/authoring/reference-library.md` | 先查 doctor 与 derive 能力，再按 tool-usage 选命令 | PDF、可编辑 Typst 源、响应矩阵、内部评分、问题清单、未核实事项 |
 | 新项目按标组稿（读标后选历史模块成稿） | `references/authoring/content-authoring.md` §6、`references/authoring/reference-library.md` §9 | Python API `distill.compose.compose`（不注册 CLI，勿虚构子命令） | A4 文字型 Typst 源、`internal/coverage.json`/`pending.json`/`gaps.json`、42 类覆盖报告；强制缺口不标完整响应 |
 | 书籍卡片按招标调用 | `references/authoring/book-cards.md` | Python API `distill.book_skill`（无新 CLI，勿虚构子命令） | A4 草稿、私有包、证据/缺口/冲突内部表 |
@@ -129,7 +130,7 @@ metadata:
 
 本 Skill 共 41 份参考手册，按 4 个功能域分层，零孤儿。按任务路由只读对应分册即可，不必预读全部。`disciplines/index.md` 为专业路由总索引，其余分册经它索引。
 
-- 核心域（6 份）：`references/core/workflow.md`（授权模型、阶段输入输出、停机、恢复与 derive）、`references/core/tool-usage.md`（19 命令入口、依赖、定位、失败状态、产物）、`references/core/routing-and-state.md`（一句话意图路由、资源探测、分步状态与六类演练）、`references/core/tender-analysis.md`（招标分类与响应矩阵）、`references/core/evidence-model.md`（实体与状态枚举）、`references/core/scoring-review.md`（评分汇总与交付闸门）。
+- 核心域（6 份）：`references/core/workflow.md`（授权模型、阶段输入输出、停机、恢复与 derive）、`references/core/tool-usage.md`（20 命令入口、依赖、定位、失败状态、产物）、`references/core/routing-and-state.md`（一句话意图路由、资源探测、分步状态与六类演练）、`references/core/tender-analysis.md`（招标分类与响应矩阵）、`references/core/evidence-model.md`（实体与状态枚举）、`references/core/scoring-review.md`（评分汇总与交付闸门）。
 - 工程域（7 份）：`references/engineering/standards-index.md`（标准选用判定）、`references/engineering/construction-organization.md`（施工组织部署）、`references/engineering/flow-construction.md`（流水与进度方法）、`references/engineering/work-package-planning.md`（工作包计划）、`references/engineering/labor-resources.md`（劳动力资源）、`references/engineering/site-layout.md`（施工平面布置）、`references/engineering/engineering-graphics.md`（工程图与资产检查）。
 - 创作域（7 份）：`references/authoring/reference-library.md`（历史库入口与 42 单元映射）、`references/authoring/content-authoring.md`（文字稿编制与 S26 组稿契约）、`references/authoring/book-cards.md`（书籍卡片调用边界）、`references/authoring/typst-document.md`（文字型 5 profile/20 组件/T04）、`references/authoring/page-types.md`（12 页型与组件映射）、`references/authoring/infographic.md`（信息图路由）、`references/authoring/spatial-modeling.md`（Phase 13–15 可选三维边界）。
 - 专业域（20 份）：`references/disciplines/index.md`（专业路由总索引）、`references/disciplines/building.md`（B-01～B-17）、`references/disciplines/hvac-mechanical.md`（HV-01～HV-15）、`references/disciplines/renovation.md`（R-01～R-14）、`references/disciplines/geotechnical.md`（GT-01～GT-07）、`references/disciplines/structural.md`（ST-01～ST-07）、`references/disciplines/plumbing.md`（PL-01～PL-07）、`references/disciplines/fire.md`（FR-01～FR-07）、`references/disciplines/electrical.md`（EL-01～EL-07）、`references/disciplines/automation.md`（AU-01～AU-08）、`references/disciplines/municipal.md`（MU-01～MU-07）、`references/disciplines/industrial-plant.md`（IN-01～IN-08）、`references/disciplines/warehouse.md`（WH-01～WH-07）、`references/disciplines/equipment-room.md`（RM-01～RM-07）、`references/disciplines/curtainwall.md`（CW-01～CW-06）、`references/disciplines/prefab.md`（PF-01～PF-07）、`references/disciplines/elevator.md`（EV-01～EV-04）、`references/disciplines/energy.md`（EN-01～EN-05）、`references/disciplines/civil-defense.md`（CD-01～CD-05）、`references/disciplines/hazardous.md`（SD-01～SD-06）。

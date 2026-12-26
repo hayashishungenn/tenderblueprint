@@ -1097,6 +1097,52 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0 if report["valid"] else 1
 
 
+def cmd_books(args: argparse.Namespace) -> int:
+    import sqlite3
+    from contextlib import closing
+    from .reflib import books
+
+    try:
+        if args.action == "index":
+            result = books.index_books(args.source, args.manifest)
+        else:
+            if not books.database().is_file():
+                raise ValueError("请先运行 tenderblueprint books index 建立本地索引")
+            with closing(books.open_index(books.database())) as db:
+                if args.action == "list":
+                    result = books.list_books(db, args.discipline)
+                elif args.action == "show":
+                    result = books.show(db, args.book, args.line, args.context)
+                else:
+                    result = books.search(db, args.query, args.discipline, args.book, args.limit)
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+        if args.json:
+            _print_json({"ok": False, "code": "books_error", "message": str(exc)})
+        else:
+            print(f"参考书查询失败：{exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        _print_json({"ok": True, **result})
+    elif args.action == "index":
+        print(f"已索引 {result['books']} 册，{result['chunks']} 个片段。{result['index']}")
+    elif args.action == "list":
+        for code, item in result["disciplines"].items():
+            print(code, item["name"], item["books"])
+        for item in result["books"]:
+            print(item["id"], item["title"], ",".join(item["disciplines"]))
+    else:
+        hits = result["hits"] if args.action == "search" else [result]
+        if not hits:
+            print("未命中")
+        for hit in hits:
+            pages = hit["pdf_range"]
+            span = f"PDF 页段 {pages[0]}–{pages[1]}" if pages else "页码待核"
+            print(f"[{hit['id']}] {hit['file']}:{hit['line']}:{hit['column']}  {span}")
+            print(hit["heading"])
+            print(hit.get("excerpt", hit.get("text")))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tenderblueprint",
@@ -1104,6 +1150,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+    books = sub.add_parser("books", help="本地 Markdown 参考书索引、专业检索与原文追溯")
+    books.set_defaults(func=cmd_books)
+    actions = books.add_subparsers(dest="action", required=True)
+    index = actions.add_parser("index", help="重建本机索引")
+    index.add_argument("--source", required=True, type=Path, help="Markdown 根目录")
+    index.add_argument("--manifest", type=Path, help="带书号及 PDF 信息的 books.json")
+    catalog = actions.add_parser("list", help="查看专业和书目")
+    search = actions.add_parser("search", help="全文检索连续原文")
+    search.add_argument("query")
+    search.add_argument("--book", help="限定书号")
+    search.add_argument("--limit", type=int, default=10)
+    for action in (catalog, search):
+        action.add_argument("--discipline", help="专业代码或名称")
+    show = actions.add_parser("show", help="按书号和行号回读 Markdown")
+    show.add_argument("book")
+    show.add_argument("line", type=int)
+    show.add_argument("--context", type=int, default=3, help="前后各显示多少行")
+    for action in (index, catalog, search, show):
+        action.add_argument("--json", action="store_true")
 
     doctor = sub.add_parser("doctor", help="检查运行环境与可选依赖")
     doctor.add_argument("--json", action="store_true", help="输出 JSON")

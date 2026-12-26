@@ -97,6 +97,7 @@ uv tool install --force dist/tenderblueprint-*.whl
 | 命令 | 用途 | 主要产物（项目内相对路径） |
 |---|---|---|
 | `doctor` | 环境、依赖与 derive 能力检查 | stdout 报告；退出码见第 4 节 |
+| `books` | 本地书目与全文检索 | 用 `books list --json` 查看书号和专业，`books search "基坑降水" --discipline GEO --json` 查片段，`books show 001 120 --json` 按返回的书号、行号核实原文。页段仅按原标记展示。仅在明确指定书稿时用 `books index --source ./Markdown --manifest ./books.json` 重建本机索引。 |
 | `init --project` | 初始化项目目录与状态 | 项目目录骨架、`project-state.json`、`data/samples/` 合成样例 |
 | `status --project` | 查看项目状态与阶段 | stdout 摘要 |
 | `validate --project` | 校验登记、引用完整性、输入哈希 | stdout 结果；不通过退出码 1 |
